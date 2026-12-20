@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "XRay.Collector", "XRay.Collector\XRay.Collector.csproj", "{336AECA0-818A-4129-ABB2-38F6AD99F395}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "XRay.Collector.Tests", "XRay.Collector.Tests\XRay.Collector.Tests.csproj", "{C2BB3FA7-548E-44B0-8779-E03438F9D10A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{336AECA0-818A-4129-ABB2-38F6AD99F395}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{336AECA0-818A-4129-ABB2-38F6AD99F395}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{336AECA0-818A-4129-ABB2-38F6AD99F395}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{336AECA0-818A-4129-ABB2-38F6AD99F395}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C2BB3FA7-548E-44B0-8779-E03438F9D10A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C2BB3FA7-548E-44B0-8779-E03438F9D10A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C2BB3FA7-548E-44B0-8779-E03438F9D10A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C2BB3FA7-548E-44B0-8779-E03438F9D10A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
