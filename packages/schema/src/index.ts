@@ -1,0 +1,259 @@
+import { z } from "zod";
+
+export const SCHEMA_VERSION = 1 as const;
+
+export const EVENT_KINDS = [
+  "process.start", "process.exit",
+  "file.open", "file.read", "file.write", "file.create", "file.rename", "file.delete",
+  "network.connect", "network.close", "network.bytes",
+  "tool.start", "tool.end", "tool.error",
+  "session.start", "session.end",
+  "plan.reported", "search.reported", "web.visit.reported", "artifact.reported", "context.reported", "usage.reported",
+  "git.status", "git.diff_summary",
+  "resource.sample", "capture.gap", "adapter.status",
+] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
+
+export const PROVIDERS = [
+  "claude-code", "codex", "antigravity", "gemini-cli", "opencode", "cursor", "copilot", "ollama", "lmstudio", "unknown",
+] as const;
+export type Provider = (typeof PROVIDERS)[number];
+
+export const CLASSIFICATIONS = ["provider-reported", "os-observed", "inferred", "unavailable", "fixture"] as const;
+export type Classification = (typeof CLASSIFICATIONS)[number];
+export const CONFIDENCES = ["exact", "probable", "ambiguous", "unknown"] as const;
+export type Confidence = (typeof CONFIDENCES)[number];
+
+export const RESOURCE_TYPES = [
+  "file", "directory", "process", "host", "tool", "command", "session", "artifact", "repo", "metric", "none",
+] as const;
+
+const MAX_STR = 2048;
+const str = z.string().max(MAX_STR);
+const nstr = str.nullable();
+
+export const ActorSchema = z.object({
+  provider: z.enum(PROVIDERS).nullable(),
+  session_id: nstr,
+  agent_id: nstr,
+  process_key: nstr,
+  model: nstr,
+});
+
+export const EventSchema = z.object({
+  schema_version: z.literal(SCHEMA_VERSION),
+  event_id: str.min(1),
+  source_event_id: str.min(1),
+  captured_at: z.string().datetime({ offset: true }),
+  occurred_at: z.string().datetime({ offset: true }),
+  source: str.min(1),
+  source_version: str,
+  device_id: str,
+  kind: z.enum(EVENT_KINDS),
+  actor: ActorSchema,
+  project_id: nstr,
+  resource: z.object({ type: z.enum(RESOURCE_TYPES), id: str, display: str }),
+  operation: z.object({
+    status: z.enum(["attempted", "observed", "ok", "error", "reported"]),
+    bytes: z.number().nonnegative().optional(),
+    exit_code: z.number().int().optional(),
+    duration_ms: z.number().nonnegative().optional(),
+    detail: str.optional(),
+    cpu_pct: z.number().nonnegative().optional(),
+    working_set: z.number().nonnegative().optional(),
+    lines_added: z.number().int().nonnegative().optional(),
+    lines_removed: z.number().int().nonnegative().optional(),
+  }),
+  evidence: z.object({
+    classification: z.enum(CLASSIFICATIONS),
+    confidence: z.enum(CONFIDENCES),
+    reason: str,
+  }),
+  privacy: z.object({ redacted: z.boolean(), content_retained: z.boolean() }),
+  links: z
+    .object({
+      parent_process_key: nstr.optional(),
+      tool_use_id: nstr.optional(),
+      pid: z.number().int().optional(),
+      ppid: z.number().int().optional(),
+      image: str.optional(),
+      remote_addr: str.optional(),
+      remote_port: z.number().int().optional(),
+      local_port: z.number().int().optional(),
+      path_from: nstr.optional(),
+    })
+    .partial()
+    .optional(),
+});
+
+export type XEvent = z.infer<typeof EventSchema>;
+export type Actor = z.infer<typeof ActorSchema>;
+
+export const MAX_EVENT_BYTES = 16 * 1024;
+
+export type ParseResult = { ok: true; event: XEvent } | { ok: false; error: string };
+
+/** Parse one untrusted NDJSON line / object into a validated, redacted event. Never throws. */
+export function parseEvent(input: unknown): ParseResult {
+  let obj = input;
+  if (typeof input === "string") {
+    if (input.length > MAX_EVENT_BYTES) return { ok: false, error: "event exceeds size limit" };
+    try {
+      obj = JSON.parse(input);
+    } catch {
+      return { ok: false, error: "invalid JSON" };
+    }
+  }
+  const r = EventSchema.safeParse(obj);
+  if (!r.success) return { ok: false, error: r.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") };
+  return { ok: true, event: redactEvent(r.data) };
+}
+
+// ---------------------------------------------------------------- redaction
+
+const SECRET_PATTERNS: [RegExp, string][] = [
+  [/\bsk-(?:ant-|proj-)?[A-Za-z0-9_\-]{12,}/g, "sk-[REDACTED]"],
+  [/\b(gh[pousr]_[A-Za-z0-9]{20,})/g, "gh_[REDACTED]"],
+  [/\bgithub_pat_[A-Za-z0-9_]{20,}/g, "github_pat_[REDACTED]"],
+  [/\bAKIA[0-9A-Z]{16}\b/g, "AKIA[REDACTED]"],
+  [/\bxox[abposr]-[A-Za-z0-9-]{10,}/g, "xox-[REDACTED]"],
+  [/\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,}/g, "[JWT REDACTED]"],
+  [/(bearer\s+)[A-Za-z0-9._\-~+/=]{8,}/gi, "$1[REDACTED]"],
+  [/(--?(?:token|password|passwd|secret|api[-_]?key|auth|key)[=\s])("[^"]*"|'[^']*'|\S+)/gi, "$1[REDACTED]"],
+  [/\b([A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASS|PWD)[A-Z0-9_]*=)\S+/g, "$1[REDACTED]"],
+  [/([?&](?:q|query|search|token|key|api_key|access_token|code|sig|signature|password)=)[^&#\s]*/gi, "$1[REDACTED]"],
+  [/(:\/\/)[^/\s:@]+:[^/\s@]+@/g, "$1[REDACTED]@"],
+];
+
+export function redactString(s: string): string {
+  let out = s;
+  for (const [re, rep] of SECRET_PATTERNS) out = out.replace(re, rep);
+  return out;
+}
+
+/** Replace the user's home directory prefix with ~ (case-insensitive on Windows paths). */
+export function redactHome(s: string, home?: string): string {
+  if (!home) return s;
+  const norm = (x: string) => x.replace(/\\/g, "/");
+  const h = norm(home).replace(/\/+$/, "");
+  if (!h) return s;
+  const re = new RegExp(h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+  return norm(s).replace(re, "~");
+}
+
+const SENSITIVE_PATH = /(^|[\\/])(\.env(\.[^\\/]*)?|\.ssh|id_rsa[^\\/]*|id_ed25519[^\\/]*|\.npmrc|\.netrc|\.pgpass|credentials(\.json)?|\.aws|\.azure|\.gnupg|.*\.pem|.*\.pfx|.*\.key|\.git-credentials|Login Data|Cookies|\.docker[\\/]config\.json)([\\/]|$)/i;
+
+export function isSensitivePath(p: string): boolean {
+  return SENSITIVE_PATH.test(p);
+}
+
+export function redactEvent(e: XEvent): XEvent {
+  const out: XEvent = structuredClone(e);
+  if (out.operation.detail) out.operation.detail = redactString(out.operation.detail).slice(0, 512);
+  out.resource.display = redactString(out.resource.display);
+  out.resource.id = redactString(out.resource.id);
+  if ((out.resource.type === "file" || out.resource.type === "directory") && isSensitivePath(out.resource.id)) {
+    out.resource.display = "[sensitive file]";
+    out.resource.id = "sensitive:" + hashString(out.resource.id);
+    if (out.operation.detail) out.operation.detail = undefined;
+  }
+  out.privacy = { ...out.privacy, redacted: true };
+  return out;
+}
+
+export function hashString(s: string): string {
+  let h1 = 0xdeadbeef ^ s.length, h2 = 0x41c6ce57 ^ s.length;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+// ---------------------------------------------------------------- helpers
+
+let counter = 0;
+export function newEventId(prefix = "evt"): string {
+  counter = (counter + 1) % 1_000_000;
+  return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}${counter.toString(36)}`;
+}
+
+export interface MakeEventInput {
+  kind: EventKind;
+  source: string;
+  source_event_id?: string;
+  occurred_at?: string;
+  captured_at?: string;
+  source_version?: string;
+  device_id?: string;
+  actor?: Partial<Actor>;
+  project_id?: string | null;
+  resource?: XEvent["resource"];
+  operation?: XEvent["operation"];
+  evidence: XEvent["evidence"];
+  links?: XEvent["links"];
+  content_retained?: boolean;
+}
+
+export function makeEvent(i: MakeEventInput): XEvent {
+  const now = new Date().toISOString();
+  const id = newEventId();
+  return redactEvent({
+    schema_version: SCHEMA_VERSION,
+    event_id: id,
+    source_event_id: i.source_event_id ?? `${i.source}:${id}`,
+    captured_at: i.captured_at ?? now,
+    occurred_at: i.occurred_at ?? i.captured_at ?? now,
+    source: i.source,
+    source_version: i.source_version ?? "1",
+    device_id: i.device_id ?? "local",
+    kind: i.kind,
+    actor: { provider: null, session_id: null, agent_id: null, process_key: null, model: null, ...i.actor },
+    project_id: i.project_id ?? null,
+    resource: i.resource ?? { type: "none", id: "", display: "" },
+    operation: i.operation ?? { status: "observed" },
+    evidence: i.evidence,
+    privacy: { redacted: true, content_retained: i.content_retained ?? false },
+    links: i.links,
+  });
+}
+
+export const PROVIDER_LABEL: Record<Provider, string> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  antigravity: "Antigravity",
+  "gemini-cli": "Gemini CLI",
+  opencode: "OpenCode",
+  cursor: "Cursor",
+  copilot: "Copilot",
+  ollama: "Ollama",
+  lmstudio: "LM Studio",
+  unknown: "Unknown",
+};
+
+/** Known executable image names → provider. Lower-case image name without path. */
+export const IMAGE_PROVIDER: Record<string, Provider> = {
+  "claude.exe": "claude-code",
+  claude: "claude-code",
+  "codex.exe": "codex",
+  codex: "codex",
+  "agy.exe": "antigravity",
+  agy: "antigravity",
+  "antigravity.exe": "antigravity",
+  "gemini.exe": "gemini-cli",
+  "opencode.exe": "opencode",
+  opencode: "opencode",
+  "cursor.exe": "cursor",
+  "ollama.exe": "ollama",
+  "ollama app.exe": "ollama",
+  "lm studio.exe": "lmstudio",
+};
+
+export function providerForImage(image: string | undefined | null): Provider | null {
+  if (!image) return null;
+  const base = image.replace(/^.*[\\/]/, "").toLowerCase();
+  return IMAGE_PROVIDER[base] ?? null;
+}

@@ -1,0 +1,341 @@
+import { watch, existsSync, statSync, type FSWatcher, mkdirSync, writeFileSync, readFileSync, chmodSync } from "node:fs";
+import { spawn, type ChildProcess } from "node:child_process";
+import { createServer, type Server } from "node:http";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { join, dirname } from "node:path";
+import { makeEvent, providerForImage, type Provider, type XEvent } from "@xray/schema";
+import { parseClaudeHook, shortPath } from "./adapters.ts";
+
+export type Emit = (e: XEvent) => void;
+
+export interface CollectorStatus {
+  id: string;
+  label: string;
+  state: "stopped" | "running" | "limited" | "permission_required" | "error";
+  detail: string;
+  capabilities: string[];
+  limitations: string[];
+  events: number;
+  lastEventAt: string | null;
+}
+
+const IGNORE_DIRS = /(^|[\\/])(node_modules|\.git|\.next|dist|build|out|\.turbo|\.cache|__pycache__|\.venv|target|bin|obj)([\\/]|$)/i;
+
+// ============================================================ recent provider-reported file ops (for correlation)
+
+/** Remembers provider-reported file operations so watcher events can be merged instead of double-counted. */
+export class FileCorrelator {
+  private recent = new Map<string, { e: XEvent; t: number }>();
+  constructor(public windowMs = 3000) {}
+  key(p: string) { return p.replace(/\\/g, "/").toLowerCase(); }
+  remember(e: XEvent) {
+    if (e.resource.type !== "file") return;
+    this.recent.set(this.key(e.resource.id), { e, t: Date.now() });
+    if (this.recent.size > 5000) {
+      const cutoff = Date.now() - this.windowMs * 4;
+      for (const [k, v] of this.recent) if (v.t < cutoff) this.recent.delete(k);
+    }
+  }
+  match(path: string): XEvent | null {
+    const r = this.recent.get(this.key(path));
+    if (r && Date.now() - r.t <= this.windowMs) return r.e;
+    return null;
+  }
+}
+
+// ============================================================ filesystem watcher (portable fallback)
+
+export class FsWatchCollector {
+  status: CollectorStatus = {
+    id: "fallback.fs", label: "Workspace file watcher", state: "stopped", detail: "", events: 0, lastEventAt: null,
+    capabilities: ["file.create", "file.write", "file.rename", "file.delete"],
+    limitations: ["Reports changes, not reads", "No process identity — attribution only via provider-event correlation", "Bursts may coalesce into one change"],
+  };
+  private watchers: FSWatcher[] = [];
+  private debounce = new Map<string, ReturnType<typeof setTimeout>>();
+
+  constructor(private roots: string[], private emit: Emit, private correlator?: FileCorrelator, private projectOf?: (p: string) => string | null) {}
+
+  start() {
+    for (const root of this.roots) {
+      if (!existsSync(root)) continue;
+      try {
+        const w = watch(root, { recursive: true }, (type, name) => { if (name) this.onChange(root, String(name), type); });
+        w.on("error", (err) => { this.status.state = "error"; this.status.detail = String(err.message ?? err); });
+        this.watchers.push(w);
+      } catch (err) {
+        this.status.state = "error";
+        this.status.detail = `cannot watch ${shortPath(root)}: ${(err as Error).message}`;
+      }
+    }
+    if (this.watchers.length) { this.status.state = "limited"; this.status.detail = `watching ${this.watchers.length} root(s)`; }
+  }
+
+  private onChange(root: string, rel: string, type: string) {
+    if (IGNORE_DIRS.test(rel)) return;
+    const full = join(root, rel);
+    const k = full.toLowerCase();
+    clearTimeout(this.debounce.get(k));
+    this.debounce.set(k, setTimeout(() => {
+      this.debounce.delete(k);
+      let kind: XEvent["kind"] = "file.write";
+      let bytes: number | undefined;
+      try {
+        const st = statSync(full);
+        if (st.isDirectory()) return;
+        bytes = st.size;
+        if (type === "rename") kind = Date.now() - st.birthtimeMs < 1500 ? "file.create" : "file.rename";
+      } catch {
+        kind = "file.delete";
+      }
+      const matched = this.correlator?.match(full);
+      const e = makeEvent({
+        kind, source: "fallback.fs", source_version: "fs.watch",
+        actor: matched ? { ...matched.actor } : {},
+        project_id: this.projectOf?.(full) ?? null,
+        resource: { type: "file", id: full, display: rel.replace(/\\/g, "/") },
+        operation: { status: "observed", bytes },
+        evidence: matched
+          ? { classification: "inferred", confidence: "probable", reason: `watcher change matched ${matched.source} event ${matched.event_id} for same path within 3s` }
+          : { classification: "os-observed", confidence: "unknown", reason: "filesystem watcher reports the change but not which process made it" },
+      });
+      this.status.events++;
+      this.status.lastEventAt = e.captured_at;
+      this.emit(e);
+    }, 120));
+  }
+
+  stop() {
+    for (const w of this.watchers) w.close();
+    this.watchers = [];
+    for (const t of this.debounce.values()) clearTimeout(t);
+    this.debounce.clear();
+    this.status.state = "stopped";
+  }
+}
+
+// ============================================================ process + TCP sampler (Windows, non-admin)
+
+interface ProcRow { ProcessId: number; ParentProcessId: number; Name: string; t: number }
+interface TcpRow { p: number; ra: string; rp: number; lp: number }
+interface PerfRow { Id: number; CPU: number | null; WS: number }
+
+const PS_LOOP = `
+$ErrorActionPreference='SilentlyContinue'
+while ($true) {
+  $p = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CreationDate | ForEach-Object { [pscustomobject]@{ ProcessId=$_.ProcessId; ParentProcessId=$_.ParentProcessId; Name=$_.Name; t=[int64]([datetimeoffset]$_.CreationDate).ToUnixTimeMilliseconds() } }
+  $n = Get-NetTCPConnection -State Established | ForEach-Object { [pscustomobject]@{ p=$_.OwningProcess; ra=$_.RemoteAddress; rp=$_.RemotePort; lp=$_.LocalPort } }
+  $line = [pscustomobject]@{ procs=@($p); tcp=@($n) } | ConvertTo-Json -Compress -Depth 4
+  [Console]::Out.WriteLine($line)
+  [Console]::Out.Flush()
+  $null = [Console]::In.ReadLine()
+}`;
+
+export class ProcessSampler {
+  status: CollectorStatus = {
+    id: "fallback.process", label: "AI process & connection sampler", state: "stopped", detail: "", events: 0, lastEventAt: null,
+    capabilities: ["process.start", "process.exit", "network.connect", "network.close", "resource.sample"],
+    limitations: ["Sampled every ~2s: short-lived processes/connections may be missed", "Only AI process trees are recorded", "No command lines, no packet contents", "Hostnames not resolved (IP only)"],
+  };
+  private ps: ChildProcess | null = null;
+  private buf = "";
+  private known = new Map<string, { pid: number; ppid: number; name: string; provider: Provider; root: boolean; rootKey: string }>();
+  private conns = new Set<string>();
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private lastCpu = new Map<number, { cpu: number; at: number }>();
+  private first = true;
+
+  constructor(private emit: Emit, private device = "local", private intervalMs = 2000) {}
+
+  start() {
+    if (process.platform !== "win32") { this.status.state = "error"; this.status.detail = "process sampler implemented for Windows only"; return; }
+    this.ps = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", PS_LOOP], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+    this.ps.stdout!.setEncoding("utf8");
+    this.ps.stdout!.on("data", (d: string) => {
+      this.buf += d;
+      let i;
+      while ((i = this.buf.indexOf("\n")) >= 0) {
+        const line = this.buf.slice(0, i).trim();
+        this.buf = this.buf.slice(i + 1);
+        if (line) this.onSnapshot(line);
+      }
+    });
+    this.ps.on("exit", (code) => { if (this.status.state !== "stopped") { this.status.state = "error"; this.status.detail = `sampler exited (${code})`; } });
+    this.timer = setInterval(() => this.ps?.stdin?.write("\n"), this.intervalMs);
+    this.status.state = "limited";
+    this.status.detail = `sampling every ${this.intervalMs / 1000}s`;
+  }
+
+  stop() {
+    this.status.state = "stopped";
+    if (this.timer) clearInterval(this.timer);
+    this.ps?.kill();
+    this.ps = null;
+  }
+
+  /** Exposed for tests. */
+  onSnapshot(line: string) {
+    let snap: { procs: ProcRow[]; tcp: TcpRow[] };
+    try { snap = JSON.parse(line); } catch { return; }
+    const procs = (snap.procs ?? []).filter((p) => p && typeof p.ProcessId === "number");
+    const byPid = new Map(procs.map((p) => [p.ProcessId, p]));
+    const now = new Date().toISOString();
+    // Determine AI trees: roots by image, descendants inherit (with start-time sanity: child must start after parent)
+    const owner = new Map<number, { provider: Provider; rootKey: string; root: boolean; rootPid: number }>();
+    const resolveOwner = (p: ProcRow, depth = 0): { provider: Provider; rootKey: string; root: boolean; rootPid: number } | null => {
+      if (owner.has(p.ProcessId)) return owner.get(p.ProcessId)!;
+      const prov = providerForImage(p.Name);
+      if (prov) { const o = { provider: prov, rootKey: `${this.device}:${p.ProcessId}:${p.t}`, root: true, rootPid: p.ProcessId }; owner.set(p.ProcessId, o); return o; }
+      if (depth > 32) return null;
+      const parent = byPid.get(p.ParentProcessId);
+      if (!parent || parent.t > p.t || parent.ProcessId === p.ProcessId) return null;
+      const po = resolveOwner(parent, depth + 1);
+      if (!po) return null;
+      const o = { ...po, root: false };
+      owner.set(p.ProcessId, o);
+      return o;
+    };
+    const current = new Map<string, { pid: number; ppid: number; name: string; provider: Provider; root: boolean; rootKey: string }>();
+    for (const p of procs) {
+      const o = resolveOwner(p);
+      if (!o) continue;
+      const key = `${this.device}:${p.ProcessId}:${p.t}`;
+      current.set(key, { pid: p.ProcessId, ppid: p.ParentProcessId, name: p.Name, provider: o.provider, root: o.root, rootKey: o.rootKey });
+    }
+    for (const [key, p] of current) {
+      if (this.known.has(key)) continue;
+      const parent = byPid.get(p.ppid);
+      this.emitE(makeEvent({
+        kind: "process.start", source: "fallback.process", source_version: "cim-poll", device_id: this.device,
+        source_event_id: `proc:${key}:start`,
+        occurred_at: this.first ? now : new Date(Number(key.split(":").pop())).toISOString(),
+        actor: { provider: p.provider, process_key: key, session_id: `os:${p.rootKey}` },
+        resource: { type: "process", id: key, display: p.name },
+        operation: { status: "observed" },
+        evidence: p.root
+          ? { classification: "os-observed", confidence: "exact", reason: `executable ${p.name} identifies ${p.provider}${this.first ? " (already running when capture started; earlier history unknown)" : ""}` }
+          : { classification: "os-observed", confidence: "probable", reason: `descendant of ${p.provider} process tree (parent ${parent?.Name ?? p.ppid})` },
+        links: { pid: p.pid, ppid: p.ppid, image: p.name, parent_process_key: parent ? `${this.device}:${parent.ProcessId}:${parent.t}` : null },
+      }));
+    }
+    for (const [key, p] of this.known) {
+      if (current.has(key)) continue;
+      this.emitE(makeEvent({
+        kind: "process.exit", source: "fallback.process", source_version: "cim-poll", device_id: this.device, source_event_id: `proc:${key}:exit`,
+        actor: { provider: p.provider, process_key: key, session_id: `os:${p.rootKey}` },
+        resource: { type: "process", id: key, display: p.name }, operation: { status: "observed" },
+        evidence: { classification: "os-observed", confidence: "exact", reason: "process no longer present in snapshot (exit time accurate to sampling interval)" },
+        links: { pid: p.pid, image: p.name },
+      }));
+    }
+    const prevKnown = this.known;
+    this.known = current;
+    // TCP
+    const pidKey = new Map<number, string>();
+    for (const [key, p] of current) pidKey.set(p.pid, key);
+    const conns = new Set<string>();
+    for (const c of snap.tcp ?? []) {
+      const key = pidKey.get(c.p);
+      if (!key) continue;
+      const id = `${key}|${c.ra}:${c.rp}|${c.lp}`;
+      conns.add(id);
+      if (this.conns.has(id)) continue;
+      const p = current.get(key)!;
+      const loop = c.ra === "127.0.0.1" || c.ra === "::1";
+      this.emitE(makeEvent({
+        kind: "network.connect", source: "fallback.net", source_version: "tcp-table-poll", device_id: this.device, source_event_id: `net:${id}`,
+        actor: { provider: p.provider, process_key: key, session_id: `os:${p.rootKey}` },
+        resource: { type: "host", id: `${c.ra}:${c.rp}`, display: `${c.ra}:${c.rp}${loop ? " (loopback)" : ""}` },
+        operation: { status: "observed" },
+        evidence: { classification: "os-observed", confidence: p.root ? "exact" : "probable", reason: `established TCP connection owned by pid ${p.pid} (${p.name}); sampled, hostname not resolved` },
+        links: { pid: p.pid, image: p.name, remote_addr: c.ra, remote_port: c.rp, local_port: c.lp },
+      }));
+    }
+    for (const id of this.conns) if (!conns.has(id)) {
+      const [key, remote] = id.split("|");
+      const p = current.get(key) ?? prevKnown.get(key);
+      if (p) this.emitE(makeEvent({ kind: "network.close", source: "fallback.net", source_version: "tcp-table-poll", device_id: this.device, source_event_id: `net:${id}:close:${Date.now()}`, actor: { provider: p.provider, process_key: key, session_id: `os:${p.rootKey}` }, resource: { type: "host", id: remote, display: remote }, operation: { status: "observed" }, evidence: { classification: "os-observed", confidence: "exact", reason: "connection absent from TCP table sample" } }));
+    }
+    this.conns = conns;
+    this.first = false;
+  }
+
+  private emitE(e: XEvent) { this.status.events++; this.status.lastEventAt = e.captured_at; this.emit(e); }
+
+  /** Process keys currently tracked (for resource sampling). */
+  tracked() { return [...this.known.entries()].filter(([, p]) => p.root).map(([k, p]) => ({ key: k, ...p })); }
+}
+
+// ============================================================ hook bridge (loopback, token-authenticated)
+
+export interface BridgeInfo { port: number; token: string; pid: number }
+
+export function bridgeConfigPath(appDataDir: string) { return join(appDataDir, "bridge.json"); }
+
+export class HookBridge {
+  status: CollectorStatus = {
+    id: "bridge", label: "Provider bridge (Claude Code hooks · Codex wrapper)", state: "stopped", detail: "", events: 0, lastEventAt: null,
+    capabilities: ["session.*", "tool.*", "file.* (reported)", "plan.reported", "search.reported", "usage.reported"],
+    limitations: ["Only sessions with the opt-in hook or launched via xray-codex wrapper are reported", "Prompts, model output and reasoning are never stored"],
+  };
+  private server: Server | null = null;
+  private token = randomBytes(24).toString("hex");
+  private hits: number[] = [];
+  info: BridgeInfo | null = null;
+
+  constructor(private appDataDir: string, private emit: Emit, private correlator?: FileCorrelator, private device = "local") {}
+
+  async start(): Promise<BridgeInfo> {
+    this.server = createServer((req, res) => {
+      const deny = (code: number, msg: string) => { res.writeHead(code, { "content-type": "text/plain" }); res.end(msg); };
+      if (req.method !== "POST") return deny(405, "method");
+      if (req.headers.origin) return deny(403, "browser origins rejected");
+      const auth = String(req.headers["x-xray-token"] ?? "");
+      const a = Buffer.from(auth), b = Buffer.from(this.token);
+      if (a.length !== b.length || !timingSafeEqual(a, b)) return deny(401, "token");
+      const now = Date.now();
+      this.hits = this.hits.filter((t) => now - t < 1000);
+      if (this.hits.length > 500) return deny(429, "rate");
+      this.hits.push(now);
+      let body = "";
+      let tooBig = false;
+      req.setEncoding("utf8");
+      req.on("data", (c: string) => { body += c; if (body.length > 256 * 1024) { tooBig = true; req.destroy(); } });
+      req.on("end", () => {
+        if (tooBig) return;
+        const route = req.url ?? "";
+        try {
+          const payload = JSON.parse(body);
+          let events: XEvent[] = [];
+          if (route.startsWith("/claude-hook")) events = parseClaudeHook(payload, { device_id: this.device });
+          else if (route.startsWith("/events")) events = (Array.isArray(payload) ? payload : [payload]) as XEvent[];
+          for (const e of events) { this.correlator?.remember(e); this.status.events++; this.status.lastEventAt = new Date().toISOString(); this.emit(e); }
+          res.writeHead(204); res.end();
+        } catch { deny(400, "bad json"); }
+      });
+    });
+    await new Promise<void>((resolve, reject) => { this.server!.once("error", reject); this.server!.listen(0, "127.0.0.1", () => resolve()); });
+    const addr = this.server.address();
+    const port = typeof addr === "object" && addr ? addr.port : 0;
+    this.info = { port, token: this.token, pid: process.pid };
+    mkdirSync(this.appDataDir, { recursive: true });
+    const p = bridgeConfigPath(this.appDataDir);
+    writeFileSync(p, JSON.stringify(this.info), { mode: 0o600 });
+    try { chmodSync(p, 0o600); } catch { /* windows: inherits user-profile ACL */ }
+    this.status.state = "running";
+    this.status.detail = `listening on 127.0.0.1:${port} (loopback only)`;
+    return this.info;
+  }
+
+  stop() {
+    this.server?.close();
+    this.server = null;
+    this.status.state = "stopped";
+  }
+}
+
+export function readBridgeInfo(appDataDir: string): BridgeInfo | null {
+  try { return JSON.parse(readFileSync(bridgeConfigPath(appDataDir), "utf8")); } catch { return null; }
+}
+
+export function ensureDir(p: string) { mkdirSync(dirname(p), { recursive: true }); }

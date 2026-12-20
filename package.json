@@ -1,0 +1,23 @@
+{
+  "name": "xray-ai",
+  "private": true,
+  "version": "0.1.0-alpha.1",
+  "description": "X-RAY — see what your AI is actually doing. Local-first flight recorder and live activity graph for AI agents.",
+  "license": "MIT",
+  "packageManager": "pnpm@11.22.0",
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @xray/desktop dev",
+    "build": "pnpm --filter @xray/desktop build",
+    "start": "pnpm --filter @xray/desktop start",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "fixture": "node --experimental-strip-types scripts/gen-fixture.ts",
+    "secret-scan": "node scripts/secret-scan.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "vitest": "^4.1.2",
+    "@types/node": "^24.0.0"
+  }
+}

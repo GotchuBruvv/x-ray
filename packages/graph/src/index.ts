@@ -1,0 +1,580 @@
+import type { Confidence, Provider, XEvent } from "@xray/schema";
+
+export type NodeType =
+  | "agent" | "unattributed" | "process" | "file" | "directory" | "host" | "tool" | "artifact" | "repo" | "web";
+
+export type Verb =
+  | "READS" | "WRITES" | "OPENS" | "SPAWNS" | "CALLS" | "CONNECTS_TO" | "REPORTS_PLAN" | "PRODUCES"
+  | "TOUCHES" | "MODIFIES" | "OBSERVED_IN" | "SEARCHES" | "VISITS";
+
+export interface GNode {
+  id: string;
+  type: NodeType;
+  label: string;
+  sublabel?: string;
+  provider: Provider | null;
+  firstAt: number;
+  lastAt: number;
+  count: number;
+  status?: "running" | "ended" | "error" | "idle";
+  model?: string | null;
+  sessionId?: string | null;
+  meta: Record<string, string | number | null>;
+  /** child node ids for collapsed directories */
+  children?: number;
+}
+
+export interface GEdge {
+  id: string;
+  from: string;
+  to: string;
+  verb: Verb;
+  count: number;
+  firstAt: number;
+  lastAt: number;
+  lastStatus: string;
+  confidence: Confidence;
+  classification: string;
+  evidence: string[]; // event ids (capped)
+}
+
+export interface Conflict {
+  fileId: string;
+  label: string;
+  agents: string[];
+  at: number;
+  windowMs: number;
+}
+
+export interface Gap {
+  at: number;
+  reason: string;
+  eventId: string;
+}
+
+export interface GraphState {
+  nodes: Map<string, GNode>;
+  edges: Map<string, GEdge>;
+  conflicts: Conflict[];
+  gaps: Gap[];
+  adapters: Map<string, { status: string; detail: string; at: number }>;
+  /** per file: agent node id -> last write time */
+  writers: Map<string, Map<string, number>>;
+  eventCount: number;
+  lastAt: number;
+  firstAt: number;
+  seen: Set<string>;
+  /** process_key -> agent node id (for descendant attribution of OS events) */
+  procOwner: Map<string, string>;
+}
+
+export const CONFLICT_WINDOW_MS = 5 * 60_000;
+const MAX_EVIDENCE = 40;
+
+export function emptyState(): GraphState {
+  return {
+    nodes: new Map(), edges: new Map(), conflicts: [], gaps: [], adapters: new Map(), writers: new Map(),
+    eventCount: 0, lastAt: 0, firstAt: 0, seen: new Set(), procOwner: new Map(),
+  };
+}
+
+export function cloneState(s: GraphState): GraphState {
+  return {
+    nodes: new Map([...s.nodes].map(([k, v]) => [k, { ...v, meta: { ...v.meta } }])),
+    edges: new Map([...s.edges].map(([k, v]) => [k, { ...v, evidence: [...v.evidence] }])),
+    conflicts: s.conflicts.map((c) => ({ ...c, agents: [...c.agents] })),
+    gaps: [...s.gaps],
+    adapters: new Map(s.adapters),
+    writers: new Map([...s.writers].map(([k, v]) => [k, new Map(v)])),
+    eventCount: s.eventCount, lastAt: s.lastAt, firstAt: s.firstAt,
+    seen: new Set(s.seen),
+    procOwner: new Map(s.procOwner),
+  };
+}
+
+export const ts = (e: XEvent) => Date.parse(e.occurred_at);
+
+/** Deterministic ordering for replay. */
+export function compareEvents(a: XEvent, b: XEvent): number {
+  return ts(a) - ts(b) || Date.parse(a.captured_at) - Date.parse(b.captured_at) || (a.event_id < b.event_id ? -1 : a.event_id > b.event_id ? 1 : 0);
+}
+
+export function agentNodeId(e: XEvent, s?: GraphState): string {
+  const a = e.actor;
+  if (a.provider && a.provider !== "unknown") {
+    const sid = a.session_id ?? a.process_key ?? "default";
+    return `agent:${a.provider}:${sid}`;
+  }
+  if (s && a.process_key && s.procOwner.has(a.process_key)) return s.procOwner.get(a.process_key)!;
+  return "unattributed";
+}
+
+function basename(p: string) {
+  const parts = p.replace(/\\/g, "/").split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? p;
+}
+function dirname(p: string) {
+  const parts = p.replace(/\\/g, "/").split("/").filter(Boolean);
+  parts.pop();
+  return parts.join("/");
+}
+
+function upsertNode(s: GraphState, id: string, init: () => Omit<GNode, "count" | "firstAt" | "lastAt" | "meta"> & { meta?: GNode["meta"] }, t: number): GNode {
+  let n = s.nodes.get(id);
+  if (!n) {
+    const base = init();
+    n = { ...base, meta: base.meta ?? {}, count: 0, firstAt: t, lastAt: t };
+    s.nodes.set(id, n);
+  }
+  n.count++;
+  if (t > n.lastAt) n.lastAt = t;
+  if (t < n.firstAt) n.firstAt = t;
+  return n;
+}
+
+function upsertEdge(s: GraphState, from: string, to: string, verb: Verb, e: XEvent, t: number) {
+  const id = `${from}|${verb}|${to}`;
+  let ed = s.edges.get(id);
+  if (!ed) {
+    ed = { id, from, to, verb, count: 0, firstAt: t, lastAt: t, lastStatus: e.operation.status, confidence: e.evidence.confidence, classification: e.evidence.classification, evidence: [] };
+    s.edges.set(id, ed);
+  }
+  ed.count++;
+  if (t >= ed.lastAt) { ed.lastAt = t; ed.lastStatus = e.operation.status; }
+  if (t < ed.firstAt) ed.firstAt = t;
+  // keep the weakest confidence observed on the relation, so we never overstate certainty
+  const rank: Record<Confidence, number> = { exact: 0, probable: 1, ambiguous: 2, unknown: 3 };
+  if (rank[e.evidence.confidence] > rank[ed.confidence]) ed.confidence = e.evidence.confidence;
+  if (ed.evidence.length < MAX_EVIDENCE) ed.evidence.push(e.event_id);
+  else ed.evidence[MAX_EVIDENCE - 1] = e.event_id;
+  return ed;
+}
+
+function ensureActor(s: GraphState, e: XEvent, t: number): GNode {
+  const id = agentNodeId(e, s);
+  if (id === "unattributed") {
+    return upsertNode(s, id, () => ({ id, type: "unattributed", label: "Unattributed", sublabel: "no reliable agent link", provider: null }), t);
+  }
+  const owner = s.nodes.get(id);
+  const n = upsertNode(s, id, () => ({
+    id, type: "agent", label: providerLabel(e.actor.provider ?? owner?.provider ?? null), provider: e.actor.provider ?? owner?.provider ?? null,
+    sessionId: e.actor.session_id, model: e.actor.model, status: "running",
+    sublabel: e.actor.session_id ? `session ${e.actor.session_id.slice(0, 8)}` : e.actor.process_key ? "process-attributed" : undefined,
+  }), t);
+  if (e.actor.model) n.model = e.actor.model;
+  if (n.status !== "ended") n.status = "running";
+  return n;
+}
+
+const LABELS: Record<string, string> = {
+  "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity", "gemini-cli": "Gemini CLI", opencode: "OpenCode",
+  cursor: "Cursor", copilot: "Copilot", ollama: "Ollama", lmstudio: "LM Studio",
+};
+export function providerLabel(p: Provider | null): string {
+  return p ? LABELS[p] ?? p : "Unknown";
+}
+
+/** Apply one event. Pure w.r.t. inputs other than the mutated state. Returns false if deduplicated. */
+export function applyEvent(s: GraphState, e: XEvent): boolean {
+  if (s.seen.has(e.source_event_id)) return false;
+  s.seen.add(e.source_event_id);
+  const t = ts(e);
+  s.eventCount++;
+  if (!s.firstAt || t < s.firstAt) s.firstAt = t;
+  if (t > s.lastAt) s.lastAt = t;
+
+  const k = e.kind;
+  if (k === "capture.gap") { s.gaps.push({ at: t, reason: e.operation.detail ?? e.evidence.reason, eventId: e.event_id }); return true; }
+  if (k === "adapter.status") { s.adapters.set(e.source, { status: e.operation.status, detail: e.operation.detail ?? "", at: t }); return true; }
+
+  const actor = ensureActor(s, e, t);
+  const r = e.resource;
+
+  switch (k) {
+    case "session.start": actor.status = "running"; actor.meta.cwd = r.display || null; break;
+    case "session.end": actor.status = "ended"; break;
+    case "process.start": {
+      const pk = e.actor.process_key ?? r.id;
+      const id = `proc:${pk}`;
+      const n = upsertNode(s, id, () => ({ id, type: "process", label: e.links?.image ?? r.display ?? "process", provider: e.actor.provider, status: "running" }), t);
+      n.meta.pid = e.links?.pid ?? null;
+      if (e.operation.detail) n.meta.command = e.operation.detail;
+      // children of this process inherit attribution
+      if (actor.type === "agent" && pk) s.procOwner.set(pk, actor.id);
+      if (actor.id !== id) upsertEdge(s, actor.id, id, "SPAWNS", e, t);
+      break;
+    }
+    case "process.exit": {
+      const pk = e.actor.process_key ?? r.id;
+      const n = s.nodes.get(`proc:${pk}`);
+      if (n) { n.status = e.operation.exit_code && e.operation.exit_code !== 0 ? "error" : "ended"; n.meta.exit_code = e.operation.exit_code ?? null; n.lastAt = t; }
+      if (actor.type === "agent" && actor.meta.root_process === pk) actor.status = "ended";
+      break;
+    }
+    case "file.open": case "file.read": case "file.write": case "file.create": case "file.rename": case "file.delete": {
+      const path = r.display || r.id;
+      const id = `file:${r.id}`;
+      const f = upsertNode(s, id, () => ({ id, type: "file", label: basename(path), sublabel: dirname(path), provider: null }), t);
+      const verb: Verb = k === "file.read" ? "READS" : k === "file.open" ? "OPENS" : k === "file.write" || k === "file.create" ? "WRITES" : "MODIFIES";
+      if (verb === "WRITES" || verb === "MODIFIES") {
+        f.meta.writes = Number(f.meta.writes ?? 0) + 1;
+        if (k === "file.delete") f.status = "ended";
+        if (actor.type === "agent") trackWrite(s, id, f.label, actor.id, t);
+      } else f.meta.reads = Number(f.meta.reads ?? 0) + 1;
+      if (e.operation.lines_added != null) f.meta.lines_added = Number(f.meta.lines_added ?? 0) + e.operation.lines_added;
+      if (e.operation.lines_removed != null) f.meta.lines_removed = Number(f.meta.lines_removed ?? 0) + e.operation.lines_removed;
+      upsertEdge(s, actor.id, id, verb, e, t);
+      break;
+    }
+    case "network.connect": case "network.close": case "network.bytes": {
+      const host = r.display || e.links?.remote_addr || r.id;
+      const id = `host:${r.id || host}`;
+      const h = upsertNode(s, id, () => ({ id, type: "host", label: host, sublabel: e.links?.remote_port ? `:${e.links.remote_port}` : undefined, provider: null }), t);
+      if (e.operation.bytes) h.meta.bytes = Number(h.meta.bytes ?? 0) + e.operation.bytes;
+      if (k !== "network.close") upsertEdge(s, actor.id, id, "CONNECTS_TO", e, t);
+      break;
+    }
+    case "tool.start": case "tool.end": case "tool.error": {
+      const name = r.display || r.id || "tool";
+      const id = `tool:${actor.id}:${r.id || name}`;
+      const n = upsertNode(s, id, () => ({ id, type: "tool", label: name, provider: actor.provider }), t);
+      if (k === "tool.start") { n.status = "running"; actor.meta.current_tool = name; }
+      if (k === "tool.end") { n.status = "ended"; if (actor.meta.current_tool === name) actor.meta.current_tool = null; }
+      if (k === "tool.error") { n.status = "error"; n.meta.errors = Number(n.meta.errors ?? 0) + 1; if (actor.meta.current_tool === name) actor.meta.current_tool = null; }
+      if (e.operation.detail) n.meta.last_detail = e.operation.detail;
+      upsertEdge(s, actor.id, id, "CALLS", e, t);
+      break;
+    }
+    case "plan.reported": case "artifact.reported": case "context.reported": {
+      const id = `artifact:${actor.id}:${r.id || k}`;
+      upsertNode(s, id, () => ({ id, type: "artifact", label: r.display || (k === "plan.reported" ? "Plan" : "Artifact"), provider: actor.provider }), t);
+      if (k === "plan.reported") actor.meta.plan = e.operation.detail ?? r.display;
+      upsertEdge(s, actor.id, id, k === "plan.reported" ? "REPORTS_PLAN" : k === "context.reported" ? "TOUCHES" : "PRODUCES", e, t);
+      break;
+    }
+    case "search.reported": case "web.visit.reported": {
+      const id = `web:${r.id || r.display}`;
+      upsertNode(s, id, () => ({ id, type: "web", label: r.display, provider: null }), t);
+      upsertEdge(s, actor.id, id, k === "search.reported" ? "SEARCHES" : "VISITS", e, t);
+      break;
+    }
+    case "git.status": case "git.diff_summary": {
+      const id = `repo:${r.id}`;
+      const n = upsertNode(s, id, () => ({ id, type: "repo", label: r.display, provider: null }), t);
+      if (e.operation.lines_added != null) n.meta.lines_added = e.operation.lines_added;
+      if (e.operation.lines_removed != null) n.meta.lines_removed = e.operation.lines_removed;
+      if (e.operation.detail) n.meta.summary = e.operation.detail;
+      if (actor.type === "agent") upsertEdge(s, actor.id, id, "OBSERVED_IN", e, t);
+      break;
+    }
+    case "usage.reported":
+      if (e.operation.detail) actor.meta.usage = e.operation.detail;
+      break;
+    case "resource.sample": {
+      const pk = e.actor.process_key;
+      const target = pk && s.nodes.get(`proc:${pk}`) ? s.nodes.get(`proc:${pk}`)! : actor;
+      if (e.operation.cpu_pct != null) target.meta.cpu_pct = e.operation.cpu_pct;
+      if (e.operation.working_set != null) target.meta.working_set = e.operation.working_set;
+      actor.count--; // resource samples are not agent activity
+      target.meta.sampled_at = t;
+      break;
+    }
+  }
+  return true;
+}
+
+function trackWrite(s: GraphState, fileId: string, label: string, agentId: string, t: number) {
+  let w = s.writers.get(fileId);
+  if (!w) { w = new Map(); s.writers.set(fileId, w); }
+  w.set(agentId, t);
+  const recent = [...w].filter(([, at]) => t - at <= CONFLICT_WINDOW_MS).map(([a]) => a);
+  if (recent.length > 1) {
+    const agents = recent.sort();
+    const existing = s.conflicts.find((c) => c.fileId === fileId && c.agents.join() === agents.join() && t - c.at <= CONFLICT_WINDOW_MS);
+    if (existing) existing.at = t;
+    else s.conflicts.push({ fileId, label, agents, at: t, windowMs: CONFLICT_WINDOW_MS });
+  }
+}
+
+export function reduce(events: XEvent[], upTo?: number): GraphState {
+  const s = emptyState();
+  const sorted = [...events].sort(compareEvents);
+  for (const e of sorted) {
+    if (upTo != null && ts(e) > upTo) break;
+    applyEvent(s, e);
+  }
+  return s;
+}
+
+// ---------------------------------------------------------------- timeline with checkpoints
+
+/** Holds an ordered event log and periodic checkpoints for O(checkpoint + delta) seeking. */
+export class Timeline {
+  events: XEvent[] = [];
+  private checkpoints: { index: number; state: GraphState }[] = [];
+  private live: GraphState = emptyState();
+  private ids = new Set<string>();
+  constructor(public checkpointEvery = 400) {}
+
+  /** Insert events (may be out of order). Returns number accepted. */
+  add(batch: XEvent[]): number {
+    let added = 0;
+    let outOfOrder = false;
+    for (const e of batch) {
+      if (this.ids.has(e.source_event_id)) continue;
+      this.ids.add(e.source_event_id);
+      const prev = this.events[this.events.length - 1];
+      if (prev && compareEvents(e, prev) < 0) outOfOrder = true;
+      this.events.push(e);
+      added++;
+    }
+    if (outOfOrder) {
+      this.events.sort(compareEvents);
+      this.rebuild();
+    } else {
+      for (let i = this.events.length - added; i < this.events.length; i++) this.step(i);
+    }
+    return added;
+  }
+
+  private rebuild() {
+    this.checkpoints = [];
+    this.live = emptyState();
+    for (let i = 0; i < this.events.length; i++) this.step(i);
+  }
+
+  private step(i: number) {
+    applyEvent(this.live, this.events[i]);
+    if ((i + 1) % this.checkpointEvery === 0) this.checkpoints.push({ index: i, state: cloneState(this.live) });
+  }
+
+  get current(): GraphState { return this.live; }
+  get start(): number { return this.events.length ? ts(this.events[0]) : 0; }
+  get end(): number { return this.events.length ? ts(this.events[this.events.length - 1]) : 0; }
+
+  /** Graph as recorded up to and including time t (deterministic). */
+  stateAt(t: number): GraphState {
+    if (t >= this.end) return this.live;
+    // find last event index with ts <= t
+    let lo = 0, hi = this.events.length - 1, idx = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (ts(this.events[mid]) <= t) { idx = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    let base: GraphState = emptyState();
+    let from = 0;
+    for (let c = this.checkpoints.length - 1; c >= 0; c--) {
+      if (this.checkpoints[c].index <= idx) { base = cloneState(this.checkpoints[c].state); from = this.checkpoints[c].index + 1; break; }
+    }
+    for (let i = from; i <= idx; i++) applyEvent(base, this.events[i]);
+    return base;
+  }
+
+  eventsBetween(a: number, b: number): XEvent[] {
+    return this.events.filter((e) => { const x = ts(e); return x > a && x <= b; });
+  }
+}
+
+// ---------------------------------------------------------------- projection + layout
+
+export interface Filters {
+  providers?: Set<string>; // agent node ids hidden if provider not in set; "unattributed" key for unattributed
+  hiddenTypes?: Set<NodeType>;
+  minConfidence?: Confidence;
+  search?: string;
+  maxNodes?: number;
+  collapseThreshold?: number; // files per directory before collapsing
+  expanded?: Set<string>; // directory ids expanded
+}
+
+export interface LaidNode extends GNode { x: number; y: number; r: number; column: number; collapsed?: boolean }
+export interface Projection { nodes: LaidNode[]; edges: GEdge[]; hidden: number; width: number; height: number }
+
+const COLUMN: Record<NodeType, number> = {
+  agent: 0, unattributed: 0, process: 1, tool: 1, artifact: 1, file: 2, directory: 2, repo: 2, host: 3, web: 3,
+};
+
+const CONF_RANK: Record<Confidence, number> = { exact: 0, probable: 1, ambiguous: 2, unknown: 3 };
+
+/** Filter, collapse and lay out deterministically: same state + filters -> same positions. */
+export function project(s: GraphState, f: Filters = {}): Projection {
+  const max = f.maxNodes ?? 400;
+  const collapseAt = f.collapseThreshold ?? 12;
+  const q = f.search?.trim().toLowerCase();
+  const actorsVisible = (id: string, n: GNode) => {
+    if (!f.providers) return true;
+    if (n.type === "unattributed") return f.providers.has("unattributed");
+    return f.providers.has(id);
+  };
+  let edges = [...s.edges.values()].filter((e) => {
+    if (f.minConfidence && CONF_RANK[e.confidence] > CONF_RANK[f.minConfidence]) return false;
+    const from = s.nodes.get(e.from);
+    if (from && (from.type === "agent" || from.type === "unattributed") && !actorsVisible(from.id, from)) return false;
+    return true;
+  });
+  const used = new Set<string>();
+  for (const e of edges) { used.add(e.from); used.add(e.to); }
+  let nodes = [...s.nodes.values()].filter((n) => {
+    if (f.hiddenTypes?.has(n.type)) return false;
+    if (n.type === "agent" || n.type === "unattributed") return actorsVisible(n.id, n);
+    return used.has(n.id);
+  });
+
+  // collapse large directories
+  const byDir = new Map<string, GNode[]>();
+  for (const n of nodes) if (n.type === "file") {
+    const d = n.sublabel ?? "";
+    if (!byDir.has(d)) byDir.set(d, []);
+    byDir.get(d)!.push(n);
+  }
+  const remap = new Map<string, string>();
+  const dirNodes: GNode[] = [];
+  for (const [dir, files] of byDir) {
+    const did = `dir:${dir}`;
+    if (files.length > collapseAt && !f.expanded?.has(did)) {
+      const firstAt = Math.min(...files.map((x) => x.firstAt));
+      const lastAt = Math.max(...files.map((x) => x.lastAt));
+      dirNodes.push({ id: did, type: "directory", label: (dir.split("/").pop() || dir || "/") + "/", sublabel: dir, provider: null, firstAt, lastAt, count: files.reduce((a, b) => a + b.count, 0), meta: { files: files.length }, children: files.length });
+      for (const x of files) remap.set(x.id, did);
+    }
+  }
+  if (remap.size) {
+    nodes = nodes.filter((n) => !remap.has(n.id)).concat(dirNodes);
+    const merged = new Map<string, GEdge>();
+    for (const e of edges) {
+      const to = remap.get(e.to) ?? e.to;
+      const from = remap.get(e.from) ?? e.from;
+      const id = `${from}|${e.verb}|${to}`;
+      const m = merged.get(id);
+      if (!m) merged.set(id, { ...e, id, from, to, evidence: [...e.evidence] });
+      else { m.count += e.count; m.firstAt = Math.min(m.firstAt, e.firstAt); m.lastAt = Math.max(m.lastAt, e.lastAt); m.evidence = m.evidence.concat(e.evidence).slice(-MAX_EVIDENCE); if (CONF_RANK[e.confidence] > CONF_RANK[m.confidence]) m.confidence = e.confidence; }
+    }
+    edges = [...merged.values()];
+  }
+
+  if (q) {
+    const match = new Set(nodes.filter((n) => n.label.toLowerCase().includes(q) || (n.sublabel ?? "").toLowerCase().includes(q)).map((n) => n.id));
+    for (const e of edges) { if (match.has(e.to)) match.add(e.from); }
+    nodes = nodes.filter((n) => match.has(n.id) || n.type === "agent");
+  }
+
+  let hidden = 0;
+  if (nodes.length > max) {
+    const keep = nodes.filter((n) => n.type === "agent" || n.type === "unattributed");
+    const rest = nodes.filter((n) => n.type !== "agent" && n.type !== "unattributed").sort((a, b) => b.lastAt - a.lastAt || b.count - a.count || (a.id < b.id ? -1 : 1));
+    hidden = nodes.length - max;
+    nodes = keep.concat(rest.slice(0, max - keep.length));
+  }
+  const ids = new Set(nodes.map((n) => n.id));
+  edges = edges.filter((e) => ids.has(e.from) && ids.has(e.to));
+
+  // layered layout
+  const cols: GNode[][] = [[], [], [], []];
+  for (const n of nodes) cols[COLUMN[n.type]].push(n);
+  const orderKey = (n: GNode) => `${n.type === "unattributed" ? "z" : "a"}|${n.sublabel ?? ""}|${n.label}|${n.id}`;
+  // Column 0 sorted by provider/session; others by barycenter of parents for readable flow
+  cols[0].sort((a, b) => (orderKey(a) < orderKey(b) ? -1 : 1));
+  const pos = new Map<string, number>();
+  cols[0].forEach((n, i) => pos.set(n.id, i / Math.max(1, cols[0].length - 1 || 1)));
+  const parents = new Map<string, string[]>();
+  for (const e of edges) { if (!parents.has(e.to)) parents.set(e.to, []); parents.get(e.to)!.push(e.from); }
+  for (let c = 1; c < 4; c++) {
+    const bary = (n: GNode) => {
+      const ps = (parents.get(n.id) ?? []).map((p) => pos.get(p)).filter((x): x is number => x != null);
+      return ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : 0.5;
+    };
+    const scored = cols[c].map((n) => ({ n, b: bary(n), k: orderKey(n) }));
+    scored.sort((a, b) => a.b - b.b || (a.k < b.k ? -1 : 1));
+    cols[c] = scored.map((x) => x.n);
+    cols[c].forEach((n, i) => pos.set(n.id, cols[c].length > 1 ? i / (cols[c].length - 1) : 0.5));
+  }
+  const colX = [0, 340, 700, 1060];
+  const rowH = [120, 44, 34, 40];
+  const maxRows = Math.max(...cols.map((c, i) => c.length * rowH[i]));
+  const height = Math.max(520, maxRows + 120);
+  const laid: LaidNode[] = [];
+  cols.forEach((col, ci) => {
+    const span = col.length * rowH[ci];
+    const top = (height - span) / 2 + rowH[ci] / 2;
+    col.forEach((n, i) => {
+      const r = n.type === "agent" || n.type === "unattributed" ? 26 : n.type === "directory" ? 13 : n.type === "process" || n.type === "tool" ? 9 : 7;
+      laid.push({ ...n, x: colX[ci], y: top + i * rowH[ci], r, column: ci, collapsed: n.type === "directory" });
+    });
+  });
+  return { nodes: laid, edges, hidden, width: 1160, height };
+}
+
+// ---------------------------------------------------------------- lanes & comparison
+
+export interface LaneSegment { start: number; end: number; kind: string; eventId: string; status: string }
+export interface Lane { id: string; label: string; provider: Provider | null; segments: LaneSegment[]; parent?: string }
+
+export function buildLanes(events: XEvent[], upTo = Infinity): Lane[] {
+  const lanes = new Map<string, Lane>();
+  const procOwner = new Map<string, string>();
+  for (const e of [...events].sort(compareEvents)) {
+    const t = ts(e);
+    if (t > upTo) break;
+    if (e.kind === "resource.sample" || e.kind === "adapter.status") continue;
+    let id = e.actor.provider && e.actor.provider !== "unknown" ? `agent:${e.actor.provider}:${e.actor.session_id ?? e.actor.process_key ?? "default"}` : "unattributed";
+    if (id === "unattributed" && e.actor.process_key && procOwner.has(e.actor.process_key)) id = procOwner.get(e.actor.process_key)!;
+    if (e.kind === "process.start" && id !== "unattributed" && e.actor.process_key) procOwner.set(e.actor.process_key, id);
+    if (e.kind === "capture.gap") id = "__gaps";
+    let lane = lanes.get(id);
+    if (!lane) {
+      lane = { id, label: id === "unattributed" ? "Unattributed" : id === "__gaps" ? "Capture gaps" : `${providerLabel(e.actor.provider)}${e.actor.session_id ? " · " + e.actor.session_id.slice(0, 6) : ""}`, provider: e.actor.provider, segments: [] };
+      lanes.set(id, lane);
+    }
+    lane.segments.push({ start: t, end: t + (e.operation.duration_ms ?? 0), kind: e.kind, eventId: e.event_id, status: e.operation.status });
+  }
+  return [...lanes.values()].sort((a, b) => (a.id === "__gaps" ? 1 : b.id === "__gaps" ? -1 : a.id === "unattributed" ? 1 : b.id === "unattributed" ? -1 : a.label < b.label ? -1 : 1));
+}
+
+export interface SessionStats {
+  id: string; label: string; elapsedMs: number; events: number; reads: number; writes: number; commands: number;
+  toolErrors: number; hosts: number; files: string[]; linesAdded: number; linesRemoved: number;
+}
+
+export function sessionStats(s: GraphState): SessionStats[] {
+  const out: SessionStats[] = [];
+  for (const n of s.nodes.values()) {
+    if (n.type !== "agent" && n.type !== "unattributed") continue;
+    const st: SessionStats = { id: n.id, label: n.label + (n.sessionId ? ` · ${n.sessionId.slice(0, 6)}` : ""), elapsedMs: n.lastAt - n.firstAt, events: n.count, reads: 0, writes: 0, commands: 0, toolErrors: 0, hosts: 0, files: [], linesAdded: 0, linesRemoved: 0 };
+    const files = new Set<string>();
+    for (const e of s.edges.values()) {
+      if (e.from !== n.id) continue;
+      if (e.verb === "READS" || e.verb === "OPENS") { st.reads += e.count; files.add(e.to); }
+      if (e.verb === "WRITES" || e.verb === "MODIFIES") { st.writes += e.count; files.add(e.to); }
+      if (e.verb === "SPAWNS" || e.verb === "CALLS") st.commands += e.count;
+      if (e.verb === "CONNECTS_TO") st.hosts++;
+      const target = s.nodes.get(e.to);
+      if (target?.type === "tool") st.toolErrors += Number(target.meta.errors ?? 0);
+    }
+    for (const f of files) {
+      const fn = s.nodes.get(f);
+      if (fn) { st.linesAdded += Number(fn.meta.lines_added ?? 0); st.linesRemoved += Number(fn.meta.lines_removed ?? 0); }
+    }
+    st.files = [...files].map((f) => s.nodes.get(f)?.label ?? f).sort();
+    out.push(st);
+  }
+  return out.sort((a, b) => (a.label < b.label ? -1 : 1));
+}
+
+export interface GraphDiff { addedNodes: string[]; removedNodes: string[]; addedEdges: string[]; removedEdges: string[]; changedEdges: { id: string; before: number; after: number }[] }
+
+/** Compare two graph states (sessions, timestamps or versions). */
+export function diffStates(a: GraphState, b: GraphState): GraphDiff {
+  const addedNodes = [...b.nodes.keys()].filter((k) => !a.nodes.has(k)).sort();
+  const removedNodes = [...a.nodes.keys()].filter((k) => !b.nodes.has(k)).sort();
+  const addedEdges = [...b.edges.keys()].filter((k) => !a.edges.has(k)).sort();
+  const removedEdges = [...a.edges.keys()].filter((k) => !b.edges.has(k)).sort();
+  const changedEdges = [...b.edges.values()].filter((e) => a.edges.has(e.id) && a.edges.get(e.id)!.count !== e.count).map((e) => ({ id: e.id, before: a.edges.get(e.id)!.count, after: e.count }));
+  return { addedNodes, removedNodes, addedEdges, removedEdges, changedEdges };
+}
+
+/** Stable fingerprint of a state for determinism tests. */
+export function fingerprint(s: GraphState): string {
+  const n = [...s.nodes.values()].map((x) => `${x.id}:${x.count}:${x.status ?? ""}`).sort().join(",");
+  const e = [...s.edges.values()].map((x) => `${x.id}:${x.count}:${x.confidence}`).sort().join(",");
+  return `${s.eventCount}|${n}|${e}|${s.conflicts.length}|${s.gaps.length}`;
+}
