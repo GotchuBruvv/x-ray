@@ -20,6 +20,8 @@ extraResources:
     to: browser-extension
   - from: src/icons/NOTICE.txt
     to: THIRD_PARTY_ICONS.txt
+  - from: dist-phone
+    to: phone
   - from: dist-adapters/codex
     to: adapters/codex
   - from: ../../adapters/claude-code/xray-hook.mjs

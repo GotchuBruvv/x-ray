@@ -1,5 +1,8 @@
 import { EventEmitter } from "node:events";
 import { WebSocketServer, WebSocket } from "ws";
+import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join } from "node:path";
 import { parseEvent, MAX_EVENT_BYTES, type XEvent } from "@xray/schema";
 import {
   Channel,
@@ -14,12 +17,21 @@ import {
   type Status,
   type Notice,
 } from "./protocol";
+import { Parts, RELAY, Room } from "./relay";
 import { MemoryTrustedDeviceStore, type TrustedDeviceStore } from "./store";
 export * from "./protocol";
 export * from "./store";
+export { RELAY, Room, Parts, relaySocket } from "./relay";
 
 type Query = Extract<Request, { t: "snapshot_request" | "replay_request" }>;
 export type RemoteServerOptions = {
+  /** a room on the relay, for phones that are not on this network */
+  room?: string;
+  relay?: typeof RELAY;
+  /** address of the phone app on the internet, used for the QR code when there is a room */
+  site?: string;
+  /** folder of the phone app to hand out over plain HTTP on the same port */
+  web?: string;
   keys: Keys;
   host?: string;
   advertiseHost?: string;
@@ -88,8 +100,58 @@ export type PairRequest = {
   fingerprint: string;
   pk: string;
 };
+const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".ttf": "font/ttf", ".ico": "image/x-icon" };
+
+/** Hands out the phone app and nothing else: only plain file names below its own folder, only for reading. */
+async function servePhone(dir: string | undefined, q: IncomingMessage, a: ServerResponse) {
+  const no = (code: number) => { a.writeHead(code, { "content-type": "text/plain", "x-content-type-options": "nosniff" }); a.end(); };
+  if (!dir) return no(404);
+  if (q.method !== "GET" && q.method !== "HEAD") return no(405);
+  let path: string;
+  try { path = decodeURIComponent((q.url ?? "/").split("?")[0]); } catch { return no(400); }
+  if (path === "/") { a.writeHead(302, { location: "/phone/" }); return void a.end(); }
+  if (!path.startsWith("/phone/")) return no(404);
+  path = path.slice(6);
+  if (path === "/") path = "/index.html";
+  const parts = path.split("/").slice(1), type = TYPES[extname(path).toLowerCase()];
+  if (!type || parts.length > 20 || !parts.every((x) => /^[\w@+][\w@+. -]*$/.test(x))) return no(404);
+  try {
+    const body = await readFile(join(dir, ...parts));
+    a.writeHead(200, { "content-type": type, "content-length": body.length, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY",
+      "cache-control": /\.(js|ttf|png)$/.test(path) ? "public, max-age=86400" : "no-cache",
+      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src ws: 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
+    a.end(q.method === "HEAD" ? undefined : body);
+  } catch { no(404); }
+}
+
+/** A phone that came in through the relay, in the shape of a socket so that the same checks apply to it. */
+class FarSocket extends EventEmitter {
+  readyState: number = WebSocket.OPEN;
+  readonly bufferedAmount = 0;
+  private parts = new Parts();
+  constructor(private c: string, private room: Room, private gone: () => void) { super(); }
+  take(n: { x?: 1; k?: 1 | 2; d?: string }) {
+    if (n.x) return this.end();
+    if (n.k === 2) return void this.emit("pong");
+    if (n.d === undefined) return;
+    const text = this.parts.add(n as Parameters<Parts["add"]>[0]);
+    if (text === null || (text?.length ?? 0) > 256 * 1024) return this.terminate();
+    if (text !== undefined) this.emit("message", text, false);
+  }
+  send(text: string, done?: (err?: Error) => void) { this.room.text(this.c, text); if (done) setTimeout(done, 40); } // big answers go out page by page
+  ping() { this.room.note({ c: this.c, k: 1 }); }
+  close() { this.terminate(); }
+  terminate() { if (this.readyState === WebSocket.OPEN) this.room.note({ c: this.c, x: 1 }); this.end(); }
+  end() { if (this.readyState !== WebSocket.OPEN) return; this.readyState = WebSocket.CLOSED; this.gone(); this.emit("close"); }
+}
+
 export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   private server?: WebSocketServer;
+  private http?: HttpServer;
+  private room?: Room;
+  private far = new Map<string, FarSocket>();
+  /** whether the relay can be reached right now */
+  get away() { return this.room?.joined ?? false; }
   private timer?: NodeJS.Timeout;
   private store: TrustedDeviceStore;
   private offer?: Offer;
@@ -104,18 +166,40 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   }
   async start() {
     if (this.server) throw Error("already started");
+    const http = (this.http = createServer((q, a) => servePhone(this.options.web, q, a)));
+    http.headersTimeout = http.requestTimeout = 10_000;
+    http.maxConnections = 64;
     const s = (this.server = new WebSocketServer({
-      host: this.options.host ?? "0.0.0.0",
-      port: this.options.port ?? 0,
+      server: http,
       path: "/xray",
       maxPayload: 256 * 1024,
       perMessageDeflate: false,
     }));
+    s.on("error", () => {}); // listening problems are reported below
     s.on("connection", (ws) => this.accept(ws));
-    await new Promise<void>((resolve, reject) => {
-      s.once("error", reject);
-      s.once("listening", resolve);
-    });
+    const listen = (port: number) =>
+      new Promise<void>((resolve, reject) => {
+        http.once("error", reject);
+        http.listen(port, this.options.host ?? "0.0.0.0", () => { http.off("error", reject); resolve(); });
+      });
+    // The same port every time keeps a phone's home screen icon working. Any free one will do when it is taken.
+    try { await listen(this.options.port ?? 0); }
+    catch (e) { if (!this.options.port || (e as NodeJS.ErrnoException).code !== "EADDRINUSE") { this.server = this.http = undefined; throw e; } await listen(0); }
+    http.on("error", () => {});
+    if (this.options.room) {
+      const room = (this.room = new Room(this.options.room, "pc", (url) => new WebSocket(url) as unknown as globalThis.WebSocket, true, this.options.relay));
+      room.onLost = () => { for (const f of [...this.far.values()]) f.end(); };
+      room.onNote = (n) => {
+        const f = this.far.get(n.c);
+        if (n.o && !f) {
+          if (this.far.size >= 5) return room.note({ c: n.c, x: 1 });
+          const socket = new FarSocket(n.c, room, () => this.far.delete(n.c));
+          this.far.set(n.c, socket);
+          this.accept(socket as unknown as WebSocket);
+        } else f?.take(n);
+      };
+      room.start();
+    }
     this.timer = setInterval(() => {
       if (this.queue.length) {
         const batch = chunks(this.queue).next().value!;
@@ -127,6 +211,9 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   async stop() {
     clearInterval(this.timer);
     this.offer = undefined;
+    for (const f of [...this.far.values()]) f.terminate();
+    this.room?.stop();
+    this.room = undefined;
     this.pending.clear();
     this.peers.clear();
     this.history = [];
@@ -136,10 +223,12 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     if (!s) return;
     for (const ws of s.clients) ws.terminate();
     await new Promise<void>((resolve) => s.close(() => resolve()));
-    this.server = undefined;
+    this.http?.closeAllConnections();
+    await new Promise<void>((resolve) => this.http ? this.http.close(() => resolve()) : resolve());
+    this.server = this.http = undefined;
   }
   createPairingOffer() {
-    const addr = this.server?.address();
+    const addr = this.http?.address();
     const host = this.options.advertiseHost ?? this.options.host;
     if (
       !addr ||
@@ -157,9 +246,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       expires: Date.now() + 120000,
     };
     this.offer = { ...offer };
-    return {
-      offer,
-      qrPayload:
+    const link =
         "xray://pair?h=" +
         host +
         "&p=" +
@@ -169,8 +256,10 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
         "&c=" +
         offer.code +
         "&e=" +
-        offer.expires,
-    };
+        offer.expires +
+        (this.options.room ? "&r=" + this.options.room : "");
+    // Everything after # stays on the phone: browsers never send it over the network.
+    return { offer, qrPayload: link, webLink: this.options.room && this.options.site ? `${this.options.site}#${link}` : this.options.web ? `http://${host}:${addr.port}/phone/#${link}` : null };
   }
   approve(id: string) {
     this.pending.get(id)?.(true);

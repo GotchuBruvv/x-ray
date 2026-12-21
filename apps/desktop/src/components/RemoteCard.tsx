@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, hasBridge, type PairRequest, type RemoteDevice, type RemoteOffer } from "../lib/api";
 
-export function RemoteCard({ enabled }: { enabled: boolean }) {
+export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?: boolean }) {
   const [devices, setDevices] = useState<RemoteDevice[]>([]);
   const [offer, setOffer] = useState<RemoteOffer | null>(null);
   const [request, setRequest] = useState<PairRequest | null>(null);
@@ -64,19 +64,21 @@ export function RemoteCard({ enabled }: { enabled: boolean }) {
   return (
     <div className="card remote-card">
       <div className="row">
-        <h3>Remote companion</h3>
-        <button className="btn small" role="switch" aria-label="Remote companion" aria-checked={enabled}
+        <h3>Your phone</h3>
+        <button className="btn small" role="switch" aria-label="Your phone" aria-checked={enabled}
           disabled={busy || !hasBridge} onClick={() => run(() => api.remoteEnable(!enabled))}>
           <span className={"dot " + (enabled ? "live" : "")} />{enabled ? "On" : "Off"}
         </button>
       </div>
-      <div className="note">Share read-only live activity and resource usage over your LAN only. The link is end-to-end encrypted. You approve each phone before it can connect.</div>
+      <div className="note">Watch your agents from your phone. It can only look, never control. You approve each phone, and everything is encrypted between your phone and this computer.</div>
+      {enabled && <label className="filter-row" style={{ position: "relative", padding: "10px 0 0", justifyContent: "flex-start", gap: 10 }}><input type="checkbox" className="sr-only" checked={away} disabled={busy} onChange={(e) => { const on = e.target.checked; void run(() => api.remoteAway(on)); }} /><span className={"check " + (away ? "on" : "")} aria-hidden="true" />Away from home too</label>}
+      {enabled && <div className="note">{away ? "Phones can connect over the internet. The messages pass through X-RAY’s relay, which can’t read them and keeps none. Phones you paired before turning this on must be paired once more." : "Only on this Wi-Fi. Use it on a network you trust."}</div>}
       {enabled && <button className="btn small" disabled={busy || devices.length >= 5} onClick={() => run(async () => {
         setCopy("Copy link");
         setSeconds(120);
         setOffer(await api.remoteOffer());
       })}>Pair a phone</button>}
-      {(enabled || devices.length > 0) && <div className="note">Trusted devices ({devices.length}/5)</div>}
+      {(enabled || devices.length > 0) && <div className="note">Phones ({devices.length}/5)</div>}
       {devices.map(device => <div className="row" key={device.id}>
         <span>{device.deviceName} <span className="mono muted">{device.id.slice(0, 8)}</span></span>
         <button className="btn small danger" disabled={busy} onClick={() => run(async () => {
@@ -93,7 +95,7 @@ export function RemoteCard({ enabled }: { enabled: boolean }) {
           <div className="remote-code">{request.fingerprint}</div>
           Confirm the same code is shown on the phone. Reject if it differs.
         </div> : <>
-          <div className="muted">Scan with the companion app on the same network.</div>
+          <div className="muted">Point your phone’s camera at this. It opens in the browser, with nothing to install. To keep it, choose “Add to Home Screen” in the browser’s menu.</div>
           <img width="244" height="244" alt="Phone pairing QR code" src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(offer.qrSvg)} />
           <div className="plan">{offer.qrPayload}</div>
         </>}

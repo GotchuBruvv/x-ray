@@ -1,5 +1,9 @@
-import { app } from "electron";
+import { app, net } from "electron";
+import { readFile } from "node:fs/promises";
+import { isOurs } from "./updateKey.ts";
 import { autoUpdater } from "electron-updater";
+
+const SIGNATURES = "https://github.com/GotchuBruvv/x-ray/releases/download";
 
 export interface UpdateInfo { state: "idle" | "checking" | "current" | "available" | "downloading" | "ready" | "error"; version: string; percent: number; checkedAt: number; problem: string }
 
@@ -19,8 +23,16 @@ export class Updates {
     autoUpdater.on("update-available", (u) => this.set({ state: "available", version: u.version, checkedAt: Date.now(), problem: "" }));
     autoUpdater.on("update-not-available", () => this.set({ state: "current", version: "", checkedAt: Date.now(), problem: "" }));
     autoUpdater.on("download-progress", (p) => { const percent = Math.round(p.percent); if (percent !== this.info.percent) this.set({ percent }); });
-    autoUpdater.on("update-downloaded", () => this.set({ state: "ready", percent: 100 }));
+    autoUpdater.on("update-downloaded", (u) => void this.verify(u.version, u.downloadedFile));
     autoUpdater.on("error", () => { if (this.info.state !== "idle") this.set({ state: "error", problem: this.info.state === "downloading" ? "The download did not finish. Try again." : "Could not reach GitHub. Try again later." }); });
+  }
+
+  private async verify(version: string, file: string) {
+    const ok = await (async () => {
+      const r = await net.fetch(`${SIGNATURES}/v${version}/X-RAY-${version}-win-x64.exe.sig`);
+      return r.ok && isOurs(await readFile(file), version, (await r.text()).slice(0, 500));
+    })().catch(() => false);
+    this.set(ok ? { state: "ready", percent: 100 } : { state: "error", version: "", problem: "That update could not be confirmed as X-RAY\u2019s own, so it was not installed. You can get it from the website instead." });
   }
 
   private set(x: Partial<UpdateInfo>) { this.info = { ...this.info, ...x }; this.changed(); }

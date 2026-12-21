@@ -139,7 +139,7 @@ export async function readUsage(opts: { since: number; claudeDir?: string; codex
         }
         return;
       }
-      if (!stat.isFile() || stat.mtimeMs < since) return;
+      if (!stat.isFile() || stat.mtimeMs < (provider === "codex" ? Math.min(since, now - 8 * 864e5) : since)) return;
       const key = hash(provider, path, stat.size, stat.mtimeMs, since);
       let file = cache.get(key);
       if (!file) {

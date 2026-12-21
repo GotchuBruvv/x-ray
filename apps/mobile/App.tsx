@@ -13,11 +13,18 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Secure from "expo-secure-store";
 import { useFonts } from "expo-font";
+
+/** Where the pairing is kept: the phone's own key store in the app, this browser's storage in the web version. */
+const keep = Platform.OS !== "web" ? {
+  get: () => Secure.getItemAsync(storage), clear: () => Secure.deleteItemAsync(storage),
+  set: (v: string) => Secure.setItemAsync(storage, v, { keychainAccessible: Secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY }),
+} : { get: async () => localStorage.getItem(storage), set: async (v: string) => localStorage.setItem(storage, v), clear: async () => localStorage.removeItem(storage) };
 import { BigShoulders_300Light } from "@expo-google-fonts/big-shoulders/300Light";
 import { GeistMono_400Regular } from "@expo-google-fonts/geist-mono/400Regular";
 import {
   RemoteClient,
   parseOffer,
+  isRoom,
   keyPair,
   encode,
   decode,
@@ -92,6 +99,7 @@ function isValidSaved(value: unknown): value is Saved {
       t.port > 0 &&
       t.port <= 65535 &&
       typeof t.pk === "string" &&
+      (t.room === undefined || isRoom(t.room)) &&
       typeof v.secret === "string",
   );
 }
@@ -106,7 +114,7 @@ export default function App() {
   const [permission, ask] = useCameraPermissions();
   const [notice, setNotice] = useState<NoticeBanner | null>(null),
     [connState, setConnState] = useState<ConnState>(
-      native ? "restoring" : "offline",
+      "restoring",
     ),
     [loadingSnapshot, setLoadingSnapshot] = useState(false),
     [fp, compare] = useState(""),
@@ -118,6 +126,7 @@ export default function App() {
     [status, setStatus] = useState<Status>();
   const current = useRef<RemoteClient | null>(null);
   const scanLock = useRef(false);
+  const again = useRef<{ timer?: ReturnType<typeof setTimeout>; wait: number }>({ wait: 2000 });
 
   const online = connState === "connected";
   const busy =
@@ -126,6 +135,7 @@ export default function App() {
     connState === "awaiting_approval";
 
   function stop(nextState: ConnState = "offline") {
+    clearTimeout(again.current.timer);
     const c = current.current;
     current.current = null;
     c?.close();
@@ -137,7 +147,18 @@ export default function App() {
     scanLock.current = false;
   }
 
-  function connect(data: Saved, code?: string) {
+  // A secure page may only use the relay; the page that the computer hands out itself, only the local network.
+  const ways = (data: Saved): ("local" | "relay")[] =>
+    native ? (data.target.room ? ["local", "relay"] : ["local"]) : location.protocol === "https:" ? ["relay"] : ["local"];
+
+  function connect(data: Saved, code?: string, way = 0) {
+    clearTimeout(again.current.timer);
+    const reach = ways(data)[way] ?? "local";
+    if (reach === "relay" && !data.target.room) {
+      stop("error");
+      setNotice({ tone: "error", title: "AWAY FROM HOME IS OFF", body: "In X-RAY on your computer, open Settings, Your phone, turn on Away from home, and pair again." });
+      return;
+    }
     stop("connecting");
     if (!localAddress(data.target.host)) {
       setConnState("error");
@@ -152,6 +173,8 @@ export default function App() {
     try {
       client = new RemoteClient(
         keyPair.fromSecretKey(decode(data.secret, 32)),
+        undefined,
+        reach,
       );
     } catch {
       setConnState("error");
@@ -169,14 +192,24 @@ export default function App() {
         : {
             tone: "info",
             title: "CONNECTING",
-            body: `Reaching ${data.target.host}:${data.target.port} over your local network…`,
+            body: reach === "relay" ? "Reaching your computer over the internet…" : "Reaching your computer over this Wi-Fi…",
           },
     );
     let pages: XEvent[] = [];
     let incoming: XEvent[] | undefined = [];
+    let heard = false;
+    const next = way + 1 < ways(data).length;
+    // Not at home: the local address then never answers, so do not wait for the phone to give up on it.
+    const slow = next ? setTimeout(() => { if (!heard && current.current === client) client.close(); }, 3500) : undefined;
     client.onClose = () => {
+      clearTimeout(slow);
       if (current.current === client) {
         current.current = null;
+        if (!heard && next) return connect(data, code, way + 1);
+        if (!code) {
+          again.current.timer = setTimeout(() => { if (!current.current) connect(data); }, again.current.wait);
+          again.current.wait = Math.min(again.current.wait * 2, 60_000);
+        }
         setConnState("offline");
         setLoadingSnapshot(false);
         compare("");
@@ -186,19 +219,19 @@ export default function App() {
           tone: "error",
           title: code ? "PAIRING DISCONNECTED" : "DISCONNECTED",
           body: code
-            ? "Pairing was rejected, expired, or blocked on the LAN. Generate a new code on desktop."
-            : "Connection closed. Verify X-RAY Desktop is running, this phone is still approved, and both devices share a network.",
+            ? "Pairing was rejected or expired. Make a new code on your computer."
+            : "Trying again by itself. X-RAY must be open on your computer, with Your phone turned on in Settings.",
         });
       }
     };
     client.onMessage = (m) => {
       if (current.current !== client) return;
+      heard = true;
+      again.current.wait = 2000;
       switch (m.t) {
         case "hello":
-          if (code && native) {
-            Secure.setItemAsync(storage, JSON.stringify(data), {
-              keychainAccessible: Secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-            }).catch(() =>
+          if (code) {
+            keep.set(JSON.stringify(data)).catch(() =>
               setNotice({
                 tone: "warn",
                 title: "TEMPORARY SESSION",
@@ -288,8 +321,11 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    if (native) {
-      Secure.getItemAsync(storage)
+    // a link scanned with the phone's camera arrives behind the #; it is used once and taken out of the address
+    const opened = !native && location.hash.startsWith("#xray://") ? location.hash.slice(1) : "";
+    if (opened) { history.replaceState(null, "", location.pathname); setTimeout(() => active && pair(opened), 0); }
+    else {
+      keep.get()
         .then((value) => {
           if (!active || current.current) return;
           if (!value) {
@@ -340,10 +376,10 @@ export default function App() {
     scanLock.current = true;
     camera(false);
     try {
-      const { host, port, pk, code } = parseOffer(trimmed);
+      const { host, port, pk, code, room } = parseOffer(trimmed);
       input("");
       connect(
-        { target: { host, port, pk }, secret: encode(keyPair().secretKey) },
+        { target: { host, port, pk, ...(room ? { room } : {}) }, secret: encode(keyPair().secretKey) },
         code,
       );
     } catch {
@@ -367,7 +403,7 @@ export default function App() {
     notify([]);
     setStatus(undefined);
     try {
-      if (native) await Secure.deleteItemAsync(storage);
+      await keep.clear();
       save(undefined);
       select("Live");
     } catch {

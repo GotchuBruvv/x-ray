@@ -1,28 +1,31 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { agentsIn, brief, checkPlan, leadCommand, parseProgress, PcModel, progressPath, readProgress, startProgress, type BuildPlan, type Snapshot } from "@xray/engine";
-import { findProgram } from "../apps/desktop/electron/terminals";
+import { agentsIn, brief, checkPlan, lastPlan, leadCommand, parseProgress, PcModel, progressPath, readProgress, startProgress, type BuildPlan, type Snapshot } from "@xray/engine";
+import { findProgram, plainText, SPENT } from "../apps/desktop/electron/terminals";
+import { isOurs } from "../apps/desktop/electron/updateKey";
 import { layPc } from "../apps/desktop/src/components/PcMap";
 
 const top = mkdtempSync(join(tmpdir(), "xray-build-"));
 afterAll(() => rmSync(top, { recursive: true, force: true }));
-const plan = (x: Partial<BuildPlan> = {}): BuildPlan => ({ folder: "C:/p", goal: "Make a clock", goals: ["It ticks"], lead: { agent: "claude-code", model: "opus", effort: "high" }, workers: [{ agent: "codex", model: "gpt-6.3-astra", job: "build" }, { agent: "antigravity", model: "", job: "check" }], atOnce: 2, crossCheck: true, branch: true, freedom: "edits", ...x });
-const none = { claudeSettings: null, codexWrapper: null };
+const plan = (x: Partial<BuildPlan> = {}): BuildPlan => ({ folder: "C:/p", goal: "Make a clock", goals: ["It ticks"], tasks: ["Pick a font"], resume: false, lead: { agent: "claude-code", model: "opus", effort: "high" }, workers: [{ agent: "codex", model: "gpt-6.3-astra", job: "build" }, { agent: "antigravity", model: "", job: "check" }], atOnce: 2, crossCheck: true, branch: true, freedom: "edits", ...x });
+const none = { claudeSettings: null, codexWrapper: null, programs: {} };
 
 describe("build plan", () => {
   it("accepts a good plan and refuses what could change the command", () => {
     expect(checkPlan(plan())).toEqual(plan());
-    expect(checkPlan({ ...plan(), goals: undefined }).goals).toEqual([]);
+    expect(checkPlan({ ...plan(), goals: undefined, tasks: undefined })).toMatchObject({ goals: [], tasks: [] });
     for (const bad of [{}, null, plan({ goal: "  " }), plan({ lead: { agent: "bash" as never, model: "", effort: "" } }), plan({ lead: { agent: "codex", model: "x; del *", effort: "" } }), plan({ lead: { agent: "codex", model: "--yolo", effort: "" } }),
       plan({ workers: [{ agent: "codex", model: '"&calc', job: "any" }] }), plan({ atOnce: 99 }), plan({ freedom: "everything" as never }), plan({ goals: ["x".repeat(500)] })]) expect(() => checkPlan(bad)).toThrow();
   });
 
   it("tells the lead who may help, how to start them, and what stays off limits", () => {
-    const text = brief(plan(), { claudeSettings: null, codexWrapper: "C:\\X RAY\\xray-codex.mjs" });
+    const text = brief(plan(), { claudeSettings: null, codexWrapper: "C:\\X RAY\\xray-codex.mjs", programs: { node: ["C:\\Program Files\\node.exe"], agy: ["C:\\a\\agy.exe"] } });
     expect(text).toContain("G1. It ticks");
-    expect(text).toContain('node "C:/X RAY/xray-codex.mjs" exec --skip-git-repo-check --sandbox workspace-write -c approval_policy="never" -m gpt-6.3-astra');
+    expect(text).toContain('"C:/a/agy.exe" -p "<task>"');
+    expect(text).toContain('"C:/Program Files/node.exe" "C:/X RAY/xray-codex.mjs" exec --skip-git-repo-check --sandbox workspace-write -c approval_policy="never" -m gpt-6.3-astra');
     expect(text).toContain("have a different AI than the one that wrote it review it");
     expect(text).toMatch(/Do not push, publish, deploy/);
     expect(brief(plan({ workers: [] }), none)).not.toContain("YOUR WORKERS");
@@ -45,7 +48,24 @@ describe("progress file", () => {
     const dir = join(top, "a"); mkdirSync(dir);
     startProgress(dir, ["One", "Two"]);
     expect(readFileSync(join(dir, ".xray", ".gitignore"), "utf8")).toBe("*\n");
+    expect(readdirSync(join(dir, ".xray")).sort()).toEqual([".gitignore", "progress.json"]);
     expect(readProgress(dir)?.goals.map((g) => [g.id, g.text, g.state])).toEqual([["G1", "One", "todo"], ["G2", "Two", "todo"]]);
+  });
+
+  it("lets another AI carry on without losing anything", () => {
+    const dir = join(top, "d"); mkdirSync(dir);
+    startProgress(dir, ["One"], ["First"], plan());
+    writeFileSync(progressPath(dir), JSON.stringify({ now: "x", goals: [{ id: "G1", text: "One", state: "doing" }], tasks: [{ id: "T1", text: "First", state: "done", who: "Codex" }, { id: "U1", text: "Added later" }] }));
+    startProgress(dir, ["Other"], ["Other"], plan({ resume: true }), true);
+    expect(readProgress(dir)).toMatchObject({ goals: [{ id: "G1", state: "doing" }], tasks: [{ id: "T1", state: "done", who: "Codex" }, { id: "U1", state: "todo" }] });
+    expect(checkPlan(lastPlan(dir))).toEqual(plan({ resume: true }));
+    expect(brief(plan({ resume: true }), none)).toMatch(/Do not start over/);
+    writeFileSync(join(dir, ".xray", "build.json"), "{"); expect(lastPlan(dir)).toBeNull();
+  });
+
+  it("notices when an AI says its limit is used up, but not when a limit is only mentioned", () => {
+    for (const yes of ["Claude usage limit reached. Your limit will reset at 3pm", "You\u2019ve hit your usage limit", "You've hit your 5-hour limit", "\x1b[31mQuota\x1b[0m exceeded for today"]) expect(SPENT.test(plainText(yes))).toBe(true);
+    for (const no of [brief(plan(), none), "limit the title to 40 characters", "rate limiter reached the test"]) expect(SPENT.test(plainText(no))).toBe(false);
   });
 
   it("copes with whatever an AI writes", () => {
@@ -58,6 +78,15 @@ describe("progress file", () => {
     expect(p.tasks).toEqual([]);
   });
 
+  it("replaces files that a project planted as links to something else", () => {
+    const dir = join(top, "c"), victim = join(top, "victim.txt"); mkdirSync(join(dir, ".xray"), { recursive: true });
+    writeFileSync(victim, "keep me");
+    for (const name of [".gitignore", "progress.json", "progress.json.new"]) linkSync(victim, join(dir, ".xray", name));
+    startProgress(dir, ["One"]);
+    expect(readFileSync(victim, "utf8")).toBe("keep me");
+    expect(readProgress(dir)?.goals).toHaveLength(1);
+  });
+
   it("does not follow a linked folder", () => {
     const dir = join(top, "b"), other = join(top, "other"); mkdirSync(dir); mkdirSync(other);
     symlinkSync(other, join(dir, ".xray"), "junction");
@@ -65,6 +94,18 @@ describe("progress file", () => {
     writeFileSync(join(other, "progress.json"), '{"now":"x"}');
     expect(readProgress(dir)).toBeNull();
     expect(progressPath(dir)).toContain(".xray");
+  });
+});
+
+describe("updates", () => {
+  it("accepts only an installer signed for that version", () => {
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519"), file = Buffer.from("installer"), key = publicKey.export({ type: "spki", format: "der" }).toString("base64");
+    const sig = sign(null, Buffer.from(`x-ray update\n1.2.3\n${createHash("sha256").update(file).digest("hex")}`), privateKey).toString("base64");
+    expect(isOurs(file, "1.2.3", sig, key)).toBe(true);
+    expect(isOurs(file, "1.2.4", sig, key)).toBe(false);
+    expect(isOurs(Buffer.from("other"), "1.2.3", sig, key)).toBe(false);
+    expect(isOurs(file, "1.2.3", sig)).toBe(false); // signed by someone else
+    expect(isOurs(file, "1.2.3", "Not Found")).toBe(false);
   });
 });
 
@@ -76,7 +117,8 @@ describe("finding programs and agents", () => {
     writeFileSync(join(two, "node.exe"), "");
     expect(findProgram("codex", `${one};${two}`)).toEqual({ file: join(two, "node.exe"), before: [join(one, "node_modules", "c", "cli.js")] });
     writeFileSync(join(two, "codex.exe"), "");
-    expect(findProgram("codex", `${one};${two}`)).toEqual({ file: join(two, "codex.exe"), before: [] });
+    expect(findProgram("codex", `${two};${one}`)).toEqual({ file: join(two, "codex.exe"), before: [] });
+    expect(findProgram("codex", `.;bin;\\\\server\\share;${one};${two}`)?.before).toHaveLength(1); // PATH order counts, and only full local folders
   });
 
   it("lists each agent once, with everything it started", () => {

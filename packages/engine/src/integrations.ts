@@ -81,14 +81,16 @@ export async function discoverIntegrations(opts: { claudeHookInstalled?: boolean
 export const HOOK_EVENTS = ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "SubagentStop"] as const;
 const MARKER = "xray-hook";
 
-export function hookCommand(hookScript: string): string {
+/** `node`: how to start Node, as it is typed in a shell; the plain name unless the caller knows the full path. */
+export function hookCommand(hookScript: string, node = "node"): string {
   // this string is run by a shell: refuse anything that could end the quotes or expand inside them
   if (/["`$%!\r\n\0]/.test(hookScript)) throw new Error("hook script path contains characters that are unsafe in a shell command");
-  return `node "${hookScript.replace(/\\/g, "/")}"`;
+  if (node !== "node" && !/^"[^"`$%!\r\n\0]+"$/.test(node)) throw new Error("the path of Node contains characters that are unsafe in a shell command");
+  return `${node} "${hookScript.replace(/\\/g, "/")}"`;
 }
 
 /** Returns the settings JSON that would result from installing, without writing anything. */
-export function previewClaudeHook(settingsPath: string, hookScript: string): { before: string; after: string; alreadyInstalled: boolean } {
+export function previewClaudeHook(settingsPath: string, hookScript: string, node?: string): { before: string; after: string; alreadyInstalled: boolean } {
   const before = existsSync(settingsPath) ? readFileSync(settingsPath, "utf8") : "{}";
   let obj: any;
   try { obj = JSON.parse(before); } catch { throw new Error("existing settings file is not valid JSON; refusing to modify"); }
@@ -96,7 +98,7 @@ export function previewClaudeHook(settingsPath: string, hookScript: string): { b
   if (!alreadyInstalled) {
     obj.hooks = obj.hooks ?? {};
     for (const ev of HOOK_EVENTS) {
-      const entry = { ...(ev === "PreToolUse" || ev === "PostToolUse" ? { matcher: "*" } : {}), hooks: [{ type: "command", command: hookCommand(hookScript), timeout: 5 }] };
+      const entry = { ...(ev === "PreToolUse" || ev === "PostToolUse" ? { matcher: "*" } : {}), hooks: [{ type: "command", command: hookCommand(hookScript, node), timeout: 5 }] };
       obj.hooks[ev] = [...(Array.isArray(obj.hooks[ev]) ? obj.hooks[ev] : []), entry]; // append, never overwrite existing hooks
     }
   }

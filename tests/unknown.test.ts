@@ -30,8 +30,8 @@ describe("who changed a file", () => {
     fc.remember(command("tool.start", "a")); fc.remember(command("tool.start", "b", "2"));
     expect((await change("two.txt")).actor.provider).toBeNull();
   });
-  it("is certain when Windows named the writer", async () => {
+  it("trusts Windows when it named the writer", async () => {
     fc.sawWriter(join(dir, "w.txt"), { provider: "codex", session_id: "os:codex", agent_id: null, process_key: "k", model: null });
-    expect(await change("w.txt")).toMatchObject({ actor: { provider: "codex" }, evidence: { classification: "os-observed", confidence: "exact" } });
+    expect(await change("w.txt")).toMatchObject({ actor: { provider: "codex" }, evidence: { classification: "os-observed", confidence: "probable" } });
   });
 });

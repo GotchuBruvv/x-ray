@@ -4,6 +4,20 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.6] - 2026-12-21
+### Added
+- **Build.** Describe what you want, choose who leads (Claude Code, Codex or Antigravity) and which others it may use, each with its model and its kind of work, and start. The lead runs in a real terminal beside the map, on your own account. Goals, tasks and progress update as it works, and you can add to them at any time. A different AI can check every change.
+- **Whole PC.** Every program and Windows service, what each connects to and how much it uses, as a map or as lists. With administrator rights it also shows bytes per site, site names, files being used and programs starting and closing. Live only, never saved.
+- **Usage.** Tokens per model and day from the logs Claude Code and Codex keep on the computer, limits for Codex and Antigravity, and every running agent with Pause, Slow down and Stop.
+- **Steps.** Every action of every agent in order, in plain words, with how long it took.
+- **Updates.** X-RAY looks for a new version by itself, says so at the top, and installs it when you press the button. Each update must carry X-RAY's own signature.
+- Site owners in brackets on the map, from an offline list of address ranges published by the networks themselves.
+### Changed
+- Charts have a scale, times, and the current, average and highest value.
+- Fewer changes by "Unknown": X-RAY's own notes no longer count, and a change made while one agent's command runs is linked to it, marked unsure.
+### Security
+- Two reviews by Codex before release. Among the fixes: programs are started by full path, stop and pause check the program again at the last moment, and X-RAY never presses Enter in a terminal for you.
+
 ## [0.1.0-alpha.5] - 2026-12-21
 ### Changed
 - **New look everywhere**: website, desktop app, browser extension, phone app, icon, tray and HTML report share one black-and-bone design. In the app, colour now means only two things: which agent, or something wrong.

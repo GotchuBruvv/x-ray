@@ -11,6 +11,8 @@ const run = (cmd, cwd) => execSync(cmd, { cwd, stdio: "inherit" });
 try {
   run("pnpm --filter ./apps/web build", root);
   cpSync(join(root, "apps/web/dist"), out, { recursive: true });
+  run("node apps/mobile/build-web.mjs", root);
+  cpSync(join(root, "apps/desktop/dist-phone"), join(out, "phone"), { recursive: true }); // the phone app, at /phone
   copyFileSync(join(root, "apps/web/vercel-static.json"), join(out, "vercel.json"));
   run("vercel link --yes --project x-ray --scope gotchubruvv", out);
   run("vercel deploy --prod --yes --scope gotchubruvv", out);

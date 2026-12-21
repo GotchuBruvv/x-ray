@@ -461,7 +461,7 @@ table.pc tr.pc-more td { padding: 16px 10px 24px; background: var(--surface); cu
 .worker { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .term { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
-.term.with-plan { grid-template-rows: auto minmax(190px, 42%) minmax(0, 1fr) auto; }
+.term.with-plan { grid-template-rows: auto minmax(230px, 46%) minmax(0, 1fr) auto; }
 .term-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .term-head > .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-head .actions { flex-wrap: nowrap; align-items: center; }
@@ -477,13 +477,13 @@ table.pc tr.pc-more td { padding: 16px 10px 24px; background: var(--surface); cu
 .days { display: flex; gap: 6px; height: 170px; margin-bottom: 18px; }
 .days > div { flex: 1; display: grid; grid-template-rows: 18px minmax(0, 1fr) 20px; justify-items: center; align-items: end; font: 400 11px/1 var(--mono); color: var(--muted); }
 .days i { width: 100%; background: var(--text); }
-.plan-pane { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 12px; min-height: 0; padding: 14px; border-bottom: 1px solid var(--line-2); }
+.plan-pane { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 14px; border-bottom: 1px solid var(--line-2); }
 .plan-now { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; }
 .plan-now > b { font: 300 46px/.9 var(--display); min-width: 64px; }
 .plan-now .bar { height: 6px; } .plan-now .bar i { background: var(--text); transition: width .4s; }
 .plan-now p { margin: 8px 0 0; color: var(--text-2); }
 .plan-pane .seg { justify-self: start; }
-.items { list-style: none; margin: 0; padding: 0; overflow: auto; }
+.items { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; min-height: 48px; }
 .items li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 9px 4px 9px 0; border-bottom: 1px solid var(--line); }
 .items li.muted { display: block; }
 .items i { width: 12px; height: 12px; margin-top: 3px; border: 1px solid var(--muted); }
@@ -507,3 +507,7 @@ table.pc tr.pc-more td { padding: 16px 10px 24px; background: var(--surface); cu
 .chart-time { grid-column: 2; display: flex; justify-content: space-between; }
 .chart figcaption { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
 .chart b { font: 400 12.5px/1 var(--mono); color: var(--text); }
+.choice small { display: block; font-size: 11px; color: var(--muted); }
+.choice button { text-align: left; }
+.plan-pane .seg { align-self: flex-start; }
+.field[hidden] { display: none; }

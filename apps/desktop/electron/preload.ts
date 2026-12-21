@@ -37,6 +37,9 @@ contextBridge.exposeInMainWorld("xray", {
   buildModels: (agent: string) => invoke("xray:buildModels", agent),
   buildPreview: (plan: unknown) => invoke("xray:buildPreview", plan),
   buildStart: (plan: unknown) => invoke("xray:buildStart", plan),
+  remoteAway: (on: boolean) => invoke("xray:remoteAway", on),
+  buildLast: (folder: string) => invoke("xray:buildLast", folder),
+  buildHandOver: (id: string, agent: string) => invoke("xray:buildHandOver", { id, agent }),
   buildAdd: (id: string, kind: string, text: string) => invoke("xray:buildAdd", { id, kind, text }),
   buildDrop: (id: string, item: string) => invoke("xray:buildDrop", { id, item }),
   updateCheck: () => invoke("xray:updateCheck"),
@@ -53,9 +56,9 @@ contextBridge.exposeInMainWorld("xray", {
   usage: (since: number) => invoke("xray:usage", since),
   antigravityLimits: () => invoke("xray:antigravityLimits"),
   runningAgents: () => invoke("xray:runningAgents"),
-  onTerm: (fn: (id: string, data: string) => void) => {
+  onTerm: (fn: (id: string, data: string, end: number) => void) => {
     if (typeof fn !== "function") throw new TypeError("listener must be a function");
-    const h = (_: unknown, v: any) => fn(v.id, v.data);
+    const h = (_: unknown, v: any) => fn(v.id, v.data, v.end);
     ipcRenderer.on("xray:term", h);
     return () => ipcRenderer.removeListener("xray:term", h);
   },

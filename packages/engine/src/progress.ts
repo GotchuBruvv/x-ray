@@ -1,4 +1,5 @@
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
 /** What the lead of a build says about its own work. It keeps this file up to date; X-RAY only reads it after creating it. */
@@ -31,16 +32,27 @@ export function parseProgress(raw: string, at = 0): Progress | null {
   return { now: line(o.now, 300), goals: items(o.goals, "G"), tasks: items(o.tasks, "T"), at };
 }
 
+/** Always makes a new file and moves it into place, so a link that a project left here is replaced and never written through. */
+function place(dir: string, name: string, text: string) {
+  const next = join(dir, `.${randomBytes(9).toString("hex")}`);
+  writeFileSync(next, text, { flag: "wx" });
+  renameSync(next, join(dir, name));
+}
+
 /** Starts the file with the user's goals. The folder ignores itself, so none of this ends up in a commit. */
-export function startProgress(folder: string, goals: string[]): Progress {
+export function startProgress(folder: string, goals: string[], tasks: string[] = [], plan?: unknown, resume = false): Progress {
   const dir = join(folder, DIR);
   mkdirSync(dir, { recursive: true });
   if (lstatSync(dir).isSymbolicLink()) throw new Error("The .xray folder in this project is a link. Remove it first.");
-  writeFileSync(join(dir, ".gitignore"), "*\n");
-  const p: Progress = { now: "Starting", goals: goals.map((text, i) => ({ id: `G${i + 1}`, text, state: "todo", who: "", note: "" })), tasks: [], at: Date.now() };
-  const next = join(dir, `${FILE}.new`);
-  writeFileSync(next, JSON.stringify({ now: p.now, goals: p.goals, tasks: p.tasks }, null, 2));
-  renameSync(next, progressPath(folder)); // replaces a link instead of writing through it
+  place(dir, ".gitignore", "*\n");
+  if (plan) place(dir, "build.json", JSON.stringify(plan, null, 2));
+  const before = resume ? readProgress(folder) : null;
+  if (before) {
+    place(dir, FILE, JSON.stringify({ now: "Picking up where it stopped", goals: before.goals, tasks: before.tasks }, null, 2));
+    return { ...before, now: "Picking up where it stopped" };
+  }
+  const p: Progress = { now: "Starting", goals: goals.map((text, i) => ({ id: `G${i + 1}`, text, state: "todo", who: "", note: "" })), tasks: tasks.map((text, i) => ({ id: `T${i + 1}`, text, state: "todo", who: "", note: "" })), at: Date.now() };
+  place(dir, FILE, JSON.stringify({ now: p.now, goals: p.goals, tasks: p.tasks }, null, 2));
   return p;
 }
 
@@ -53,6 +65,14 @@ export function readProgress(folder: string): Progress | null {
     const s = fstatSync(fd);
     return s.size > MAX ? null : parseProgress(readFileSync(fd, "utf8"), s.mtimeMs);
   } catch { return null; } finally { if (fd !== undefined) closeSync(fd); }
+}
+
+/** The plan of the last build in a folder, as it was written. The caller checks it like any other plan. */
+export function lastPlan(folder: string): unknown {
+  try {
+    const path = join(folder, DIR, "build.json"), s = lstatSync(path);
+    return lstatSync(join(folder, DIR)).isSymbolicLink() || !s.isFile() || s.size > MAX ? null : JSON.parse(readFileSync(path, "utf8"));
+  } catch { return null; }
 }
 
 /** Reads the file once a second and reports when it changed. */

@@ -11,7 +11,7 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F2F2EE?style=flat-square&labelColor=050505">
-  <img alt="Tests: 198 passing" src="https://img.shields.io/badge/tests-198%20passing-F2F2EE?style=flat-square&labelColor=050505">
+  <img alt="Tests: 234 passing" src="https://img.shields.io/badge/tests-234%20passing-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-F2F2EE?style=flat-square&labelColor=050505">
 </p>
@@ -121,6 +121,10 @@ Capture is **off** until you choose project folders and AI clients. Excluded dat
 </table>
 
 **Also in the box:**
+- **Build.** Pick a lead and its workers, set goals, and watch them work in a real terminal beside the map. Add tasks while it runs.
+- **Whole PC.** Every program, service and connection on the computer, live and never saved. Administrator rights add bytes, site names and files.
+- **Usage.** Tokens per model, limits, and a way to pause or stop any running agent.
+- **Steps.** Everything each agent did, in order and in plain words.
 - **Event details.** Click any node, edge or timeline mark to see the exact envelope: timestamps (occurred and captured), source, evidence reason, process key, exit code, bytes and lines, plus a plain-language "what happened".
 - **AI activity overview.** Shows plans a provider exposed (Claude TodoWrite, Codex `todo_list`), the current tool per agent, gaps and overlaps.
 - **Hardware.** Device CPU and memory, per-process CPU and working set for AI roots, and NVIDIA GPU utilization and temperature via `nvidia-smi` when present. Anything else is reported as *unavailable*, never estimated.
@@ -161,7 +165,7 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 
 ## Quick start
 
-**[Download the Windows installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.5/X-RAY-0.1.0-alpha.5-win-x64.exe)** (0.1.0-alpha.5, x64). It isn't code-signed yet, so Windows will warn you: choose **More info**, then **Run anyway**. A portable zip and checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.5).
+**[Download the Windows installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.6/X-RAY-0.1.0-alpha.6-win-x64.exe)** (0.1.0-alpha.6, x64). It isn't code-signed yet, so Windows will warn you: choose **More info**, then **Run anyway**. A portable zip and checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.6).
 
 ### Run from source
 

@@ -9,7 +9,7 @@ import {
 } from "@xray/engine";
 
 import { JsonTrustedDeviceStore, RemoteServer, type PairRequest } from "@xray/remote";
-import { desktopKeys, lanAddress, RemoteActivity } from "./remote.ts";
+import { desktopKeys, desktopRoom, lanAddress, RemoteActivity } from "./remote.ts";
 
 export interface Settings {
   firstRunDone: boolean;
@@ -23,13 +23,15 @@ export interface Settings {
   remoteEnabled: boolean;
   browserEnabled: boolean;
   autoUpdate: boolean;
+  /** let paired phones connect over the internet too */
+  remoteAway: boolean;
 }
 
 export const ALLOWED_PROVIDERS = ["claude-code", "codex", "antigravity", "gemini-cli", "opencode", "cursor", "ollama", "lmstudio"] as const;
 
 const DEFAULTS: Settings = {
   firstRunDone: false, roots: [], providers: [...ALLOWED_PROVIDERS],
-  retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false, browserEnabled: false, autoUpdate: true,
+  retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false, browserEnabled: false, autoUpdate: true, remoteAway: false,
 };
 
 function sanitizeSettings(raw: unknown): Settings {
@@ -51,6 +53,7 @@ function sanitizeSettings(raw: unknown): Settings {
     remoteEnabled: bool(o.remoteEnabled, DEFAULTS.remoteEnabled),
     browserEnabled: bool(o.browserEnabled, DEFAULTS.browserEnabled),
     autoUpdate: bool(o.autoUpdate, DEFAULTS.autoUpdate),
+    remoteAway: bool(o.remoteAway, DEFAULTS.remoteAway),
   };
 }
 
@@ -75,6 +78,8 @@ export class XRayService {
   browser: BrowserLink;
   pc: PcMonitor;
   onPc?: (v: PcView) => void;
+  /** the phone app that this computer hands to phones; unset when it was not built */
+  phoneDir?: string;
   correlator = new FileCorrelator();
   captureId: string | null = null;
   state: CaptureState = "stopped";
@@ -137,8 +142,8 @@ export class XRayService {
 
   remoteOffer() {
     if (!this.link) throw new Error("Remote is disabled");
-    const { qrPayload, offer } = this.link.createPairingOffer();
-    return { qrPayload, expiresAt: offer.expires };
+    const { qrPayload, webLink, offer } = this.link.createPairingOffer();
+    return { qrPayload: webLink ?? qrPayload, expiresAt: offer.expires };
   }
 
   remoteDecide(id: string, approve: boolean) {
@@ -159,7 +164,7 @@ export class XRayService {
       try {
         const host = lanAddress();
         const server = new RemoteServer({
-          host, port: 0, device: "X-RAY Desktop", keys: desktopKeys(this.dataDir), store: this.devices(),
+          host, port: 47616, web: this.phoneDir, ...(this.settings.remoteAway ? { room: desktopRoom(this.dataDir), site: "https://x-ray-steel.vercel.app/phone/" } : {}), device: "X-RAY Desktop", keys: desktopKeys(this.dataDir), store: this.devices(),
         });
         server.on("pairRequest", ({ id, deviceName, fingerprint }) => {
           if (this.link === server && this.onPairRequest) this.onPairRequest({ id, deviceName, fingerprint });
@@ -176,6 +181,14 @@ export class XRayService {
     });
     this.transition = next.catch(() => {});
     return next;
+  }
+
+  /** Turning this on or off starts the link again, so phones reconnect the way that is now allowed. */
+  async remoteAwayEnable(on: boolean) {
+    this.saveSettings({ remoteAway: on });
+    if (!this.settings.remoteEnabled) return;
+    await this.remoteEnable(false);
+    await this.remoteEnable(true);
   }
 
   private async stopRemote() {

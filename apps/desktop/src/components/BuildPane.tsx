@@ -3,21 +3,21 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import type { BuildPlan, Builder, Item, Worker } from "@xray/engine";
-import { api, type AppState, type TermInfo } from "../lib/api";
+import { api, type Account, type AppState, type TermInfo } from "../lib/api";
 import { ProviderIcon } from "./Icon";
 
 const AGENTS: [Builder, string][] = [["claude-code", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]];
 const KEY = "build.plan";
 const FRESH: BuildPlan = {
-  folder: "", goal: "", goals: [], lead: { agent: "claude-code", model: "", effort: "" },
+  folder: "", goal: "", goals: [], tasks: [], resume: false, lead: { agent: "claude-code", model: "", effort: "" },
   workers: [{ agent: "codex", model: "", job: "any" }, { agent: "antigravity", model: "", job: "check" }], atOnce: 2, crossCheck: true, branch: true, freedom: "ask",
 };
 function remembered(): BuildPlan {
-  try { const p = JSON.parse(localStorage.getItem(KEY) ?? "null"); return p && p.lead && Array.isArray(p.workers) ? { ...FRESH, ...p, goal: "", goals: [] } : FRESH; } catch { return FRESH; }
+  try { const p = JSON.parse(localStorage.getItem(KEY) ?? "null"); return p && p.lead && Array.isArray(p.workers) ? { ...FRESH, ...p, goal: "", goals: [], tasks: [], resume: false } : FRESH; } catch { return FRESH; }
 }
 
 type Models = Record<string, { id: string; name: string }[]>;
-type Found = Record<string, boolean>;
+const known = () => { try { return !!localStorage.getItem(KEY); } catch { return false; } };
 
 /** The right-hand pane for building: choose who does what, start, then follow and steer it in the terminal. */
 export function BuildPane({ app, terms, say, onStarted }: { app: AppState | null; terms: TermInfo[]; say: (m: string) => void; onStarted: () => void }) {
@@ -29,7 +29,7 @@ export function BuildPane({ app, terms, say, onStarted }: { app: AppState | null
         <button role="tab" aria-selected={shown === "new"} onClick={() => setOpen("new")}>New build</button>
         {terms.map((t) => <button key={t.id} role="tab" aria-selected={shown === t.id} onClick={() => setOpen(t.id)}><span className={"dot " + (t.exit === null ? "live" : "")} />{t.title}</button>)}
       </div>
-      {shown === "new" ? <Plan app={app} say={say} onOpen={(id, build) => { setOpen(id); if (build) onStarted(); }} /> : <Term key={shown} info={terms.find((t) => t.id === shown)!} say={say} onClose={() => setOpen("new")} />}
+      {shown === "new" ? <Plan app={app} say={say} onOpen={(id, build) => { setOpen(id); if (build) onStarted(); }} /> : <Term key={shown} info={terms.find((t) => t.id === shown)!} say={say} onOpen={setOpen} onClose={() => setOpen("new")} />}
     </div>
   );
 }
@@ -37,32 +37,46 @@ export function BuildPane({ app, terms, say, onStarted }: { app: AppState | null
 function Plan({ app, say, onOpen }: { app: AppState | null; say: (m: string) => void; onOpen: (id: string, build: boolean) => void }) {
   const [p, setP] = useState(remembered);
   const [models, setModels] = useState<Models>({});
-  const [found, setFound] = useState<Found | null>(null);
+  const [found, setFound] = useState<Account[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [preview, setPreview] = useState("");
+  const [last, setLast] = useState<Awaited<ReturnType<typeof api.buildLast>>>(null);
   const roots = app?.settings.roots ?? [];
   const folder = roots.includes(p.folder) ? p.folder : roots[0] ?? "";
+  const account = (a: Builder) => found?.find((x) => x.id === a);
+  const missing = (a: Builder) => !!found && (!account(a)?.found || account(a)?.signedIn === false);
+  const about = (a: Builder) => { const x = account(a); return !x ? "" : !x.found ? "Not installed" : x.signedIn === false ? "Not signed in" : x.plan || (x.signedIn ? "Signed in" : "Installed"); };
+  useEffect(() => { setLast(null); if (folder) void api.buildLast(folder).then(setLast).catch(() => {}); }, [folder]);
+  const left = last ? [...last.progress.goals, ...last.progress.tasks].filter((x) => x.state !== "done").length : 0;
   const change = (x: Partial<BuildPlan>) => { setP({ ...p, ...x }); setPreview(""); };
-  useEffect(() => { void api.buildAgents().then(setFound); for (const [a] of AGENTS) void api.buildModels(a).then((m) => setModels((x) => ({ ...x, [a]: m }))); }, []);
-  const plan = { ...p, folder };
+  useEffect(() => { void api.buildAgents().then((all) => {
+    setFound(all);
+    if (known()) return;
+    // first time: whoever is ready leads, and everyone else who is ready may help
+    const ready = all.filter((a) => a.canLead && a.found && a.signedIn !== false).map((a) => a.id as Builder);
+    if (ready.length) setP((x) => ({ ...x, lead: { ...x.lead, agent: ready[0] }, workers: ready.slice(1).map((agent) => ({ agent, model: "", job: "any" as const })) }));
+  }); for (const [a] of AGENTS) void api.buildModels(a).then((m) => setModels((x) => ({ ...x, [a]: m }))); }, []);
+  const plan = { ...p, folder, workers: p.workers.filter((w) => !missing(w.agent)) };
   const worker = (a: Builder) => p.workers.find((w) => w.agent === a);
   const setWorker = (a: Builder, x: Partial<Worker> | null) => change({ workers: AGENTS.flatMap(([id]) => id === a ? (x ? [{ agent: a, model: "", job: "any" as const, ...worker(a), ...x }] : []) : worker(id) ?? []) });
   const pick = (a: Builder, value: string, set: (m: string) => void, label: string) => (
     <select className="btn small" aria-label={label} value={value} onChange={(e) => set(e.target.value)}><option value="">Its usual model</option>{(models[a] ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
   );
-  const missing = (a: Builder) => found && !found[a];
   const start = async () => {
     setBusy(true); setErr("");
-    try { localStorage.setItem(KEY, JSON.stringify({ ...plan, goal: "", goals: [] })); onOpen(await api.buildStart(plan), true); }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...plan, goal: "", goals: [], tasks: [] })); const id = await api.buildStart(plan); if (id) onOpen(id, true); }
     catch (e) { setErr(String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "")); }
     finally { setBusy(false); }
   };
   return (
     <div className="build-form">
       <h2>Build</h2>
+      {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { const { lead, workers } = p; setP({ ...last!.plan, lead, workers, folder }); }}>Continue it</button></div></div>}
+      {p.resume && <div className="callout"><b>Continuing the last build.</b> It keeps the goals and tasks that are already there. Choose who carries on below.<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => setP({ ...p, resume: false, goal: "", goals: [], tasks: [] })}>Start something new instead</button></div></div>}
       <label className="field"><span>What should it build?</span><textarea rows={5} value={p.goal} onChange={(e) => change({ goal: e.target.value })} placeholder="Describe the result you want, and anything it must not touch." /></label>
-      <label className="field"><span>Goals <span className="muted">(optional)</span></span><textarea rows={3} value={p.goals.join("\n")} onChange={(e) => change({ goals: e.target.value.split("\n") })} placeholder={"One per line. For example:\nAll tests pass\nIt opens in under two seconds"} /></label>
+      <label className="field" hidden={p.resume}><span>Goals <span className="muted">(optional)</span></span><textarea rows={3} value={p.goals.join("\n")} onChange={(e) => change({ goals: e.target.value.split("\n") })} placeholder={"One per line. For example:\nAll tests pass\nIt opens in under two seconds"} /></label>
+      {!p.resume && <label className="field"><span>Tasks <span className="muted">(optional)</span></span><textarea rows={3} value={p.tasks.join("\n")} onChange={(e) => change({ tasks: e.target.value.split("\n") })} placeholder="Small things you already know, one per line. The lead adds the rest, and you can add more while it works." /></label>}
       <label className="field"><span>Where?</span>
         <div className="actions">{roots.length > 0 && <select className="btn small grow" value={folder} onChange={(e) => change({ folder: e.target.value })}>{roots.map((r) => <option key={r} value={r}>{r}</option>)}</select>}
           <button className="btn small" onClick={async () => { const r = await api.pickRoot(); if (!r || !app) return; if (!roots.includes(r)) await api.saveSetup({ ...app.settings, roots: [...roots, r] }).catch((e) => say(String(e))); change({ folder: r }); }}>Choose folder</button></div>
@@ -70,18 +84,19 @@ function Plan({ app, say, onOpen }: { app: AppState | null; say: (m: string) => 
 
       <fieldset><legend>Who leads?</legend>
         <p className="muted">The lead plans, hands out work and puts it together.</p>
-        <div className="choice">{AGENTS.map(([a, l]) => <button key={a} aria-pressed={p.lead.agent === a} disabled={!!missing(a)} title={missing(a) ? "Not installed" : undefined} onClick={() => change({ lead: { agent: a, model: "", effort: p.lead.effort }, workers: p.workers })}><ProviderIcon provider={a} size={22} />{l}</button>)}</div>
+        <div className="choice">{AGENTS.map(([a, l]) => <button key={a} aria-pressed={p.lead.agent === a} disabled={!!missing(a)} onClick={() => change({ lead: { agent: a, model: "", effort: p.lead.effort }, workers: p.workers })}><ProviderIcon provider={a} size={22} /><span>{l}<small>{about(a)}</small></span></button>)}</div>
         <div className="actions">{pick(p.lead.agent, p.lead.model, (model) => change({ lead: { ...p.lead, model } }), "Model for the lead")}
           <select className="btn small" aria-label="How hard it thinks" value={p.lead.effort} onChange={(e) => change({ lead: { ...p.lead, effort: e.target.value as BuildPlan["lead"]["effort"] } })}><option value="">Usual thinking</option><option value="low">Thinks briefly</option><option value="medium">Thinks</option><option value="high">Thinks hard</option><option value="xhigh">Thinks very hard</option></select></div>
       </fieldset>
 
       <fieldset><legend>Who may it use?</legend>
-        <p className="muted">It decides when to use them. Each one runs on your own account and counts towards its limit.</p>
+        <p className="muted">The lead decides which of them does what. Each one runs on your own account and counts towards its limit.</p>
         {AGENTS.map(([a, l]) => { const w = worker(a); return (
           <div key={a} className="worker">
-            <label className="filter-row"><input type="checkbox" className="sr-only" checked={!!w} disabled={!!missing(a)} onChange={() => setWorker(a, w ? null : {})} /><span className={"check " + (w ? "on" : "")} aria-hidden="true" /><ProviderIcon provider={a} size={20} />{l}{missing(a) && <span className="muted">not installed</span>}</label>
-            {w && <div className="actions">{pick(a, w.model, (model) => setWorker(a, { model }), `Model for ${l}`)}<select className="btn small" aria-label={`Work for ${l}`} value={w.job} onChange={(e) => setWorker(a, { job: e.target.value as Worker["job"] })}><option value="any">Any work</option><option value="build">Building</option><option value="check">Testing and checking</option></select></div>}
+            <label className="filter-row"><input type="checkbox" className="sr-only" checked={!!w && !missing(a)} disabled={!!missing(a)} onChange={() => setWorker(a, w ? null : {})} /><span className={"check " + (w && !missing(a) ? "on" : "")} aria-hidden="true" /><ProviderIcon provider={a} size={20} />{l}<span className="muted">{about(a)}</span></label>
+            {w && !missing(a) && <div className="actions">{pick(a, w.model, (model) => setWorker(a, { model }), `Model for ${l}`)}<select className="btn small" aria-label={`Work for ${l}`} value={w.job} onChange={(e) => setWorker(a, { job: e.target.value as Worker["job"] })}><option value="any">Any work</option><option value="build">Building</option><option value="check">Testing and checking</option></select></div>}
           </div>); })}
+        {!!found?.some((x) => !x.canLead && x.found) && <p className="muted">Also found: {found.filter((x) => !x.canLead && x.found).map((x) => x.name).join(", ")}. X-RAY can watch {found.filter((x) => !x.canLead && x.found).length === 1 ? "it" : "them"}, but not give {found.filter((x) => !x.canLead && x.found).length === 1 ? "it" : "them"} work yet.</p>}
       </fieldset>
 
       <fieldset><legend>How?</legend>
@@ -94,40 +109,47 @@ function Plan({ app, say, onOpen }: { app: AppState | null; say: (m: string) => 
 
       {err && <p className="callout err" role="alert">{err}</p>}
       <div className="actions">
-        <button className="btn primary" disabled={busy || !p.goal.trim() || !folder || !!missing(p.lead.agent)} onClick={() => void start()}>{busy ? "Starting…" : "Start building"}</button>
+        <button className="btn primary" disabled={busy || !p.goal.trim() || !folder || !!missing(p.lead.agent)} onClick={() => void start()}>{busy ? "Starting…" : p.resume ? "Continue building" : "Start building"}</button>
         <button className="btn" disabled={!p.goal.trim() || !folder} onClick={async () => { try { setPreview(preview ? "" : await api.buildPreview(plan)); } catch (e) { setErr(String((e as Error).message)); } }}>{preview ? "Hide instructions" : "See its instructions"}</button>
-        <button className="btn" disabled={!folder} onClick={async () => { try { onOpen(await api.termShell(folder), false); } catch (e) { setErr(String((e as Error).message)); } }}>Just a terminal</button>
+        <button className="btn" disabled={!folder} onClick={async () => { try { const id = await api.termShell(folder); if (id) onOpen(id, false); } catch (e) { setErr(String((e as Error).message)); } }}>Just a terminal</button>
       </div>
       {preview && <pre className="code">{preview}</pre>}
     </div>
   );
 }
 
-function Term({ info, say, onClose }: { info: TermInfo; say: (m: string) => void; onClose: () => void }) {
+function Term({ info, say, onOpen, onClose }: { onOpen: (id: string) => void; info: TermInfo; say: (m: string) => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
+  const term = useRef<Terminal | null>(null);
   const [paused, setPaused] = useState(false);
   const [list, setList] = useState<"goals" | "tasks">("goals");
   const on = info.exit === null;
   useEffect(() => {
     const css = getComputedStyle(document.documentElement), c = (n: string) => css.getPropertyValue(n).trim();
     const t = new Terminal({ fontFamily: '"Geist Mono Variable", Consolas, monospace', fontSize: 12, lineHeight: 1.2, cursorBlink: true, scrollback: 8000, theme: { background: c("--bg"), foreground: c("--text"), cursor: c("--text"), selectionBackground: "#7d7d7866" } });
+    term.current = t;
     const fit = new FitAddon();
     t.loadAddon(fit); t.open(box.current!);
-    let live = false; const early: string[] = [];
-    const off = api.onTerm((id, d) => { if (id !== info.id) return; if (live) t.write(d); else early.push(d); });
-    void api.termText(info.id).then((text) => { t.write(text); live = true; }); // the text already holds what came early
+    // What was shown before and what arrives meanwhile are joined by position, so nothing is lost or written twice.
+    let at = -1, gone = false; const early: [string, number][] = [];
+    const put = (d: string, end: number) => { const fresh = end - at; if (fresh > 0) { t.write(fresh >= d.length ? d : d.slice(-fresh)); at = end; } };
+    const off = api.onTerm((id, d, end) => { if (id !== info.id) return; if (at >= 0) put(d, end); else early.push([d, end]); });
+    void api.termText(info.id).then((x) => { if (gone) return; t.write(x.text); at = x.end; for (const [d, end] of early) put(d, end); });
     const typed = t.onData((d) => void api.termWrite(info.id, d));
     // Ctrl+C copies when something is selected and otherwise reaches the program, as in Windows Terminal
     t.attachCustomKeyEventHandler((e) => { if (e.type === "keydown" && e.ctrlKey && !e.altKey && e.code === "KeyC" && t.hasSelection()) { void navigator.clipboard.writeText(t.getSelection()); t.clearSelection(); return false; } return true; });
     const size = () => { if (!box.current?.clientWidth) return; fit.fit(); void api.termResize(info.id, t.cols, t.rows); };
     const ro = new ResizeObserver(size); ro.observe(box.current!);
     size(); t.focus();
-    return () => { off(); typed.dispose(); ro.disconnect(); t.dispose(); };
+    return () => { gone = true; off(); typed.dispose(); ro.disconnect(); t.dispose(); };
   }, [info.id]);
   const act = async (what: "stop" | "pause" | "resume") => {
     const r = await api.termAct(info.id, what).catch(() => "failed");
     if (r === "ok" || r === "partly") setPaused(what === "pause"); else if (r !== "cancelled") say("That did not work.");
   };
+  const [next, setNext] = useState<Builder>(() => info.plan?.workers.find((w) => w.agent !== info.agent)?.agent ?? "codex");
+  const [moving, setMoving] = useState(false);
+  const handOver = async () => { setMoving(true); try { const id = await api.buildHandOver(info.id, next); if (id) onOpen(id); } catch (e) { say(String((e as Error).message).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "")); } finally { setMoving(false); } };
   const p = info.progress, builds = !!info.agent;
   const done = (l: Item[]) => l.filter((x) => x.state === "done").length;
   const goals = p?.goals ?? [], tasks = p?.tasks ?? [], share = goals.length + tasks.length ? Math.round(((done(goals) + done(tasks)) / (goals.length + tasks.length)) * 100) : 0;
@@ -139,7 +161,9 @@ function Term({ info, say, onClose }: { info: TermInfo; say: (m: string) => void
       {builds && <section className="plan-pane" aria-label="Progress">
         <div className="plan-now"><b>{share}%</b><div><div className="bar" role="img" aria-label={`${share}% done`}><i style={{ width: `${share}%` }} /></div><p aria-live="polite">{!on ? (share === 100 ? "Finished" : "It ended before everything was done") : p?.now === "Starting" ? "Starting. If it asks something below, such as whether you trust this folder, answer it there." : p?.now || "Reading the project"}</p></div></div>
         <div className="seg" role="tablist" aria-label="Plan">{([["goals", `Goals ${done(goals)}/${goals.length}`], ["tasks", `Tasks ${done(tasks)}/${tasks.length}`]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={list === k} aria-pressed={list === k} onClick={() => setList(k)}>{l}</button>)}</div>
-        <Items key={list} kind={list === "goals" ? "goal" : "task"} items={list === "goals" ? goals : tasks} asked={info.asked.filter((a) => a.note === (list === "goals" ? "goal" : "task"))} on={on} id={info.id} say={say} />
+        <Items key={list} kind={list === "goals" ? "goal" : "task"} items={list === "goals" ? goals : tasks} asked={info.asked.filter((a) => a.note === (list === "goals" ? "goal" : "task"))} on={on} id={info.id} say={say} typed={() => { say("It is typed in the terminal below. Press Enter there to send it."); term.current?.focus(); }} />
+        {(info.spent || !on) && share < 100 && <div className="callout">{info.spent ? <><b>{info.title} seems to have used up its limit.</b> </> : null}Another AI can carry on with what is left.</div>}
+        {share < 100 && info.plan && <div className="actions"><span className="muted">{on ? "Hand over to" : "Continue with"}</span><select className="btn small" aria-label="Who carries on" value={next} onChange={(e) => setNext(e.target.value as Builder)}>{AGENTS.filter(([a]) => !on || a !== info.agent).map(([a, l]) => <option key={a} value={a}>{l}</option>)}</select><button className={"btn small" + (info.spent || !on ? " primary" : "")} disabled={moving} onClick={() => void handOver()}>{moving ? "Changing over…" : on ? "Hand over" : "Continue"}</button></div>}
       </section>}
       <div className="term-box" ref={box} onKeyDown={(e) => e.stopPropagation()} />
       {on && info.agent && <p className="muted term-hint">Type here to answer it or change its course.</p>}
@@ -150,14 +174,14 @@ function Term({ info, say, onClose }: { info: TermInfo; say: (m: string) => void
 const STATE: Record<Item["state"], string> = { todo: "To do", doing: "Working on it", done: "Done", blocked: "Stuck" };
 
 /** Goals or tasks as the lead reports them, and a box to add one while it works. */
-function Items({ kind, items, asked, on, id, say }: { kind: "goal" | "task"; items: Item[]; asked: Item[]; on: boolean; id: string; say: (m: string) => void }) {
+function Items({ kind, items, asked, on, id, say, typed }: { typed: () => void; kind: "goal" | "task"; items: Item[]; asked: Item[]; on: boolean; id: string; say: (m: string) => void }) {
   const [text, setText] = useState("");
-  const add = async () => { try { await api.buildAdd(id, kind, text); setText(""); } catch (e) { say(String((e as Error).message).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "")); } };
+  const add = async () => { try { await api.buildAdd(id, kind, text); setText(""); typed(); } catch (e) { say(String((e as Error).message).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "")); } };
   return <>
     <ul className="items">
       {!items.length && !asked.length && <li className="muted">{kind === "goal" ? "No goals yet." : "The lead is still planning. You can already add tasks."}</li>}
-      {items.map((x) => <li key={x.id} data-state={x.state}><i aria-hidden="true" /><div><b>{x.text}</b><span className="muted">{[STATE[x.state], x.who, x.note].filter(Boolean).join(" · ")}</span></div>{on && x.state !== "done" && <button className="btn ghost small" onClick={() => void api.buildDrop(id, x.id)}>Drop</button>}</li>)}
-      {asked.map((x) => <li key={x.id} data-state="todo"><i aria-hidden="true" /><div><b>{x.text}</b><span className="muted">Sent to the lead</span></div></li>)}
+      {items.map((x) => <li key={x.id} data-state={x.state}><i aria-hidden="true" /><div><b>{x.text}</b><span className="muted">{[STATE[x.state], x.who, x.note].filter(Boolean).join(" · ")}</span></div>{on && x.state !== "done" && <button className="btn ghost small" onClick={() => void api.buildDrop(id, x.id).then(typed)}>Drop</button>}</li>)}
+      {asked.map((x) => <li key={x.id} data-state="todo"><i aria-hidden="true" /><div><b>{x.text}</b><span className="muted">Waiting for the lead to pick it up</span></div></li>)}
     </ul>
     {on && <form className="add" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void add(); }}><input aria-label={kind === "goal" ? "New goal" : "New task"} value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === "goal" ? "Add a goal" : "Add a small change, such as: make the title bigger"} maxLength={4000} /><button className="btn small" disabled={!text.trim()}>Add</button></form>}
   </>;

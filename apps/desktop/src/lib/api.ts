@@ -2,7 +2,7 @@ import type { XEvent } from "@xray/schema";
 
 export interface CollectorStatus { id: string; label: string; state: string; detail: string; capabilities: string[]; limitations: string[]; events: number; lastEventAt: string | null }
 export interface AppState {
-  settings: { firstRunDone: boolean; roots: string[]; providers: string[]; retentionDays: number; retentionMB: number; launchAtLogin: boolean; captureOnLaunch: boolean; hookProjects: string[]; remoteEnabled: boolean; browserEnabled: boolean; autoUpdate: boolean };
+  settings: { firstRunDone: boolean; roots: string[]; providers: string[]; retentionDays: number; retentionMB: number; launchAtLogin: boolean; captureOnLaunch: boolean; hookProjects: string[]; remoteEnabled: boolean; browserEnabled: boolean; autoUpdate: boolean; remoteAway: boolean };
   capture: { state: "stopped" | "running" | "limited" | "error"; captureId: string | null };
   collectors: CollectorStatus[];
   stats: { stored: number; ingest: { accepted: number; rejectedInvalid: number; rejectedScope: number; dropped: number; duplicates: number; lastError: string | null } | null };
@@ -20,14 +20,18 @@ export interface PairRequest extends RemoteDevice { fingerprint: string }
 export interface RemoteOffer { qrPayload: string; expiresAt: number; qrSvg: string }
 
 export type { RunningAgent } from "@xray/engine";
-export interface TermInfo { id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
+export interface Account { id: string; name: string; found: boolean; signedIn: boolean | null; plan: string; canLead: boolean }
+export interface TermInfo { plan: import("@xray/engine").BuildPlan | null; spent: boolean; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
 
 interface Bridge {
-  buildAgents(): Promise<Record<string, boolean>>;
+  buildAgents(): Promise<Account[]>;
+  /** the build last started in a folder, when it can be continued */
+  buildLast(folder: string): Promise<{ plan: import("@xray/engine").BuildPlan; progress: import("@xray/engine").Progress } | null>;
+  buildHandOver(id: string, agent: import("@xray/engine").Builder): Promise<string | null>;
   buildModels(agent: string): Promise<{ id: string; name: string }[]>;
   buildPreview(plan: import("@xray/engine").BuildPlan): Promise<string>;
   /** Opens the lead's own app in a terminal and starts recording. Returns the terminal's id. */
-  buildStart(plan: import("@xray/engine").BuildPlan): Promise<string>;
+  buildStart(plan: import("@xray/engine").BuildPlan): Promise<string | null>;
   buildAdd(id: string, kind: "goal" | "task", text: string): Promise<void>;
   buildDrop(id: string, item: string): Promise<void>;
   updateCheck(): Promise<void>;
@@ -35,13 +39,13 @@ interface Bridge {
   updateInstall(): Promise<void>;
   updateAuto(on: boolean): Promise<void>;
   terms(): Promise<TermInfo[]>;
-  termShell(folder: string): Promise<string>;
-  termText(id: string): Promise<string>;
+  termShell(folder: string): Promise<string | null>;
+  termText(id: string): Promise<{ text: string; end: number }>;
   termWrite(id: string, data: string): Promise<void>;
   termResize(id: string, cols: number, rows: number): Promise<void>;
   termAct(id: string, what: "stop" | "pause" | "resume"): Promise<string>;
   termClose(id: string): Promise<void>;
-  onTerm(fn: (id: string, data: string) => void): () => void;
+  onTerm(fn: (id: string, data: string, end: number) => void): () => void;
   onTerms(fn: (t: TermInfo[]) => void): () => void;
   usage(since: number): Promise<import("@xray/engine").UsageReport>;
   antigravityLimits(): Promise<{ name: string; left: number; resetsAt: number }[]>;
@@ -58,6 +62,7 @@ interface Bridge {
   canFileDiff(path: string): Promise<boolean>;
   fileDiff(path: string): Promise<import("./diff").FileDiff | null>;
   remoteEnable(enabled: boolean): Promise<void>;
+  remoteAway(on: boolean): Promise<void>;
   remoteOffer(): Promise<RemoteOffer>;
   remoteDevices(): Promise<RemoteDevice[]>;
   remoteRevoke(id: string): Promise<void>;

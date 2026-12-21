@@ -36,6 +36,10 @@
 | 11:56 | Codex security review of the extension merged: stop-while-sending race, reused group IDs, stricter site lists. Claude restored safe titles and narrowed over-blocking. |
 | 14:25 | Website published at https://x-ray-steel.vercel.app (Vercel team gotchubruvv) at the owner's request. New commits use the GotchuBruvv no-reply address; changing the older ones was blocked by auto mode and needs the owner's approval. |
 | 14:37 | With the owner's approval: author on older commits changed to GotchuBruvv (backup bundle in `D:\xray-backup`), public alpha.1 tag replaced, `workflow` permission granted, `main` and tags pushed, alpha.4 pre-release published. First CI run: Linux passed, one Windows test failed on a short temp path; test fixed. Website download button now serves the installer. |
+| 15:15 | v0.1.0-alpha.5 published: new design on every surface, simpler app, Show in Explorer. Found and fixed a real bug: X-RAY kept `.asar` files in watched folders locked. |
+| 15:48 | Administrator mode of Whole PC tried with the owner's approval: site names, files and process starts arrived, and nothing was left running. Byte totals were not compared with a known download. |
+| 16:05 | First real build from the Build pane: Claude led, Codex wrote the test, Antigravity reviewed, about three minutes, test passes. |
+| 16:20 | Codex reviewed the helper and the Build code (24 findings); all fixed before release. |
 
 ## Provider status
 - Codex: OK throughout, no limit hit.

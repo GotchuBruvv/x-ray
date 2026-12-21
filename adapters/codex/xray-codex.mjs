@@ -15,6 +15,9 @@ if (args[0] !== "exec") {
   console.error("usage: xray-codex exec [codex exec options] <prompt>\n(interactive codex sessions expose no supported event stream; only `codex exec` is wrapped)");
   process.exit(2);
 }
+// X-RAY passes the full path of the real program; on its own this wrapper uses the one on PATH.
+let own = ["codex"];
+try { const o = JSON.parse(process.env.XRAY_CODEX ?? ""); if (Array.isArray(o) && o.length && o.every((x) => typeof x === "string")) own = o; } catch {}
 const userWantsJson = args.includes("--json");
 const codexArgs = userWantsJson ? args : ["exec", "--json", ...args.slice(1)];
 const cwdIdx = codexArgs.findIndex((a) => a === "-C" || a === "--cd");
@@ -52,7 +55,7 @@ const send = (events) => {
 };
 
 // Never use a shell: arguments (including the prompt) are passed verbatim, no concatenation/injection.
-const child = spawn(process.env.XRAY_CODEX_BIN || "codex", codexArgs, { stdio: ["inherit", "pipe", "inherit"], shell: false, windowsHide: true });
+const child = spawn(process.env.XRAY_CODEX_BIN || own[0], [...own.slice(1), ...codexArgs], { stdio: ["inherit", "pipe", "inherit"], shell: false, windowsHide: true });
 child.on("error", (e) => { console.error(`[xray] could not start codex: ${e.message}`); process.exit(127); });
 let buf = "";
 child.stdout.setEncoding("utf8");

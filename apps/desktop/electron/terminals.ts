@@ -1,19 +1,23 @@
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { delimiter, dirname, extname, join, resolve } from "node:path";
+import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import type { IPty } from "node-pty";
-import { watchProgress, type Item, type Progress } from "@xray/engine";
+import { watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
 
-export interface TermInfo { id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[] }
-interface Term extends TermInfo { pty: IPty; text: string; pending: string; timer?: ReturnType<typeof setTimeout>; unwatch?: () => void }
+export interface TermInfo { id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean }
+interface Term extends TermInfo { pty: IPty; text: string; end: number; pending: string; timer?: ReturnType<typeof setTimeout>; unwatch?: () => void }
+
+/** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
+export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )?(reached|hit|exceeded)|(hit|reached) (your|the) [\w -]{0,24}limit|quota (exceeded|exhausted)|out of (usage|quota|credits)/i;
+export const plainText = (s: string) => s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g, " ").replace(/\s+/g, " ");
 
 const KEEP = 400_000; // characters kept per terminal, so it can be shown again after switching pages
 
 /** Finds a program on PATH. npm installs programs as small scripts: those are started through node, never through a shell. */
 export function findProgram(name: string, path = process.env.PATH ?? ""): { file: string; before: string[] } | null {
-  const dirs = path.split(delimiter).map((d) => d.replace(/^"|"$/g, "")).filter(Boolean);
-  for (const d of dirs) if (existsSync(join(d, `${name}.exe`))) return { file: join(d, `${name}.exe`), before: [] };
-  for (const d of dirs) {
+  // In the order Windows itself would look, and never in a folder given relative to where we happen to be.
+  for (const d of path.split(delimiter).map((x) => x.replace(/^"|"$/g, "")).filter((x) => isAbsolute(x) && !x.startsWith("\\\\"))) {
+    if (existsSync(join(d, `${name}.exe`))) return { file: join(d, `${name}.exe`), before: [] };
     const shim = join(d, `${name}.cmd`);
     if (!existsSync(shim)) continue;
     const script = /"%(?:~dp0|dp0%)\\?([^"%]+\.(?:c|m)?js)"/i.exec(readFileSync(shim, "utf8"))?.[1];
@@ -28,24 +32,31 @@ export class Terminals {
   private all = new Map<string, Term>();
   private count = 0;
   private asks = 0;
-  constructor(private send: (id: string, data: string) => void, private changed: () => void) {}
+  constructor(private send: (id: string, data: string, end: number) => void, private changed: () => void) {}
 
-  list(): TermInfo[] { return [...this.all.values()].map(({ id, title, agent, folder, pid, startedAt, exit, progress, asked }) => ({ id, title, agent, folder, pid, startedAt, exit, progress, asked: asked.filter((a) => ![...(progress?.goals ?? []), ...(progress?.tasks ?? [])].some((x) => x.id === a.id)) })); }
+  list(): TermInfo[] { return [...this.all.values()].map(({ id, title, agent, folder, pid, startedAt, exit, progress, asked, plan, spent }) => ({ plan, spent, id, title, agent, folder, pid, startedAt, exit, progress, asked: asked.filter((a) => ![...(progress?.goals ?? []), ...(progress?.tasks ?? [])].some((x) => x.id === a.id)) })); }
   get running() { return [...this.all.values()].filter((t) => t.exit === null).length; }
-  text(id: string) { return this.all.get(id)?.text ?? ""; }
+  /** What the terminal has shown, and how many characters that was since it opened, so later pieces join up exactly. */
+  text(id: string) { const t = this.all.get(id); return { text: t?.text ?? "", end: t?.end ?? 0 }; }
+  busy(folder: string) { return [...this.all.values()].some((t) => t.agent && t.exit === null && t.folder.toLowerCase() === folder.toLowerCase()); }
+  closing = false;
+  /** Throws when another terminal cannot be opened, before anything was changed for it. */
+  room() { if (this.closing) throw new Error("X-RAY is closing."); if (this.running >= 8) throw new Error("Eight terminals are open already. Close one first."); }
 
-  open(o: { title: string; agent: string | null; folder: string; file: string; args: string[]; env?: Record<string, string>; cols?: number; rows?: number }): string {
-    if (this.running >= 8) throw new Error("Eight terminals are open already. Close one first.");
+  open(o: { title: string; agent: string | null; folder: string; plan?: BuildPlan; file: string; args: string[]; env?: Record<string, string>; cols?: number; rows?: number }): string {
+    this.room();
     const { spawn } = require("node-pty") as typeof import("node-pty");
     // What X-RAY itself was started with must not change how the agents behave.
     const env = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v !== undefined && !/^(ELECTRON_|XRAY_|CLAUDE_CODE|CLAUDECODE|NODE_OPTIONS)/i.test(k))) as Record<string, string>;
     const pty = spawn(o.file, o.args, { name: "xterm-256color", cols: o.cols ?? 100, rows: o.rows ?? 30, cwd: o.folder, env: { ...env, ...o.env }, useConpty: true });
-    const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], pty, text: "", pending: "" };
+    const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], plan: o.plan ?? null, spent: false, pty, text: "", end: 0, pending: "" };
     this.all.set(t.id, t);
     pty.onData((d) => {
       t.text = (t.text + d).slice(-KEEP);
+      t.end += d.length;
+      if (o.agent && !t.spent && SPENT.test(plainText(t.text.slice(-3000)))) { t.spent = true; this.changed(); }
       t.pending += d;
-      t.timer ??= setTimeout(() => { t.timer = undefined; const p = t.pending; t.pending = ""; this.send(t.id, p); }, 16);
+      t.timer ??= setTimeout(() => { t.timer = undefined; const p = t.pending; t.pending = ""; this.send(t.id, p, t.end); }, 16);
     });
     if (o.agent) t.unwatch = watchProgress(o.folder, (p) => { t.progress = p; this.changed(); });
     pty.onExit(({ exitCode }) => { t.exit = exitCode; setTimeout(() => t.unwatch?.(), 2000); this.changed(); });
@@ -53,18 +64,20 @@ export class Terminals {
     return t.id;
   }
 
-  /** Types a message to the lead, the way the user would. Control characters are removed so that text can never press keys. */
+  /**
+   * Writes a message into the lead's terminal for the user to send. It never presses Enter: the lead may be asking for
+   * permission at that moment, and only the user may answer that.
+   */
   tell(id: string, message: string) {
-    const t = this.all.get(id), text = message.replace(/[\0-\x08\x0b-\x1f\x7f-\x9f]/g, " ").trim();
-    if (!t || t.exit !== null || !text) throw new Error("That build has ended.");
-    t.pty.write(`\x1b[200~${text}\x1b[201~`);
-    setTimeout(() => { if (t.exit === null) t.pty.write("\r"); }, 250);
+    const t = this.all.get(id), text = message.replace(/[\0-\x1f\x7f-\x9f]+/g, " ").trim();
+    if (!t || !t.agent || t.exit !== null || !text) throw new Error("That build has ended.");
+    t.pty.write(`\x1b[200~${text} \x1b[201~`);
   }
   add(id: string, kind: "goal" | "task", text: string) {
     const t = this.all.get(id);
     if (!t) throw new Error("That build has ended.");
     const item: Item = { id: `U${++this.asks}`, text, state: "todo", who: "", note: "" };
-    this.tell(id, kind === "goal" ? `New goal ${item.id}: ${text}\nAdd it to the goals in the progress file with the id ${item.id}, and change the plan if it needs to.` : `New task ${item.id}: ${text}\nAdd it to the tasks in the progress file with the id ${item.id}. Finish what you are doing first unless this is more urgent.`);
+    this.tell(id, kind === "goal" ? `New goal ${item.id}: ${text}. Add it to the goals in the progress file with the id ${item.id}, and change the plan if it needs to.` : `New task ${item.id}: ${text}. Add it to the tasks in the progress file with the id ${item.id}. Finish what you are doing first unless this is more urgent.`);
     t.asked.push({ ...item, note: kind });
     this.changed();
   }
@@ -76,7 +89,25 @@ export class Terminals {
   kill(id: string) { const t = this.all.get(id); if (t && t.exit === null) try { t.pty.kill(); } catch { /* already gone */ } }
   /** Takes a finished terminal off the list. */
   close(id: string) { const t = this.all.get(id); if (t && t.exit !== null) { this.all.delete(id); this.changed(); } }
-  killAll() { for (const id of this.all.keys()) this.kill(id); }
+
+}
+
+export interface Account { id: string; name: string; found: boolean; /** null: it does not say */ signedIn: boolean | null; plan: string; canLead: boolean }
+
+/** Which AI apps are on this computer and whether they are signed in, asked from the apps themselves. Names and addresses are not kept. */
+export async function accounts(): Promise<Account[]> {
+  const ask = (name: string, args: string[]) => { const p = findProgram(name); return p ? output(p, args, 12_000) : Promise.resolve(null); };
+  const [claude, codex] = await Promise.all([ask("claude", ["auth", "status"]), ask("codex", ["login", "status"])]);
+  let c: { loggedIn?: unknown; subscriptionType?: unknown } = {};
+  try { c = JSON.parse(claude ?? ""); } catch { /* an older version that says it in words */ }
+  const kind = typeof c.subscriptionType === "string" && /^[a-z0-9_ -]{1,24}$/i.test(c.subscriptionType) ? c.subscriptionType : "";
+  const others: [string, string, string][] = [["gemini-cli", "Gemini CLI", "gemini"], ["opencode", "OpenCode", "opencode"], ["ollama", "Ollama", "ollama"]];
+  return [
+    { id: "claude-code", name: "Claude Code", found: claude !== null, signedIn: typeof c.loggedIn === "boolean" ? c.loggedIn : null, plan: kind ? kind[0].toUpperCase() + kind.slice(1) : "", canLead: true },
+    { id: "codex", name: "Codex", found: codex !== null, signedIn: codex === null ? null : /not logged in/i.test(codex) ? false : /logged in/i.test(codex) ? true : null, plan: /chatgpt/i.test(codex ?? "") ? "ChatGPT" : /api key/i.test(codex ?? "") ? "API key" : "", canLead: true },
+    { id: "antigravity", name: "Antigravity", found: !!findProgram("agy"), signedIn: null, plan: "", canLead: true },
+    ...others.map(([id, name, file]) => ({ id, name, found: !!findProgram(file), signedIn: null, plan: "", canLead: false })),
+  ];
 }
 
 /** Models an agent offers, from what its own app already knows. An empty list means only its default can be chosen. */
@@ -99,8 +130,11 @@ export async function antigravityLimits(): Promise<{ name: string; left: number;
   });
 }
 
-function agy(args: string[]): Promise<string[]> {
+function output(p: { file: string; before: string[] }, args: string[], timeout: number): Promise<string> {
+  return new Promise((done) => execFile(p.file, [...p.before, ...args], { windowsHide: true, timeout, maxBuffer: 1 << 20 }, (_e, out, err) => done(`${out ?? ""}${err ?? ""}`)));
+}
+
+async function agy(args: string[]): Promise<string[]> {
   const p = findProgram("agy");
-  if (!p) return Promise.resolve([]);
-  return new Promise((done) => execFile(p.file, [...p.before, ...args], { windowsHide: true, timeout: 30_000, maxBuffer: 1 << 20 }, (_e, out) => done(String(out ?? "").split(/\r?\n/).filter(Boolean))));
+  return p ? (await output(p, args, 30_000)).split(/\r?\n/).filter(Boolean) : [];
 }

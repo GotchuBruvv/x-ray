@@ -8,8 +8,8 @@ import { createHash } from "node:crypto";
 import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
 import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { revealTarget } from "./fileReveal.ts";
-import { antigravityLimits, findProgram, listModels, Terminals } from "./terminals.ts";
-import { agentsIn, BUILDERS, brief, checkPlan, leadCommand, startProgress, readUsage, type BuildParts } from "@xray/engine";
+import { accounts, antigravityLimits, findProgram, listModels, Terminals } from "./terminals.ts";
+import { agentsIn, BUILDERS, brief, checkPlan, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Updates } from "./updates.ts";
 import { programIcon } from "./programIcon.ts";
@@ -317,6 +317,7 @@ function registerIpc() {
     await service.remoteEnable(enabled);
     pushStatus();
   });
+  handle("xray:remoteAway", async (on: unknown) => { if (!isBool(on) || quitting) throw new Error("Invalid remote setting"); await service.remoteAwayEnable(on); pushStatus(); });
   handle("xray:remoteOffer", async () => {
     const offer = service.remoteOffer();
     const qrSvg = await QRCode.toString(offer.qrPayload, { type: "svg" });
@@ -404,34 +405,72 @@ function registerIpc() {
   handle("xray:demo", () => generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }));
   handle("xray:programIcon", (name: unknown) => programIcon(name));
   const toWin = (channel: string, ...args: unknown[]) => { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(channel, ...args); };
-  terminals = new Terminals((id, data) => toWin("xray:term", { id, data }), () => toWin("xray:terms", terminals!.list()));
+  terminals = new Terminals((id, data, end) => toWin("xray:term", { id, data, end }), () => toWin("xray:terms", terminals!.list()));
   const terms = terminals;
   const termId = (id: unknown) => { if (!isStr(id, 12) || !/^t\d+$/.test(id)) throw new Error("Invalid terminal"); return id; };
   /** Gives the lead and its workers X-RAY's own recorder for this run only. No file in the project or in the user's settings is changed. */
   const parts = (): BuildParts => {
-    const dir = service.dataDir, file = join(dir, "build-hooks.json"), wrapper = codexWrapper;
-    let claudeSettings: string | null = null;
-    if (findProgram("node")) { writeFileSync(file, previewClaudeHook(join(dir, "none.json"), hookScript).after); claudeSettings = file; }
-    return { claudeSettings, codexWrapper: findProgram("node") && existsSync(wrapper) ? wrapper : null };
+    const file = join(service.dataDir, "build-hooks.json"), node = findProgram("node"), programs: BuildParts["programs"] = {};
+    for (const n of ["claude", "codex", "agy", "node"] as const) { const p = findProgram(n); if (p) programs[n] = [p.file, ...p.before]; }
+    if (node) writeFileSync(file, previewClaudeHook(join(service.dataDir, "none.json"), hookScript, `"${node.file.replace(/\\/g, "/")}"`).after);
+    return { claudeSettings: node ? file : null, codexWrapper: node && existsSync(codexWrapper) ? codexWrapper : null, programs };
   };
   const planIn = (raw: unknown) => {
     const p = checkPlan(raw), folder = canonicalizePath(p.folder);
     if (!service.settings.roots.some((r) => normPath(canonicalizePath(r)) === normPath(folder)) || !isRealDirectory(folder)) throw new Error("Choose a folder that X-RAY may watch.");
     return { ...p, folder };
   };
-  handle("xray:buildAgents", () => Object.fromEntries(BUILDERS.map((b) => [b, !!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy" }[b])])));
+  handle("xray:buildAgents", () => accounts());
   handle("xray:buildModels", (a: unknown) => { if (!BUILDERS.includes(a as never)) throw new Error("Invalid agent"); return listModels(a as string, homedir()); });
   handle("xray:buildPreview", (raw: unknown) => brief(planIn(raw), parts()));
-  handle("xray:buildStart", async (raw: unknown) => {
-    const plan = planIn(raw), { program, args } = leadCommand(plan, parts()), found = findProgram(program);
+  const launch = async (plan: BuildPlan) => {
+    const { program, args } = leadCommand(plan, parts()), found = findProgram(program);
     if (!found) throw new Error("X-RAY could not find that agent on this computer. Install it, sign in once, then try again.");
+    for (const w of plan.workers) if (!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy" }[w.agent])) throw new Error("One of the workers is not installed. Take it off the list.");
+    terms.room();
+    if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
+    if (plan.freedom === "edits" && win) {
+      const names = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" };
+      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Start building", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${names[plan.lead.agent]} change files here without asking?`, detail: `${plan.folder}\n\n${plan.workers.length ? `It may also start ${plan.workers.map((w) => names[w.agent]).join(" and ")}.` : "It works alone."}` });
+      if (response !== 0) return null;
+    }
     if (service.state === "stopped") { await service.start(); refreshTray(); pushStatus(); }
-    startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)]);
+    startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, plan.resume);
     const title = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" }[plan.lead.agent];
-    return terms.open({ title, agent: plan.lead.agent, folder: plan.folder, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir } });
+    return terms.open({ title, agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]) } });
+  };
+  handle("xray:buildStart", (raw: unknown) => launch(planIn(raw)));
+  handle("xray:buildLast", (folder: unknown) => {
+    if (!isStr(folder)) return null;
+    const root = authorizedRoot(folder), progress = readProgress(root);
+    // The plan lies in the project, so it is checked like any other, and it never decides how freely the next one may work.
+    try { return progress ? { progress, plan: { ...checkPlan({ ...(lastPlan(root) as object), folder: root }), resume: true, freedom: "ask" } } : null; } catch { return null; }
   });
-  handle("xray:termShell", (folder: unknown) => {
-    if (!isStr(folder)) throw new Error("Choose a folder.");
+  /** Another AI, or the same one again, carries on from the progress file. */
+  handle("xray:buildHandOver", async (o: unknown) => {
+    const { id, agent } = (o ?? {}) as { id?: unknown; agent?: unknown }, t = terms.get(termId(id));
+    if (!t?.plan || !win || !BUILDERS.includes(agent as Builder)) throw new Error("That build cannot be continued.");
+    const names = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" }, next = agent as Builder, old = t.plan.lead.agent;
+    if (t.exit === null) {
+      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Hand over", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${names[next]} carry on?`, detail: `${names[old]} stops now, with every worker it started. ${names[next]} reads the goals and tasks and continues with what is left.` });
+      if (response !== 0) return null;
+      const me = (await service.pc.list()).find((p) => p[0] === t.pid);
+      if (me) await service.pc.act("stop", t.pid, me[3]);
+      terms.kill(t.id);
+      for (let i = 0; i < 50 && terms.get(t.id)?.exit === null; i++) await new Promise((r) => setTimeout(r, 100));
+      if (terms.get(t.id)?.exit === null) throw new Error("It did not stop. Try again in a moment.");
+    }
+    const same = next === old, workers = t.plan.workers.filter((w) => w.agent !== next);
+    return launch(checkPlan({ ...t.plan, resume: true, lead: same ? t.plan.lead : { agent: next, model: "", effort: t.plan.lead.effort }, workers }));
+  });
+  let shellAllowed = false;
+  handle("xray:termShell", async (folder: unknown) => {
+    if (!isStr(folder) || !win) throw new Error("Choose a folder.");
+    if (!shellAllowed) {
+      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Open it", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: "Open a terminal inside X-RAY?", detail: "Commands you type there run with your own rights, as in any other terminal. X-RAY asks this once each time it is opened." });
+      if (response !== 0) return null;
+      shellAllowed = true;
+    }
     return terms.open({ title: "Terminal", agent: null, folder: authorizedRoot(folder), file: join(process.env.SystemRoot ?? "C:\\Windows", "System32\\WindowsPowerShell\\v1.0\\powershell.exe"), args: ["-NoLogo"], env: { XRAY_DATA_DIR: service.dataDir } });
   });
   handle("xray:terms", () => terms.list());
@@ -448,7 +487,7 @@ function registerIpc() {
   updates.automatic(service.settings.autoUpdate);
   handle("xray:updateCheck", () => updates!.check());
   handle("xray:updateGet", () => updates!.download());
-  handle("xray:updateInstall", () => { updates!.install(); });
+  handle("xray:updateInstall", async () => { if (await stopTerminals("Updating")) { quitting = true; updates!.install(); } });
   handle("xray:updateAuto", (on: unknown) => { if (!isBool(on)) throw new Error("Invalid setting"); service.saveSettings({ autoUpdate: on }); updates!.automatic(on); pushStatus(); });
   handle("xray:termClose", (id: unknown) => terms.close(termId(id)));
   handle("xray:termAct", async (o: unknown) => {
@@ -585,6 +624,8 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   service = new XRayService(join(app.getPath("userData"), "data"), hookScript, monitorExe, MONITOR_FILES);
+  const phone = app.isPackaged ? join(process.resourcesPath, "phone") : resolve(appRoot, "dist-phone");
+  if (existsSync(join(phone, "index.html"))) service.phoneDir = phone;
   let pcState = "off";
   service.onPc = (v) => {
     if (win && !win.isDestroyed() && !win.webContents.isDestroyed() && (win.isVisible() || v.state !== "on")) win.webContents.send("xray:pc", v);
@@ -654,16 +695,24 @@ app.whenReady().then(async () => {
 app.on("second-instance", () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } else createWindow(); });
 app.on("window-all-closed", () => { if (!service || service.state === "stopped") { quitting = true; app.quit(); } });
 let stopBuilds = false;
+/** Asks, then ends every terminal with all workers it started, and waits until they are gone. */
+async function stopTerminals(doing: string): Promise<boolean> {
+  const t = terminals;
+  if (!t?.running) return true;
+  const { response } = await dialog.showMessageBox({ type: "warning", title: "X-RAY", buttons: ["Stop them", "Keep X-RAY open"], defaultId: 1, cancelId: 1, noLink: true, message: "Something is still running in a terminal", detail: `${doing} stops it, with every worker it started.` });
+  if (response !== 0) return false;
+  stopBuilds = t.closing = true;
+  const all = await service.pc.list();
+  await Promise.all(t.list().filter((x) => x.exit === null).map(async (x) => { const p = all.find((q) => q[0] === x.pid); if (p) await service.pc.act("stop", x.pid, p[3]); t.kill(x.id); }));
+  for (let i = 0; i < 50 && t.running; i++) await new Promise((r) => setTimeout(r, 100));
+  return true;
+}
 let shuttingDown = false;
 let shutdownComplete = false;
 app.on("before-quit", (event) => {
-  if (terminals?.running && !stopBuilds) {
+  if (terminals?.running) {
     event.preventDefault();
-    const go = dialog.showMessageBoxSync({ type: "warning", title: "X-RAY", buttons: ["Close X-RAY", "Keep it open"], defaultId: 1, cancelId: 1, noLink: true, message: "Something is still running in a terminal", detail: "Closing X-RAY stops it, with every worker it started." });
-    if (go !== 0) { quitting = false; return; }
-    stopBuilds = true;
-    terminals.killAll();
-    setImmediate(() => app.quit());
+    if (!stopBuilds) void stopTerminals("Closing X-RAY").then((ok) => { if (ok) app.quit(); else quitting = false; });
     return;
   }
   if (!service || shutdownComplete) return;

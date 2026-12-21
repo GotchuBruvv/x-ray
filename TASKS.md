@@ -39,7 +39,7 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 | T33 | Browser extension (opt-in) | claude | done | apps/extension; security review by codex, docs/reviews/extension-review-codex.md |
 | T34 | Website hosted on Vercel | claude | done | https://x-ray-steel.vercel.app |
 | T35 | New design everywhere, simpler app, Show in Explorer, browser setup step | claude | done | v0.1.0-alpha.5 |
-| T36 | Whole-computer mode (administrator helper), Steps page, site names in brackets | claude | in-progress | alpha.6; security review by codex |
-| T37 | Usage reader (Claude Code and Codex local logs) | codex | in-progress | packages/engine/src/usage.ts |
-| T38 | Usage page, stop and pause controls | claude | todo | alpha.7 |
-| T39 | Build pane: orchestrator, workers, options, terminal, live on the map | claude | todo | alpha.7 |
+| T36 | Whole-computer mode (administrator helper), Steps page, site names in brackets | claude | done | alpha.6; security review by codex |
+| T37 | Usage reader (Claude Code and Codex local logs) | codex | done | packages/engine/src/usage.ts |
+| T38 | Usage page, stop and pause controls | claude | done | alpha.7 |
+| T39 | Build pane: orchestrator, workers, goals, tasks, progress, terminal, live on the map; updates; Whole PC map | claude | done | alpha.7 |

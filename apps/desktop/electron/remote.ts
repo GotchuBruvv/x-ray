@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { networkInterfaces } from "node:os";
 import { agentNodeId, CONFLICT_WINDOW_MS, emptyState, trackWrite } from "@xray/graph";
-import { decode, encode, keyPair, type Notice, type Status } from "@xray/remote";
+import { decode, encode, isRoom, keyPair, token, type Notice, type Status } from "@xray/remote";
 import type { XEvent } from "@xray/schema";
 
 export function lanAddress(interfaces = networkInterfaces()) {
@@ -20,6 +20,15 @@ export function desktopKeys(dir: string) {
   const keys = keyPair();
   writeFileSync(path, encode(keys.secretKey), { flag: "wx", mode: 0o600 });
   return keys;
+}
+
+/** This computer's own room on the relay: random, and only told to phones while pairing. */
+export function desktopRoom(dir: string) {
+  const path = join(dir, "remote-room");
+  if (existsSync(path)) { const r = readFileSync(path, "utf8").trim(); if (isRoom(r)) return r; }
+  const room = token();
+  writeFileSync(path, room, { mode: 0o600 });
+  return room;
 }
 
 // Keep only the attribution and overlap window, never a second event history.

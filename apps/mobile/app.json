@@ -1,25 +1,53 @@
 {
   "expo": {
     "name": "X-RAY",
-    "slug": "xray-mobile",
-    "version": "1.0.0",
+    "slug": "x-ray",
+    "version": "0.1.0",
     "userInterfaceStyle": "dark",
     "plugins": [
       [
         "expo-camera",
         {
-          "cameraPermission": "Scan the pairing code shown by X-RAY Desktop.",
+          "cameraPermission": "Scan the code that X-RAY shows on your computer.",
           "recordAudioAndroid": false
         }
       ],
       "expo-secure-store",
-      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }]
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ],
     "ios": {
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Connect to X-RAY Desktop on your local network.",
-        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      },
+      "bundleIdentifier": "app.xray.phone"
+    },
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "backgroundColor": "#050505",
+    "experiments": {
+      "baseUrl": "/phone"
+    },
+    "android": {
+      "package": "app.xray.phone",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#050505"
       }
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/icon.png"
     }
   }
 }

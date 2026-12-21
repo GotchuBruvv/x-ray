@@ -10,8 +10,8 @@ const midnight = (days: number) => { const d = new Date(); d.setHours(0, 0, 0, 0
 const until = (t: number) => new Date(t).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
 const span = (min: number) => min % 10080 === 0 ? (min === 10080 ? "This week" : `${min / 10080} weeks`) : min % 1440 === 0 ? `${min / 1440} days` : `${Math.round(min / 60)} hours`;
 
-function Meter({ label, used, note }: { label: string; used: number; note: string }) {
-  return <div className="meter"><div><b>{label}</b><span>{Math.round(used)}% used</span></div><div className="bar" role="img" aria-label={`${label}: ${Math.round(used)}% used`}><i style={{ width: `${Math.min(100, used)}%` }} data-high={used >= 80 || undefined} /></div><span className="muted">{note}</span></div>;
+function Meter({ label, used, note }: { label: string; used: number | null; note: string }) {
+  return <div className="meter"><div><b>{label}</b><span>{used === null ? "Not known" : `${Math.round(used)}% used`}</span></div><div className="bar" role="img" aria-label={`${label}: ${used === null ? "not known" : `${Math.round(used)}% used`}`}><i style={{ width: `${Math.min(100, used ?? 0)}%` }} data-high={(used ?? 0) >= 80 || undefined} /></div><span className="muted">{note}</span></div>;
 }
 
 /** What each model has used, what is left, and what is running right now, with a way to stop it. */
@@ -43,7 +43,7 @@ export function UsagePage({ say }: { say: (m: string) => void }) {
 
       <h3 className="sect">Limits</h3>
       <div className="meters">
-        {(u?.codexLimits ?? []).map((l) => <Meter key={l.windowMinutes} label={`Codex · ${span(l.windowMinutes)}`} used={l.resetsAt < Date.now() ? 0 : l.usedPercent} note={l.resetsAt < Date.now() ? "Started again since Codex last ran" : `Starts again ${until(l.resetsAt)}`} />)}
+        {(u?.codexLimits ?? []).map((l) => <Meter key={l.windowMinutes} label={`Codex · ${span(l.windowMinutes)}`} used={l.resetsAt < Date.now() ? null : l.usedPercent} note={l.resetsAt < Date.now() ? "It started again since Codex last ran. Run Codex once to see it." : `Starts again ${until(l.resetsAt)}`} />)}
         {Array.isArray(ag) && ag.map((l) => <Meter key={l.name} label={`Antigravity · ${l.name}`} used={100 - l.left} note={l.resetsAt ? `Starts again ${until(l.resetsAt)}` : ""} />)}
         {!Array.isArray(ag) && <div className="meter"><div><b>Antigravity</b></div><button className="btn small" disabled={ag === "busy"} onClick={async () => { setAg("busy"); const r = await api.antigravityLimits().catch(() => []); if (!r.length) say("Antigravity did not answer."); setAg(r.length ? r : null); }}>{ag === "busy" ? "Asking…" : "Ask Antigravity"}</button><span className="muted">It checks with Google.</span></div>}
         <div className="meter"><div><b>Claude Code</b></div><span className="muted">Its limit isn’t kept on this computer. Type /usage in Claude Code to see it.</span></div>
@@ -54,7 +54,7 @@ export function UsagePage({ say }: { say: (m: string) => void }) {
       {u && u.models.length === 0 && <p className="muted">Nothing used in this time.</p>}
       {u && u.models.length > 0 && <>
         {days > 1 && <div className="days" role="img" aria-label={`Tokens per day: ${dates.map((d) => `${key(d)} ${tokens(of(d))}`).join(", ")}`}>{dates.map((d, i) => <div key={i} title={`${d.toLocaleDateString()}: ${tokens(of(d))}`}><span>{days <= 7 ? tokens(of(d)) : ""}</span><i style={{ height: `${Math.max(1, (of(d) / top) * 100)}%` }} /><small>{days <= 7 ? d.toLocaleDateString([], { weekday: "short" }) : d.getDate()}</small></div>)}</div>}
-        <table className="data pc"><thead><tr><th>Model</th><th>Total</th><th>New input</th><th>Reused input</th><th>Written</th><th>Requests</th></tr></thead>
+        <table className="data pc"><thead><tr><th>Model</th><th>Total</th><th>New input</th><th>Reused input</th><th>Written</th><th>Replies</th></tr></thead>
           <tbody>{u.models.map((m) => <tr key={m.provider + m.model}><td><ProviderIcon provider={m.provider} size={20} /> <b>{m.model}</b></td><td className="mono">{tokens(total(m))}</td><td className="mono">{tokens(m.input + m.cacheWrite)}</td><td className="mono">{tokens(m.cachedInput)}</td><td className="mono">{tokens(m.output)}</td><td className="mono">{m.requests.toLocaleString()}</td></tr>)}</tbody></table>
         <p className="muted">Reused input is text the model had already seen. It costs far less than new input. Antigravity keeps no token counts here.</p>
       </>}

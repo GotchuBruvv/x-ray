@@ -1,3 +1,5 @@
+import { relaySocket } from "./relay";
+export { isRoom } from "./relay";
 import nacl from "tweetnacl";
 import util from "tweetnacl-util";
 import { sha256 } from "@noble/hashes/sha256";
@@ -29,12 +31,12 @@ export function decode(s: string, size?: number) {
   return b;
 }
 export const token = () => encode(nacl.randomBytes(16));
-export type Target = { host: string; port: number; pk: string };
+export type Target = { /** where to meet on the relay, when the computer allows it */ room?: string; host: string; port: number; pk: string };
 export type Offer = Target & { code: string; expires: number };
 export function parseOffer(link: string): Offer {
   const m =
-    /^xray:\/\/pair\?h=([\w.-]+)&p=(\d{1,5})&k=([\w-]+)&c=([\w-]+)&e=(\d+)$/.exec(
-      link.trim(),
+    /^xray:\/\/pair\?h=([\w.-]+)&p=(\d{1,5})&k=([\w-]+)&c=([\w-]+)&e=(\d+)(?:&r=([\w-]{22}))?$/.exec(
+      link.trim().replace(/^https?:\/\/[\w.:/-]+#(?=xray:)/, ""),
     );
   if (
     !m ||
@@ -46,7 +48,7 @@ export function parseOffer(link: string): Offer {
     throw Error("Invalid or expired link");
   decode(m[3], 32);
   decode(m[4], 16);
-  return { host: m[1], port: +m[2], pk: m[3], code: m[4], expires: +m[5] };
+  return { host: m[1], port: +m[2], pk: m[3], code: m[4], expires: +m[5], ...(m[6] ? { room: m[6] } : {}) };
 }
 export function fingerprint(desktop: string, phone: string) {
   const hash = sha256(
@@ -137,6 +139,8 @@ export class RemoteClient {
   constructor(
     readonly keys: Keys,
     private factory = (url: string) => new WebSocket(url),
+    /** straight over the local network, or through the relay */
+    private reach: "local" | "relay" = "local",
   ) {}
   onMessage: (msg: Reply) => void = () => {};
   onClose = () => {};
@@ -152,9 +156,10 @@ export class RemoteClient {
     this.channel = undefined;
     const pk = encode(this.keys.publicKey);
     const client = token();
-    const socket = (this.socket = this.factory(
-      "ws://" + target.host + ":" + target.port + "/xray",
-    ));
+    const url = "ws://" + target.host + ":" + target.port + "/xray";
+    const socket = (this.socket = this.reach === "relay" && target.room
+      ? relaySocket(target.room, token(), this.factory)
+      : this.factory(url));
     let channel: Channel | undefined;
     let ready = false;
     socket.onclose = () => {

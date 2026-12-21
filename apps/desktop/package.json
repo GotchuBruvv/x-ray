@@ -1,7 +1,7 @@
 {
   "name": "@xray/desktop",
   "productName": "X-RAY",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.6",
   "private": true,
   "type": "module",
   "description": "X-RAY: live activity graph and flight recorder for AI agents",

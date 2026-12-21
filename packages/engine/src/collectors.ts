@@ -41,26 +41,26 @@ export class FileCorrelator {
   private recent = new Map<string, { e: XEvent; t: number }>();
   private listeners = new Set<Emit>();
   constructor(public windowMs = 3000, readonly maxEntries = 5000) {}
-  private commands = new Map<string, { actor: XEvent["actor"]; from: number; to: number }>();
+  private commands = new Map<string, { actor: XEvent["actor"]; project: string | null; from: number; to: number }>();
 
   /** Notes when an agent's shell command runs, because a command can change files without the agent naming them. */
   private noteCommand(e: XEvent) {
     if (!/^(shell|bash|powershell)$/i.test(e.resource.id) || !e.actor.provider || !e.links?.tool_use_id) return;
     const id = `${e.actor.session_id}|${e.links.tool_use_id}`, now = Date.now();
-    if (e.kind === "tool.start") this.commands.set(id, { actor: e.actor, from: now, to: Infinity });
+    if (e.kind === "tool.start") this.commands.set(id, { actor: e.actor, project: e.project_id, from: now, to: Infinity });
     else { const c = this.commands.get(id); if (c) c.to = now; }
     for (const [k, c] of this.commands) if (c.to < now - 60_000 || c.from < now - 3600_000 || this.commands.size > 500) this.commands.delete(k);
   }
 
   /** The only agent whose command was running just now. Null when there was none, or more than one. */
-  commandNow(): XEvent["actor"] | null {
-    const now = Date.now(), busy = [...this.commands.values()].filter((c) => c.to > now - 1500);
+  commandNow(project: string | null = null): XEvent["actor"] | null {
+    const now = Date.now(), busy = [...this.commands.values()].filter((c) => c.to > now - 1500 && c.from > now - 1800_000 && (!project || !c.project || c.project === project));
     return busy.length && new Set(busy.map((c) => `${c.actor.provider}|${c.actor.session_id}`)).size === 1 ? busy[0].actor : null;
   }
 
   /** Windows itself named the program that wrote this file (whole-computer view, as administrator). */
   sawWriter(path: string, actor: XEvent["actor"]) {
-    const e = makeEvent({ kind: "file.write", source: "etw", actor, resource: { type: "file", id: path, display: path }, operation: { status: "observed" }, evidence: { classification: "os-observed", confidence: "exact", reason: "Windows named the program that wrote this file" } });
+    const e = makeEvent({ kind: "file.write", source: "etw", actor, resource: { type: "file", id: path, display: path }, operation: { status: "observed" }, evidence: { classification: "os-observed", confidence: "exact", reason: "Windows named this program as writing the file within the last seconds" } });
     this.put(e);
   }
 
@@ -143,7 +143,7 @@ export class FsWatchCollector {
         source_event_id: `watch-link:${id}`, actor: { ...provider.actor }, project_id: change.project,
         resource: { ...provider.resource, id: change.path }, links: { path_from: id },
         operation: { status: "observed", detail: `watcher event ${id} attributed to ${provider.actor.provider} ${provider.event_id}` },
-        evidence: provider.source === "etw" ? { classification: "os-observed", confidence: "exact", reason: provider.evidence.reason } : { classification: "inferred", confidence: "probable", reason: `same path reported by provider within ${fc.windowMs} ms` },
+        evidence: provider.source === "etw" ? { classification: "os-observed", confidence: "probable", reason: provider.evidence.reason } : { classification: "inferred", confidence: "probable", reason: `same path reported by provider within ${fc.windowMs} ms` },
       }));
     }
   }
@@ -171,14 +171,14 @@ export class FsWatchCollector {
       } catch {
         kind = "file.delete";
       }
-      const matched = this.correlator?.match(full), busy = matched ? null : this.correlator?.commandNow();
+      const matched = this.correlator?.match(full), busy = matched ? null : this.correlator?.commandNow(this.projectOf?.(full) ?? null);
       const e = makeEvent({
         kind, source: "fallback.fs", source_version: "fs.watch",
         actor: matched ? { ...matched.actor } : busy ? { ...busy } : {},
         project_id: this.projectOf?.(full) ?? null,
         resource: { type: "file", id: full, display: rel.replace(/\\/g, "/") },
         operation: { status: "observed", bytes },
-        evidence: matched?.source === "etw" ? { classification: "os-observed", confidence: "exact", reason: matched.evidence.reason }
+        evidence: matched?.source === "etw" ? { classification: "os-observed", confidence: "probable", reason: matched.evidence.reason }
           : busy ? { classification: "inferred", confidence: "ambiguous", reason: "changed while this agent's command was the only one running; Windows did not say who changed it" }
           : matched
           ? { classification: "inferred", confidence: "probable", reason: `watcher change matched ${matched.source} event ${matched.event_id} for same path within 3s` }
