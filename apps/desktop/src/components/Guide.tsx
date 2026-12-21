@@ -23,6 +23,23 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
   const missing = services.filter(s => !ready(s));
 
   const queue = missing.filter(s => selected.includes(s));
+  async function verify(service: Service, id: number) {
+    guiding.current = false;
+    for (const [index, delay] of [0, 1500, 3500].entries()) {
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      if (id !== run.current) return;
+      setStatus("Verifying " + labels[service] + " (" + (index + 1) + "/3)...");
+      const data = await api.connectors(true);
+      if (id !== run.current) return;
+      setView(data);
+      if (data.profiles.some(p => p.service === service && p.signedIn === true)) {
+        select(prev => prev.filter(item => item !== service));
+        return data;
+      }
+    }
+    setError(labels[service] + " access is still unverified. Authorize it in Connectors and recheck.");
+  }
+
   async function start(action: "check" | "plan" | "open", service?: Service) {
     const id = ++run.current;
     setError("");
@@ -42,20 +59,18 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
           setStatus("Finish " + labels[s] + " sign-in in Hutch, then resume there.");
           await api.setupGuide("open", s);
           if (id !== run.current) return;
-          guiding.current = false;
           phase = "check";
-          setStatus("Checking connections?");
-          current = await api.connectors(true);
-          if (id !== run.current) return;
-          setView(current);
-          if (!current.profiles.some(p => p.service === s && p.signedIn)) {
-            setError(labels[s] + " access is still unverified. Authorize it in Connectors, or deselect it to continue.");
-            return;
-          }
-          select(prev => prev.filter(item => item !== s));
+          current = await verify(s, id);
+          if (!current || id !== run.current) return;
         }
       } else {
-        if (action === "open") await api.setupGuide("open", service);
+        if (action === "open" && service) {
+          await api.setupGuide("open", service);
+          if (id !== run.current) return;
+          phase = "check";
+          await verify(service, id);
+          return;
+        }
         if (id !== run.current) return;
         guiding.current = false;
         setStatus("Checking connections…");
@@ -71,7 +86,7 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
   }
   async function cancel() {
     const id = ++run.current;
-    setStatus("Stopping?");
+    setStatus("Stopping...");
     if (guiding.current) await api.setupGuide("cancel").catch(() => {});
     if (id !== run.current) return;
     guiding.current = false;
@@ -120,7 +135,7 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
       {!ready(s) && <button className="btn small" aria-label={"Open " + labels[s] + " in Hutch"} disabled={!!status || !enabled || !view?.browser} onClick={() => void start("open", s)}>Open in Hutch</button>}
     </div>)}
     <div className="guide-line">
-      {status ? <button className="btn small" disabled={status === "Stopping?"} onClick={cancel}>{guiding.current ? "Cancel" : "Stop waiting"}</button> :
+      {status ? <button className="btn small" disabled={status === "Stopping..."} onClick={cancel}>{guiding.current ? "Cancel" : "Stop waiting"}</button> :
         <button className="btn small" onClick={() => void start("check")}>Recheck connections</button>}
       <span role="status">{status || (enabled && view && !view.browser ? "Recheck after Hutch is ready." : "")}</span>
     </div>
