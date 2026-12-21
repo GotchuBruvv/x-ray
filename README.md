@@ -1,0 +1,306 @@
+<h1 align="center">
+  <img src="docs/assets/logo.svg" width="72" alt="" /><br/>
+  X-RAY
+</h1>
+
+<p align="center"><b>See what your AI is actually doing.</b></p>
+
+<p align="center">
+  A local-first flight recorder and live activity graph for AI agents.<br/>
+  Claude Code, Codex, Antigravity and friends on one evidence-backed graph that you can scrub, replay and compare.
+</p>
+
+<p align="center">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3DFFA8?style=flat-square&labelColor=0D0F14">
+  <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-7AA2FF?style=flat-square&labelColor=0D0F14">
+  <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F5A35C?style=flat-square&labelColor=0D0F14">
+  <img alt="Tests: 70 passing" src="https://img.shields.io/badge/tests-70%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
+  <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-9B7BFF?style=flat-square&labelColor=0D0F14">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3DD6F5?style=flat-square&labelColor=0D0F14">
+</p>
+
+<h3 align="center">
+  <a href="#quick-start"><ins>Quick start</ins></a>&nbsp;·&nbsp;
+  <a href="#features"><ins>Features</ins></a>&nbsp;·&nbsp;
+  <a href="#evidence-model"><ins>Evidence model</ins></a>&nbsp;·&nbsp;
+  <a href="docs/ARCHITECTURE.md"><ins>Architecture</ins></a>&nbsp;·&nbsp;
+  <a href="docs/PRIVACY.md"><ins>Privacy</ins></a>
+</h3>
+
+<p align="center">
+  <img src="docs/screenshots/replay.gif" width="960" alt="X-RAY replaying a real recorded session in which Claude Code, Codex and Antigravity worked on one project at the same time" /><br/>
+  <sub><b>Real capture, not a mockup.</b> Claude Code, Codex and Antigravity working on one project at the same time, recorded by X-RAY and replayed at 10×.</sub>
+</p>
+
+---
+
+## Why
+
+Every AI client shows you *its own* activity, in its own window, in its own words. When three agents work on the same repository at once, nobody shows you the whole picture: which files each one read and wrote, which processes it spawned, which hosts it connected to, and where they collided.
+
+X-RAY is the provider-neutral layer underneath. It joins two kinds of evidence:
+
+- **What providers report**: Claude Code lifecycle hooks and the Codex `exec --json` event stream.
+- **What the operating system observes**: AI process trees, TCP connections, workspace file changes and resource samples.
+
+It records both locally and draws them on one live graph. Every edge says how it is known. Gaps are shown as gaps. X-RAY never claims to show hidden model reasoning, and it never makes up activity it did not observe.
+
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="middle">
+
+### Live intelligence graph
+Agents → processes, tools, plans → files, repositories → hosts and pages. The layered layout is stable and deterministic, with zoom, pan and focus-neighbourhood highlighting. Repeated processes and large directories collapse automatically; double-click to expand. Edges pulse **only when a real event is recorded**: no decorative traffic.
+
+</td>
+<td width="50%"><img src="docs/screenshots/real-graph.png" alt="Live graph" /></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/real-overlap.png" alt="Overlap detection" /></td>
+<td width="50%" valign="middle">
+
+### Overlapping writes, caught
+When two agents write the same file within the overlap window, X-RAY flags it with ownership uncertainty. It is not presented as a merge conflict. The screenshot is a real catch: Claude Code and Codex both edited `src/math.js` seconds apart.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Flight recorder: replay at 1×–20×
+A persistent event log with deterministic graph reconstruction: `stateAt(t)` equals a fresh reduce of every event up to `t`, and this is tested on 20k events. Scrub, step event by event, and play back at 1, 2, 3, 4, 5, 10 or 20×. **Split view** keeps history in one pane while the other follows live activity.
+
+</td>
+<td width="50%"><img src="docs/screenshots/split-replay.png" alt="Split live and history panes" /></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/real-files.png" alt="File intelligence" /></td>
+<td width="50%" valign="middle">
+
+### File intelligence
+A heatmap by writes, reads or changed lines, with writer and reader swatches per file, first and last times, and the full chronology in the inspector. Line counts come from provider-reported edits or read-only `git diff --numstat`, never from byte counts.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Internet and tool observatory
+Destinations with the owning process, plus tool calls, commands and exit codes. Searches and page visits appear **only** when a provider reports them; X-RAY never infers a query from a connection.
+
+</td>
+<td width="50%"><img src="docs/screenshots/real-network.png" alt="Network and tools" /></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/real-compare.png" alt="Compare" /></td>
+<td width="50%" valign="middle">
+
+### Compare sessions, timestamps and recordings
+Side-by-side metrics from recorded evidence: reads, writes, commands, failures, hosts, changed lines and shared files. You can also diff the graph between two timestamps or two recordings. There is no leaderboard, because different tasks aren't comparable.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Honest integrations
+Each collector and AI client states what it can and cannot see: `connected`, `limited`, `permission_required`, `not_installed`. "Installed" is not "subscribed" and "running" is not "working". The Claude Code hook is installed with a full **setup preview**, never overwrites existing hooks, and removes cleanly.
+
+</td>
+<td width="50%"><img src="docs/screenshots/integrations.png" alt="Integrations" /></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/onboarding.png" alt="Privacy-first onboarding" /></td>
+<td width="50%" valign="middle">
+
+### Privacy first, from the first screen
+Capture is **off** until you choose project folders and AI clients. Excluded data is dropped *before* storage. Credential files are always excluded. Secrets are redacted at ingest. Exports have a preview and a public-demo sanitizer.
+
+</td>
+</tr>
+</table>
+
+**Also in the box:**
+- **Event inspector.** Click any node, edge or timeline mark to see the exact envelope: timestamps (occurred and captured), source, evidence reason, process key, exit code, bytes and lines, plus a plain-language "what happened".
+- **AI activity overview.** Shows plans a provider exposed (Claude TodoWrite, Codex `todo_list`), the current tool per agent, gaps and overlaps.
+- **Hardware.** Device CPU and memory, per-process CPU and working set for AI roots, and NVIDIA GPU utilization and temperature via `nvidia-smi` when present. Anything else is reported as *unavailable*, never estimated.
+- **Tray and startup.** Capture on/off from the tray, a single-instance lock, and opt-in per-user start-at-login with a *verified* or *pending* status.
+- **Exports.** Versioned JSON or a standalone HTML report (no scripts), always previewed before saving.
+- **Mobile companion** ([apps/mobile](apps/mobile)). Expo app with QR pairing, an end-to-end-encrypted LAN link, and read-only access by default.
+- **Command palette** (`Ctrl K`), full keyboard control, reduced-motion support, and a high-contrast or light theme.
+
+## Evidence model
+
+Every relation carries a **classification** (where it came from) and a **confidence** (how sure the attribution is). An edge keeps the *weakest* confidence ever observed for it, so aggregation never upgrades certainty.
+
+| | `exact` | `probable` | `ambiguous` / `unknown` |
+|---|---|---|---|
+| **`provider-reported`** | Claude hook: `Edit src/a.ts` | User-imported artifact | — |
+| **`os-observed`** | `claude.exe` started (image identity) | Child of an AI process tree | A file changed, but no process identity |
+| **`inferred`** | — | Watcher change matched to a provider event within 3 s | — |
+| **`fixture`** | Synthetic demo data, always labelled **DEMO** | | |
+
+Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted for `ambiguous`. Events with no reliable agent link go to the **Unattributed** lane instead of being forced onto an agent.
+
+## Supported agents
+
+<p>
+<kbd>Claude Code · hook adapter · verified live</kbd>&nbsp;
+<kbd>Codex · exec --json wrapper · verified live</kbd>&nbsp;
+<kbd>Antigravity · OS-level + artifact import · verified live</kbd>&nbsp;
+<kbd>Gemini CLI · OS-level</kbd>&nbsp;
+<kbd>OpenCode · OS-level</kbd>&nbsp;
+<kbd>Cursor · OS-level</kbd>&nbsp;
+<kbd>Ollama · OS-level</kbd>&nbsp;
+<kbd>LM Studio · OS-level</kbd>
+</p>
+
+"Verified live" means a real session was recorded with this build (see [`scripts/live-demo.ps1`](scripts/live-demo.ps1)). The OS-level entries are detected by executable identity and haven't been verified live yet.
+
+## Quick start
+
+**Requires:** Windows 11, Node 24+, pnpm 11. For the native collector, also the .NET 8 SDK.
+
+```powershell
+git clone https://github.com/GotchuBruvv/xray-ai.git
+cd xray-ai
+pnpm install
+pnpm --filter @xray/desktop build
+pnpm --filter @xray/desktop start
+```
+
+On first launch, choose your project folders and the AI clients to observe, or click **Explore the demo first**. That opens the synthetic recording, labelled as such.
+
+<details>
+<summary><b>Record three agents at once (reproducible live demo)</b></summary>
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/live-demo.ps1
+```
+
+The script creates a throwaway project. It launches X-RAY with an isolated profile and capture on, and installs the observer-only Claude Code hook **in that project only**. It then runs Claude Code, Codex (through the X-RAY wrapper) and Antigravity simultaneously on three small real tasks. You need `claude`, `codex` and `agy` on your PATH and signed in. It uses your subscriptions for three small tasks.
+</details>
+
+<details>
+<summary><b>Connect Claude Code (hook adapter)</b></summary>
+
+Go to **Integrations → Claude Code → Preview setup**. X-RAY shows the exact JSON it will append to `<project>/.claude/settings.local.json`, keeps your existing hooks and writes a backup first. The hook ([`adapters/claude-code/xray-hook.mjs`](adapters/claude-code/xray-hook.mjs)) **fails open**: it never blocks, approves or denies a tool call, makes no remote calls and exits within 1.5 s. Prompt text is never stored; only its length is.
+</details>
+
+<details>
+<summary><b>Observe Codex runs (exec --json wrapper)</b></summary>
+
+```powershell
+node adapters/codex/xray-codex.mjs exec -C <project> "<task>"
+```
+
+This wraps the documented `codex exec --json` stream and preserves Codex's own exit code. Agent messages and reasoning items are dropped. Interactive Codex sessions expose no supported event stream, so for those X-RAY falls back to OS-level attribution.
+</details>
+
+<details>
+<summary><b>Native Windows collector (ETW / poll)</b></summary>
+
+```powershell
+dotnet test native/windows-collector
+dotnet run --project native/windows-collector/XRay.Collector -- --mode poll --roots C:\path\to\project --duration 10
+```
+
+`etw` mode uses an owned kernel session and needs elevation. When not elevated it reports `permission_required` (exit 3). `poll` mode works without admin rights. See [STATUS.md](native/windows-collector/STATUS.md).
+</details>
+
+<details>
+<summary><b>Mobile companion and website</b></summary>
+
+```powershell
+cd apps/mobile; npx expo start                # pair from Settings → Remote companion on the desktop
+pnpm --filter ./apps/web dev                  # product website with the 3D hero
+```
+</details>
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Sources
+    H[Claude Code hooks] --> B
+    C[codex exec --json wrapper] --> B
+    F[Workspace file watcher]
+    P[AI process & TCP sampler]
+    N[Native ETW / poll collector]
+    G[git diff --numstat, read-only]
+    I[User-imported artifacts]
+  end
+  B[Loopback bridge<br/>token · rate/size limits] --> V
+  F --> V
+  P --> V
+  N --> V
+  G --> V
+  I --> V
+  V[Validate + redact + scope filter<br/>dedup · correlate] --> S[(SQLite WAL<br/>append-only events)]
+  V --> R[Graph reducer<br/>timeline checkpoints]
+  S --> R
+  R -->|batched IPC 200 ms| UI[Electron renderer<br/>graph · lanes · inspector]
+  V -->|E2E encrypted, read-only| M[Mobile companion]
+```
+
+```text
+apps/desktop          Electron main (service, IPC, tray) + React renderer
+apps/web              Product website (Vite, React, three.js)
+apps/mobile           Expo companion app
+packages/schema       Event envelope (zod), redaction, provider map
+packages/graph        Pure reducer, Timeline, projection/layout, lanes, diffs
+packages/engine       Store, ingest, collectors, bridge, adapters, export, fixture
+packages/remote       E2E-encrypted pairing + read-only protocol
+adapters/             Claude Code hook script, Codex wrapper
+native/               .NET ETW / poll collector + xunit tests
+docs/                 Architecture, privacy, remote, benchmarks, reviews, screenshots
+```
+
+## Privacy and security
+
+- **Local only.** No telemetry and no uploads. The bridge listens on `127.0.0.1` with a random token and rejects browser origins.
+- **Metadata only.** No prompts, file contents, model output, reasoning, cookies, auth headers, keystrokes, clipboard or screenshots.
+- **Redaction at ingest** for `sk-…`, `ghp_…`, JWTs, `Bearer …`, `--token=…`, `*_KEY=…` and query strings. `.env`, SSH keys and credential files are always excluded.
+- **Hardened renderer.** Sandboxed renderer with context isolation and a strict CSP; every IPC handler validates its input.
+- **Retention.** Defaults to 7 days or 500 MB, with purge and per-recording delete.
+
+More detail: [PRIVACY.md](docs/PRIVACY.md) · [SECURITY.md](SECURITY.md) · [REMOTE.md](docs/REMOTE.md)
+
+## Benchmarks
+
+Measured on an i7-13700HX (24 threads, 16 GB RAM) with Node 26. Full method in [BENCHMARKS.md](docs/BENCHMARKS.md).
+
+| Measure | Result |
+|---|---|
+| Ingest + validate + redact | ~3,060 events/s |
+| Sustained 200 ev/s × 10 s | 0 dropped · push→batch p50 80 ms / p95 151 ms |
+| Burst 1,000 ev/s × 3 s | 0 dropped · p50 76 ms / p95 153 ms |
+| Reducer `applyEvent` | 2.7 µs / event |
+| `project()` at 400 visible nodes | p50 0.53 ms |
+| `Timeline.stateAt` at 50k events | p50 0.83 ms |
+
+## Built by three AI models
+
+The project was built overnight by an orchestrated team. **Claude Code** was the orchestrator: it planned the work, built the schema, reducer, engine and the desktop app, and reviewed and integrated everything else. **Codex** built the native .NET collector, the encrypted remote link and mobile app, CI with secret scanning, and the desktop pairing UI. **Antigravity** built the website, wrote the real-data end-to-end tests and benchmarks, and audited the other models' code.
+
+Every worker branch was reviewed by a *different* model before merging. The reviews are in [docs/reviews](docs/reviews). X-RAY recorded the final three-agent session shown above.
+
+## Status and limitations
+
+X-RAY is alpha. Known limits:
+- Elevated **ETW** capture is implemented but not yet verified; the default real-data path is the non-admin portable collectors.
+- In portable mode, **file reads** are visible only when a provider reports them, since the watcher sees changes but not reads.
+- OS-observed processes are grouped **per provider**. Linking an OS process tree to a specific hook session is not yet implemented.
+- The **mobile app** passes typecheck and its exports, but hasn't been tested on a physical device. There is no signed installer yet.
+
+See [ROADMAP.md](ROADMAP.md) for the next steps and [OVERNIGHT_REPORT.md](OVERNIGHT_REPORT.md) for exactly what was verified and how.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Enable the secret-scan hook with `git config core.hooksPath .githooks`. Fixtures must be synthetic.
+
+## License
+
+[MIT](LICENSE) © 2026 Pixel One

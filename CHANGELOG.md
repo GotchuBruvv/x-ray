@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
+
+## [Unreleased]
+### Added
+- Opt-in end-to-end-encrypted LAN companion in the desktop app, with QR pairing, 6-digit fingerprint approval, trusted devices and revoke (Codex).
+- Explicit, user-selected artifact importer for Antigravity, Claude Code and Codex plans, walkthroughs and diffs.
+- Website section "Recorded for real", showing the actual three-agent capture.
+- Flagship README, changelog, roadmap and overnight report.
+
+## [0.1.0-alpha.2] - 2026-12-21
+### Added
+- **First real simultaneous three-agent capture.** Claude Code (hook adapter), Codex (`exec --json` wrapper) and Antigravity (OS-level) ran on one project at the same time. X-RAY recorded the events and detected a real write overlap on `src/math.js`. The run is reproducible with `scripts/live-demo.ps1`.
+- Portable non-admin collectors: workspace watcher, AI process tree and TCP sampler, per-process CPU and memory, device CPU and memory, and NVIDIA GPU via `nvidia-smi`.
+- Native .NET collector with `etw` mode (reports `permission_required` when not elevated) and `poll` mode. 18 xunit tests, including real process, file and loopback TCP activity (Codex).
+- Real-data end-to-end tests covering the hook bridge round trip, real filesystem changes, live PowerShell snapshots, and native collector output flowing into `Ingestor` with zero schema mismatches. Benchmarks published (Antigravity).
+- Desktop app: live graph, flight-recorder timeline (1–20×, scrub, step, gaps), split live and history panes, inspector, files heatmap, network and tool observatory, compare, integrations with Claude hook preview, install and remove, hardware, settings, export preview, tray and start-at-login.
+- CI workflow, staged secret scanner with a pre-commit hook, and architecture and privacy docs (Codex).
+- Desktop hardening from a cross-model audit (Antigravity): IPC validation, only folders approved through the dialog, realpath canonicalization, symlink refusal, export digest checks, and keyboard and ARIA accessibility.
+
+### Fixed
+- The Codex wrapper spawned `codex` through a shell, which concatenated the arguments. That broke prompts and created an injection risk. Found during the first real capture.
+- One OS-observed actor per provider. Same-provider helper processes are now descendants rather than new roots, which brought the real capture from 21 bogus sessions down to 6.
+- Repeated processes per actor are collapsed in the graph (e.g. `powershell.exe ×48`).
+- Settings files with a UTF-8 byte-order mark are now parsed.
+- Timeline checkpoints no longer copy the dedup set, which took a 50k-event load from about 11 s to well under a second.
+
+## [0.1.0-alpha.1] - 2026-12-21
+### Added
+- Versioned event envelope (zod) with redaction, sensitive-path exclusion and executable → provider mapping.
+- Deterministic graph reducer with dedup, PID-reuse-safe process keys, child-process attribution, overlap detection, gaps, `Timeline` checkpoints (`stateAt(t)` equals a fresh reduce), projection and layout, lanes, session stats and graph diffs.
+- SQLite store (`node:sqlite`, WAL, migrations, retention, crash recovery), ingest with scope and backpressure gaps, Claude Code hook parser, Codex JSON parser, export (JSON and standalone HTML, public-demo sanitizer), and a synthetic three-agent fixture.
+- Product website with a 3D hero and interactive illustrative demos (Antigravity).
+- Cross-model review of the collectors and core (Antigravity).
