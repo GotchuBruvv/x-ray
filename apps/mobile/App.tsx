@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import {
-  ActivityIndicator,
+  ActivityIndicator, AppState, Image, Linking,
   Pressable,
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   Platform,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Secure from "expo-secure-store";
 import { useFonts } from "expo-font";
@@ -68,6 +69,7 @@ const storage = "xray.phone.v1",
   native = Platform.OS !== "web";
 const tabs = [
   "Live",
+  "Desktop",
   "Builds",
   "Graph",
   "Replay",
@@ -77,6 +79,17 @@ const tabs = [
   "Settings",
 ] as const;
 
+const symbols = {
+  Live: "M2 12h5l3-8 4 16 3-8h5",
+  Desktop: "M3 4h18v13H3z M12 17v4m-5 0h10",
+  Builds: "M5 6l6 6-6 6m8 0h7",
+  Graph: "M4 4h5v5H4z M15 15h5v5h-5z M6 9v9h9",
+  Replay: "M4 10a8 8 0 1 1 1 7M4 4v6h6m2-2v5l3 2",
+  Changes: "M3 7h18m-4-4 4 4-4 4M21 17H3l4-4m-4 4 4 4",
+  Hardware: "M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3",
+  Alerts: "M5 17h14l-2-4V9a5 5 0 0 0-10 0v4z M10 20h4",
+  Settings: "M3 7h6m4 0h8M3 17h10m4 0h4M9 5h4v4H9z M13 15h4v4h-4z",
+};
 function localAddress(host: string) {
   const parts = host.split(".");
   if (
@@ -127,8 +140,14 @@ export default function App() {
     [confirmUnpair, setConfirmUnpair] = useState(false);
   const [builds, setBuilds] = useState<Builds | null>(null);
   const [allowed, setAllowed] = useState(false);
+  const [frame, setFrame] = useState("");
+  const [foreground, setForeground] = useState(AppState.currentState === "active");
+  const [supportsView, setSupportsView] = useState(false);
+  const watching = useRef(false);
   const [answer, setAnswer] = useState("");
   const resetBuilds = () => {
+    setFrame("");
+    setSupportsView(false);
     setBuilds(null);
     setAllowed(false);
     setAnswer("");
@@ -257,15 +276,20 @@ export default function App() {
           }
           save(data);
           resetBuilds();
+          setSupportsView(m.desktop === true);
           setDesktopName(m.device || "Desktop");
           setConnState("connected");
           setLoadingSnapshot(true);
           compare("");
           setConfirmUnpair(false);
           setNotice(null);
-          select("Live");
+          if (code) select("Live");
           client.send({ t: "subscribe" });
           client.send({ t: "snapshot_request", live: true });
+          break;
+        case "desktop":
+          if (watching.current && typeof m.jpeg === "string" && m.jpeg.length <= 150000)
+            setFrame(m.jpeg);
           break;
         case "control":
           setAllowed(m.allowed === true);
@@ -448,6 +472,27 @@ export default function App() {
     }
   }
 
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", state => {
+      setForeground(state === "active");
+      if (state !== "active") setFrame("");
+      else if (saved && !current.current && connState === "offline") connect(saved);
+    });
+    return () => sub.remove();
+  }, [saved, connState]);
+
+  useEffect(() => {
+    const client = current.current;
+    if (!client || !supportsView || !foreground || !online || tab !== "Desktop") return;
+    try { client.send({ t: "watchDesktop", on: true }); } catch { return; }
+    watching.current = true;
+    return () => {
+      watching.current = false;
+      setFrame("");
+      try { client.send({ t: "watchDesktop", on: false }); } catch { /* already offline */ }
+    };
+  }, [supportsView, foreground, online, tab]);
+
   const statusBadge: {
     label: string;
     tone: "live" | "warn" | "error" | "muted" | "pairing";
@@ -532,11 +577,14 @@ export default function App() {
                       select(t);
                     }}
                     style={({ pressed }) => [
-                      s.tab,
+                      s.tab, { flexDirection: "row", alignItems: "center", gap: 6 },
                       active && s.tabActive,
                       pressed && { opacity: 0.7 },
                     ]}
                   >
+                    <Svg accessible={false} width={16} height={16} viewBox="0 0 24 24">
+                      <Path d={symbols[t]} fill="none" stroke={active ? bg : muted} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />
+                    </Svg>
                     <Text
                       style={{
                         fontSize: 12,
@@ -627,11 +675,9 @@ export default function App() {
                 </View>
               ) : (
                 <>
-                  <Text style={s.kicker}>01 / LOCAL NETWORK PAIRING</Text>
+                  <Text style={s.kicker}>CONNECT YOUR COMPUTER</Text>
                   <Text style={s.bodyMuted}>
-                    No desktop paired yet. Turn on Phone in X-RAY
-                    Desktop on the same trusted Wi-Fi, then scan its QR code or
-                    paste the pairing link.
+                    Open Phone in X-RAY on your computer and choose Pair a phone. Scan the QR code or paste the link here. Compare the six digits before approving. This phone reconnects automatically.
                   </Text>
                   {scan && permission?.granted ? (
                     <View style={{ gap: 10 }}>
@@ -734,7 +780,18 @@ export default function App() {
                   action={() => connect(saved)}
                 />
               )}
-              {tab === "Builds" ? <BuildView data={builds} allowed={allowed} answer={answer} send={action => {
+              {tab === "Desktop" ? (
+                <View style={[s.card, {gap: 14}]}>
+                  <Text style={s.kicker}>{frame ? "LIVE DISPLAY" : "REMOTE DESKTOP"}</Text>
+                  {frame ? <ScrollView horizontal maximumZoomScale={3}>
+                    <Image accessibilityLabel="Shared desktop" resizeMode="contain" style={{width: 820, height: 480}} source={{uri: "data:image/jpeg;base64," + frame}} />
+                  </ScrollView> : <Text style={s.bodyMuted}>On your computer, open Phone and choose Share screen next to this device. Leave this tab to stop sharing. Sessions last up to five minutes.</Text>}
+                  <Text style={s.bodyMuted}>For keyboard and mouse access, set up Chrome Remote Desktop on the computer first. It uses its own sign-in and permission settings.</Text>
+                  <Button label="Open Chrome Remote Desktop" action={() => {
+                    void Linking.openURL("https://remotedesktop.google.com/access").catch(() => setNotice({tone:"error", title:"Open remotedesktop.google.com/access in your browser"}));
+                  }} />
+                </View>
+              ) : tab === "Builds" ? <BuildView data={builds} allowed={allowed} answer={answer} send={action => {
                 if (!allowed || !current.current) return;
                 try {
                   current.current.send(action);

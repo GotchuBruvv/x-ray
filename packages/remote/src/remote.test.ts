@@ -354,3 +354,29 @@ it("bounds hostile build data and leaves room for encryption", () => {
   expect(cleanBuilds({ builds: [{ ...b, goals: [{ ...item, state: "bad" }], tasks: "bad" }] }).builds[0])
     .toMatchObject({ goals: [], tasks: [] });
 });
+it("binds desktop frames to an approved socket and stops on revocation", async () => {
+  expect(server.screenSink("unknown")).toBeUndefined();
+  await approve();
+  const pk = store.list()[0].pk;
+  expect(server.screenSink(pk)).toBeUndefined();
+  client.send({ t: "watchDesktop", on: true });
+  await vi.waitFor(() => expect(server.screenSink(pk)).toBeDefined());
+  const send = server.screenSink(pk)!;
+  const messages: Reply[] = [];
+  client.onMessage = m => messages.push(m);
+  expect(send("a".repeat(150001))).toBe(false);
+  expect(send("sample")).toBe(true);
+  expect(send("")).toBe(true);
+  await vi.waitFor(() => expect(messages.filter(m => m.t === "desktop")).toEqual([
+    { t: "desktop", jpeg: "sample" }, { t: "desktop", jpeg: "" },
+  ]));
+  client.send({ t: "watchDesktop", on: false });
+  await vi.waitFor(() => expect(server.screenSink(pk)).toBeUndefined());
+  client.send({ t: "watchDesktop", on: true });
+  await vi.waitFor(() => expect(server.screenSink(pk)).toBeDefined());
+  expect(send("stale")).toBe(false);
+  const next = server.screenSink(pk)!;
+  server.revoke(pk);
+  expect(next("later")).toBe(false);
+  expect(server.screenSink(pk)).toBeUndefined();
+});

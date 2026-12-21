@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld("xray", {
   remoteOffer: () => invoke("xray:remoteOffer"),
   remoteDevices: () => invoke("xray:remoteDevices"),
   remoteRevoke: (id: string) => invoke("xray:remoteRevoke", id),
+  shareScreen: (id: string) => invoke("xray:shareScreen", id),
   remoteControl: (id: string, allowed: boolean) => invoke("xray:remoteControl", id, allowed),
   onPhoneAction: (fn: (body: string) => void) => {
     const h = (_: unknown, body: string) => fn(body);

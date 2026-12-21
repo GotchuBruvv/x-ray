@@ -1,3 +1,4 @@
+import { LinkIcon } from "./LinkIcon";
 import { Guide } from "./Guide";
 import { useEffect, useState } from "react";
 import type { Service } from "@xray/engine";
@@ -75,7 +76,7 @@ export function ConnectorsPage({ say, onTerminal }: { say: (m: string) => void; 
             onClick={() => setTab(id)}
             onKeyDown={(e) => onTabKey(e, idx)}
           >
-            {label}
+            <span style={{display:"inline-flex",alignItems:"center",gap:7}}><LinkIcon name={id} />{label}</span>
           </button>
         ))}
       </div>

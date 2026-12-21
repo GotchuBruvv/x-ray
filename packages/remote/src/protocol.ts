@@ -125,6 +125,7 @@ export type Action = { t: "act"; id: string; build: string } & (
 export type ActionResult = { ok: boolean; message: string };
 export type Request =
   | Action
+  | { t: "watchDesktop"; on: boolean }
   | { t: "subscribe" | "ping" }
   | { t: "snapshot_request"; captureId?: string; live?: true }
   | { t: "replay_request"; from: number; to: number };
@@ -135,10 +136,11 @@ export type Status = {
 };
 export type Notice = { level: string; title: string; body: string };
 export type Reply =
+  | { t: "desktop"; jpeg: string }
   | { t: "control"; allowed: boolean }
   | ({ t: "acted"; id: string } & ActionResult)
   | ({ t: "builds" } & Builds)
-  | { t: "hello"; device: string; version: 1; client: string }
+  | { t: "hello"; desktop?: boolean; device: string; version: 1; client: string }
   | { t: "events"; batch: XEvent[] }
   | { t: "snapshot"; events: XEvent[]; more: boolean; replay: boolean }
   | ({ t: "status" } & Status)

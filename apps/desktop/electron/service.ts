@@ -135,6 +135,8 @@ export class XRayService {
     return this.trust ??= new JsonTrustedDeviceStore(join(this.dataDir, "remote-devices.json"));
   }
 
+  screenSink(id: string) { return this.link?.screenSink(id); }
+
   remoteDevices() {
     return this.devices().list().map(({ pk, deviceName, control }) => ({ id: pk, deviceName, control: control === true }));
   }

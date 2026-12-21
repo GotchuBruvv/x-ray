@@ -1,3 +1,4 @@
+import { LinkIcon } from "./LinkIcon";
 import { useEffect, useRef, useState } from "react";
 import { api, hasBridge, type PairRequest, type RemoteDevice, type RemoteOffer } from "../lib/api";
 
@@ -83,7 +84,7 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
   return (
     <div className="card remote-card">
       <div className="row">
-        <h3>Your phone</h3>
+        <h3 style={{display:"flex", alignItems:"center", gap:9}}><LinkIcon name="phone" size={21} /> Your phone</h3>
         <button className="btn small" role="switch" aria-label="Your phone" aria-checked={enabled}
           disabled={busy || !hasBridge} onClick={() => void run(() => api.remoteEnable(!enabled))}>
           <span className={"dot " + (enabled ? "live" : "")} />{enabled ? "On" : "Off"}
@@ -103,21 +104,25 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
             : "Only on this Wi-Fi. Use it on a network you trust. If your phone's camera does not open the link, turn on Away from home too or paste the link into the X-RAY Android app."}
         </div>
       )}
-      {enabled && (
+      {(enabled || hasBridge) && (
         <button className="btn primary small" disabled={busy || devices.length >= 5} onClick={() => void run(async () => {
           setCopy("Copy link");
-          setSeconds(120);
+          if (!enabled) await api.remoteEnable(true);
           const next = await api.remoteOffer();
           if (!next?.qrSvg || !next?.qrPayload) throw new Error("Could not generate pairing QR code.");
+          setSeconds(Math.max(0, Math.ceil((next.expiresAt - Date.now()) / 1000)));
           setOffer(next);
         })}>
-          Pair a phone
+          <LinkIcon name="qr" /> {enabled ? "Pair a phone" : "Enable and pair a phone"}
         </button>
       )}
       {(enabled || devices.length > 0) && <div className="note">Phones ({devices.length}/5)</div>}
       {devices.map((device) => (
-        <div className="row" key={device.id}>
+        <div className="row" style={{flexWrap:"wrap",gap:10}} key={device.id}>
           <span>{device.deviceName} <span className="mono muted">{device.id.slice(0, 8)}</span></span>
+          {enabled && <button className="btn small" aria-label={"Share screen with " + device.deviceName} disabled={busy} onClick={() => void run(() => api.shareScreen(device.id), "Screen sharing unavailable.")}>
+            <LinkIcon name="screen" /> Share screen
+          </button>}
           <label className="filter-row phone-control">
             <input type="checkbox" className="sr-only" checked={device.control === true} disabled={busy} onChange={(e) => {
               const allowed = e.currentTarget.checked;

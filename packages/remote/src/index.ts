@@ -49,7 +49,7 @@ export type RemoteServerOptions = {
   snapshot?: (query: Query) => XEvent[];
   log?: (reason: string) => void;
 };
-type Peer = { pk: string; channel: Channel; subscribed: boolean; builds: Set<string> };
+type Peer = { viewer?: object; pk: string; channel: Channel; subscribed: boolean; builds: Set<string> };
 function clean(events: XEvent[]) {
   const out: XEvent[] = [];
   for (const event of events.slice(-5000)) {
@@ -79,6 +79,7 @@ function* chunks(events: XEvent[]) {
 function request(m: Record<string, unknown>): Request {
   const only = (...fields: string[]) =>
     Object.keys(m).every((k) => k === "t" || fields.includes(k));
+  if (m.t === "watchDesktop" && only("on") && typeof m.on === "boolean") return { t: m.t, on: m.on };
   if ((m.t === "subscribe" || m.t === "ping") && only()) return { t: m.t };
   if (m.t === "act") {
     const { id, build, what } = m;
@@ -347,6 +348,19 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     if (this.peers.size && this.options.builds)
       this.publish({ t: "builds", ...cleanBuilds(this.options.builds()) });
   }
+  /** Bind the share to one existing socket. Never follow a reconnect or broadcast frames. */
+  screenSink(id: string) {
+    const match = [...this.peers].find(([ws, p]) => p.pk === id && p.viewer && ws.readyState === WebSocket.OPEN);
+    if (!match) return;
+    const [ws, peer] = match;
+    const viewer = peer.viewer;
+    return (jpeg: string) => {
+      if (peer.viewer !== viewer || this.peers.get(ws) !== peer || ws.readyState !== WebSocket.OPEN || jpeg.length > 150000) return false;
+      if (!jpeg || ws.bufferedAmount < 48000) this.send(ws, peer, { t: "desktop", jpeg });
+      return true;
+    };
+  }
+
   private send(
     ws: WebSocket,
     p: Peer,
@@ -412,6 +426,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
         if (peer) {
           const m = request(peer.channel.open(frame));
           if (m.t === "act") return void this.act(ws, peer, m, now).catch(deny);
+          if (m.t === "watchDesktop") { peer.viewer = m.on ? {} : undefined; return; }
           if (m.t === "subscribe") peer.subscribed = true;
           if (m.t === "snapshot_request" || m.t === "replay_request") {
             if (streaming || now - lastQuery < 500) return deny();
@@ -469,7 +484,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
           const p = { channel, pk, subscribed: false, builds: new Set<string>() };
           this.peers.set(ws, p);
           this.send(ws, p, {
-            t: "hello",
+            t: "hello", desktop: true,
             device: this.options.device ?? "Desktop",
             version: 1,
             client: proof.client,

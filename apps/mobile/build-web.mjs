@@ -8,7 +8,16 @@ rmSync(out, { recursive: true, force: true });
 execSync(`npx expo export --platform web --output-dir "${out}"`, { cwd: r("."), stdio: "inherit" });
 // Hosts skip folders called node_modules or starting with a dot, so give those plain names, in the files and in the code.
 const plain = (x) => x.replaceAll("node_modules", "lib").replaceAll("/.", "/");
-const folders = (dir) => readdirSync(dir, { withFileTypes: true }).filter((f) => f.isDirectory()).forEach((f) => { folders(join(dir, f.name)); const to = plain(`/${f.name}`).slice(1); if (to !== f.name) renameSync(join(dir, f.name), join(dir, to)); });
+// Windows may temporarily lock a freshly exported asset directory.
+function renameAssets(from, to) {
+  try { renameSync(from, to); }
+  catch (e) {
+    if (process.platform !== "win32" || !["EPERM", "EBUSY", "EACCES"].includes(e.code)) throw e;
+    cpSync(from, to, { recursive: true, force: false, errorOnExist: true });
+    rmSync(from, { recursive: true, maxRetries: 5 });
+  }
+}
+const folders = (dir) => readdirSync(dir, { withFileTypes: true }).filter((f) => f.isDirectory()).forEach((f) => { folders(join(dir, f.name)); const to = plain(`/${f.name}`).slice(1); if (to !== f.name) renameAssets(join(dir, f.name), join(dir, to)); });
 folders(join(out, "assets"));
 for (const f of readdirSync(join(out, "_expo/static/js/web"))) { const p = join(out, "_expo/static/js/web", f); writeFileSync(p, readFileSync(p, "utf8").replace(/\/assets\/[^"'`]*node_modules[^"'`]*/g, plain)); }
 for (const n of [180, 192, 512]) cpSync(r(`./assets/web/${n}.png`), `${out}/icon-${n}.png`);

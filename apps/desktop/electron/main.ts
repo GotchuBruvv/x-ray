@@ -1,6 +1,7 @@
 import { setupGuide } from "./setupGuide.ts";
 import { createHub } from "./hub.ts";
 import type { Safe } from "./connectors.ts";
+import { desktopCapturer, screen, powerMonitor } from "electron";
 import { app, Notification, safeStorage, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, session } from "electron";
 import { join, resolve, isAbsolute, extname, sep, dirname, basename } from "node:path";
 import { existsSync, writeFileSync, statSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -349,6 +350,61 @@ function registerIpc() {
     } catch { throw new Error("Could not create the pairing QR code. Restart Remote and try again."); }
   });
   handle("xray:remoteDevices", () => service.remoteDevices());
+  let sharing = false;
+  handle("xray:shareScreen", async (id: unknown) => {
+    const owner = win;
+    if (sharing || !owner || !owner.isVisible() || !isStr(id, 43)) throw new Error("Screen sharing unavailable.");
+    const device = service.remoteDevices().find(d => d.id === id);
+    const send = service.screenSink(id);
+    if (!device || !send) throw new Error("Open the Desktop tab on the paired phone and try again.");
+    sharing = true;
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    const { signal } = controller;
+    owner.once("hide", stop);
+    owner.once("closed", stop);
+    powerMonitor.once("lock-screen", stop);
+    powerMonitor.once("suspend", stop);
+    let deadline: NodeJS.Timeout | undefined;
+    try {
+      const choice = await dialog.showMessageBox(owner, {
+        signal, type: "warning", buttons: ["Share screen", "Cancel"], defaultId: 1, cancelId: 1,
+        message: "Share your entire primary display with " + device.deviceName + "?",
+        detail: "Phone " + id.slice(0, 8) + " can see all apps and notifications for up to five minutes. Hide sensitive information first. View only.",
+      });
+      if (choice.response !== 0 || signal.aborted) return;
+      deadline = setTimeout(stop, 300000);
+      const display = String(screen.getPrimaryDisplay().id);
+      const indicator = dialog.showMessageBox(owner, {
+        message: "Sharing your primary display with " + device.deviceName,
+        detail: "Open Desktop on your phone. Sharing ends automatically within five minutes.",
+        buttons: ["Stop sharing"], cancelId: 0, signal,
+      }).then(stop, stop);
+      try {
+        while (!signal.aborted) {
+          const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1280, height: 800 } });
+          if (signal.aborted) break;
+          const frame = sources.find(s => s.display_id === display)?.thumbnail;
+          if (!frame || frame.isEmpty()) throw new Error("Screen unavailable. Check screen recording permission.");
+          let jpeg = frame.toJPEG(58);
+          if (jpeg.length > 110000) {
+            const {width, height} = frame.getSize();
+            jpeg = frame.resize(width >= height ? {width: Math.min(width, 640)} : {height: Math.min(height, 640)}).toJPEG(35);
+          }
+          if (jpeg.length > 110000) throw new Error("Display frame too large. Lower the resolution and retry.");
+          if (!send(jpeg.toString("base64"))) break;
+          await new Promise(resolve => setTimeout(resolve, 650));
+        }
+      } finally { stop(); send(""); await indicator; }
+    } finally {
+      clearTimeout(deadline);
+      owner.removeListener("hide", stop);
+      owner.removeListener("closed", stop);
+      powerMonitor.removeListener("lock-screen", stop);
+      powerMonitor.removeListener("suspend", stop);
+      sharing = false;
+    }
+  });
   handle("xray:remoteControl", async (id: unknown, allowed: unknown) => {
     if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id) || !isBool(allowed)) throw new Error("Invalid phone permission");
     const device = service.remoteDevices().find(d => d.id === id);

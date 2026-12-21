@@ -98,6 +98,7 @@ interface Bridge {
   remoteOffer(): Promise<RemoteOffer>;
   remoteDevices(): Promise<RemoteDevice[]>;
   remoteRevoke(id: string): Promise<void>;
+  shareScreen(id: string): Promise<void>;
   remoteControl(id: string, allowed: boolean): Promise<void>;
   onPhoneAction(fn: (body: string) => void): () => void;
   browserEnable(enabled: boolean): Promise<void>;
