@@ -576,3 +576,9 @@ table.pc tr.pc-more td { padding: 16px 10px 24px; background: var(--surface); cu
 .conn-browser { display: flex; justify-content: space-between; align-items: center; gap: 34px; padding: 16px 0; border-block: 1px solid var(--line-2); } .conn-browser b { font: 400 22px/1 var(--display); } .conn-browser p { margin: 8px 0 0; max-width: 70ch; }
 
 .asks { margin-left: 8px; padding: 2px 6px; background: var(--text); color: var(--bg); font: 400 10px/1.2 var(--mono); text-transform: none; }
+
+/* phone */
+.phone-cols { display: grid; grid-template-columns: minmax(320px, 1fr) 1.2fr; gap: 44px; margin: 26px 0; align-items: start; } @media (max-width: 1180px) { .phone-cols { grid-template-columns: 1fr; } }
+.phone-page .remote-card { border: 0; border-top: 1px solid var(--line-2); padding: 16px 0; background: none; display: grid; gap: 10px; } .phone-page .remote-card > .btn { justify-self: start; } .phone-page .remote-card .note { font-size: 13.5px; line-height: 1.5; margin: 0; }
+.phone-how { display: grid; grid-template-columns: 1fr 1fr; gap: 34px; } .phone-how h3 { margin: 0; padding: 16px 0 12px; border-top: 1px solid var(--line-2); font: 400 24px/1 var(--display); }
+.phone-how ol { margin: 0; padding: 0; list-style: none; counter-reset: s; } .phone-how li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.45; } .phone-how li::before { content: counter(s); font: 300 28px/.9 var(--display); }

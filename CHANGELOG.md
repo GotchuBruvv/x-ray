@@ -5,6 +5,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 ## [Unreleased]
 ### Added
 - X-RAY says when an AI is waiting for your answer, on the tab, above the terminal and, when the window is in the background, as a notification. It also tells you there when a goal is reached.
+- **Phone** has its own page in the left menu, with steps for Android and iPhone. It was in Settings.
 ### Changed
 - "Work on its own" and "May push and deploy" are off at the start of every build.
 

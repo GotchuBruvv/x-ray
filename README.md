@@ -38,7 +38,7 @@
 |---|---|
 | **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-0.1.0-alpha.8-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
 | **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-0.1.0-alpha.8-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-0.1.0-alpha.8-mac-x64.dmg), macOS 13 or later. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. New: the Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
-| **Android** | Turn on **Your phone** in X-RAY's settings and scan the code. It opens in Chrome; **Add to Home screen** keeps it. There is also an [APK](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-phone.apk) (test build). |
+| **Android** | Turn on **Phone** in X-RAY's left menu and scan the code. It opens in Chrome; **Add to Home screen** keeps it. There is also an [APK](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-phone.apk) (test build). |
 | **iPhone** | Scan the same code with the camera, open it in Safari, then **Share, Add to Home Screen**. |
 | **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **AI apps**. |
 | **Safari** | The same zip through **Settings, Developer, Add Temporary Extension**. It lasts a day at most, and hasn't been tested. |
@@ -248,7 +248,7 @@ dotnet run --project native/windows-collector/XRay.Collector -- --mode poll --ro
 <summary><b>Mobile companion and website</b></summary>
 
 ```powershell
-cd apps/mobile; npx expo start                # pair from Settings → Remote companion on the desktop
+cd apps/mobile; npx expo start                # pair from Phone on the desktop
 pnpm --filter ./apps/web dev                  # product website with the 3D hero
 ```
 </details>

@@ -18,7 +18,7 @@ export const NEWS: { version: string; items: string[] }[] = [
   ] },
 ];
 
-export type Page = "home" | "build" | "graph" | "steps" | "pc" | "usage" | "connectors" | "integrations" | "settings";
+export type Page = "home" | "build" | "graph" | "steps" | "pc" | "usage" | "connectors" | "phone" | "integrations" | "settings";
 export const TOUR: { page: Page; title: string; text: string }[] = [
   { page: "home", title: "Start here", text: "Record your AI apps while you use them as usual, or open a past recording. X-RAY only watches the folders you chose." },
   { page: "build", title: "Build with several AIs", text: "Open a project, say what you want and choose who leads. If other AI sessions already worked there, you can carry on from them. The lead shows you its plan before it changes anything." },
@@ -29,5 +29,6 @@ export const TOUR: { page: Page; title: string; text: string }[] = [
   { page: "usage", title: "What is left", text: "Tokens for each model, and how much of each limit is used. X-RAY asks again every minute." },
   { page: "connectors", title: "The right account", text: "All your accounts for GitHub, Vercel, Cloudflare, Supabase and Hostinger, and which project uses which. X-RAY chooses by looking at the project." },
   { page: "integrations", title: "Connect your AI apps", text: "Let Claude Code and Codex report exactly what they do, and add your browser." },
-  { page: "settings", title: "Your phone, and updates", text: "Scan a code here to watch from your phone. The version beside the X-RAY name says when there is a new one." },
+  { page: "phone", title: "Your phone", text: "Scan a code here and follow your agents from anywhere, on Android and iPhone." },
+  { page: "settings", title: "Settings, and updates", text: "Folders, how long recordings are kept, and more. The version beside the X-RAY name says when there is a new one." },
 ];

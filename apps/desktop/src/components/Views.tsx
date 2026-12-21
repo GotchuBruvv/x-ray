@@ -8,7 +8,6 @@ import { sessionStats, diffStates, reduce, ts, type GraphState, type GNode } fro
 import { agentColor } from "../lib/colors";
 import type { Recording } from "../lib/usePane";
 import type { Selection } from "./Inspector";
-import { RemoteCard } from "./RemoteCard";
 import { BrowserCard } from "./BrowserCard";
 import { api, type AppState } from "../lib/api";
 
@@ -462,7 +461,6 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
           <div className="note">Changes apply to your next recording.</div>
         </div>
         <BrowserCard enabled={app?.settings.browserEnabled ?? false} status={app?.collectors.find((c) => c.id === "browser")} />
-        <RemoteCard enabled={app?.settings.remoteEnabled ?? false} away={app?.settings.remoteAway ?? false} />
         <div className="card">
           <h3>Updates</h3>
           <div className="note">You have version {app?.version}. {({ checking: "Looking for a new one…", current: "It is the newest.", available: `Version ${app?.update?.version} is ready to download.`, downloading: `Downloading, ${app?.update?.percent}%.`, ready: "The new version is ready. X-RAY closes and opens again to install it.", error: app?.update?.problem } as Record<string, string | undefined>)[app?.update?.state ?? ""] ?? ""}</div>
