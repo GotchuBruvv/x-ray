@@ -110,7 +110,7 @@ describe("updates", () => {
 });
 
 describe("finding programs and agents", () => {
-  it("prefers a real program, and runs npm's scripts through node instead of a shell", () => {
+  it.skipIf(process.platform !== "win32")("prefers a real program, and runs npm's scripts through node instead of a shell", () => {
     const one = join(top, "npm"), two = join(top, "bin"); mkdirSync(join(one, "node_modules", "c"), { recursive: true }); mkdirSync(two);
     writeFileSync(join(one, "codex.cmd"), '@ECHO off\r\n"%_prog%"  "%dp0%\\node_modules\\c\\cli.js" %*\r\n'); writeFileSync(join(one, "node_modules", "c", "cli.js"), "");
     expect(findProgram("codex", one)).toBeNull();

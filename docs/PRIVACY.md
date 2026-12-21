@@ -20,6 +20,8 @@ Connection owners come from a table inside the app. X-RAY never looks an address
 
 **Build.** The lead and its workers are the command-line apps you already have, with your own sign-in. What you type goes to them and so to their providers, as it does when you use them directly. X-RAY keeps the goals and tasks in a `.xray` folder in the project, which ignores itself in Git. Terminal text is kept in memory only.
 
+**Phone over the internet.** Off until you switch on "Away from home". Your computer and phone then meet in a room with a random, unguessable name on a relay (a Supabase Realtime project run for X-RAY). Every message is encrypted on one device for the other with the keys exchanged while pairing. The relay can see that messages pass, when, how large, and the internet addresses of both sides. It cannot read them and is not set up to store them. The phone page itself is served from X-RAY's website. On your own Wi-Fi without this option, your computer hands out the page over plain HTTP, so use it only on a network you trust.
+
 **Updates.** Every few hours X-RAY asks GitHub for the newest version number. You can switch that off in Settings. An update is downloaded only when you press the button, and installed only if it carries X-RAY's own signature.
 
 **On-demand diffs.** Clicking **View diff** on a file makes the desktop app read that file's Git diff (or the whole file, if untracked) from an authorized folder. Sensitive paths are refused, files are capped at 512 KB, and known secret patterns are redacted. The result is shown in memory and is never stored, logged, exported or sent to a paired phone. Redaction is pattern-based, so an unusual secret can still appear on screen.

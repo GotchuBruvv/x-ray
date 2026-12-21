@@ -51,7 +51,7 @@ export function Replay() {
     <section className="replay" id="replay" ref={wrap} aria-labelledby="replay-h">
       <div className="stage">
         <div className="replay-text">
-          <p className="tag"><b>[ 01 / 06 ]</b> Replay</p>
+          <p className="tag"><b>[ 01 / 07 ]</b> Replay</p>
           <h2 id="replay-h" className="sr">Scroll to replay a minute of three agents working</h2>
           <p className="clock" aria-hidden="true">{String(sec).padStart(2, '0')}<span className="outline">sec</span></p>
           <input type="range" min={START} max={TIMELINE_DURATION_MS} step={500} value={ms} onChange={(e) => seek(Number(e.target.value))} aria-label="Replay position" aria-valuetext={`${sec} seconds`} style={{ '--p': pct(ms) } as React.CSSProperties} />

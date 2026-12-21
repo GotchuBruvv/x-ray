@@ -4,15 +4,33 @@ import { Replay } from './components/Replay';
 import { BrandMark } from './components/marks';
 import { useReducedMotion } from './hooks/useReducedMotion';
 import { logo } from './lib/logos';
-import { DOWNLOAD_URL, RELEASE_PAGE, REPO, SHA256, SIZE, VERSION } from './release';
+import { APK, DOWNLOAD_URL, EXTENSION, RELEASE_PAGE, REPO, SHA256, SIZE, VERSION } from './release';
 
-const NAV = [['replay', 'Replay'], ['app', 'The app'], ['evidence', 'Evidence'], ['privacy', 'Privacy']] as const;
+const NAV = [['replay', 'Replay'], ['build', 'Build'], ['app', 'The app'], ['privacy', 'Privacy']] as const;
 
 const SHOTS = [
   { id: 'overlap', title: 'Two agents, one file', body: 'Claude Code and Codex both changed src/math.js within seconds. X-RAY points it out.', alt: 'X-RAY flagging that Claude Code and Codex wrote the same file' },
   { id: 'split', title: 'Then beside now', body: 'Replay an old session on one side while the other follows what is happening live.', alt: 'X-RAY with a replayed recording and a live view side by side' },
   { id: 'files', title: 'Where the work went', body: 'Every file by how often it was read or changed, and by which agent.', alt: 'X-RAY file view sized by activity' },
   { id: 'web', title: 'What it looked up', body: 'The searches an agent made, the pages it opened and what it asked them.', alt: 'X-RAY listing the searches and web pages used by an agent' },
+];
+
+const PLAN = [
+  ['done', 'Write clock.js', 'Claude Code'], ['done', 'Write its test', 'Codex'], ['doing', 'Review both files', 'Antigravity'], ['todo', 'Read the changes, merge, run all tests', 'Claude Code'],
+] as const;
+const BUILD = [
+  ['Pick who leads', 'X-RAY finds the AI apps you’re signed in to. One plans and hands out the work. The others build, test and check.'],
+  ['Watch it happen', 'Goals, tasks and progress update as it works, beside the map and a real terminal.'],
+  ['Change your mind', 'Add a goal or a small task at any time.'],
+  ['Never lose the thread', 'When one AI reaches its limit, another carries on from the same task list. So can you, tomorrow.'],
+];
+const MORE = [
+  ['Whole PC', 'Every program, service and connection on your computer, on one map. Live, never saved.'],
+  ['Usage', 'Tokens per model, what’s left of your limits, and a button to pause or stop any agent.'],
+  ['Steps', 'Everything an agent did, in order and in plain words.'],
+  ['Your phone', 'Scan a code and watch from anywhere. Encrypted all the way, and it can only look.'],
+  ['Your browser', 'An extension shows which pages your AI opens, only in the tabs you choose.'],
+  ['Show in Explorer', 'Click a file on the map to find it on your computer.'],
 ];
 
 const LEVELS = [
@@ -31,7 +49,7 @@ const KEPT = ['Files read and changed', 'Programs and commands run', 'Addresses 
 const NEVER = ['What your files say', 'Your full prompts', 'Full web pages', 'Hidden model reasoning', 'Anything sent to us'];
 
 function Tag({ n, children }: { n: number; children: string }) {
-  return <p className="tag"><b>[ {String(n).padStart(2, '0')} / 06 ]</b> {children}</p>;
+  return <p className="tag"><b>[ {String(n).padStart(2, '0')} / 07 ]</b> {children}</p>;
 }
 
 function Header() {
@@ -67,13 +85,31 @@ function Verbs() {
   );
 }
 
+function Build() {
+  return (
+    <section id="build" className="sec">
+      <Tag n={2}>Build</Tag>
+      <h2>One leads, <span className="outline">the rest build</span></h2>
+      <p className="lead">Say what you want. X-RAY puts Claude Code, Codex and Antigravity to work on it together, on the accounts you already have.</p>
+      <div className="build">
+        <ol className="steps">{BUILD.map(([t, d]) => <li key={t}><strong>{t}</strong><p>{d}</p></li>)}</ol>
+        <figure className="frame plan">
+          <figcaption><span>Example</span><span>Tasks 2 of 4</span></figcaption>
+          <div className="plan-top"><b>50%</b><div><i /><p>Antigravity is reviewing clock.js and its test</p></div></div>
+          <ul>{PLAN.map(([state, text, who]) => <li key={text} data-state={state}><i aria-hidden="true" /><span>{text}</span><small>{who}</small></li>)}</ul>
+        </figure>
+      </div>
+    </section>
+  );
+}
+
 function TheApp() {
   const reduced = useReducedMotion();
   const [on, setOn] = useState(0);
   const s = SHOTS[on];
   return (
     <section id="app" className="sec">
-      <Tag n={2}>The app</Tag>
+      <Tag n={3}>The app</Tag>
       <h2>Recorded for real</h2>
       <p className="lead">Three agents were given small tasks in one project at the same time. This is X-RAY playing back what it recorded, at 10× speed.</p>
       <div className="frame media">
@@ -98,6 +134,7 @@ function TheApp() {
         </div>
         <div className="frame media" id="shot" role="tabpanel" aria-labelledby={`t-${s.id}`}><img key={s.id} src={`/capture/real-${s.id}.png`} alt={s.alt} loading="lazy" /></div>
       </div>
+      <ul className="cells more">{MORE.map(([t, d], i) => <li key={t}><small>{String(i + 1).padStart(2, '0')}</small><strong>{t}</strong><p>{d}</p></li>)}</ul>
     </section>
   );
 }
@@ -112,10 +149,11 @@ export function App() {
         <Hero />
         <Verbs />
         <Replay />
+        <Build />
         <TheApp />
 
         <section id="evidence" className="sec">
-          <Tag n={3}>Evidence</Tag>
+          <Tag n={4}>Evidence</Tag>
           <h2>How it <span className="outline">knows</span></h2>
           <p className="lead">Every line in the graph says how sure X-RAY is, and why.</p>
           <ol className="levels">
@@ -126,7 +164,7 @@ export function App() {
         </section>
 
         <section id="agents" className="sec">
-          <Tag n={4}>Agents</Tag>
+          <Tag n={5}>Agents</Tag>
           <h2>Who it watches</h2>
           <p className="lead">Some agents tell X-RAY what they do. For the rest, it watches what they do to Windows.</p>
           <ul className="cells">
@@ -138,9 +176,9 @@ export function App() {
         </section>
 
         <section id="privacy" className="sec">
-          <Tag n={5}>Privacy</Tag>
+          <Tag n={6}>Privacy</Tag>
           <h2>It stays <span className="outline">here</span></h2>
-          <p className="lead">Recordings live on your computer. No account, no cloud and no tracking.</p>
+          <p className="lead">Recordings live on your computer. No account and no tracking. If you connect your phone over the internet, the messages are encrypted before they leave.</p>
           <div className="two">
             <div><h3>Recorded</h3><ul>{KEPT.map((x) => <li key={x}>{x}</li>)}</ul></div>
             <div><h3 className="outline">Never recorded</h3><ul>{NEVER.map((x) => <li key={x}>{x}</li>)}</ul></div>
@@ -149,7 +187,7 @@ export function App() {
         </section>
 
         <section id="download" className="sec last">
-          <Tag n={6}>Download</Tag>
+          <Tag n={7}>Download</Tag>
           <h2>Open the box</h2>
           <div className="get">
             <a className="get-link" href={DOWNLOAD_URL}>Download for Windows<i aria-hidden="true">↓</i></a>
@@ -162,6 +200,10 @@ export function App() {
               <div className="row"><a className="btn" href={RELEASE_PAGE}>Zip and release notes</a><a className="btn" href={REPO}>Source code</a></div>
             </dl>
           </div>
+          <ul className="others">
+            <li><strong>On your phone</strong><p>Turn on Your phone in X-RAY’s settings and scan the code. It opens in the browser, with nothing to install. “Add to Home Screen” keeps it there.</p>{APK && <a className="btn" href={APK}>Android app (APK)</a>}</li>
+            <li><strong>In your browser</strong><p>The Chrome and Edge extension comes with the app, and setup shows you how to add it. You can also get it on its own.</p><a className="btn" href={EXTENSION}>Browser extension (zip)</a></li>
+          </ul>
           <p className="fine">The installer isn’t signed yet, so Windows will warn you. Choose <b>More info</b>, then <b>Run anyway</b>.</p>
         </section>
       </main>

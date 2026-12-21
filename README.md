@@ -11,7 +11,7 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F2F2EE?style=flat-square&labelColor=050505">
-  <img alt="Tests: 234 passing" src="https://img.shields.io/badge/tests-234%20passing-F2F2EE?style=flat-square&labelColor=050505">
+  <img alt="Tests: 241 passing" src="https://img.shields.io/badge/tests-241%20passing-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-F2F2EE?style=flat-square&labelColor=050505">
 </p>
@@ -124,6 +124,7 @@ Capture is **off** until you choose project folders and AI clients. Excluded dat
 - **Build.** Pick a lead and its workers, set goals, and watch them work in a real terminal beside the map. Add tasks while it runs.
 - **Whole PC.** Every program, service and connection on the computer, live and never saved. Administrator rights add bytes, site names and files.
 - **Usage.** Tokens per model, limits, and a way to pause or stop any running agent.
+- **Your phone.** Scan a code and watch from the browser, at home or over the internet, encrypted end to end. It can only look.
 - **Steps.** Everything each agent did, in order and in plain words.
 - **Event details.** Click any node, edge or timeline mark to see the exact envelope: timestamps (occurred and captured), source, evidence reason, process key, exit code, bytes and lines, plus a plain-language "what happened".
 - **AI activity overview.** Shows plans a provider exposed (Claude TodoWrite, Codex `todo_list`), the current tool per agent, gaps and overlaps.

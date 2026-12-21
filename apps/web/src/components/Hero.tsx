@@ -69,7 +69,7 @@ export function Hero() {
         <span>really did</span>
       </h1>
       <div className="card hero-card">
-        <p>X-RAY records every file, command and connection your coding agents touch, then lets you play it back.</p>
+        <p>X-RAY maps every file, command and connection your AI agents touch, and puts them to work together.</p>
         <div className="row">
           <a className="btn solid" href={DOWNLOAD_URL}>Download for Windows<i aria-hidden="true">↓</i></a>
           <a className="btn" href="#replay">See a replay</a>

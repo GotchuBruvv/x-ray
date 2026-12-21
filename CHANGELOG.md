@@ -7,6 +7,10 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 ## [0.1.0-alpha.6] - 2026-12-21
 ### Added
 - **Build.** Describe what you want, choose who leads (Claude Code, Codex or Antigravity) and which others it may use, each with its model and its kind of work, and start. The lead runs in a real terminal beside the map, on your own account. Goals, tasks and progress update as it works, and you can add to them at any time. A different AI can check every change.
+- **Your AI apps, found for you.** Build shows which ones are installed and signed in, and picks them the first time. The lead decides who does what.
+- **Carry on any time.** Goals and tasks are kept in the project, so an unfinished build can be continued later, or handed to another AI with one button, for example when the first has used up its limit.
+- **Your phone, from anywhere.** Scan the code with the camera: the phone view opens in the browser and can be added to the home screen. With "Away from home" on, it also connects over the internet, through a relay that only sees encrypted messages.
+- **Android app** as an APK, and the browser extension as its own download.
 - **Whole PC.** Every program and Windows service, what each connects to and how much it uses, as a map or as lists. With administrator rights it also shows bytes per site, site names, files being used and programs starting and closing. Live only, never saved.
 - **Usage.** Tokens per model and day from the logs Claude Code and Codex keep on the computer, limits for Codex and Antigravity, and every running agent with Pause, Slow down and Stop.
 - **Steps.** Every action of every agent in order, in plain words, with how long it took.
