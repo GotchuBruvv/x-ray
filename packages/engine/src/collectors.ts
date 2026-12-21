@@ -1,9 +1,9 @@
-import { watch, existsSync, statSync, type FSWatcher, mkdirSync, writeFileSync, readFileSync, chmodSync } from "node:fs";
+import { watch, existsSync, statSync, type FSWatcher, mkdirSync, writeFileSync, readFileSync, chmodSync, unlinkSync } from "node:fs";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { join, dirname } from "node:path";
-import { makeEvent, providerForImage, type Provider, type XEvent } from "@xray/schema";
+import { makeEvent, parseEvent, providerForImage, type Provider, type XEvent } from "@xray/schema";
 import { parseClaudeHook, shortPath } from "./adapters.ts";
 
 export type Emit = (e: XEvent) => void;
@@ -23,17 +23,26 @@ const IGNORE_DIRS = /(^|[\\/])(node_modules|\.git|\.next|dist|build|out|\.turbo|
 
 // ============================================================ recent provider-reported file ops (for correlation)
 
-/** Remembers provider-reported file operations so watcher events can be merged instead of double-counted. */
+const MUTATING_FILE_KINDS = new Set<XEvent["kind"]>(["file.create", "file.write", "file.rename", "file.delete"]);
+
+/** Remembers provider-reported file mutations so watcher events can be merged instead of double-counted. */
 export class FileCorrelator {
   private recent = new Map<string, { e: XEvent; t: number }>();
-  constructor(public windowMs = 3000) {}
+  constructor(public windowMs = 3000, private maxEntries = 5000) {}
   key(p: string) { return p.replace(/\\/g, "/").toLowerCase(); }
   remember(e: XEvent) {
-    if (e.resource.type !== "file") return;
-    this.recent.set(this.key(e.resource.id), { e, t: Date.now() });
-    if (this.recent.size > 5000) {
+    if (e.resource.type !== "file" || !MUTATING_FILE_KINDS.has(e.kind)) return;
+    const k = this.key(e.resource.id);
+    this.recent.delete(k); // refresh insertion order for recency eviction
+    this.recent.set(k, { e, t: Date.now() });
+    if (this.recent.size > this.maxEntries) {
       const cutoff = Date.now() - this.windowMs * 4;
-      for (const [k, v] of this.recent) if (v.t < cutoff) this.recent.delete(k);
+      for (const [ek, v] of this.recent) if (v.t < cutoff) this.recent.delete(ek);
+      while (this.recent.size > this.maxEntries) {
+        const oldest = this.recent.keys().next().value;
+        if (oldest === undefined) break;
+        this.recent.delete(oldest);
+      }
     }
   }
   match(path: string): XEvent | null {
@@ -176,9 +185,12 @@ export class ProcessSampler {
 
   /** Exposed for tests. */
   onSnapshot(line: string) {
-    let snap: { procs: ProcRow[]; tcp: TcpRow[]; perf?: PerfRow[] };
+    let snap: { procs?: ProcRow[]; tcp?: TcpRow[]; perf?: PerfRow[] } | null;
     try { snap = JSON.parse(line); } catch { return; }
-    const procs = (snap.procs ?? []).filter((p) => p && typeof p.ProcessId === "number");
+    if (!snap || typeof snap !== "object") return;
+    const procs = (Array.isArray(snap.procs) ? snap.procs : []).filter(
+      (p) => p && typeof p.ProcessId === "number" && typeof p.ParentProcessId === "number" && typeof p.Name === "string" && typeof p.t === "number" && Number.isFinite(p.t),
+    );
     const byPid = new Map(procs.map((p) => [p.ProcessId, p]));
     const now = new Date().toISOString();
     // Determine AI trees: roots by image, descendants inherit (with start-time sanity: child must start after parent)
@@ -318,18 +330,42 @@ export class HookBridge {
       this.hits = this.hits.filter((t) => now - t < 1000);
       if (this.hits.length > 500) return deny(429, "rate");
       this.hits.push(now);
-      let body = "";
+      const chunks: Buffer[] = [];
+      let bytes = 0;
       let tooBig = false;
-      req.setEncoding("utf8");
-      req.on("data", (c: string) => { body += c; if (body.length > 256 * 1024) { tooBig = true; req.destroy(); } });
+      req.on("data", (c: Buffer) => {
+        if (tooBig) return;
+        bytes += c.length;
+        if (bytes > 256 * 1024) {
+          tooBig = true;
+          deny(413, "payload too large");
+          req.destroy();
+          return;
+        }
+        chunks.push(c);
+      });
       req.on("end", () => {
         if (tooBig) return;
-        const route = req.url ?? "";
+        let pathname = "";
+        try { pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname; } catch { return deny(400, "bad url"); }
+        if (pathname !== "/claude-hook" && pathname !== "/events") return deny(404, "not found");
+        const body = Buffer.concat(chunks).toString("utf8");
         try {
           const payload = JSON.parse(body);
           let events: XEvent[] = [];
-          if (route.startsWith("/claude-hook")) events = parseClaudeHook(payload, { device_id: this.device });
-          else if (route.startsWith("/events")) events = (Array.isArray(payload) ? payload : [payload]) as XEvent[];
+          if (pathname === "/claude-hook") {
+            events = parseClaudeHook(payload, { device_id: this.device });
+          } else {
+            const rawList = Array.isArray(payload) ? payload : [payload];
+            if (rawList.length > 1000) return deny(413, "too many events");
+            const validated: XEvent[] = [];
+            for (const item of rawList) {
+              const r = parseEvent(item);
+              if (!r.ok) return deny(400, `invalid event: ${r.error}`);
+              validated.push(r.event);
+            }
+            events = validated;
+          }
           for (const e of events) { this.correlator?.remember(e); this.status.events++; this.status.lastEventAt = new Date().toISOString(); this.emit(e); }
           res.writeHead(204); res.end();
         } catch { deny(400, "bad json"); }
@@ -351,6 +387,10 @@ export class HookBridge {
   stop() {
     this.server?.close();
     this.server = null;
+    if (this.info) {
+      try { unlinkSync(bridgeConfigPath(this.appDataDir)); } catch { /* already removed */ }
+      this.info = null;
+    }
     this.status.state = "stopped";
   }
 }

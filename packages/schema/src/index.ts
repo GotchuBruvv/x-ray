@@ -74,12 +74,12 @@ export const EventSchema = z.object({
     .object({
       parent_process_key: nstr.optional(),
       tool_use_id: nstr.optional(),
-      pid: z.number().int().optional(),
-      ppid: z.number().int().optional(),
-      image: str.optional(),
-      remote_addr: str.optional(),
-      remote_port: z.number().int().optional(),
-      local_port: z.number().int().optional(),
+      pid: z.number().int().nullable().optional(),
+      ppid: z.number().int().nullable().optional(),
+      image: nstr.optional(),
+      remote_addr: nstr.optional(),
+      remote_port: z.number().int().nullable().optional(),
+      local_port: z.number().int().nullable().optional(),
       path_from: nstr.optional(),
     })
     .partial()
@@ -141,7 +141,7 @@ export function redactHome(s: string, home?: string): string {
   return norm(s).replace(re, "~");
 }
 
-const SENSITIVE_PATH = /(^|[\\/])(\.env(\.[^\\/]*)?|\.ssh|id_rsa[^\\/]*|id_ed25519[^\\/]*|\.npmrc|\.netrc|\.pgpass|credentials(\.json)?|\.aws|\.azure|\.gnupg|.*\.pem|.*\.pfx|.*\.key|\.git-credentials|Login Data|Cookies|\.docker[\\/]config\.json)([\\/]|$)/i;
+const SENSITIVE_PATH = /(^|[\\/])(\.env(\.[^\\/]*)?|\.ssh|id_rsa[^\\/]*|id_ed25519[^\\/]*|\.npmrc|\.netrc|\.pgpass|credentials(\.json)?|\.aws|\.azure|\.gnupg|[^\\/]*\.pem|[^\\/]*\.pfx|[^\\/]*\.key|\.git-credentials|Login Data|Cookies|\.docker[\\/]config\.json)([\\/]|$)/i;
 
 export function isSensitivePath(p: string): boolean {
   return SENSITIVE_PATH.test(p);
@@ -156,6 +156,10 @@ export function redactEvent(e: XEvent): XEvent {
     out.resource.display = "[sensitive file]";
     out.resource.id = "sensitive:" + hashString(out.resource.id);
     if (out.operation.detail) out.operation.detail = undefined;
+  }
+  if (out.links?.path_from) {
+    const pf = redactString(out.links.path_from);
+    out.links.path_from = isSensitivePath(pf) ? "sensitive:" + hashString(pf) : pf;
   }
   out.privacy = { ...out.privacy, redacted: true };
   return out;
