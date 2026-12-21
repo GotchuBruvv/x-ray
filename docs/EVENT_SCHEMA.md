@@ -35,7 +35,7 @@ All fields except `links` and optional numeric fields in `operation` are require
 ## kinds
 process.start, process.exit, file.open, file.read, file.write, file.create, file.rename, file.delete,
 network.connect, network.close, network.bytes, tool.start, tool.end, tool.error, session.start, session.end,
-plan.reported, search.reported, web.visit.reported, artifact.reported, context.reported, usage.reported,
+plan.reported, search.reported, web.visit.reported, web.result.reported, artifact.reported, context.reported, usage.reported,
 git.status, git.diff_summary, resource.sample, capture.gap, adapter.status, link.inferred
 
 ## Correlation
@@ -55,6 +55,13 @@ the process launched from 10 seconds before through 2 seconds after session star
 The process records the session ID in `meta.linked_session`. Multiple candidates
 set `meta.link_confidence` to `ambiguous` on the session and candidate processes
 and produce no edge. The graph retains separate OS and provider actors.
+
+## Web references
+
+`search.reported` is a query. `web.result.reported` is a page the search returned (`links.query` names the search, `operation.detail`
+holds the provider's short excerpt). `web.visit.reported` is a page the agent opened. A result is never shown as opened. `links.title` is the
+page title and `links.asked` is what the agent asked the page. Addresses keep only scheme, host and path. Pages found in shell commands
+(`curl`, `wget`, `Invoke-WebRequest`) are `probable`: the command shows the request, not the response.
 
 ## Rules
 - Never key processes on PID alone: process_key = device:pid:start-time.

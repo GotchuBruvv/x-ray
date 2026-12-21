@@ -7,7 +7,7 @@
 - **Runnable desktop app.** A live graph, a 1–20× flight recorder, split live and history panes, an inspector, files, network, compare, integrations, hardware and settings views, tray and startup, export, and an encrypted mobile link.
 - **Real telemetry, verified with real agents.** Claude Code, Codex and Antigravity ran simultaneously on one project. X-RAY recorded 1,072 events from provider hooks, the Codex JSON stream, and OS process, TCP, file and resource sources, and **detected a real write overlap** (Claude Code and Codex both wrote `src/math.js`). The screenshots, GIF and MP4 in `docs/screenshots/real-*` come from that recording. You can reproduce it with `scripts/live-demo.ps1`.
 - **Tests:** 113 passing (vitest, 15 files) plus 18 xunit tests (native collector). The e2e suite runs real processes, a real filesystem, live PowerShell snapshots and the real C# collector.
-- **GitHub:** public repo `GotchuBruvv/xray-ai` created. Only tag `v0.1.0-alpha.1` is pushed. **The `main` push was rejected** because the gh token lacks the `workflow` scope, and auto mode denied refreshing it. One owner action is needed (see below).
+- **GitHub:** public repo `GotchuBruvv/x-ray` created. Only tag `v0.1.0-alpha.1` is pushed. **The `main` push was rejected** because the gh token lacks the `workflow` scope, and auto mode denied refreshing it. One owner action is needed (see below).
 
 ## Launch
 ```powershell

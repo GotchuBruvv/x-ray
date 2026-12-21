@@ -1,4 +1,4 @@
-import { makeEvent, redactString, type XEvent, type EventKind } from "@xray/schema";
+import { makeEvent, redactString, type MakeEventInput, type XEvent, type EventKind } from "@xray/schema";
 import { isAbsolute, join } from "node:path";
 
 // ============================================================ Claude Code hooks
@@ -94,10 +94,14 @@ export function parseClaudeHook(p: ClaudeHookPayload, opts: { device_id?: string
         }
         if (toolName === "WebFetch" && typeof ti.url === "string") {
           const u = safeUrl(ti.url);
-          if (u) out.push(makeEvent({ ...base, kind: "web.visit.reported", source_event_id: `cc:${idSuffix}:web`, resource: { type: "host", id: u, display: u }, operation: { status: "reported" }, evidence: ev }));
+          if (u) out.push(makeEvent({ ...base, kind: "web.visit.reported", source_event_id: `cc:${idSuffix}:web`, resource: { type: "host", id: u, display: u }, operation: { status: "reported" }, evidence: ev, links: { asked: strField(ti, "prompt")?.replace(/\s+/g, " ") ?? null } }));
         }
+        if ((toolName === "Bash" || toolName === "PowerShell") && typeof ti.command === "string") out.push(...pageEvents(ti.command, (x) => ({ ...base, ...x, evidence: ev }), `cc:${idSuffix}`, "address in a shell command Claude Code reported running"));
         if (toolName === "WebSearch" && typeof ti.query === "string") {
           out.push(makeEvent({ ...base, kind: "search.reported", source_event_id: `cc:${idSuffix}:search`, resource: { type: "none", id: redactString(ti.query).slice(0, 200), display: redactString(ti.query).slice(0, 200) }, operation: { status: "reported" }, evidence: ev }));
+          const groups = (p.tool_response as { results?: unknown } | undefined)?.results;
+          const pages = (Array.isArray(groups) ? groups : []).flatMap((g) => (Array.isArray((g as { content?: unknown })?.content) ? (g as { content: unknown[] }).content : []));
+          out.push(...searchResults(pages, ti.query, (x) => ({ ...base, ...x, evidence: ev }), `cc:${idSuffix}`));
         }
         if (toolName === "TodoWrite" && Array.isArray(ti.todos)) {
           const todos = (ti.todos as { content?: string; status?: string }[]).slice(0, 20).map((t, i) => `${t.status === "completed" ? "✓" : t.status === "in_progress" ? "▸" : "○"} ${i + 1}. ${redactString(String(t.content ?? "")).slice(0, 80)}`).join("\n");
@@ -130,10 +134,41 @@ function countLines(s?: string): number | undefined {
 function safeUrl(u: string): string | null {
   try {
     const x = new URL(u);
+    if (x.protocol !== "https:" && x.protocol !== "http:") return null;
     return `${x.protocol}//${x.host}${x.pathname}`.slice(0, 300); // query & fragment stripped
   } catch {
     return null;
   }
+}
+
+/** Pages a shell command asks for (curl, wget, Invoke-WebRequest...). The command proves the request, not what came back. */
+export function commandPages(command: string): string[] {
+  if (!/\b(curl(\.exe)?|wget(\.exe)?|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b/i.test(command)) return [];
+  const found = (command.match(/https?:\/\/[^\s"'`<>|;)\\]+/gi) ?? []).map(safeUrl).filter((u): u is string => !!u && !/^https?:\/\/(localhost|127\.|\[::1\])/i.test(u));
+  return [...new Set(found)].slice(0, 5);
+}
+const pageEvents = (command: string, wrap: (x: Pick<MakeEventInput, "kind" | "source_event_id" | "resource" | "operation">) => MakeEventInput, idBase: string, reason: string): XEvent[] =>
+  commandPages(command).map((url, i) => makeEvent({ ...wrap({ kind: "web.visit.reported", source_event_id: `${idBase}:url:${i}`, resource: { type: "host", id: url, display: url }, operation: { status: "reported", detail: "Requested by a shell command" } }), evidence: { classification: "provider-reported", confidence: "probable", reason } }));
+
+const MAX_RESULTS = 10;
+/** Pages a search returned. "Returned" is not "opened": only web.visit.reported means the agent read the page. */
+function searchResults(pages: unknown[], query: string, wrap: (x: Pick<MakeEventInput, "kind" | "source_event_id" | "resource" | "operation" | "links" | "content_retained">) => MakeEventInput, idBase: string): XEvent[] {
+  const out: XEvent[] = [];
+  const seen = new Set<string>();
+  for (const item of pages) {
+    const r = item as { url?: unknown; title?: unknown; snippet?: unknown } | null;
+    const url = typeof r?.url === "string" ? safeUrl(r.url) : null;
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    const snippet = typeof r!.snippet === "string" ? r!.snippet.replace(/\s+/g, " ").trim().slice(0, 200) : "";
+    out.push(makeEvent(wrap({
+      kind: "web.result.reported", source_event_id: `${idBase}:result:${out.length}`, resource: { type: "host", id: url, display: url },
+      operation: { status: "reported", detail: snippet || undefined }, content_retained: !!snippet,
+      links: { title: typeof r!.title === "string" ? r!.title : null, query: redactString(query).slice(0, 200) },
+    })));
+    if (out.length === MAX_RESULTS) break;
+  }
+  return out;
 }
 
 export function shortPath(p: string, cwd?: string): string {
@@ -194,6 +229,7 @@ export function parseCodexLine(line: string, st: CodexState, opts: { device_id?:
         const cmd = redactString(String(it.command ?? "")).replace(/\s+/g, " ").slice(0, 200);
         const failed = done && typeof it.exit_code === "number" && it.exit_code !== 0;
         out.push(makeEvent({ ...base, kind: !done ? "tool.start" : failed ? "tool.error" : "tool.end", source_event_id: sid(`${it.id}:${done ? "end" : "start"}`), resource: { type: "tool", id: "shell", display: "shell" }, operation: { status: !done ? "reported" : failed ? "error" : "ok", detail: cmd, exit_code: typeof it.exit_code === "number" ? it.exit_code : undefined }, evidence: ev, links: { tool_use_id: it.id ?? null } }));
+        if (done && !failed) out.push(...pageEvents(String(it.command ?? ""), (x) => ({ ...base, ...x, evidence: ev }), sid(`${it.id}`), "address in a shell command Codex reported running"));
       } else if (it.type === "file_change" && done) {
         for (const ch of Array.isArray(it.changes) ? it.changes.slice(0, 200) : []) {
           const p = String(ch.path ?? "");
@@ -206,7 +242,13 @@ export function parseCodexLine(line: string, st: CodexState, opts: { device_id?:
         const name = `${it.server ?? "mcp"}.${it.tool ?? "tool"}`;
         out.push(makeEvent({ ...base, kind: !done ? "tool.start" : it.status === "failed" ? "tool.error" : "tool.end", source_event_id: sid(`${it.id}:${done}`), resource: { type: "tool", id: name, display: name }, operation: { status: !done ? "reported" : it.status === "failed" ? "error" : "ok" }, evidence: ev }));
       } else if (it.type === "web_search" && typeof it.query === "string") {
-        if (done) out.push(makeEvent({ ...base, kind: "search.reported", source_event_id: sid(`${it.id}`), resource: { type: "none", id: redactString(it.query).slice(0, 200), display: redactString(it.query).slice(0, 200) }, operation: { status: "reported" }, evidence: ev }));
+        const results = Array.isArray(it.results) ? it.results : [];
+        if (done && it.action?.type === "open_page") {
+          const url = safeUrl(String(it.action.url ?? it.query));
+          const page = results.find((r: any) => typeof r?.title === "string");
+          if (url) out.push(makeEvent({ ...base, kind: "web.visit.reported", source_event_id: sid(`${it.id}`), resource: { type: "host", id: url, display: url }, operation: { status: "reported" }, evidence: ev, links: { title: page?.title ?? null } }));
+        } else if (done && it.query) out.push(...searchResults(results, it.query, (x) => ({ ...base, ...x, evidence: ev }), sid(`${it.id}`)));
+        if (done && it.query && it.action?.type !== "open_page") out.push(makeEvent({ ...base, kind: "search.reported", source_event_id: sid(`${it.id}`), resource: { type: "none", id: redactString(it.query).slice(0, 200), display: redactString(it.query).slice(0, 200) }, operation: { status: "reported" }, evidence: ev }));
       } else if (it.type === "todo_list" && Array.isArray(it.items)) {
         const plan = it.items.slice(0, 20).map((x: any, i: number) => `${x.completed ? "✓" : "○"} ${i + 1}. ${redactString(String(x.text ?? "")).slice(0, 80)}`).join("\n");
         out.push(makeEvent({ ...base, kind: "plan.reported", source_event_id: sid(`${it.id}:${done}`), resource: { type: "artifact", id: "plan", display: "Todo plan" }, operation: { status: "reported", detail: plan }, evidence: ev }));

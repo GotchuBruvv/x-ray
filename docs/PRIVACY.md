@@ -8,6 +8,10 @@ The [provider mappings](../packages/engine/src/adapters.ts) can retain command s
 
 ## What the built-in sources omit
 
+**Web references.** When an agent reports web activity, X-RAY stores the search query, up to 10 result titles and addresses per search, pages opened, and the question the agent asked a page (up to 300 characters). Codex also reports a short excerpt per result, of which X-RAY keeps up to 200 characters; those events are marked `content_retained: true`. Query strings in addresses are dropped and known secret patterns are redacted. Page text is never stored. Queries and questions can reveal what you are working on, so check them before sharing an export.
+
+Connection owners come from a table inside the app. X-RAY never looks an address up online.
+
 **On-demand diffs.** Clicking **View diff** on a file makes the desktop app read that file's Git diff (or the whole file, if untracked) from an authorized folder. Sensitive paths are refused, files are capped at 512 KB, and known secret patterns are redacted. The result is shown in memory and is never stored, logged, exported or sent to a paired phone. Redaction is pattern-based, so an unusual secret can still appear on screen.
 
 The Windows collector never records file contents, network payloads, environment values or command lines. The provider mappings omit raw prompt bodies, transcripts and full tool output from stored events. They can process content transiently, for example to count edited lines. A command argument or plan may repeat sensitive text. Treat imported events as untrusted.

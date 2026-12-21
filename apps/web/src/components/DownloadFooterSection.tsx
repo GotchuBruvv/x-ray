@@ -4,7 +4,7 @@ import { Check, Copy, Download } from 'lucide-react';
 import { BrandMark, GitHubMark } from './BrandMark';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 
-const CLONE_CMD = 'git clone https://github.com/GotchuBruvv/xray-ai.git';
+const CLONE_CMD = 'git clone https://github.com/GotchuBruvv/x-ray.git';
 
 export function DownloadFooterSection() {
   const reducedMotion = useReducedMotion();
@@ -60,13 +60,13 @@ export function DownloadFooterSection() {
             </h2>
 
             <p style={{ margin: 0, maxWidth: '54ch', fontSize: '1.05rem', color: 'var(--muted)' }}>
-              X-RAY is open source by Pixel One. Track releases on GitHub or build directly from
+              X-RAY is open source. Track releases on GitHub or build directly from
               source on your own machine.
             </p>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
               <a
-                href="https://github.com/GotchuBruvv/xray-ai/releases"
+                href="https://github.com/GotchuBruvv/x-ray/releases"
                 target="_blank"
                 rel="noreferrer noopener"
                 className="btn btn-primary"
@@ -75,7 +75,7 @@ export function DownloadFooterSection() {
                 <span>Download for Windows</span>
               </a>
               <a
-                href="https://github.com/GotchuBruvv/xray-ai"
+                href="https://github.com/GotchuBruvv/x-ray"
                 target="_blank"
                 rel="noreferrer noopener"
                 className="btn btn-secondary"
@@ -150,7 +150,7 @@ export function DownloadFooterSection() {
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <BrandMark size={18} />
-            <span style={{ color: 'var(--text)', fontWeight: 500 }}>X-RAY by Pixel One</span>
+            <span style={{ color: 'var(--text)', fontWeight: 500 }}>X-RAY</span>
             <span className="mono" style={{ fontSize: '11px', color: 'var(--dim)' }}>
               · Open source
             </span>
@@ -171,7 +171,7 @@ export function DownloadFooterSection() {
             <a href="#privacy">Privacy</a>
             <a href="#agents">Agents</a>
             <a
-              href="https://github.com/GotchuBruvv/xray-ai"
+              href="https://github.com/GotchuBruvv/x-ray"
               target="_blank"
               rel="noreferrer noopener"
             >

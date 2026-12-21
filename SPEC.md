@@ -1,6 +1,6 @@
 # X-RAY: product specification (summary)
 
-**X-RAY by Pixel One: see what your AI is actually doing.**
+**X-RAY: see what your AI is actually doing.**
 X-RAY is a local-first, Windows-first desktop flight recorder and live activity graph for AI agents. It observes what Claude Code, Codex, Google Antigravity, Gemini CLI, OpenCode, Cursor and local model runtimes do on the computer: files, processes, tools, network destinations and plans they expose. It joins that evidence on one graph you can replay. It is not a chatbot, model router or coding assistant.
 
 ## Principles

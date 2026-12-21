@@ -20,7 +20,7 @@
 | 06:05 | Repeated processes now collapse. Screenshots, GIF and MP4 made from the real capture replay. Tagged v0.1.0-alpha.2. |
 | 06:15 | Codex desktop remote pairing UI merged (70 tests). Website "Recorded for real" section added. |
 | 06:20 | Antigravity README run failed: its background sub-agent doesn't inherit `--settings`. The orchestrator wrote the README instead; Antigravity was reassigned to hero work with sub-agents forbidden. |
-| 06:25 | Public repo `GotchuBruvv/xray-ai` created. **Blocked:** the push of `main` was rejected because the gh token lacks the `workflow` scope, and auto mode denied the scope refresh. Owner action: `gh auth refresh -h github.com -s workflow`, then `git push -u origin main --tags`. |
+| 06:25 | Public repo `GotchuBruvv/x-ray` created. **Blocked:** the push of `main` was rejected because the gh token lacks the `workflow` scope, and auto mode denied the scope refresh. Owner action: `gh auth refresh -h github.com -s workflow`, then `git push -u origin main --tags`. |
 | 09:31 | Machine resumed from sleep; heartbeat restarted the workers. |
 | 09:40 | Windows installer built (116 MB NSIS + zip). Fixed a pnpm build-approval issue with electron-winstaller. |
 | 09:45 | Codex correlation work done (83 tests). Three Antigravity review attempts were denied file reads (even with a global read grant and `--no-server`), so Claude reviewed it per the fallback rule, fixed unbounded correlation state and merged it (87 tests). |

@@ -1,5 +1,5 @@
 {
-  "name": "xray-ai",
+  "name": "x-ray",
   "private": true,
   "version": "0.1.0-alpha.1",
   "description": "X-RAY — see what your AI is actually doing. Local-first flight recorder and live activity graph for AI agents.",

@@ -30,6 +30,8 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [fitSignal, setFitSignal] = useState(0);
+  const [focusOn, setFocusOn] = useState<{ id: string; n: number } | null>(null);
+  const zoomTo = (id: string) => setFocusOn((f) => ({ id, n: (f?.n ?? 0) + 1 }));
   const [showSetup, setShowSetup] = useState(false);
   const [, bump] = useState(0);
   const [reduced, setReduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -162,6 +164,7 @@ export default function App() {
       else if (op === "select" && arg === "agent") { const n = [...fp.state.nodes.values()].find((x) => x.type === "agent" && x.provider === arg2 && !x.sessionId?.startsWith("os:")); if (n) setSel({ kind: "node", id: n.id }); }
       else if (op === "select" && arg === "event") { const e = frec.tl.events.find((x) => x.kind === arg2); if (e) setSel({ kind: "event", id: e.event_id }); }
       else if (op === "clear") setSel(null);
+      else if (op === "zoom") { const n = [...fp.state.nodes.values()].find((x) => x.label.toLowerCase().includes(arg.toLowerCase()) && (!arg2 || x.type === arg2)); if (n) zoomTo(n.id); }
       else if (op === "click") [...document.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")].find((b) => b.textContent?.includes(arg))?.click();
     };
   });
@@ -184,7 +187,7 @@ export default function App() {
       ...TABS.map(([t, l], i) => ({ id: "tab-" + t, label: `Go to ${l}`, hint: String(i + 1), icon: "→", run: () => setTab(t) })),
       ...captures.map((c) => ({ id: "cap-" + c.id, label: `Open recording: ${c.label}`, hint: `${c.event_count} events`, icon: "⏺", run: () => void loadCapture(c.id, "a") })),
     ];
-    for (const n of s.nodes.values()) cmds.push({ id: "n-" + n.id, label: n.label, hint: `${n.type}${n.sublabel ? " · " + n.sublabel : ""}`, iconName: nodeIcon(n), icon: "·", run: () => { setTab("graph"); setSel({ kind: "node", id: n.id }); } });
+    for (const n of s.nodes.values()) cmds.push({ id: "n-" + n.id, label: n.label, hint: `${n.type}${n.sublabel ? " · " + n.sublabel : ""}`, iconName: nodeIcon(n), icon: "·", run: () => { setTab("graph"); setSel({ kind: "node", id: n.id }); setTimeout(() => zoomTo(n.id), 60); } });
     return cmds;
   }, [fp.state, fp.state.eventCount, frec.id, captures, split, capturing]);
 
@@ -200,7 +203,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="titlebar">
-        <div className="brand"><Logo /> X-RAY <span className="by">by Pixel One</span></div>
+        <div className="brand"><Logo /> X-RAY</div>
         <SourcePicker value={primaryId} captures={captures} onPick={(id) => (id === "demo" ? void loadDemo() : id === "live" ? setPrimaryId("live") : void loadCapture(id, "a"))} />
         <div className="seg" role="group" aria-label="Mode">
           <button aria-pressed={paneA.live && primary.kind === "live"} onClick={() => { setPrimaryId("live"); paneA.setLive(true); }} disabled={!hasBridge}>Live</button>
@@ -278,11 +281,11 @@ export default function App() {
           </nav>
           {tab === "graph" ? (
             <div className={"panes " + (split ? "split" : "")}>
-              <GraphPane pane={paneA} rec={primary} proj={projA} label={primary.kind === "live" ? (paneA.live ? "LIVE" : "LIVE · paused view") : primary.isDemo ? "DEMO REPLAY" : "REPLAY"} focused={focus === "a"} onFocus={() => setFocus("a")}
+              <GraphPane focusOn={focusOn} pane={paneA} rec={primary} proj={projA} label={primary.kind === "live" ? (paneA.live ? "LIVE" : "LIVE · paused view") : primary.isDemo ? "DEMO REPLAY" : "REPLAY"} focused={focus === "a"} onFocus={() => setFocus("a")}
                 sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onFit={() => setFitSignal((x) => x + 1)} onExpand={(id) => setExpanded(new Set([...expanded, id]))}
                 capturing={!!capturing} firstRun={!app?.settings.firstRunDone} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
               {split && (secondary ? (
-                <GraphPane pane={paneB} rec={secondary} proj={projB} label={secondary.isDemo ? "DEMO REPLAY" : "HISTORY"} focused={focus === "b"} onFocus={() => setFocus("b")}
+                <GraphPane focusOn={focusOn} pane={paneB} rec={secondary} proj={projB} label={secondary.isDemo ? "DEMO REPLAY" : "HISTORY"} focused={focus === "b"} onFocus={() => setFocus("b")}
                   sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onFit={() => setFitSignal((x) => x + 1)} onExpand={(id) => setExpanded(new Set([...expanded, id]))}
                   capturing={false} firstRun={false} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
               ) : (
@@ -309,7 +312,7 @@ export default function App() {
           ) : (
             <div style={{ minHeight: 0, display: "grid" }}>
               {tab === "files" && <FilesView state={fp.state} setSel={setSel} sel={sel} />}
-              {tab === "network" && <NetworkView state={fp.state} events={eventsUpTo} setSel={setSel} />}
+              {tab === "network" && <NetworkView state={fp.state} setSel={setSel} />}
               {tab === "compare" && <CompareView state={fp.state} rec={frec} recordings={[...recs.current.values()]} />}
               {tab === "integrations" && <IntegrationsView app={app} refresh={refresh} />}
               {tab === "hardware" && <HardwareView app={app} events={eventsUpTo} state={fp.state} />}
@@ -343,6 +346,7 @@ function SourcePicker({ value, captures, onPick }: { value: string; captures: Ca
 }
 
 interface PaneProps {
+  focusOn: { id: string; n: number } | null;
   pane: PaneView; rec: Recording; proj: ReturnType<typeof project>; label: string; focused: boolean; onFocus: () => void;
   sel: Selection; setSel: (s: Selection) => void; reduced: boolean; fitSignal: number; onFit: () => void; onExpand: (id: string) => void;
   capturing: boolean; firstRun: boolean; onCapture: () => void; onDemo: () => void; hasBridge: boolean;
@@ -369,7 +373,7 @@ function GraphPane(p: PaneProps) {
         {!empty && (
           <GraphCanvas projection={p.proj} pulses={p.pane.pulses} selected={p.sel?.kind !== "event" ? p.sel?.id ?? null : null}
             onSelect={(id, kind) => p.setSel(id ? { kind: kind!, id } : null)} onExpand={p.onExpand} conflictFiles={conflictFiles}
-            reducedMotion={p.reduced} now={p.pane.playhead} fitSignal={p.fitSignal} />
+            reducedMotion={p.reduced} now={p.pane.playhead} fitSignal={p.fitSignal} focusOn={p.focused ? p.focusOn : null} />
         )}
         {empty && (
           <div className="empty"><div>

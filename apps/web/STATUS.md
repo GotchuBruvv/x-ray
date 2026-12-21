@@ -1,6 +1,6 @@
 # X-RAY Marketing Website (`apps/web`) — Status
 
-Built as a static, responsive, developer-infrastructure marketing website for **X-RAY by Pixel One**.
+Built as a static, responsive, developer-infrastructure marketing website for **X-RAY**.
 
 ## What Was Built
 - **Stack**: Vite 8 + React 19 + TypeScript 7 + Three.js (`@react-three/fiber`, `@react-three/drei`, `@react-three/postprocessing`) + Framer Motion + `lucide-react` + locally bundled `@fontsource/inter` and `@fontsource/jetbrains-mono`.
@@ -14,7 +14,7 @@ Built as a static, responsive, developer-infrastructure marketing website for **
 - **Privacy by Architecture** (`PrivacySection.tsx`): Local-first design, metadata-only rule (`content_retained: false`), ingest redaction diff example, and explicit no chain-of-thought claims.
 - **Mobile Companion** (`MobileCompanionSection.tsx`): CSS-built phone hardware mockup displaying read-only live lanes and conflict alert (`encrypted pairing, read-only by default`).
 - **Supported Agents** (`SupportedAgentsSection.tsx`): Text-only cards (no trademarked logos) showing honest capability levels (`hook adapter`, `JSON stream`, `import`, `OS-only`).
-- **Download / Open Source CTA & Footer** (`DownloadFooterSection.tsx`): Links to GitHub (`https://github.com/GotchuBruvv/xray-ai`) and Releases, copyable `git clone` snippet, and footer `X-RAY by Pixel One`.
+- **Download / Open Source CTA & Footer** (`DownloadFooterSection.tsx`): Links to GitHub (`https://github.com/GotchuBruvv/x-ray`) and Releases, copyable `git clone` snippet, and footer `X-RAY`.
 
 ## Honesty Rules Verified
 - No fake customer logos, testimonials, download counts, version numbers, or "trusted by" claims.

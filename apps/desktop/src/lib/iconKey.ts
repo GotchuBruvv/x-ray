@@ -52,7 +52,7 @@ export function toolIcon(name: string): string {
   return n.startsWith("mcp__") || n.includes(".") ? "glyph/plug" : "glyph/wrench";
 }
 
-export function nodeIcon(n: Pick<GNode, "type" | "label" | "provider">): string | null {
+export function nodeIcon(n: Pick<GNode, "type" | "label" | "provider"> & Partial<Pick<GNode, "meta">>): string | null {
   switch (n.type) {
     case "agent": return n.provider ? `brand/${n.provider}` : null;
     case "process": return programIcon(n.label);
@@ -61,7 +61,7 @@ export function nodeIcon(n: Pick<GNode, "type" | "label" | "provider">): string 
     case "directory": return "program/folder-base";
     case "repo": return "program/git";
     case "host": return "glyph/globe";
-    case "web": return "glyph/search";
+    case "web": return n.meta?.role === "opened" || n.meta?.role === "result" ? "glyph/file-text" : "glyph/search";
     case "artifact": return /plan|todo/i.test(n.label) ? "glyph/list-todo" : /prompt/i.test(n.label) ? "glyph/message-square" : "glyph/file-check";
     default: return null;
   }

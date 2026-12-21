@@ -87,29 +87,30 @@ export function FilesView({ state, setSel, sel }: { state: GraphState; setSel: (
 
 // ===================================================================== Network / tool observatory
 
-export function NetworkView({ state, events, setSel }: { state: GraphState; events: XEvent[]; setSel: (s: Selection) => void }) {
-  const hosts = [...state.nodes.values()].filter((n) => n.type === "host" || n.type === "web");
+export function NetworkView({ state, setSel }: { state: GraphState; setSel: (s: Selection) => void }) {
+  const hosts = [...state.nodes.values()].filter((n) => n.type === "host");
+  const pages = [...state.nodes.values()].filter((n) => n.type === "web").sort((a, b) => b.lastAt - a.lastAt);
+  const via = (id: string) => [...state.edges.values()].filter((e) => e.to === id && e.verb === "RETURNED").map((e) => state.nodes.get(e.from)?.label).filter(Boolean);
+  const visitors = (id: string): GNode[] => { const direct = [...state.edges.values()].filter((e) => e.to === id).map((e) => state.nodes.get(e.from)!).filter(Boolean); return [...new Map(direct.flatMap((n) => (n.type === "web" ? visitors(n.id) : [n])).map((n) => [n.id, n])).values()]; };
   const tools = [...state.nodes.values()].filter((n) => n.type === "tool" || n.type === "process");
-  const searches = events.filter((e) => e.kind === "search.reported" || e.kind === "web.visit.reported");
   const actorsOf = (id: string) => [...state.edges.values()].filter((e) => e.to === id).map((e) => state.nodes.get(e.from)!).filter(Boolean);
   return (
     <div className="view">
       <h2>Internet & tool observatory</h2>
-      <p className="lede">A connection is not a search, an upload or a successful request. Search queries and visited pages appear only when a provider integration reports them. Hostnames are shown only when the evidence includes them — otherwise the raw IP.</p>
+      <p className="lede">A connection is not a search, an upload or a successful request. Search queries and visited pages appear only when a provider integration reports them. "What it is" is worked out on this computer from the address: it names who runs the network, not the page that was used.</p>
       <div className="cmp">
         <div className="card">
-          <h3>Destinations <span className="badge">{hosts.length}</span></h3>
+          <h3>Connections <span className="badge">{hosts.length}</span></h3>
           <table className="data" style={{ marginTop: 8 }}>
-            <thead><tr><th>Host</th><th>By</th><th>Count</th><th>Bytes</th><th>Evidence</th></tr></thead>
+            <thead><tr><th>Address</th><th>What it is</th><th>By</th><th>Count</th></tr></thead>
             <tbody>{hosts.map((h) => {
               const edge = [...state.edges.values()].find((e) => e.to === h.id);
               return (
                 <tr key={h.id} tabIndex={0} onClick={() => setSel({ kind: "node", id: h.id })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel({ kind: "node", id: h.id }); } }}>
                   <td className="mono" style={{ color: "var(--text)", wordBreak: "break-all" }}>{h.label}{h.sublabel ?? ""}</td>
+                  <td>{h.meta.about ? <><b style={{ color: "var(--text)" }}>{String(h.meta.owner)}</b><div className="muted">{String(h.meta.about)}</div></> : <span className="faint">owner unknown</span>}{h.meta.bytes ? <div className="faint">{bytes(Number(h.meta.bytes))}</div> : null}</td>
                   <td>{actorsOf(h.id).map((a) => <ProviderIcon key={a.id} provider={a.provider} color={agentColor(a.id, a.provider)} size={18} label={a.label} />)}</td>
                   <td>{edge?.count ?? h.count}</td>
-                  <td>{h.meta.bytes ? bytes(Number(h.meta.bytes)) : <span className="faint">not measured</span>}</td>
-                  <td><span className="badge">{edge?.classification ?? "—"}</span></td>
                 </tr>
               );
             })}</tbody>
@@ -117,15 +118,26 @@ export function NetworkView({ state, events, setSel }: { state: GraphState; even
           {!hosts.length && <div className="note">No connections recorded.</div>}
         </div>
         <div className="card">
-          <h3>Reported searches & page visits <span className="badge">{searches.length}</span></h3>
-          <div className="ev-list" style={{ marginTop: 8 }}>
-            {searches.map((e) => (
-              <div key={e.event_id} className="ev-item" role="button" tabIndex={0} onClick={() => setSel({ kind: "event", id: e.event_id })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "event", id: e.event_id }); } }}>
-                <span className="t">{hms(ts(e))}</span>
-                <span><span className="k">{e.kind === "search.reported" ? "SEARCH" : "VISIT"}</span> <span className="d">{e.resource.display}</span></span>
-              </div>
-            ))}
-            {!searches.length && <div className="note">None reported by any connected provider. X-RAY never infers queries from network traffic.</div>}
+          <h3>Web references <span className="badge">{pages.length}</span></h3>
+          <p className="note" style={{ marginTop: 6 }}>What agents searched for and which pages came up, as they reported it.</p>
+          <div style={{ marginTop: 8 }}>
+            {pages.map((n) => {
+              const role = String(n.meta.role ?? "");
+              const pick = () => setSel({ kind: "node", id: n.id });
+              return (
+                <div key={n.id} className="webref" role="button" tabIndex={0} onClick={pick} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); pick(); } }}>
+                  <Icon name={nodeIcon(n)} size={22} />
+                  <div style={{ minWidth: 0 }}>
+                    <div className="webref-title">{n.label} <span className={"badge " + (role === "opened" ? "ok" : "")}>{role === "search" ? "searched" : role === "opened" ? "opened" : "in results, not opened"}</span></div>
+                    {n.sublabel && <div className="mono faint webref-url">{n.sublabel}</div>}
+                    {n.meta.about && <div className="muted">{String(n.meta.about)}</div>}
+                    {via(n.id).length > 0 && <div className="faint">Found by searching “{via(n.id)[0]}”</div>}
+                  </div>
+                  <span>{visitors(n.id).map((a) => <ProviderIcon key={a.id} provider={a.provider} color={agentColor(a.id, a.provider)} size={18} label={a.label} />)}</span>
+                </div>
+              );
+            })}
+            {!pages.length && <div className="note">No agent has reported a search or page yet. X-RAY never guesses these from network traffic.</div>}
           </div>
         </div>
       </div>

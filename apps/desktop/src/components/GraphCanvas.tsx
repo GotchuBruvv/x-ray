@@ -17,6 +17,8 @@ interface Props {
   reducedMotion: boolean;
   now: number; // current playhead time (ms epoch) for recency glow
   fitSignal: number;
+  /** zoom to this node; `n` changes on every request so the same node can be focused again */
+  focusOn?: { id: string; n: number } | null;
 }
 
 interface Anim { x: number; y: number; a: number; tx: number; ty: number }
@@ -24,6 +26,19 @@ interface Anim { x: number; y: number; a: number; tx: number; ty: number }
 /** Half the drawn size of process, tool, file and host icons in graph units. Grows when zoomed out so icons stay
  *  readable, but never past the row spacing. */
 const iconHalf = (k: number) => Math.min(15, Math.max(12, 8.5 / k));
+
+/** zoom level at which destinations and pages show their description */
+const ABOUT_ZOOM = 0.95;
+function wrapText(text: string, width: number, max: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const w of text.split(/\s+/)) {
+    if (line && line.length + w.length + 1 > width) { lines.push(line); line = w; } else line = line ? `${line} ${w}` : w;
+  }
+  lines.push(line);
+  if (lines.length > max) { lines.length = max; lines[max - 1] = lines[max - 1].slice(0, width - 1) + "…"; }
+  return lines;
+}
 
 const VERB_DASH: Record<string, number[]> = { probable: [5, 4], ambiguous: [2, 4], unknown: [1, 5], exact: [] };
 
@@ -39,7 +54,7 @@ function drawShape(ctx: CanvasRenderingContext2D, n: LaidNode, x: number, y: num
   }
 }
 
-export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, conflictFiles, reducedMotion, now, fitSignal }: Props) {
+export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, conflictFiles, reducedMotion, now, fitSignal, focusOn }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const anim = useRef(new Map<string, Anim>());
   const cam = useRef({ x: 0, y: 0, k: 1, userMoved: false });
@@ -60,6 +75,15 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
   }, []);
 
   useEffect(() => { fit(); }, [fitSignal, fit]);
+
+  useEffect(() => {
+    const c = ref.current;
+    const target = focusOn && propsRef.current.projection.nodes.find((n) => n.id === focusOn.id);
+    if (!c || !target) return;
+    const { width, height } = c.getBoundingClientRect();
+    const k = 1.35;
+    cam.current = { k, x: width * 0.45 - target.x * k, y: height / 2 - target.y * k, userMoved: true };
+  }, [focusOn]);
 
   // keep the graph fitted when the window or pane is resized, unless the user has panned or zoomed
   useEffect(() => {
@@ -256,6 +280,14 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
               ctx.fillStyle = withAlpha("#5B6173", alpha);
               ctx.fillText(n.sublabel.length > 40 ? "…" + n.sublabel.slice(-38) : n.sublabel, a.x + ICON_HALF + 9, a.y + 15);
             }
+            // zoomed in: say what this destination or page is
+            const about = n.type === "host" || n.type === "web" ? String(n.meta.about ?? "") : "";
+            if (about && k > ABOUT_ZOOM) {
+              const text = n.meta.owner ? `${n.meta.owner}: ${about}` : about;
+              ctx.font = "500 9.5px Inter, Segoe UI, sans-serif";
+              ctx.fillStyle = withAlpha("#A9B0C2", alpha);
+              wrapText(text, 62, n.sublabel ? 1 : 2).forEach((l, i) => ctx.fillText(l, a.x + ICON_HALF + 9, a.y + (n.sublabel ? 26 : 15) + i * 11));
+            }
           }
         }
       }
@@ -341,7 +373,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
               x: tx,
               y: ty,
               text: n ? n.label : ed ? `${ed.verb} ×${ed.count}` : "",
-              sub: n ? `${n.type}${n.sublabel ? " · " + n.sublabel : ""} · ${n.count} events` : ed ? `${ed.confidence} · ${ed.classification}` : "",
+              sub: n ? `${n.meta.about ? (n.meta.owner ? n.meta.owner + ": " : "") + n.meta.about + " · " : ""}${n.type}${n.sublabel ? " · " + n.sublabel : ""} · ${n.count} events` : ed ? `${ed.confidence} · ${ed.classification}` : "",
             });
           } else setTip(null);
         }}
@@ -352,7 +384,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         }}
         onPointerCancel={() => { drag.current = null; setDragging(false); }}
         onPointerLeave={() => { hover.current = null; setTip(null); }}
-        onDoubleClick={(e) => { const h = hit(e.clientX, e.clientY); if (h && (h.id.startsWith("dir:") || h.id.startsWith("procs:"))) onExpand?.(h.id); }}
+        onDoubleClick={(e) => { const h = hit(e.clientX, e.clientY); if (h && (h.id.startsWith("dir:") || h.id.startsWith("procs:") || h.id.startsWith("results:"))) onExpand?.(h.id); }}
       />
       {tip && (
         <div style={{ position: "absolute", left: tip.x, top: tip.y, zIndex: 5, pointerEvents: "none", background: "var(--surface-2)", border: "1px solid var(--line-2)", borderRadius: 8, padding: "6px 9px", boxShadow: "0 8px 30px rgba(0,0,0,.4)", maxWidth: 360 }}>

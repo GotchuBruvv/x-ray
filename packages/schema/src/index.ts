@@ -8,7 +8,7 @@ export const EVENT_KINDS = [
   "network.connect", "network.close", "network.bytes",
   "tool.start", "tool.end", "tool.error",
   "session.start", "session.end",
-  "plan.reported", "search.reported", "web.visit.reported", "artifact.reported", "context.reported", "usage.reported",
+  "plan.reported", "search.reported", "web.visit.reported", "web.result.reported", "artifact.reported", "context.reported", "usage.reported",
   "git.status", "git.diff_summary",
   "link.inferred", "resource.sample", "capture.gap", "adapter.status",
 ] as const;
@@ -81,6 +81,10 @@ export const EventSchema = z.object({
       remote_port: z.number().int().nullable().optional(),
       local_port: z.number().int().nullable().optional(),
       path_from: nstr.optional(),
+      /** web references: page title, the search that returned it, and what the agent asked the page */
+      title: nstr.optional(),
+      query: nstr.optional(),
+      asked: nstr.optional(),
     })
     .partial()
     .optional(),
@@ -161,6 +165,7 @@ export function redactEvent(e: XEvent): XEvent {
     const pf = redactString(out.links.path_from);
     out.links.path_from = isSensitivePath(pf) ? "sensitive:" + hashString(pf) : pf;
   }
+  for (const k of ["title", "query", "asked"] as const) if (out.links?.[k]) out.links[k] = redactString(out.links[k]!).slice(0, 300);
   out.privacy = { ...out.privacy, redacted: true };
   return out;
 }

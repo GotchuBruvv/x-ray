@@ -152,4 +152,4 @@ export async function gitDiffSummary(repo: string, device = "local"): Promise<XE
   });
 }
 
-export const defaultAppDataDir = () => join(process.env.APPDATA ?? join(homedir(), ".config"), "xray-ai");
+export const defaultAppDataDir = () => join(process.env.APPDATA ?? join(homedir(), ".config"), "X-RAY", "data");

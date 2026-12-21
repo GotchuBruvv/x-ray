@@ -1,3 +1,4 @@
+import { api } from "../lib/api";
 import { Icon, ProviderIcon } from "./Icon";
 import { nodeIcon } from "../lib/iconKey";
 import { DiffButton } from "./DiffButton";
@@ -32,6 +33,7 @@ export function eventTouches(e: XEvent, s: GraphState): string[] {
   else if (e.kind.startsWith("network.")) out.push(`host:${r.id || r.display}`);
   else if (e.kind.startsWith("tool.")) out.push(`tool:${a}:${r.id || r.display}`);
   else if (e.kind.startsWith("process.")) out.push(`proc:${e.actor.process_key ?? r.id}`);
+  else if (e.kind === "search.reported" || e.kind === "web.visit.reported" || e.kind === "web.result.reported") out.push(`web:${r.id || r.display}`);
   else if (e.kind === "git.status" || e.kind === "git.diff_summary") out.push(`repo:${r.id}`);
   return out;
 }
@@ -181,6 +183,27 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
             : !n.id.startsWith("file:import:") && evs.some(e => e.evidence.classification !== "fixture" && !e.source_event_id?.startsWith("import:")) &&
               <DiffButton key={rec.id + n.id} path={n.id.slice(5)} />)}
         </div>
+        {(n.type === "host" || n.type === "web") && (
+          <div className="insp-sec">
+            <h5>{n.type === "host" ? "What this is" : n.meta.role === "search" ? "Web search" : "Web page"}</h5>
+            {n.type === "host" ? (
+              n.meta.about ? <div className="callout"><b>{String(n.meta.owner)}</b>: {String(n.meta.about)}. {n.meta.about_basis === "address range" && <span className="muted">Worked out on this computer from the address, which shows who runs the network, not which page or service was used.</span>}</div>
+                : <div className="muted">Unknown owner. X-RAY does not look addresses up online.</div>
+            ) : n.meta.role === "search" ? (
+              <div className="ev-list">{[...state.edges.values()].filter((e) => e.from === n.id && e.verb === "RETURNED").map((e) => state.nodes.get(e.to)!).filter(Boolean).map((p) => (
+                <div key={p.id} className="callout" role="button" tabIndex={0} style={{ marginBottom: 6, cursor: "pointer" }} onClick={() => setSel({ kind: "node", id: p.id })} onKeyDown={(k) => { if (k.key === "Enter") setSel({ kind: "node", id: p.id }); }}>
+                  <b>{p.label}</b> {p.meta.role === "opened" && <span className="badge ok">opened</span>}<div className="mono faint" style={{ wordBreak: "break-all" }}>{p.sublabel}</div>{p.meta.about && <div className="muted">{String(p.meta.about)}</div>}
+                </div>
+              ))}</div>
+            ) : (
+              <div className="callout">
+                <span className={"badge " + (n.meta.role === "opened" ? "ok" : "")}>{n.meta.role === "opened" ? "opened by the agent" : "in search results, not opened"}</span>
+                {n.meta.about && <div style={{ marginTop: 6 }}>{String(n.meta.about)}</div>}
+                {/^https:\/\//.test(String(n.meta.url)) && <button className="btn small" style={{ marginTop: 8 }} onClick={() => void api.openExternal(String(n.meta.url))}>Open in browser</button>}
+              </div>
+            )}
+          </div>
+        )}
         {conflicts.length > 0 && (
           <div className="insp-sec"><div className="callout warn"><b>Overlapping writes.</b> {conflicts.map((c) => c.agents.map((a) => state.nodes.get(a)?.label ?? a).join(" and ")).join("; ")} wrote this file within {conflicts[0].windowMs / 60000} minutes of each other. This is a time overlap with uncertain ownership — not a confirmed merge conflict.</div></div>
         )}
@@ -191,7 +214,7 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
             <dt>Events</dt><dd>{n.count}</dd>
             <dt>First seen</dt><dd>{t(n.firstAt)}</dd>
             <dt>Last seen</dt><dd>{t(n.lastAt)}</dd>
-            {Object.entries(n.meta).filter(([k, v]) => v != null && k !== "plan" && k !== "sampled_at").map(([k, v]) => (
+            {Object.entries(n.meta).filter(([k, v]) => v != null && !["plan", "sampled_at", "about", "about_basis", "owner", "role", "url"].includes(k)).map(([k, v]) => (
               <Frag key={k} k={k} v={k === "working_set" || k === "bytes" ? bytes(Number(v)) : String(v)} />
             ))}
           </dl>
@@ -289,7 +312,8 @@ function describe(e: XEvent): string {
     case "tool.error": return `Tool ${what} failed${e.operation.detail ? `: ${e.operation.detail}` : ""}.`;
     case "plan.reported": return `${who} exposed a plan to the user. X-RAY shows only what the provider made visible — never hidden reasoning.`;
     case "search.reported": return `${who} reported a web search: "${what}".`;
-    case "web.visit.reported": return `${who} reported fetching ${what}.`;
+    case "web.visit.reported": return `${who} opened ${e.links?.title ? `"${e.links.title}" (${what})` : what}.${e.links?.asked ? ` It asked the page: "${e.links.asked}"` : ""}`;
+    case "web.result.reported": return `A web search returned ${e.links?.title ? `"${e.links.title}" (${what})` : what}. That does not mean the agent opened it.`;
     case "capture.gap": return `Capture gap: ${e.operation.detail ?? "events missing"}. Activity in this window was not recorded.`;
     case "git.diff_summary": return `Repository ${what}: ${e.operation.detail}. Net working-tree diff, not attributed per agent.`;
     case "usage.reported": return `${who} reported usage: ${e.operation.detail}.`;

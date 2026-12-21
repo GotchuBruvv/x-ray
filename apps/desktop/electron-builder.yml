@@ -1,7 +1,7 @@
 # Unsigned Windows build (no code-signing certificate yet — see ROADMAP #4).
-appId: one.pixel.xray
+appId: app.xray.desktop
 productName: X-RAY
-copyright: Copyright (c) 2026 Pixel One
+copyright: Copyright (c) 2026 X-RAY contributors
 directories:
   output: release
   buildResources: build

@@ -81,6 +81,9 @@ export function generateFixture(opts: { start?: string; seed?: number } = {}): X
   ev((u = Math.max(u, t - 3000)), "file.write", x.provider, x.session, x.model, x.project, file("src/components/Graph.tsx"), { bytes: 4380, lines_added: 6, lines_removed: 2 });
   ev((u += 1800), "file.write", x.provider, x.session, x.model, x.project, file("src/components/Header.tsx"), { bytes: 1888, lines_added: 12, lines_removed: 3 });
   ev((u += 400), "search.reported", x.provider, x.session, x.model, x.project, { type: "none", id: "q1", display: "jose jwtVerify clock tolerance" }, { status: "reported" });
+  ([["https://github.com/panva/jose/blob/main/docs/jwt/verify/functions/jwtVerify.md", "jwtVerify | jose documentation", "Verifies the JWT format, signature and claims set."], ["https://www.npmjs.com/package/jose", "jose - npm", "JWA, JWS, JWE, JWT, JWK, JWKS for Node.js, browsers and other runtimes."]] as const).forEach(([url, title, about], i) =>
+    ev(u + 10 + i, "web.result.reported", x.provider, x.session, x.model, x.project, { type: "host", id: url, display: url }, { status: "reported", detail: about }, { links: { title, query: "q1" } }));
+  ev((u += 200), "web.visit.reported", x.provider, x.session, x.model, x.project, { type: "host", id: "https://github.com/panva/jose/blob/main/docs/jwt/verify/functions/jwtVerify.md", display: "https://github.com/panva/jose/blob/main/docs/jwt/verify/functions/jwtVerify.md" }, { status: "reported" }, { links: { title: "jwtVerify | jose documentation", asked: "Which option sets the allowed clock difference?" } });
   ev((u += 300), "usage.reported", x.provider, x.session, x.model, x.project, { type: "none", id: "usage", display: "usage" }, { status: "reported", detail: "input 41,203 tok · output 3,880 tok (reported)" });
 
   // Antigravity in another project, OS-observed only (probable attribution) + artifact

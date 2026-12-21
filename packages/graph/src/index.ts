@@ -5,7 +5,7 @@ export type NodeType =
 
 export type Verb =
   | "READS" | "WRITES" | "OPENS" | "SPAWNS" | "CALLS" | "CONNECTS_TO" | "REPORTS_PLAN" | "PRODUCES"
-  | "TOUCHES" | "MODIFIES" | "OBSERVED_IN" | "SEARCHES" | "VISITS";
+  | "TOUCHES" | "MODIFIES" | "OBSERVED_IN" | "SEARCHES" | "VISITS" | "RETURNED";
 
 export interface GNode {
   id: string;
@@ -81,6 +81,9 @@ export interface GraphState {
   /** edge id touched by the most recently applied event (for event-driven animation) */
   lastEdge?: string | null;
 }
+
+export { describeDestination, type Destination } from "./webref.ts";
+import { describeDestination } from "./webref.ts";
 
 export const CONFLICT_WINDOW_MS = 5 * 60_000;
 const MAX_EVIDENCE = 40;
@@ -320,6 +323,15 @@ function recordMutation(s: GraphState, file: string, from: string, verb: Verb, e
   if (event.evidence.classification === "inferred") edge.classification = "inferred";
 }
 
+/** Title and description of a web page, using only what a provider reported. Opening a page outranks being a result. */
+function describePage(n: GNode, e: XEvent, role: "opened" | "result") {
+  if (n.meta.role !== "opened") n.meta.role = role;
+  if (e.links?.title) { n.label = e.links.title; n.sublabel = e.resource.display.replace(/^https?:\/\//, ""); }
+  if (e.links?.asked) n.meta.about = `Asked: ${e.links.asked}`;
+  else if (e.operation.detail && !String(n.meta.about ?? "").startsWith("Asked: ")) n.meta.about = e.operation.detail;
+  n.meta.url = e.resource.id;
+}
+
 /** Apply one event. Pure w.r.t. inputs other than the mutated state. Returns false if deduplicated. */
 export function applyEvent(s: GraphState, e: XEvent): boolean {
   s.lastEdge = null;
@@ -398,6 +410,8 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
       const host = r.display || e.links?.remote_addr || r.id;
       const id = `host:${r.id || host}`;
       const h = upsertNode(s, id, () => ({ id, type: "host", label: host, sublabel: e.links?.remote_port && !new RegExp(`:${e.links.remote_port}\\b`).test(host) ? `:${e.links.remote_port}` : undefined, provider: null }), t);
+      const dest = describeDestination(r.display || r.id, e.links?.remote_port);
+      if (dest) { h.meta.owner = dest.owner; h.meta.about = dest.about; h.meta.about_basis = dest.basis; }
       if (e.operation.bytes) h.meta.bytes = Number(h.meta.bytes ?? 0) + e.operation.bytes;
       if (k !== "network.close") upsertEdge(s, actor.id, id, "CONNECTS_TO", e, t);
       break;
@@ -422,8 +436,24 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
     }
     case "search.reported": case "web.visit.reported": {
       const id = `web:${r.id || r.display}`;
-      upsertNode(s, id, () => ({ id, type: "web", label: r.display, provider: null }), t);
+      const n = upsertNode(s, id, () => ({ id, type: "web", label: r.display, provider: null }), t);
+      if (k === "search.reported") n.meta.role = "search";
+      else describePage(n, e, "opened");
       upsertEdge(s, actor.id, id, k === "search.reported" ? "SEARCHES" : "VISITS", e, t);
+      break;
+    }
+    case "web.result.reported": {
+      actor.count--; // the search is the activity; its results are details of it
+      const query = e.links?.query;
+      const id = `web:${r.id}`;
+      const page = upsertNode(s, id, () => ({ id, type: "web", label: r.display, provider: null }), t);
+      describePage(page, e, "result");
+      if (query) {
+        const from = `web:${query}`;
+        // the search event can sort after its results when timestamps tie
+        if (!s.nodes.has(from)) s.nodes.set(from, { id: from, type: "web", label: query, provider: null, firstAt: t, lastAt: t, count: 0, meta: { role: "search" } });
+        upsertEdge(s, from, id, "RETURNED", e, t);
+      }
       break;
     }
     case "git.status": case "git.diff_summary": {
@@ -586,6 +616,9 @@ export function project(s: GraphState, f: Filters = {}): Projection {
     if (from && (from.type === "agent" || from.type === "unattributed") && !actorsVisible(from.id, from)) return false;
     return true;
   });
+  // results of a search disappear together with the search when its agent is filtered out
+  const reached = new Set(edges.filter((e) => e.verb !== "RETURNED").map((e) => e.to));
+  edges = edges.filter((e) => e.verb !== "RETURNED" || reached.has(e.from));
   const used = new Set<string>();
   for (const e of edges) { used.add(e.from); used.add(e.to); }
   let nodes = [...s.nodes.values()].filter((n) => {
@@ -636,6 +669,22 @@ export function project(s: GraphState, f: Filters = {}): Projection {
   }
   const premap = new Map<string, string>();
   const groupNodes: GNode[] = [];
+  // pages a search returned but no agent opened are folded into one "N results" node
+  const direct = new Set(edges.filter((e) => e.verb !== "RETURNED").map((e) => e.to));
+  const resultGroups = new Map<string, GNode[]>();
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  for (const e of edges) {
+    const page = byId.get(e.to);
+    if (e.verb !== "RETURNED" || !page || direct.has(page.id)) continue;
+    const k = `results:${e.from}`;
+    if (!resultGroups.has(k)) resultGroups.set(k, []);
+    if (![...resultGroups.values()].some((g) => g.includes(page))) resultGroups.get(k)!.push(page);
+  }
+  for (const [k, pages] of resultGroups) {
+    if (pages.length <= 1 || f.expanded?.has(k)) continue;
+    groupNodes.push({ id: k, type: "web", label: `${pages.length} search results`, sublabel: "returned, not opened", provider: null, firstAt: Math.min(...pages.map((p) => p.firstAt)), lastAt: Math.max(...pages.map((p) => p.lastAt)), count: pages.length, meta: { role: "results", about: pages.slice(0, 3).map((p) => p.label).join(" · ") }, children: pages.length });
+    for (const p of pages) premap.set(p.id, k);
+  }
   for (const [k, ps] of procGroups) {
     if (ps.length <= 3 || f.expanded?.has(k)) continue;
     const running = ps.filter((p) => p.status === "running").length;
@@ -674,7 +723,7 @@ export function project(s: GraphState, f: Filters = {}): Projection {
 
   // layered layout
   const cols: GNode[][] = [[], [], [], []];
-  for (const n of nodes) cols[COLUMN[n.type]].push(n);
+  for (const n of nodes) cols[n.meta.role === "search" ? 2 : COLUMN[n.type]].push(n);
   const orderKey = (n: GNode) => `${n.type === "unattributed" ? "z" : "a"}|${n.sublabel ?? ""}|${n.label}|${n.id}`;
   // Column 0 sorted by provider/session; others by barycenter of parents for readable flow
   cols[0].sort((a, b) => (orderKey(a) < orderKey(b) ? -1 : 1));

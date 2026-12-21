@@ -29,3 +29,5 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 | T23 | Opt-in read-only diff viewer | codex | done | feat/diff-viewer (reviewed by claude) |
 | T24 | Local read-only MCP server | agy | done | packages/mcp-server (reviewed by claude) |
 | T25 | Real logos and program/file icons across all apps | claude | done | apps/desktop/src/icons |
+| T26 | Web references with descriptions; connection owners | claude | done | tests/web-references.test.ts, live run |
+| T27 | Product renamed to X-RAY, byline removed | claude | done | repo renamed to x-ray |

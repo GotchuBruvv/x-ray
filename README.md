@@ -88,7 +88,7 @@ A heatmap by writes, reads or changed lines, with writer and reader swatches per
 <td width="50%" valign="middle">
 
 ### Internet and tool observatory
-Destinations with the owning process, plus tool calls, commands and exit codes. Searches and page visits appear **only** when a provider reports them; X-RAY never infers a query from a connection.
+See what each agent looked up: its searches, the pages that came back, which ones it opened and what it asked them, each with a title and short description. Connections say who runs the network at the other end. Searches and pages appear **only** when an agent reports them; X-RAY never infers a query from a connection.
 
 </td>
 <td width="50%"><img src="docs/screenshots/real-network.png" alt="Network and tools" /></td>
@@ -166,8 +166,8 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 Or build the Windows installer with `pnpm --filter @xray/desktop dist`, which writes `apps/desktop/release/X-RAY-<version>-win-x64.exe`.
 
 ```powershell
-git clone https://github.com/GotchuBruvv/xray-ai.git
-cd xray-ai
+git clone https://github.com/GotchuBruvv/x-ray.git
+cd x-ray
 pnpm install
 pnpm --filter @xray/desktop build
 pnpm --filter @xray/desktop start
@@ -306,6 +306,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Enable the secret-scan hook with `git co
 
 ## License
 
-[MIT](LICENSE) © 2026 Pixel One
+[MIT](LICENSE) © 2026 X-RAY contributors
 
 Bundled icons come from [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT), [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT) and [Lucide](https://lucide.dev) (ISC); see [NOTICE](apps/desktop/src/icons/NOTICE.txt). Product names and logos are trademarks of their owners and are used only to identify the tools X-RAY observes.

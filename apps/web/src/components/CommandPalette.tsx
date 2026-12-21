@@ -26,8 +26,8 @@ const BASE_ACTIONS: PaletteAction[] = [
   { id: 'speed-1', group: 'Playback', label: 'Set replay speed to 1x', hint: 'realtime', kind: 'speed', value: 1 },
   { id: 'speed-5', group: 'Playback', label: 'Set replay speed to 5x', hint: 'fast', kind: 'speed', value: 5 },
   { id: 'speed-20', group: 'Playback', label: 'Set replay speed to 20x', hint: 'scrub', kind: 'speed', value: 20 },
-  { id: 'ext-gh', group: 'External', label: 'Star on GitHub', hint: 'xray-ai', kind: 'external', value: 'https://github.com/GotchuBruvv/xray-ai' },
-  { id: 'ext-rel', group: 'External', label: 'GitHub Releases', hint: 'Windows', kind: 'external', value: 'https://github.com/GotchuBruvv/xray-ai/releases' },
+  { id: 'ext-gh', group: 'External', label: 'Star on GitHub', hint: 'x-ray', kind: 'external', value: 'https://github.com/GotchuBruvv/x-ray' },
+  { id: 'ext-rel', group: 'External', label: 'GitHub Releases', hint: 'Windows', kind: 'external', value: 'https://github.com/GotchuBruvv/x-ray/releases' },
 ];
 
 interface CommandPaletteProps {

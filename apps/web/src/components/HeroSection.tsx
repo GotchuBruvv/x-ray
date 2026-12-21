@@ -258,7 +258,7 @@ export function HeroSection() {
               <span>Download for Windows</span>
             </a>
             <a
-              href="https://github.com/GotchuBruvv/xray-ai"
+              href="https://github.com/GotchuBruvv/x-ray"
               target="_blank"
               rel="noreferrer noopener"
               className="btn btn-secondary"

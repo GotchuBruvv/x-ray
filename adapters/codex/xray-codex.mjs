@@ -22,7 +22,7 @@ const cwd = cwdIdx >= 0 ? codexArgs[cwdIdx + 1] : process.cwd();
 
 function bridgeInfo() {
   const base = process.env.APPDATA ?? join(homedir(), ".config");
-  for (const d of [process.env.XRAY_DATA_DIR, join(base, "@xray", "desktop", "data"), join(base, "X-RAY", "data"), join(base, "xray-ai")].filter(Boolean)) {
+  for (const d of [process.env.XRAY_DATA_DIR, join(base, "@xray", "desktop", "data"), join(base, "X-RAY", "data")].filter(Boolean)) {
     try { return JSON.parse(readFileSync(join(d, "bridge.json"), "utf8")); } catch {}
   }
   return null;
