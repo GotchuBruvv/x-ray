@@ -28,12 +28,23 @@ import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { api, hasBridge, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
 type Tab = "home" | "schedule" | "graph" | "steps" | "usage" | "pc" | "files" | "network" | "connectors" | "phone" | "integrations" | "hardware" | "settings";
-/** Home, then what is in the open recording, then X-RAY itself. The number keys follow this order. */
+/** Grouped navigation order. Single-digit shortcuts 1-9 follow the first nine items in visual order. */
+const OVERVIEW: [Tab, string][] = [["home", "Home"]];
 const HERE: [Tab, string][] = [["graph", "Map"], ["steps", "Steps"], ["files", "Files"], ["network", "Web & programs"]];
-const OWN: [Tab, string][] = [["usage", "Usage"], ["pc", "Whole PC"], ["phone", "Phone"], ["connectors", "Connectors"], ["schedule", "Schedule"], ["integrations", "AI apps"], ["hardware", "AI computer use"], ["settings", "Settings"]];
+const MONITOR: [Tab, string][] = [["usage", "Usage"], ["pc", "Whole PC"], ["hardware", "AI computer use"]];
+const CONNECT: [Tab, string][] = [["connectors", "Connectors"], ["schedule", "Schedule"], ["integrations", "AI apps"], ["phone", "Phone"]];
+const SYSTEM: [Tab, string][] = [["settings", "Settings"]];
 /** pages with the details panel beside them */
 const PANEL = new Set<Tab>(["graph", "steps", "files", "network"]);
-const TABS: [Tab, string][] = [["home", "Home"], ...HERE, ...OWN];
+const TABS: [Tab, string][] = [...OVERVIEW, ...HERE, ...MONITOR, ...CONNECT, ...SYSTEM];
+
+type ToastTone = "info" | "ok" | "error";
+interface ToastItem { id: number; message: string; tone: ToastTone }
+const inferTone = (m: string): ToastTone => {
+  if (/^(error|failed|could not|couldn['’]t|unable|cannot|denied|refused|missing|invalid)/i.test(m.trim())) return "error";
+  if (/(saved|installed|updated|removed|connected|enabled|copied|deleted|switched to)/i.test(m)) return "ok";
+  return "info";
+};
 
 export default function App() {
   const [layout, setLayout] = useState<LayoutPrefs>(() => loadLayout());
@@ -50,7 +61,9 @@ export default function App() {
   const [split, setSplit] = useState(false);
   const [palette, setPalette] = useState(false);
   const [captures, setCaptures] = useState<CaptureRow[]>([]);
-  const [toast, setToast] = useState<string[]>([]);
+  const [toast, setToast] = useState<ToastItem[]>([]);
+  const toastSeq = useRef(0);
+  const toastTimers = useRef(new Map<number, number>());
   const [hiddenAgents, setHiddenAgents] = useState<Set<string>>(new Set());
   const [hiddenTypes, setHiddenTypes] = useState<Set<NodeType>>(new Set());
   const [minConf, setMinConf] = useState<Certainty>("");
@@ -86,8 +99,25 @@ export default function App() {
   const fp = focus === "b" && split && secondary ? paneB : paneA;
   const frec = focus === "b" && split && secondary ? secondary : primary;
 
-  const notify = (m: string) => { setToast((t) => [...t.slice(-4), m]); setTimeout(() => setToast((t) => t.slice(1)), 4200); };
-  useEffect(() => { if (hasBridge) return api.onPhoneAction(notify); }, []);
+  const dismissToast = useCallback((id: number) => {
+    const timer = toastTimers.current.get(id);
+    if (timer != null) { window.clearTimeout(timer); toastTimers.current.delete(id); }
+    setToast((t) => t.filter((x) => x.id !== id));
+  }, []);
+  const notify = useCallback((m: string, tone?: ToastTone) => {
+    const text = String(m ?? "").trim();
+    if (!text) return;
+    const id = ++toastSeq.current;
+    const resolved = tone ?? inferTone(text);
+    setToast((t) => [...t.slice(-4), { id, message: text, tone: resolved }]);
+    const timer = window.setTimeout(() => {
+      toastTimers.current.delete(id);
+      setToast((t) => t.filter((x) => x.id !== id));
+    }, resolved === "error" ? 6500 : 4200);
+    toastTimers.current.set(id, timer);
+  }, []);
+  useEffect(() => () => { toastTimers.current.forEach((timer) => window.clearTimeout(timer)); toastTimers.current.clear(); }, []);
+  useEffect(() => { if (hasBridge) return api.onPhoneAction((m) => notify(m)); }, [notify]);
 
   const refresh = useCallback(async () => {
     if (!hasBridge) return;
@@ -97,7 +127,7 @@ export default function App() {
       setCaptures(await api.captures());
       if (!s.settings.firstRunDone) setShowSetup(true);
     } catch (e) {
-      notify(String((e as Error).message ?? e));
+      notify(String((e as Error).message ?? e), "error");
     }
   }, []);
 
@@ -168,12 +198,12 @@ export default function App() {
     try {
       const next = await api.setRecordMode(record);
       setApp(next);
-      if (record) notify("Live events are saved for replay.");
-      else { notify("Switched to live-only mode. Live events are not saved for replay."); setCaptures(await api.captures()); }
+      if (record) notify("Live events are saved for replay.", "ok");
+      else { notify("Switched to live-only mode. Live events are not saved for replay.", "info"); setCaptures(await api.captures()); }
     } catch (e) {
       setRecordToDisk(app?.capture.liveOnly === undefined ? !record : !app.capture.liveOnly);
       try { setApp(await api.getState()); } catch { /* ignore */ }
-      notify(String((e as Error).message));
+      notify(String((e as Error).message), "error");
     }
   };
   const [buildIn, setBuildIn] = useState<string>(), [buildTermId, setBuildTermId] = useState<string | null | undefined>(undefined), fresh = useRef(false);
@@ -200,14 +230,14 @@ export default function App() {
       if (capturing) {
         const hadCapture = !!app?.capture.captureId;
         setApp(await api.stopCapture());
-        if (hadCapture) { notify("Recording saved. You can open it from Home."); setCaptures(await api.captures()); }
-        else notify("Live view stopped. Live events were not saved for replay.");
+        if (hadCapture) { notify("Recording saved. You can open it from Home.", "ok"); setCaptures(await api.captures()); }
+        else notify("Live view stopped. Live events were not saved for replay.", "info");
       } else {
         setApp(await api.startCapture({ liveOnly: !recordToDisk }));
         showLive();
-        notify(recordToDisk ? "Recording to disk. Use your AI agents as usual." : "Showing live map only. Live events are not saved for replay.");
+        notify(recordToDisk ? "Recording to disk. Use your AI agents as usual." : "Showing live map only. Live events are not saved for replay.", "ok");
       }
-    } catch (e) { notify(String((e as Error).message)); }
+    } catch (e) { notify(String((e as Error).message), "error"); }
   };
 
   // keyboard
@@ -228,8 +258,10 @@ export default function App() {
       if (e.key.toLowerCase() === "l" && !e.ctrlKey && !e.metaKey && !e.altKey && frec.kind === "live") fp.setLive(true);
       if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) setFitSignal((x) => x + 1);
       if ((e.ctrlKey || e.metaKey) && e.key === "\\") setSplit((s) => !s);
-      const n = Number(e.key);
-      if (!e.ctrlKey && !e.metaKey && !e.altKey && n >= 1 && n <= TABS.length) setTab(TABS[n - 1][0]);
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[1-9]$/.test(e.key)) {
+        const idx = Number(e.key) - 1;
+        if (TABS[idx]) setTab(TABS[idx][0]);
+      }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
@@ -278,7 +310,7 @@ export default function App() {
       { id: "c-demo", label: "Try the demo", hint: "demo", icon: "◇", run: () => void loadDemo() },
       { id: "c-split", label: split ? "Close side by side" : "Show two recordings side by side", hint: "Ctrl+\\", icon: "◫", run: () => setSplit(!split) },
       { id: "c-fit", label: "Fit the map to the window", hint: "F", icon: "⤢", run: () => setFitSignal((x) => x + 1) },
-      ...TABS.map(([t, l], i) => ({ id: "tab-" + t, label: `Go to ${l}`, hint: String(i + 1), icon: "→", run: () => setTab(t) })),
+      ...TABS.map(([t, l], i) => ({ id: "tab-" + t, label: `Go to ${l}`, hint: i < 9 ? String(i + 1) : "", icon: "→", run: () => setTab(t) })),
       ...captures.map((c) => ({ id: "cap-" + c.id, label: `Open recording: ${c.label}`, hint: `${c.event_count} events`, icon: "⏺", run: () => void loadCapture(c.id, "a") })),
     ];
     for (const n of s.nodes.values()) cmds.push({ id: "n-" + n.id, label: n.label, hint: `${n.type}${n.sublabel ? " · " + n.sublabel : ""}`, iconName: nodeIcon(n), icon: "·", run: () => { setTab("graph"); setSel({ kind: "node", id: n.id }); setTimeout(() => zoomTo(n.id), 60); } });
@@ -303,56 +335,121 @@ export default function App() {
     Usage: "Us", "Whole PC": "PC", Phone: "Ph", Connectors: "Cn", Schedule: "Sc",
     "AI apps": "AI", "AI computer use": "CU", Settings: "Sg",
   };
-  const link = ([t, l]: [Tab, string]) => <button key={t} className="nav-item" title={layout.sidebarCollapsed ? l : undefined} aria-label={layout.sidebarCollapsed ? l : undefined} aria-current={tab === t && !(t === "graph" && side === "build") ? "page" : undefined} onClick={() => { setTab(t); if (t === "graph") setSide("details"); }}><span>{layout.sidebarCollapsed ? (SHORT[l] ?? l.slice(0, 2)) : l}</span>{!layout.sidebarCollapsed && <kbd aria-hidden="true">{TABS.findIndex(([x]) => x === t) + 1}</kbd>}</button>;
-  const sideW = layout.sidebarCollapsed ? 68 : 200;
-  const maxRight = Math.max(260, winW - sideW - 300);
+  const isStacked = winW <= 960;
+  const isMobileNav = winW <= 760;
+  const autoCollapsed = !isMobileNav && winW <= 1120;
+  const railCollapsed = !isMobileNav && (layout.sidebarCollapsed || autoCollapsed);
+  const link = ([t, l]: [Tab, string]) => {
+    const idx = TABS.findIndex(([x]) => x === t);
+    const shortcut = idx >= 0 && idx < 9 ? String(idx + 1) : undefined;
+    return (
+      <button
+        key={t}
+        type="button"
+        className="nav-item"
+        title={railCollapsed ? `${l}${shortcut ? ` (${shortcut})` : ""}` : shortcut ? `${l} (${shortcut})` : l}
+        aria-label={railCollapsed ? l : undefined}
+        aria-current={tab === t && !(t === "graph" && side === "build") ? "page" : undefined}
+        onClick={() => { setTab(t); if (t === "graph") setSide("details"); }}
+      >
+        <span className="nav-label">{railCollapsed ? (SHORT[l] ?? l.slice(0, 2)) : l}</span>
+        {!railCollapsed && shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
+      </button>
+    );
+  };
+  const liveBuild = terms.some((t) => t.exit === null);
+  const sideW = railCollapsed ? 68 : 200;
+  const maxRight = Math.max(260, winW - sideW - 320);
   const rightW = !PANEL.has(tab) ? 0 : Math.min(maxRight, side === "build" ? layout.buildWidth : layout.inspectorWidth);
+  const mainStyle = isMobileNav
+    ? undefined
+    : isStacked
+      ? { gridTemplateColumns: `${sideW}px minmax(0, 1fr)` }
+      : { gridTemplateColumns: `${sideW}px minmax(0, 1fr) ${rightW}px` };
 
   return (
-    <div className="app">
+    <div className={"app" + (isStacked ? " shell-stacked" : "") + (isMobileNav ? " shell-narrow" : "")}>
       <header className="titlebar">
-        <div className="brand"><Logo /> X-RAY</div>
+        <div className="brand"><Logo /> <span>X-RAY</span></div>
         {hasBridge && <Version app={app} onOpen={() => setTab("settings")} />}
         <div className="place">
           {frec.kind === "live" && <span className={"dot " + (capturing ? "live" : "")} />}<span>{place}</span>
           {frec.isDemo && <span className="badge demo">Made-up data</span>}
-          {primary.kind !== "live" && hasBridge && <button className="btn small" onClick={closeRecording}>Close</button>}
+          {primary.kind !== "live" && hasBridge && <button type="button" className="btn small" onClick={closeRecording}>Close</button>}
         </div>
         <div className="spacer" />
-        <UpdateNotice app={app} onError={notify} />
-        <button className="search-trigger" onClick={() => setPalette(true)}>Search <span className="spacer" /> <kbd>{MAC ? "⌘ K" : "Ctrl K"}</kbd></button>
+        <UpdateNotice app={app} onError={(m) => notify(m, "error")} />
+        <button type="button" className="search-trigger" aria-label="Search commands, files, and pages" onClick={() => setPalette(true)}>
+          <span>Search</span> <span className="spacer" /> <kbd>{MAC ? "⌘ K" : "Ctrl K"}</kbd>
+        </button>
         {hasBridge && (
-          <button className={"btn " + (capturing ? "record" : "primary")} onClick={toggleCapture} disabled={!app?.settings.firstRunDone}>
+          <button type="button" className={"btn " + (capturing ? "record" : "primary")} onClick={toggleCapture} disabled={!app?.settings.firstRunDone}>
             {capturing && <span className="dot live" />}
-            {capturing ? (recordToDisk ? "Stop recording" : "Stop live") : (recordToDisk ? "Start recording" : "Show live")}
+            <span>{capturing ? (recordToDisk ? "Stop recording" : "Stop live") : (recordToDisk ? "Start recording" : "Show live")}</span>
           </button>
         )}
       </header>
 
       <div
-        className={"main " + (!PANEL.has(tab) ? "no-inspector" : side === "build" ? "building" : "")}
-        style={{
-          gridTemplateColumns: `${sideW}px minmax(0, 1fr) ${rightW}px`,
-        }}
+        className={"main " + (!PANEL.has(tab) ? "no-inspector" : side === "build" ? "building" : "") + (isStacked && PANEL.has(tab) ? " stacked-inspector" : "")}
+        style={mainStyle}
       >
-        <nav className="side" aria-label="Pages">
-          <div className="side-top">
-            <button
-              type="button"
-              className="btn ghost small side-toggle"
-              aria-label={layout.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={layout.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              onClick={() => updateLayout({ sidebarCollapsed: !layout.sidebarCollapsed })}
-            >
-              {layout.sidebarCollapsed ? ">>" : "<< Hide"}
-            </button>
+        <nav className="side" aria-label="Pages" data-rail={railCollapsed ? "collapsed" : "open"}>
+          {!isMobileNav && (
+            <div className="side-top">
+              <button
+                type="button"
+                className="btn ghost small side-toggle"
+                aria-expanded={!layout.sidebarCollapsed}
+                aria-label={layout.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                title={autoCollapsed ? "Sidebar auto-compacts on narrower windows" : layout.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                onClick={() => updateLayout({ sidebarCollapsed: !layout.sidebarCollapsed })}
+              >
+                {railCollapsed ? ">>" : "<< Hide"}
+              </button>
+            </div>
+          )}
+
+          <div className="nav-group" role="group" aria-label="Overview">
+            {OVERVIEW.map(link)}
+            {hasBridge && (
+              <button
+                type="button"
+                className="nav-item"
+                title={railCollapsed ? "Build" : "Build"}
+                aria-label={railCollapsed ? "Build" : undefined}
+                aria-current={tab === "graph" && side === "build" ? "page" : undefined}
+                onClick={() => openBuild()}
+              >
+                <span className="nav-label">{railCollapsed ? "Bd" : "Build"}</span>
+                {liveBuild && <span className="dot live" aria-label="Build running" />}
+              </button>
+            )}
           </div>
-          {link(TABS[0])}
-          {hasBridge && <button className="nav-item" title={layout.sidebarCollapsed ? "Build" : undefined} aria-label="Build" aria-current={tab === "graph" && side === "build" ? "page" : undefined} onClick={() => openBuild()}><span>{layout.sidebarCollapsed ? "Bd" : "Build"}</span>{terms.some((t) => t.exit === null) && <span className="dot live" />}</button>}
-          {!layout.sidebarCollapsed && <h4>{frec.kind === "live" ? "Live" : frec.isDemo ? "Demo" : "This recording"}</h4>}
-          {HERE.map(link)}
-          {!layout.sidebarCollapsed && <h4>X-RAY</h4>}
-          {OWN.map(link)}
+
+          <div className="nav-group" role="group" aria-labelledby="nav-h-recording">
+            {!railCollapsed && <h4 id="nav-h-recording">{frec.kind === "live" ? "Live" : frec.isDemo ? "Demo" : "This recording"}</h4>}
+            {railCollapsed && <div className="nav-group-sep" aria-hidden="true" />}
+            {HERE.map(link)}
+          </div>
+
+          <div className="nav-group" role="group" aria-labelledby="nav-h-monitor">
+            {!railCollapsed && <h4 id="nav-h-monitor">Monitor</h4>}
+            {railCollapsed && <div className="nav-group-sep" aria-hidden="true" />}
+            {MONITOR.map(link)}
+          </div>
+
+          <div className="nav-group" role="group" aria-labelledby="nav-h-connect">
+            {!railCollapsed && <h4 id="nav-h-connect">Connect</h4>}
+            {railCollapsed && <div className="nav-group-sep" aria-hidden="true" />}
+            {CONNECT.map(link)}
+          </div>
+
+          <div className="nav-group nav-group-system" role="group" aria-labelledby="nav-h-system">
+            {!railCollapsed && <h4 id="nav-h-system">System</h4>}
+            {railCollapsed && <div className="nav-group-sep" aria-hidden="true" />}
+            {SYSTEM.map(link)}
+          </div>
         </nav>
 
         <section className="center">
@@ -432,15 +529,17 @@ export default function App() {
 
         {(PANEL.has(tab)) && (
           <aside className={"inspector " + side} aria-label={side === "build" ? "Build" : "Details"}>
-            <ResizeHandle
-              direction="vertical"
-              label={side === "build" ? "Build panel width" : "Details panel width"}
-              value={rightW}
-              min={side === "build" ? Math.min(360, maxRight) : Math.min(260, maxRight)}
-              max={side === "build" ? Math.min(920, maxRight) : Math.min(640, maxRight)}
-              invert
-              onChange={(w) => updateLayout(side === "build" ? { buildWidth: w } : { inspectorWidth: w })}
-            />
+            {!isStacked && (
+              <ResizeHandle
+                direction="vertical"
+                label={side === "build" ? "Build panel width" : "Details panel width"}
+                value={rightW}
+                min={side === "build" ? Math.min(360, maxRight) : Math.min(260, maxRight)}
+                max={side === "build" ? Math.min(920, maxRight) : Math.min(640, maxRight)}
+                invert
+                onChange={(w) => updateLayout(side === "build" ? { buildWidth: w } : { inspectorWidth: w })}
+              />
+            )}
             {hasBridge && <div className="side-tabs" role="group" aria-label="What to show here"><button aria-pressed={side === "details"} onClick={() => setSide("details")}>Details</button><button aria-pressed={side === "build"} onClick={() => setSide("build")}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button></div>}
             {side === "build" && <BuildPane folder={buildIn} openTermId={buildTermId} app={app} terms={terms} say={notify} planHeightPct={layout.planHeightPct} onResizePlan={(planHeightPct) => updateLayout({ planHeightPct })} onStarted={() => { showLive(); void refresh(); }} />}
             {side === "details" && <Inspector sel={sel} setSel={setSel} state={fp.state as GraphState} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} onError={notify} />}
@@ -451,7 +550,14 @@ export default function App() {
       {showSetup && app && <Setup app={app} onDone={() => { fresh.current = !app.settings.firstRunDone; setShowSetup(false); setTab("home"); void refresh(); }} onDemo={() => void loadDemo()} />}
       {tour && !showSetup && <Tour news={tour === "news"} go={tourTo} onDone={endTour} />}
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
-      <div className="toast-stack" aria-live="polite">{toast.map((t, i) => <div key={i} className="toast">{t}</div>)}</div>
+      <div className="toast-stack" aria-live="polite" aria-relevant="additions">
+        {toast.map((t) => (
+          <div key={t.id} className={"toast " + t.tone} role={t.tone === "error" ? "alert" : "status"}>
+            <span className="toast-msg">{t.message}</span>
+            <button type="button" className="toast-close" aria-label="Dismiss notification" onClick={() => dismissToast(t.id)}>×</button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -499,7 +605,7 @@ function GraphPane(p: PaneProps) {
             {p.rec.kind === "live" ? (
               p.capturing ? <><h3>Listening…</h3><p>Use Claude Code, Codex or Antigravity in one of your watched folders. What it does will appear here.</p></>
                 : <><h3>Not recording</h3><p>{p.firstRun ? "Choose what X-RAY may watch first." : "Start recording to see your agents here, or look around the demo."}</p>
-                  <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+                  <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
                     {p.hasBridge && !p.firstRun && <button className="btn primary" onClick={p.onCapture}>Start recording</button>}
                     <button className="btn" onClick={p.onDemo}>Try the demo</button>
                   </div></>

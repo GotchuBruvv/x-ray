@@ -27,6 +27,16 @@ const plain = (e: unknown) => String((e as Error).message ?? e).replace(/^Error 
 const Mark = ({ s, size = 20 }: { s: Service; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={SERVICE_ICON[s]} /></svg>;
 const last = (p: string) => p.split(/[\\/]/).filter(Boolean).at(-1);
 
+type FeedbackTone = "ok" | "err" | "info";
+function ConnFeedback({ tone, text, onDismiss }: { tone: FeedbackTone; text: string; onDismiss?: () => void }) {
+  return (
+    <div className={"feedback-bar " + tone} role={tone === "err" ? "alert" : "status"}>
+      <span>{text}</span>
+      {onDismiss && <button type="button" className="feedback-close" aria-label="Dismiss message" onClick={onDismiss}>×</button>}
+    </div>
+  );
+}
+
 /** Connectors hub: Accounts, MCP servers, AI providers, Browser profiles, and Marketplace. */
 export function ConnectorsPage({ say, onTerminal }: { say: (m: string) => void; onTerminal: () => void }) {
   const [tab, setTab] = useState<ConnTab>("accounts");
@@ -35,6 +45,8 @@ export function ConnectorsPage({ say, onTerminal }: { say: (m: string) => void; 
     let next = -1;
     if (e.key === "ArrowRight") next = (idx + 1) % CONN_TABS.length;
     else if (e.key === "ArrowLeft") next = (idx - 1 + CONN_TABS.length) % CONN_TABS.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = CONN_TABS.length - 1;
     if (next < 0) return;
     e.preventDefault();
     const id = CONN_TABS[next][0];
@@ -45,6 +57,7 @@ export function ConnectorsPage({ say, onTerminal }: { say: (m: string) => void; 
   return (
     <div className="view connectors">
       <div className="pc-head"><h2>Connectors</h2></div>
+      <p className="lede">Manage service accounts, MCP servers, AI provider keys, browser profiles, and directory apps in one place.</p>
       <div className="hub-tabs" role="tablist" aria-label="Connector sections">
         {CONN_TABS.map(([id, label], idx) => (
           <button
@@ -85,59 +98,332 @@ export function ConnectorsPage({ say, onTerminal }: { say: (m: string) => void; 
 
 /** Every account in one place, and which project uses which. */
 function AccountsTab({ say, onTerminal }: { say: (m: string) => void; onTerminal: () => void }) {
-  const [v, setV] = useState<Connectors | null>(null), [busy, setBusy] = useState(false), [adding, setAdding] = useState<Service | null>(null);
-  const load = (again = false) => { setBusy(true); void api.connectors(again).then(setV).catch((e) => say(plain(e))).finally(() => setBusy(false)); };
-  useEffect(() => { load(); const back = () => load(true); window.addEventListener("focus", back); return () => window.removeEventListener("focus", back); }, []);
-  const pick = async (folder: string, service: Service, id: string) => { await api.connectorPick({ folder, service, id: id || null }).catch((e) => say(plain(e))); load(); };
-  const open = async (work: Promise<string | null>) => { try { if (await work) onTerminal(); } catch (e) { say(plain(e)); } };
-  if (!v) return <p className="muted">Asking your accounts...</p>;
-  const people = (s: Service) => v.profiles.filter((p) => p.service === s), who = (p: Connectors["profiles"][number]) => p.who || p.name;
+  const [v, setV] = useState<Connectors | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [adding, setAdding] = useState<Service | null>(null);
+  const [addErr, setAddErr] = useState("");
+  const [loadErr, setLoadErr] = useState("");
+  const [feedback, setFeedback] = useState<{ tone: FeedbackTone; text: string } | null>(null);
+
+  const report = (text: string, tone: FeedbackTone = "err") => {
+    setFeedback({ tone, text });
+    say(text);
+  };
+
+  const load = (again = false) => {
+    setBusy(true);
+    void api.connectors(again)
+      .then((next) => { setV(next); setLoadErr(""); })
+      .catch((e) => {
+        const msg = plain(e);
+        setLoadErr(msg);
+        say(msg);
+      })
+      .finally(() => setBusy(false));
+  };
+
+  useEffect(() => {
+    load();
+    const back = () => load(true);
+    window.addEventListener("focus", back);
+    return () => window.removeEventListener("focus", back);
+  }, []);
+
+  const pick = async (folder: string, service: Service, id: string) => {
+    const key = `pick:${folder}:${service}`;
+    const serviceName = SERVICES.find((s) => s.id === service)?.name ?? service;
+    setSavingKey(key);
+    setFeedback(null);
+    try {
+      await api.connectorPick({ folder, service, id: id || null });
+      report(
+        id === "-"
+          ? `Disabled ${serviceName} account for ${last(folder)}.`
+          : id
+            ? `Saved ${serviceName} account selection for ${last(folder)}.`
+            : `Reset ${serviceName} selection for ${last(folder)} to automatic.`,
+        "ok",
+      );
+      load();
+    } catch (e) {
+      report(plain(e), "err");
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  const remove = async (id: string, label: string) => {
+    setSavingKey(`rm:${id}`);
+    setFeedback(null);
+    try {
+      const ok = await api.connectorRemove(id);
+      if (ok) {
+        report(`Removed ${label}.`, "ok");
+        load(true);
+      } else {
+        report(`Could not remove ${label}.`, "err");
+      }
+    } catch (e) {
+      report(plain(e), "err");
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  const open = async (work: Promise<string | null>, key: string) => {
+    setSavingKey(key);
+    setFeedback(null);
+    try {
+      if (await work) onTerminal();
+    } catch (e) {
+      report(plain(e), "err");
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  if (!v && loadErr) {
+    return (
+      <div className="hub-panel">
+        <ConnFeedback tone="err" text={`Could not load accounts: ${loadErr}`} />
+        <div className="actions">
+          <button type="button" className="btn small" disabled={busy} onClick={() => load(true)}>{busy ? "Retrying..." : "Retry"}</button>
+        </div>
+      </div>
+    );
+  }
+  if (!v) return <p className="muted" role="status">Asking your accounts...</p>;
+
+  const people = (s: Service) => v.profiles.filter((p) => p.service === s);
+  const who = (p: Connectors["profiles"][number]) => p.who || p.name;
+  const connectedCount = v.profiles.filter((p) => p.signedIn).length;
+  const openChoices = v.projects.reduce((sum, p) => sum + p.uses.filter((u) => !u.profile && u.why !== "unused").length, 0);
+
   return (
-    <div>
+    <div className="hub-panel">
       <div className="hub-bar">
         <p className="muted">Your accounts, and which project uses which. X-RAY reads the project's own files to choose, and never changes who is signed in on this computer.</p>
-        <button className="btn small" disabled={busy} onClick={() => load(true)}>{busy ? "Checking..." : "Check again"}</button>
+        <button type="button" className="btn small" disabled={busy} onClick={() => load(true)}>{busy ? "Checking..." : "Check again"}</button>
       </div>
 
-      <h3>Projects</h3>
-      {!v.projects.length && <p className="muted">Add a folder in Settings to see its accounts here.</p>}
-      <ul className="conn-projects">{v.projects.map((p) => (
-        <li key={p.folder}><div><strong>{last(p.folder)}</strong><span className="mono muted">{p.folder}</span></div>
-          <div className="conn-uses">{!p.uses.length && <span className="muted">No online service found in this project.</span>}
-            {p.uses.map((u) => <label key={u.service} data-open={(!u.profile && u.why !== "unused") || undefined}><Mark s={u.service} /><span><b>{u.found || SERVICES.find((s) => s.id === u.service)!.name}</b>
-              <select aria-label={`${SERVICES.find((s) => s.id === u.service)!.name} account for ${last(p.folder)}`} value={u.why === "picked" ? u.profile ?? "" : u.why === "unused" ? "-" : ""} onChange={(e) => void pick(p.folder, u.service, e.target.value)}>
-                <option value="">{u.profile && u.why !== "picked" ? `${who(v.profiles.find((x) => x.id === u.profile)!)} (automatic)` : u.why === "ambiguous" ? "Several fit: choose one" : u.why === "picked" || u.why === "unused" ? "Choose automatically" : "No matching account"}</option>
-                <option value="-">Use no account</option>
-                {people(u.service).map((x) => <option key={x.id} value={x.id}>{who(x)}</option>)}</select></span></label>)}
-          </div></li>))}</ul>
+      {loadErr && <ConnFeedback tone="err" text={`Refresh failed: ${loadErr}`} onDismiss={() => setLoadErr("")} />}
+      {feedback && <ConnFeedback tone={feedback.tone} text={feedback.text} onDismiss={() => setFeedback(null)} />}
 
-      <h3>Accounts</h3>
-      <div className="conn-services">{SERVICES.map((s) => (
-        <section key={s.id}><header><Mark s={s.id} size={24} /><b>{s.name}</b><button className="btn small" aria-expanded={adding === s.id} onClick={() => setAdding(adding === s.id ? null : s.id)}>{adding === s.id ? "Close" : "Add"}</button></header>
-          {people(s.id).map((p) => <div key={p.id} className="conn-person"><span className={"dot " + (p.signedIn ? "live" : "")} /><div><b>{who(p)}</b><small>{p.signedIn ? (p.usedBy.length ? `Used by ${p.usedBy.map(last).join(", ")}` : "Connected") : p.problem || (p.signedIn === false ? "Not signed in" : "Not checked")}{p.who && p.name !== p.who ? `. ${p.name}` : ""}</small></div>
-            {!p.id.startsWith("gh-") && p.kind !== "own" && <button className="btn ghost small" onClick={() => void api.connectorRemove(p.id).then((ok) => { if (ok) load(true); })}>Remove</button>}</div>)}
-          {!people(s.id).length && adding !== s.id && <p className="muted">No account yet. {s.hint}</p>}
-          {adding === s.id && <Add s={s} safe={v.safe} canSignIn={s.id === "github" ? v.tools.gh : s.id === "vercel" ? v.tools.vercel : false} onSignIn={(name) => void open(api.connectorAdd({ service: s.id, name }))} onToken={async (name, token) => { try { await api.connectorAdd({ service: s.id, name, token }); setAdding(null); load(true); } catch (e) { say(plain(e)); } }} />}
-        </section>))}</div>
-      <p className="muted">Tokens are stored encrypted by {navigator.userAgent.includes("Mac") ? "the Mac's keychain" : "Windows"}. They reach a build only when you allow it to push and deploy, and the AI in that terminal could then read them. Give each token no more rights than it needs.</p>
+      <div className="conn-summary" role="list" aria-label="Account summary">
+        <div className="stat" role="listitem"><div className="v">{v.projects.length}</div><div className="l">{v.projects.length === 1 ? "Project" : "Projects"}</div></div>
+        <div className="stat" role="listitem"><div className="v">{connectedCount}</div><div className="l">Connected {connectedCount === 1 ? "account" : "accounts"}</div></div>
+        <div className="stat" role="listitem"><div className="v" style={openChoices > 0 ? { color: "var(--warn)" } : undefined}>{openChoices}</div><div className="l">{openChoices === 1 ? "Needs selection" : "Need selection"}</div></div>
+      </div>
 
-      <h3>Browser</h3>
-      <div className="conn-browser"><div><b>Hutch</b><p className="muted">A separate Chrome that Claude Code and Codex can use during a build, with a profile of its own, so your tabs and sign-ins stay out of it. You sign in to a site once and the profile remembers it. Pages that ask for a password, a code or a CAPTCHA are handed to you.</p></div>
-        {v.browser ? <span className="badge ok">Ready</span> : <button className="btn" onClick={() => void open(api.browserInstall())}>Install</button>}</div>
-      <p className="muted">Hutch is a separate open-source project by Abdur Rahman (MIT license). Turn it on for a build under Build, How.</p>
+      <section className="conn-section" aria-labelledby="conn-h-projects">
+        <div className="conn-sec-head">
+          <h3 id="conn-h-projects">Projects</h3>
+          <span className="badge">{v.projects.length}</span>
+        </div>
+        {!v.projects.length && <p className="muted">Add a folder in Settings to see its accounts here.</p>}
+        {v.projects.length > 0 && (
+          <ul className="conn-projects">
+            {v.projects.map((p) => (
+              <li key={p.folder}>
+                <div className="conn-proj-meta">
+                  <strong>{last(p.folder)}</strong>
+                  <span className="mono muted">{p.folder}</span>
+                </div>
+                <div className="conn-uses">
+                  {!p.uses.length && <span className="muted">No online service found in this project.</span>}
+                  {p.uses.map((u) => {
+                    const svc = SERVICES.find((s) => s.id === u.service)!;
+                    const needsChoice = !u.profile && u.why !== "unused";
+                    const pickKey = `pick:${p.folder}:${u.service}`;
+                    const statusLabel = needsChoice ? "Needs selection" : u.why === "unused" ? "Disabled" : u.why === "picked" ? "Manual" : "Automatic";
+                    return (
+                      <div key={u.service} className="conn-use-item" data-open={needsChoice || undefined}>
+                        <div className="conn-use-head">
+                          <Mark s={u.service} size={18} />
+                          <b>{u.found || svc.name}</b>
+                          <span className={"badge " + (needsChoice ? "limited" : u.why === "unused" ? "" : "ok")}>{statusLabel}</span>
+                        </div>
+                        <select
+                          aria-label={`${svc.name} account for ${last(p.folder)}`}
+                          disabled={savingKey === pickKey}
+                          value={u.why === "picked" ? u.profile ?? "" : u.why === "unused" ? "-" : ""}
+                          onChange={(e) => void pick(p.folder, u.service, e.target.value)}
+                        >
+                          <option value="">
+                            {u.profile && u.why !== "picked"
+                              ? `${who(v.profiles.find((x) => x.id === u.profile)!)} (automatic)`
+                              : u.why === "ambiguous"
+                                ? "Several fit: choose one"
+                                : u.why === "picked" || u.why === "unused"
+                                  ? "Choose automatically"
+                                  : "No matching account"}
+                          </option>
+                          <option value="-">Use no account</option>
+                          {people(u.service).map((x) => <option key={x.id} value={x.id}>{who(x)}</option>)}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="conn-section" aria-labelledby="conn-h-accounts">
+        <div className="conn-sec-head">
+          <h3 id="conn-h-accounts">Accounts</h3>
+          <span className="badge">{v.profiles.length}</span>
+        </div>
+        <div className="conn-services">
+          {SERVICES.map((s) => {
+            const list = people(s.id);
+            const isOpen = adding === s.id;
+            return (
+              <section key={s.id} className="conn-service-card">
+                <header>
+                  <Mark s={s.id} size={22} />
+                  <b>{s.name}</b>
+                  {list.length > 0 && <span className="badge">{list.length}</span>}
+                  <button
+                    type="button"
+                    className="btn small"
+                    aria-expanded={isOpen}
+                    onClick={() => { setAddErr(""); setAdding(isOpen ? null : s.id); }}
+                  >
+                    {isOpen ? "Close" : "Add"}
+                  </button>
+                </header>
+                {list.map((p) => (
+                  <div key={p.id} className="conn-person">
+                    <span className={"dot " + (p.signedIn ? "live" : "")} aria-hidden="true" />
+                    <div>
+                      <b>{who(p)}</b>
+                      <small>
+                        {p.signedIn
+                          ? (p.usedBy.length ? `Used by ${p.usedBy.map(last).join(", ")}` : "Connected")
+                          : p.problem || (p.signedIn === false ? "Not signed in" : "Not checked")}
+                        {p.who && p.name !== p.who ? `. ${p.name}` : ""}
+                      </small>
+                    </div>
+                    {!p.id.startsWith("gh-") && p.kind !== "own" && (
+                      <button
+                        type="button"
+                        className="btn ghost small danger"
+                        disabled={savingKey === `rm:${p.id}`}
+                        onClick={() => void remove(p.id, who(p))}
+                      >
+                        {savingKey === `rm:${p.id}` ? "Removing..." : "Remove"}
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {!list.length && !isOpen && <p className="muted conn-service-hint">No account yet. {s.hint}</p>}
+                {isOpen && (
+                  <Add
+                    s={s}
+                    safe={v.safe}
+                    busy={savingKey === `add:${s.id}`}
+                    error={addErr}
+                    onCancel={() => { setAddErr(""); setAdding(null); }}
+                    canSignIn={s.id === "github" ? v.tools.gh : s.id === "vercel" ? v.tools.vercel : false}
+                    onSignIn={(name) => void open(api.connectorAdd({ service: s.id, name }), `add:${s.id}`)}
+                    onToken={async (name, token) => {
+                      setSavingKey(`add:${s.id}`);
+                      setAddErr("");
+                      try {
+                        await api.connectorAdd({ service: s.id, name, token });
+                        setAdding(null);
+                        report(`Saved ${s.name} token for ${name}.`, "ok");
+                        load(true);
+                      } catch (e) {
+                        const msg = plain(e);
+                        setAddErr(msg);
+                        say(msg);
+                      } finally {
+                        setSavingKey(null);
+                      }
+                    }}
+                  />
+                )}
+              </section>
+            );
+          })}
+        </div>
+        <p className="muted conn-foot-note">Tokens are stored encrypted by {navigator.userAgent.includes("Mac") ? "the Mac's keychain" : "Windows"}. They reach a build only when you allow it to push and deploy, and the AI in that terminal could then read them. Give each token no more rights than it needs.</p>
+      </section>
+
+      <section className="conn-section" aria-labelledby="conn-h-browser">
+        <div className="conn-sec-head">
+          <h3 id="conn-h-browser">Browser</h3>
+          <span className={"badge " + (v.browser ? "ok" : "")}>{v.browser ? "Ready" : "Not installed"}</span>
+        </div>
+        <div className="conn-browser">
+          <div>
+            <b>Hutch</b>
+            <p className="muted">A separate Chrome that Claude Code and Codex can use during a build, with a profile of its own, so your tabs and sign-ins stay out of it. You sign in to a site once and the profile remembers it. Pages that ask for a password, a code or a CAPTCHA are handed to you.</p>
+          </div>
+          {v.browser
+            ? <span className="badge ok">Ready</span>
+            : <button type="button" className="btn small primary" disabled={savingKey === "hutch"} onClick={() => void open(api.browserInstall(), "hutch")}>{savingKey === "hutch" ? "Starting..." : "Install"}</button>}
+        </div>
+        <p className="muted conn-foot-note">Hutch is a separate open-source project by Abdur Rahman (MIT license). Turn it on for a build under Build, How.</p>
+      </section>
     </div>
   );
 }
 
-function Add({ s, safe, canSignIn, onSignIn, onToken }: { s: (typeof SERVICES)[number]; safe: boolean; canSignIn: boolean; onSignIn: (name: string) => void; onToken: (name: string, token: string) => void }) {
-  const [name, setName] = useState(""), [token, setToken] = useState("");
+function Add({ s, safe, busy, error, canSignIn, onCancel, onSignIn, onToken }: {
+  s: (typeof SERVICES)[number];
+  safe: boolean;
+  busy: boolean;
+  error: string;
+  canSignIn: boolean;
+  onCancel: () => void;
+  onSignIn: (name: string) => void;
+  onToken: (name: string, token: string) => void;
+}) {
+  const [name, setName] = useState("");
+  const [token, setToken] = useState("");
+  const nameId = `conn-add-name-${s.id}`;
+  const tokId = `conn-add-token-${s.id}`;
   return (
-    <form className="conn-add" onSubmit={(e) => { e.preventDefault(); const t = token.trim(); setToken(""); onToken(name.trim(), t); }}>
-      {canSignIn && s.id === "github" && <><button type="button" className="btn small primary" onClick={() => onSignIn("GitHub")}>Sign in with GitHub</button><p className="muted">It opens a terminal. GitHub's own tool then also uses this account by default outside X-RAY.</p></>}
-      <input aria-label="Name for this account" placeholder="Name, such as Work" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
-      {canSignIn && s.id === "vercel" && <button type="button" className="btn small primary" disabled={!name.trim()} onClick={() => onSignIn(name.trim())}>Sign in with Vercel</button>}
-      <input aria-label="Token" type="password" autoComplete="off" placeholder="Token" value={token} onChange={(e) => setToken(e.target.value)} disabled={!safe} />
-      <div className="actions"><button className="btn small" disabled={!name.trim() || !token.trim()}>Save token</button><button type="button" className="btn ghost small" onClick={() => void api.openExternal(s.tokens)}>Make a token</button></div>
+    <form
+      className="conn-add"
+      onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onCancel(); } }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!name.trim() || !token.trim() || busy || !safe) return;
+        const t = token.trim();
+        setToken("");
+        onToken(name.trim(), t);
+      }}
+    >
+      {canSignIn && s.id === "github" && (
+        <div className="conn-add-sso">
+          <button type="button" className="btn small primary" disabled={busy} onClick={() => onSignIn("GitHub")}>Sign in with GitHub</button>
+          <p className="muted">Opens a terminal. GitHub's own tool then also uses this account by default outside X-RAY.</p>
+        </div>
+      )}
+      <label className="conn-add-field" htmlFor={nameId}>
+        <span>Account name</span>
+        <input id={nameId} placeholder="Work, Personal, etc." value={name} maxLength={40} disabled={busy} onChange={(e) => setName(e.target.value)} />
+      </label>
+      {canSignIn && s.id === "vercel" && (
+        <button type="button" className="btn small primary" disabled={!name.trim() || busy} onClick={() => onSignIn(name.trim())}>Sign in with Vercel</button>
+      )}
+      <label className="conn-add-field" htmlFor={tokId}>
+        <span>Access token</span>
+        <input id={tokId} type="password" autoComplete="off" placeholder="Paste token" value={token} onChange={(e) => setToken(e.target.value)} disabled={!safe || busy} />
+      </label>
+      {error && <ConnFeedback tone="err" text={error} />}
+      <div className="actions">
+        <button type="submit" className="btn small primary" disabled={!safe || busy || !name.trim() || !token.trim()}>{busy ? "Saving..." : "Save token"}</button>
+        <button type="button" className="btn ghost small" onClick={() => void api.openExternal(s.tokens)}>Make a token</button>
+        <button type="button" className="btn ghost small" disabled={busy} onClick={onCancel}>Cancel</button>
+      </div>
       {!safe && <p className="muted">This computer cannot store tokens safely, so only signing in works.</p>}
     </form>
   );
