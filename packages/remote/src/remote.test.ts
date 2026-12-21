@@ -6,6 +6,8 @@ import WebSocket from "ws";
 import { makeEvent } from "@xray/schema";
 import {
   RemoteServer,
+  cleanBuilds,
+  type Builds,
   RemoteClient,
   MemoryTrustedDeviceStore,
   keyPair,
@@ -27,10 +29,12 @@ function phone(keys = keyPair()) {
     return socket as unknown as globalThis.WebSocket;
   });
 }
+let getBuilds: (() => Builds) | undefined;
 beforeEach(async () => {
+  getBuilds = undefined;
   vi.clearAllMocks();
   store = new MemoryTrustedDeviceStore();
-  server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log });
+  server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, get builds() { return getBuilds; } });
   server.on("pairRequest", pair);
   await server.start();
   offer = parseOffer(server.createPairingOffer().qrPayload);
@@ -211,4 +215,53 @@ it("limits requests per connection", async () => {
   for (let i = 0; i < 25; i++) client.send({ t: "ping" });
   await done;
   expect(log).toHaveBeenCalled();
+});
+
+it("sends current builds after hello, then clears them without a phone request", async () => {
+  const messages: Reply[] = [];
+  const build = { id: "t1", title: "Lead", project: "C:\\private\\demo", running: true,
+    share: 50, now: "Review sk-123456789012345", asking: true, auto: false, waitUntil: null,
+    goals: [], tasks: [], notes: "private" };
+  getBuilds = () => ({ builds: [build], limits: [] });
+  server.once("pairRequest", ({ id }) => server.approve(id));
+  client.onMessage = m => messages.push(m);
+  client.connect(offer, offer.code);
+  await vi.waitFor(() => expect(messages[1]?.t).toBe("builds"));
+  expect(messages[0].t).toBe("hello");
+  expect(messages[1]).toEqual({ t: "builds", ...cleanBuilds(getBuilds()) });
+  expect(JSON.stringify(messages[1])).not.toMatch(/private|123456/);
+  getBuilds = () => ({ builds: [], limits: [] });
+  server.publishBuilds();
+  await vi.waitFor(() => expect(messages[2]).toEqual({ t: "builds", builds: [], limits: [] }));
+  // A v1 listener that skips the new reply can still read the next snapshot.
+  client.onMessage = m => { if (m.t === "snapshot") messages.push(m); };
+  server.publishBuilds();
+  client.send({ t: "snapshot_request" });
+  await vi.waitFor(() => expect(messages[3]?.t).toBe("snapshot"));
+});
+
+it("bounds hostile build data and leaves room for encryption", () => {
+  const long = "?".repeat(500);
+  const item = { text: long, who: long, note: "private", state: "done" };
+  const list = Array(80).fill(item);
+  const b = { id: "t1", title: "Lead", project: "/private/demo/", now: long, share: 120,
+    goals: list, tasks: list, asking: "yes", running: {}, waitUntil: Infinity };
+  const one = cleanBuilds({ builds: [null, {}, b], limits: [false, { agent: "a", name: "n", used: -50 }] });
+  expect(one.builds).toHaveLength(1);
+  expect(one.builds[0]).toMatchObject({ project: "demo", share: 100, now: long.slice(0, 300), asking: false, running: false, waitUntil: null });
+  expect(one.limits[0].used).toBe(0);
+  for (const list of [one.builds[0].goals, one.builds[0].tasks]) {
+    expect(list).toHaveLength(60);
+    expect(list[0]).toEqual({ text: long.slice(0, 200), who: long.slice(0, 40), state: "done" });
+  }
+  const paths = cleanBuilds({ builds: [{ ...b, title: "Read C:\\Users\\Private Name\\file.txt",
+    now: "Read /Users/Private Name/demo", goals: [], tasks: [] }] });
+  expect(JSON.stringify(paths)).not.toMatch(/Private|Name|Users/);
+  expect(cleanBuilds({ builds: [{ ...b, now: "Add read/write tests for /health" }] }).builds[0].now).toBe("Add read/write tests for /health");
+  const many = cleanBuilds({ builds: Array(10).fill(b) });
+  expect(many.builds).toHaveLength(8);
+  const channel = new Channel(keyPair(), encode(keyPair().publicKey), token());
+  expect(JSON.stringify(channel.seal({ t: "builds", ...many })).length).toBeLessThan(262144);
+  expect(cleanBuilds({ builds: [{ ...b, goals: [{ ...item, state: "bad" }], tasks: "bad" }] }).builds[0])
+    .toMatchObject({ goals: [], tasks: [] });
 });

@@ -6,6 +6,8 @@ import { extname, join } from "node:path";
 import { parseEvent, MAX_EVENT_BYTES, type XEvent } from "@xray/schema";
 import {
   Channel,
+  cleanBuilds,
+  type Builds,
   encode,
   token,
   validMac,
@@ -38,6 +40,7 @@ export type RemoteServerOptions = {
   port?: number;
   store?: TrustedDeviceStore;
   device?: string;
+  builds?: () => Builds;
   snapshot?: (query: Query) => XEvent[];
   log?: (reason: string) => void;
 };
@@ -289,6 +292,10 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   notify(notice: Notice) {
     this.publish({ ...notice, t: "notification" });
   }
+  publishBuilds() {
+    if (this.peers.size && this.options.builds)
+      this.publish({ t: "builds", ...cleanBuilds(this.options.builds()) });
+  }
   private send(
     ws: WebSocket,
     p: Peer,
@@ -414,6 +421,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
             version: 1,
             client: proof.client,
           });
+          if (this.options.builds) this.send(ws, p, { t: "builds", ...cleanBuilds(this.options.builds()) });
           if (this.status) this.send(ws, p, { ...this.status, t: "status" });
         };
         const devices = this.store.list();

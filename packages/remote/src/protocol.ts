@@ -1,3 +1,5 @@
+import { cleanBuilds, type Builds } from "./builds";
+export * from "./builds";
 import { relaySocket } from "./relay";
 export { isRoom } from "./relay";
 import nacl from "tweetnacl";
@@ -127,6 +129,7 @@ export type Status = {
 };
 export type Notice = { level: string; title: string; body: string };
 export type Reply =
+  | ({ t: "builds" } & Builds)
   | { t: "hello"; device: string; version: 1; client: string }
   | { t: "events"; batch: XEvent[] }
   | { t: "snapshot"; events: XEvent[]; more: boolean; replay: boolean }
@@ -199,7 +202,7 @@ export class RemoteClient {
           ready = true;
           this.channel = channel;
         } else if (msg.t === "hello") throw Error("duplicate");
-        this.onMessage(msg);
+        this.onMessage(msg.t === "builds" ? { t: "builds", ...cleanBuilds(msg) } : msg);
       } catch {
         socket.close();
       }
