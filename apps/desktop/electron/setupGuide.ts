@@ -102,7 +102,7 @@ export async function makeToken(service: Service, recipe: Recipe, t: Tools): Pro
   for (let step = 0; step <= MAX_STEPS; step++) {
     signal.throwIfAborted();
     const page = await look();
-    if (page.text.trim().length < 10 && !page.shown.length && empty++ < 20) { step--; await pause(1000); continue; } // still loading
+    if (!page.text.trim() && !page.password && !page.code && !page.captcha && empty++ < 20) { step--; await pause(1000); continue; } // still loading
     const tokens = tokensIn(page, service, pressed).filter(x => !old.has(x));
     if (pressed) for (const token of tokens.slice(0, 6)) {
       say("checking", `Checking the new token with ${recipe.name}.`);
