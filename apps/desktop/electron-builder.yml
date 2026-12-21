@@ -11,6 +11,8 @@ files:
   - package.json
   - "!**/*.map"
 extraResources:
+  - from: ../../native/windows-monitor/bin/Release/net48
+    to: monitor
   - from: ../extension/dist
     to: browser-extension
   - from: src/icons/NOTICE.txt

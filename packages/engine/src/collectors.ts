@@ -222,7 +222,7 @@ export class ProcessSampler {
   private lastCpu = new Map<number, { cpu: number; at: number }>();
   private first = true;
 
-  constructor(private emit: Emit, private device = "local", private intervalMs = 2000) {}
+  constructor(private emit: Emit, private device = "local", private intervalMs = 2000, private siteName: (ip: string) => string | null = () => null) {}
 
   start() {
     if (process.platform !== "win32") { this.status.state = "error"; this.status.detail = "process sampler implemented for Windows only"; return; }
@@ -332,13 +332,13 @@ export class ProcessSampler {
       conns.add(id);
       if (this.conns.has(id)) continue;
       const p = current.get(key)!;
-      const loop = c.ra === "127.0.0.1" || c.ra === "::1";
+      const loop = c.ra === "127.0.0.1" || c.ra === "::1", site = loop ? null : this.siteName(c.ra);
       this.emitE(makeEvent({
         kind: "network.connect", source: "fallback.net", source_version: "tcp-table-poll", device_id: this.device, source_event_id: `net:${id}`,
         actor: { provider: p.provider, process_key: key, session_id: `os:${p.provider}`, agent_id: p.rootKey },
-        resource: { type: "host", id: `${c.ra}:${c.rp}`, display: `${c.ra.includes(":") ? `[${c.ra}]` : c.ra}:${c.rp}${loop ? " (loopback)" : ""}` },
+        resource: { type: "host", id: `${c.ra}:${c.rp}`, display: `${site ?? (c.ra.includes(":") ? `[${c.ra}]` : c.ra)}:${c.rp}${loop ? " (loopback)" : ""}` },
         operation: { status: "observed" },
-        evidence: { classification: "os-observed", confidence: p.root ? "exact" : "probable", reason: `established TCP connection owned by pid ${p.pid} (${p.name}); sampled, hostname not resolved` },
+        evidence: { classification: "os-observed", confidence: p.root ? "exact" : "probable", reason: `established TCP connection owned by pid ${p.pid} (${p.name}); sampled, ${site ? "site name from the lookup this computer made" : "site name not known"}` },
         links: { pid: p.pid, image: p.name, remote_addr: c.ra, remote_port: c.rp, local_port: c.lp },
       }));
     }

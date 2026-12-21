@@ -9,3 +9,4 @@ export * from "./integrations.ts";
 export * from "./export.ts";
 export * from "./fixture.ts";
 export * from "./usage.ts";
+export * from "./monitor.ts";

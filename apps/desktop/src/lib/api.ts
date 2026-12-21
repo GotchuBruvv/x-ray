@@ -20,6 +20,12 @@ export interface RemoteOffer { qrPayload: string; expiresAt: number; qrSvg: stri
 
 interface Bridge {
   programIcon(name: string): Promise<string | null>;
+  pcView(): Promise<import("@xray/engine").PcView>;
+  pcStart(admin: boolean): Promise<void>;
+  pcStop(): Promise<void>;
+  onPc(fn: (v: import("@xray/engine").PcView) => void): () => void;
+  /** Stop, pause or slow a program and what it started. Asks the user first when it would stop or freeze something. */
+  processAct(what: import("@xray/engine").ProcessAction, pid: number, start: number): Promise<"ok" | "partly" | "denied" | "refused" | "gone" | "failed" | "cancelled">;
   /** "shown", or "gone" when only a folder above it is left; null when it is outside the watched folders */
   revealPath(path: string): Promise<"shown" | "gone" | null>;
   canFileDiff(path: string): Promise<boolean>;

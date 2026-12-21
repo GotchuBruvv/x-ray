@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { makeEvent, newEventId, type XEvent } from "@xray/schema";
 import {
   EventStore, Ingestor, FsWatchCollector, ProcessSampler, HookBridge, BrowserLink, FileCorrelator, gitDiffSummary, discoverIntegrations,
-  type ImportProvider, isClaudeHookInstalled, type CollectorStatus, type IntegrationCard,
+  PcMonitor, type PcView, type ImportProvider, isClaudeHookInstalled, type CollectorStatus, type IntegrationCard,
 } from "@xray/engine";
 
 import { JsonTrustedDeviceStore, RemoteServer, type PairRequest } from "@xray/remote";
@@ -71,6 +71,8 @@ export class XRayService {
   sampler: ProcessSampler | null = null;
   bridge: HookBridge;
   browser: BrowserLink;
+  pc: PcMonitor;
+  onPc?: (v: PcView) => void;
   correlator = new FileCorrelator();
   captureId: string | null = null;
   state: CaptureState = "stopped";
@@ -85,7 +87,7 @@ export class XRayService {
   sys = { cpuPct: 0, memUsed: 0, memTotal: os.totalmem(), at: 0 };
   recoveredGaps: string[] = [];
 
-  constructor(public dataDir: string, public hookScript: string) {
+  constructor(public dataDir: string, public hookScript: string, monitorExe = "", monitorFiles?: Record<string, string>) {
     mkdirSync(dataDir, { recursive: true });
     this.settings = this.loadSettings();
     this.store = new EventStore(join(dataDir, "xray.sqlite"));
@@ -93,6 +95,7 @@ export class XRayService {
     this.recoveredGaps = this.store.recoverUnclosed();
     this.store.applyRetention(this.settings.retentionDays, this.settings.retentionMB * 1024 * 1024);
     this.bridge = new HookBridge(dataDir, (e) => this.ingest?.push(e), this.correlator, "local");
+    this.pc = new PcMonitor(monitorExe, (v) => this.onPc?.(v), monitorFiles);
     this.browser = new BrowserLink(dataDir, (e) => this.ingest?.push(e), () => !!this.ingest);
   }
 
@@ -231,7 +234,7 @@ export class XRayService {
       await this.startBridge();
       this.fs = new FsWatchCollector(roots, (e) => this.ingest?.push(e), this.correlator, (p) => roots.find((r) => isWithinRoot(p, r))?.split(/[\\/]/).pop() ?? null);
       this.fs.start();
-      this.sampler = new ProcessSampler((e) => this.ingest?.push(e), "local", 2000);
+      this.sampler = new ProcessSampler((e) => this.ingest?.push(e), "local", 2000, (ip) => this.pc.siteName(ip));
       this.sampler.start();
       const status = (src: string, state: string, detail: string) => this.ingest?.push(makeEvent({ kind: "adapter.status", source: src, resource: { type: "none", id: src, display: src }, operation: { status: state === "error" ? "error" : "observed", detail }, evidence: { classification: "os-observed", confidence: "exact", reason: "X-RAY collector status" } }));
       status("fallback.fs", this.fs.status.state, this.fs.status.detail);
@@ -267,10 +270,11 @@ export class XRayService {
 
   collectors(): CollectorStatus[] {
     const base: CollectorStatus[] = [];
+    const on = this.pc.current().state === "on";
     const etw: CollectorStatus = {
-      id: "etw", label: "Native ETW collector (kernel)", state: "permission_required", events: 0, lastEventAt: null,
-      detail: "Requires an elevated, explicitly approved setup. Not started.",
-      capabilities: ["process", "file I/O incl. reads", "TCP/IP per process"], limitations: ["Needs administrator rights", "Elevated capture not yet verified"],
+      id: "pc", label: "Whole PC", state: on ? "running" : "stopped", events: 0, lastEventAt: null,
+      detail: on ? "Live, and never saved." : "Off. Turn it on from the Whole PC page.",
+      capabilities: ["every program and service", "every connection", "with administrator rights: bytes, site names and files"], limitations: ["Not part of recordings", "Site names need administrator rights"],
     };
     base.push(etw);
     if (this.fs) base.push(this.fs.status);
@@ -333,6 +337,7 @@ export class XRayService {
     this.stop();
     this.bridge.stop();
     this.browser.stop();
+    this.pc.stop();
     if (this.sysTimer) { clearInterval(this.sysTimer); this.sysTimer = null; }
     if (this.gpuTimer) { clearInterval(this.gpuTimer); this.gpuTimer = null; }
     this.store.close();

@@ -386,7 +386,7 @@ export function HardwareView({ app, events, state }: { app: AppState | null; eve
   const gpu = app?.gpu;
   return (
     <div className="view">
-      <h2>This computer</h2>
+      <h2>AI computer use</h2>
       <p className="lede">Processor and memory use for the whole computer, and for each agent’s own program where Windows reports it.</p>
       <div className="stat-grid" style={{ marginBottom: 12 }}>
         <div className="stat"><div className="v">{app?.sys ? app.sys.cpuPct.toFixed(1) + "%" : "—"}</div><div className="l">CPU (device)</div></div>

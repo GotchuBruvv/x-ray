@@ -278,8 +278,13 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           if (k > 0.42 || neighbors.has(n.id)) {
             ctx.font = `${n.type === "directory" ? 600 : 500} 11.5px Geist Variable, Segoe UI, sans-serif`;
             ctx.fillStyle = withAlpha(n.status === "error" ? labelErr : labelNode, alpha * (n.type === "file" ? 0.92 : 1));
-            const lab = n.type === "directory" ? `${n.label}  ${n.children}` : n.label;
-            ctx.fillText(lab.length > 34 ? lab.slice(0, 32) + "…" : lab, a.x + s + 9, a.y + 4);
+            const lab = n.type === "directory" ? `${n.label}  ${n.children}` : n.label, shown = lab.length > 34 ? lab.slice(0, 32) + "…" : lab;
+            ctx.fillText(shown, a.x + s + 9, a.y + 4);
+            if (n.type === "host" && n.meta.owner) {
+              const w = ctx.measureText(shown + " ").width;
+              ctx.fillStyle = withAlpha(labelSub, alpha);
+              ctx.fillText(`(${n.meta.owner})`, a.x + s + 9 + w, a.y + 4);
+            }
             if (n.sublabel && k > 0.9 && n.type !== "directory") {
               ctx.font = "500 9.5px Geist Mono Variable, Consolas, monospace";
               ctx.fillStyle = withAlpha(labelFaint, alpha);
@@ -288,7 +293,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
             // zoomed in: say what this destination or page is
             const about = n.type === "host" || n.type === "web" ? String(n.meta.about ?? "") : "";
             if (about && k > ABOUT_ZOOM) {
-              const text = n.meta.owner ? `${n.meta.owner}: ${about}` : about;
+              const text = n.type === "host" ? about : n.meta.owner ? `${n.meta.owner}: ${about}` : about;
               ctx.font = "500 9.5px Geist Variable, Segoe UI, sans-serif";
               ctx.fillStyle = withAlpha("#9B9B96", alpha);
               wrapText(text, 62, n.sublabel ? 1 : 2).forEach((l, i) => ctx.fillText(l, a.x + ICON_HALF + 9, a.y + (n.sublabel ? 26 : 15) + i * 11));

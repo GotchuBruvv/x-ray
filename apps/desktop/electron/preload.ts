@@ -33,6 +33,16 @@ contextBridge.exposeInMainWorld("xray", {
   demo: () => invoke("xray:demo"),
   importArtifacts: (req: unknown) => invoke("xray:importArtifacts", req),
   programIcon: (name: string) => invoke("xray:programIcon", name),
+  pcView: () => invoke("xray:pcView"),
+  pcStart: (admin: boolean) => invoke("xray:pcStart", admin),
+  pcStop: () => invoke("xray:pcStop"),
+  processAct: (what: string, pid: number, start: number) => invoke("xray:processAct", { what, pid, start }),
+  onPc: (fn: (v: unknown) => void) => {
+    if (typeof fn !== "function") throw new TypeError("listener must be a function");
+    const h = (_: unknown, v: unknown) => fn(v);
+    ipcRenderer.on("xray:pc", h);
+    return () => ipcRenderer.removeListener("xray:pc", h);
+  },
   revealPath: (path: string) => invoke("xray:revealPath", path),
   canFileDiff: (path: string) => invoke("xray:canFileDiff", path),
   fileDiff: (path: string) => invoke("xray:fileDiff", path),

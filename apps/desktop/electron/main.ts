@@ -71,6 +71,8 @@ const approvedRoots = new Set<string>();
 const recentExports = new Map<string, string>(); // sha256(format + "\0" + content) -> format
 
 const appRoot = app.isPackaged ? process.resourcesPath : resolve(__dirname, "..");
+declare const MONITOR_FILES: Record<string, string>; // filled in by the build
+const monitorExe = app.isPackaged ? join(process.resourcesPath, "monitor", "xray-monitor.exe") : resolve(appRoot, "../../native/windows-monitor/bin/Release/net48/xray-monitor.exe");
 const extensionDir = app.isPackaged ? join(process.resourcesPath, "browser-extension") : resolve(appRoot, "../extension/dist");
 const hookScript = resolve(appRoot, app.isPackaged ? "adapters/claude-code/xray-hook.mjs" : "../../adapters/claude-code/xray-hook.mjs");
 
@@ -393,6 +395,25 @@ function registerIpc() {
   });
   handle("xray:demo", () => generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }));
   handle("xray:programIcon", (name: unknown) => programIcon(name));
+  handle("xray:pcView", () => service.pc.current());
+  handle("xray:pcStart", (admin: unknown) => { if (!isBool(admin) || quitting) throw new Error("Invalid request"); return service.pc.start(admin); });
+  handle("xray:pcStop", () => service.pc.stop());
+  handle("xray:processAct", async (input: unknown) => {
+    const o = (input ?? {}) as { what?: unknown; pid?: unknown; start?: unknown };
+    const what = (["stop", "pause", "resume", "slow", "normal"] as const).find((w) => w === o.what);
+    if (!what || !Number.isSafeInteger(o.pid) || !Number.isSafeInteger(o.start) || !win) throw new Error("Invalid request");
+    if (what === "stop" || what === "pause") {
+      const target = await service.pc.who(o.pid as number, o.start as number);
+      if (!target) return "gone";
+      const name = target.name.replace(/[\0-\x1f]/g, " ").slice(0, 80);
+      const { response } = await dialog.showMessageBox(win, {
+        type: "warning", title: "X-RAY", buttons: [what === "stop" ? "Stop it" : "Pause it", "Cancel"], defaultId: 1, cancelId: 1, noLink: true,
+        message: `${what === "stop" ? "Stop" : "Pause"} ${name}?`, detail: `${what === "stop" ? "It closes at once, with everything it started. Unsaved work in it is lost." : "It freezes, with everything it started, until you press Resume."}\n\n${target.path || `Process ${o.pid}`}`,
+      });
+      if (response !== 0) return "cancelled";
+    }
+    return service.pc.act(what, o.pid as number, o.start as number);
+  });
   handle("xray:revealPath", (input: unknown) => {
     const target = revealTarget(input, service.settings.roots);
     if (!target) return null;
@@ -492,7 +513,12 @@ app.whenReady().then(async () => {
   });
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
-  service = new XRayService(join(app.getPath("userData"), "data"), hookScript);
+  service = new XRayService(join(app.getPath("userData"), "data"), hookScript, monitorExe, MONITOR_FILES);
+  let pcState = "off";
+  service.onPc = (v) => {
+    if (win && !win.isDestroyed() && !win.webContents.isDestroyed() && (win.isVisible() || v.state !== "on")) win.webContents.send("xray:pc", v);
+    if (v.state !== pcState) { pcState = v.state; pushStatus(); }
+  };
   for (const r of service.settings.roots) approvedRoots.add(normPath(canonicalizePath(r)));
   service.onPairRequest = request => {
     if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return service.remoteDecide(request.id, false);

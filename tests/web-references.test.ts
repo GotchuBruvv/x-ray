@@ -58,7 +58,8 @@ describe("destination descriptions (offline)", () => {
     expect(describeDestination("127.0.0.1:5432 (loopback)", 5432)?.owner).toBe("This computer");
     expect(describeDestination("registry.npmjs.org")?.owner).toBe("npm");
     expect(describeDestination("evil-github.com")).toBe(null);
-    expect(describeDestination("8.8.8.8:53", 53)).toBe(null);
+    expect(describeDestination("8.8.8.8:53", 53)?.owner).toBe("Google");
+    expect(describeDestination("203.0.113.9:443", 443)).toBe(null); // reserved for documentation, so nobody runs it
     for (const junk of ["", ":::", "1.2.3", "999.1.1.1", "[::1"]) expect(() => describeDestination(junk)).not.toThrow();
   });
 });
