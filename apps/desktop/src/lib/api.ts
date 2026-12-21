@@ -2,7 +2,7 @@ import type { XEvent } from "@xray/schema";
 
 export interface CollectorStatus { id: string; label: string; state: string; detail: string; capabilities: string[]; limitations: string[]; events: number; lastEventAt: string | null }
 export interface AppState {
-  settings: { firstRunDone: boolean; roots: string[]; providers: string[]; retentionDays: number; retentionMB: number; launchAtLogin: boolean; captureOnLaunch: boolean; hookProjects: string[]; remoteEnabled: boolean };
+  settings: { firstRunDone: boolean; roots: string[]; providers: string[]; retentionDays: number; retentionMB: number; launchAtLogin: boolean; captureOnLaunch: boolean; hookProjects: string[]; remoteEnabled: boolean; browserEnabled: boolean };
   capture: { state: "stopped" | "running" | "limited" | "error"; captureId: string | null };
   collectors: CollectorStatus[];
   stats: { stored: number; ingest: { accepted: number; rejectedInvalid: number; rejectedScope: number; dropped: number; duplicates: number; lastError: string | null } | null };
@@ -26,6 +26,12 @@ interface Bridge {
   remoteOffer(): Promise<RemoteOffer>;
   remoteDevices(): Promise<RemoteDevice[]>;
   remoteRevoke(id: string): Promise<void>;
+  browserEnable(enabled: boolean): Promise<void>;
+  browserPair(): Promise<{ code: string; expiresAt: number }>;
+  browserCancelPair(): Promise<void>;
+  browserList(): Promise<{ id: string; name: string; pairedAt: string }[]>;
+  browserRevoke(id: string): Promise<void>;
+  browserFolder(): Promise<void>;
   remoteDecide(id: string, approve: boolean): Promise<void>;
   onPairRequest(fn: (request: PairRequest) => void): () => void;
   getState(): Promise<AppState>;

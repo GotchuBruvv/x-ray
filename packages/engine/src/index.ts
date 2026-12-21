@@ -1,5 +1,7 @@
 export * from "./store.ts";
 export * from "./importer.ts";
+export * from "./browserFilter.ts";
+export * from "./browserLink.ts";
 export * from "./ingest.ts";
 export * from "./adapters.ts";
 export * from "./collectors.ts";

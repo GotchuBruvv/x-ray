@@ -14,7 +14,7 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3DFFA8?style=flat-square&labelColor=0D0F14">
   <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-7AA2FF?style=flat-square&labelColor=0D0F14">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F5A35C?style=flat-square&labelColor=0D0F14">
-  <img alt="Tests: 136 passing" src="https://img.shields.io/badge/tests-136%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
+  <img alt="Tests: 162 passing" src="https://img.shields.io/badge/tests-162%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-9B7BFF?style=flat-square&labelColor=0D0F14">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3DD6F5?style=flat-square&labelColor=0D0F14">
 </p>
@@ -129,6 +129,7 @@ Capture is **off** until you choose project folders and AI clients. Excluded dat
 - **Tray and startup.** Capture on/off from the tray, a single-instance lock, and opt-in per-user start-at-login with a *verified* or *pending* status.
 - **Exports.** Versioned JSON or a standalone HTML report (no scripts), always previewed before saving.
 - **Mobile companion** ([apps/mobile](apps/mobile)). Expo app with QR pairing, an end-to-end-encrypted LAN link, and read-only access by default.
+- **Browser extension** ([apps/extension](apps/extension)). See which pages your AI opens in Chrome or Edge, only in tabs you switch on. Addresses, titles and search words only, never page content.
 - **Command palette** (`Ctrl K`), full keyboard control, reduced-motion support, and a high-contrast or light theme.
 
 ## Evidence model
@@ -139,6 +140,7 @@ Every relation carries a **classification** (where it came from) and a **confide
 |---|---|---|---|
 | **`provider-reported`** | Claude hook: `Edit src/a.ts` | User-imported artifact | — |
 | **`os-observed`** | `claude.exe` started (image identity) | Child of an AI process tree | A file changed, but no process identity |
+| **`browser-observed`** | — | Page in a tab you marked for an AI | Watched tab, AI not chosen |
 | **`inferred`** | — | Watcher change matched to a provider event within 3 s | — |
 | **`fixture`** | Synthetic demo data, always labelled **DEMO** | | |
 
@@ -251,6 +253,7 @@ flowchart LR
 apps/desktop          Electron main (service, IPC, tray) + React renderer
 apps/web              Product website (Vite, React, three.js)
 apps/mobile           Expo companion app
+apps/extension        Browser extension (Chrome, Edge)
 packages/schema       Event envelope (zod), redaction, provider map
 packages/graph        Pure reducer, Timeline, projection/layout, lanes, diffs
 packages/engine       Store, ingest, collectors, bridge, adapters, export, fixture

@@ -36,3 +36,4 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 | T30 | Clean-clone check, known gaps, roadmap refresh | claude | done | tests/known-gaps.test.ts |
 | T31 | Saved appearance settings, light theme fixes | claude | done | tests/known-gaps.test.ts |
 | T32 | Smooth replay of 50k-event recordings | claude | done | docs/BENCHMARKS.md |
+| T33 | Browser extension (opt-in) | claude | review | apps/extension, tests/browser-link.test.ts; codex security review pending |

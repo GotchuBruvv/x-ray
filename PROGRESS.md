@@ -32,6 +32,7 @@
 | 10:45 | Clean clone verified on Windows. Four known gaps closed (session colours, dialog focus, per-pane Fit, hook path safety). Roadmap rewritten: what is left mostly waits on the owner. |
 | 11:00 | Appearance settings now survive a restart; light theme checked visually for the first time and fixed. |
 | 11:35 | Measured the app window on 50k events: replay ran at about 14 fps. Fixed; now 6 ms median frames. |
+| 12:00 | Browser extension built with the owner's go-ahead. Real-browser test exposed a privacy leak (Chrome links hand-opened tabs to the active tab); fixed before release. |
 
 ## Provider status
 - Codex: OK throughout, no limit hit.

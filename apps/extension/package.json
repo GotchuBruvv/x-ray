@@ -1,0 +1,9 @@
+{
+  "name": "@xray/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": { "build": "node build.mjs", "e2e": "node e2e.mjs", "typecheck": "tsc -p tsconfig.json --noEmit" },
+  "devDependencies": { "@types/chrome": "^0.3.10", "@xray/engine": "workspace:*", "esbuild": "^0.28.2", "playwright-core": "^1.55.0" }
+}

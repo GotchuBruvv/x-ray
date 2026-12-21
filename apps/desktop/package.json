@@ -14,7 +14,7 @@
     "build:renderer": "vite build",
     "build": "pnpm build:renderer && pnpm build:main",
     "start": "electron .",
-    "dist": "pnpm build && electron-builder --win --x64 --config electron-builder.yml",
+    "dist": "pnpm --filter @xray/extension build && pnpm build && electron-builder --win --x64 --config electron-builder.yml",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

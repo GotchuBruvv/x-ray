@@ -70,6 +70,7 @@ const approvedRoots = new Set<string>();
 const recentExports = new Map<string, string>(); // sha256(format + "\0" + content) -> format
 
 const appRoot = app.isPackaged ? process.resourcesPath : resolve(__dirname, "..");
+const extensionDir = app.isPackaged ? join(process.resourcesPath, "browser-extension") : resolve(appRoot, "../extension/dist");
 const hookScript = resolve(appRoot, app.isPackaged ? "adapters/claude-code/xray-hook.mjs" : "../../adapters/claude-code/xray-hook.mjs");
 
 function createWindow() {
@@ -321,6 +322,23 @@ function registerIpc() {
     if (!isStr(id, 22) || !/^[\w-]{22}$/.test(id) || !isBool(approve)) throw new Error("Invalid pairing decision");
     service.remoteDecide(id, approve);
   });
+  handle("xray:browserEnable", async (enabled: unknown) => {
+    if (!isBool(enabled) || quitting) throw new Error("Invalid browser setting");
+    await service.browserEnable(enabled);
+    pushStatus();
+  });
+  handle("xray:browserPair", () => service.browser.createCode());
+  handle("xray:browserCancelPair", () => service.browser.cancelCode());
+  handle("xray:browserList", () => service.browser.list());
+  handle("xray:browserRevoke", (id: unknown) => {
+    if (!isStr(id, 16) || !/^[0-9a-f]{16}$/.test(id)) throw new Error("Invalid browser ID");
+    service.browser.revoke(id);
+  });
+  handle("xray:browserFolder", async () => {
+    if (!existsSync(join(extensionDir, "manifest.json"))) throw new Error("Extension files are missing");
+    const failed = await shell.openPath(extensionDir);
+    if (failed) throw new Error("Could not open the folder");
+  });
   handle("xray:getState", () => snapshotState());
   handle("xray:pickRoot", async () => {
     const r = await dialog.showOpenDialog(win!, { properties: ["openDirectory"], title: "Authorize a project folder for X-RAY" });
@@ -481,6 +499,7 @@ app.whenReady().then(async () => {
     catch { console.warn("Remote companion unavailable"); }
   }
   await service.startBridge();
+  if (service.settings.browserEnabled) await service.browserEnable(true).catch(() => {}); // the card shows why it failed
   service.onBatch((b) => {
     if (!win || win.isDestroyed()) return; // already stored in SQLite; avoid unbounded queue when headless
     pendingBatch.push(...b);

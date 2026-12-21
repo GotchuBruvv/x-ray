@@ -21,7 +21,7 @@ function Conf({ c }: { c: string }) {
 }
 
 function Cls({ c }: { c: string }) {
-  const cls = c === "provider-reported" ? "ok" : c === "os-observed" ? "live" : c === "fixture" ? "demo" : "limited";
+  const cls = c === "provider-reported" ? "ok" : c === "os-observed" || c === "browser-observed" ? "live" : c === "fixture" ? "demo" : "limited";
   return <span className={"badge " + cls}>{c}</span>;
 }
 
@@ -298,7 +298,7 @@ function AgentDetails({ n }: { n: GNode }) {
 function describe(e: XEvent): string {
   const who = e.actor.provider ?? "An unattributed process";
   const what = e.resource.display || e.resource.id;
-  const via = e.evidence.classification === "provider-reported" ? "as reported by the provider" : e.evidence.classification === "os-observed" ? "as observed by the operating system" : e.evidence.classification === "fixture" ? "in synthetic demo data" : "inferred by correlation";
+  const via = e.evidence.classification === "provider-reported" ? "as reported by the provider" : e.evidence.classification === "os-observed" ? "as observed by the operating system" : e.evidence.classification === "browser-observed" ? "as seen by the browser extension in a tab you switched on" : e.evidence.classification === "fixture" ? "in synthetic demo data" : "inferred by correlation";
   switch (e.kind) {
     case "file.read": return `${who} read ${what}, ${via}.`;
     case "file.write": return `${who} wrote ${what}, ${via}.`;
@@ -343,7 +343,7 @@ function Overview({ state, events, setSel }: { state: GraphState; events: XEvent
         <div className="insp-sec" key={a.id} role="button" tabIndex={0} onClick={() => setSel({ kind: "node", id: a.id })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "node", id: a.id }); } }} style={{ cursor: "pointer" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
             <ProviderIcon provider={a.provider} live={a.status === "running"} color={agentColor(a.id, a.provider)} size={22} />
-            <b style={{ whiteSpace: "nowrap" }}>{a.label}</b> <span className="mono faint" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{a.sessionId?.startsWith("os:") ? "OS-observed" : a.sessionId?.slice(0, 8)}</span>
+            <b style={{ whiteSpace: "nowrap" }}>{a.label}</b> <span className="mono faint" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{a.sessionId?.startsWith("os:") ? "OS-observed" : a.sessionId?.startsWith("browser:") ? "browser tabs" : a.sessionId?.slice(0, 8)}</span>
             <span className="spacer" style={{ flex: 1 }} />
             <span className="state-chip">{a.meta.current_tool ? `running ${a.meta.current_tool}` : a.status === "ended" ? "ended" : "no tool running"}</span>
           </div>

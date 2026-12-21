@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>X-RAY</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+  <header><img src="icons/48.png" width="24" height="24" alt=""><b>X-RAY</b><span id="link" role="status"></span></header>
+  <main id="pair" hidden>
+    <h1>Connect to X-RAY</h1>
+    <p>In X-RAY, open <b>Settings → Browser extension</b>, turn it on and select <b>Pair a browser</b>. Then type the code here.</p>
+    <form id="pair-form"><input id="code" aria-label="Pairing code" placeholder="ABCD-EFGH" maxlength="9" autocomplete="off" spellcheck="false" required><button class="primary">Connect</button></form>
+    <p id="pair-error" class="error" role="alert"></p>
+  </main>
+  <main id="watch" hidden>
+    <h1 id="title"></h1>
+    <p id="explain"></p>
+    <fieldset id="agents"><legend>Which AI is using it?</legend></fieldset>
+    <div class="actions"><button id="tab" class="primary">Watch this tab</button><button id="group">Watch this tab group</button><button id="stop">Stop watching</button></div>
+    <label class="check"><input type="checkbox" id="words"> Include search words</label>
+    <p class="fine">X-RAY gets the page address (nothing after “?”), its title and search words. Never page content, forms, passwords or cookies. Sign-in, mail, banking and local pages are always skipped. Everything stays on this computer.</p>
+    <button id="unpair" class="link">Disconnect this browser</button>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

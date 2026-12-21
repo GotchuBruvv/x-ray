@@ -4,7 +4,7 @@ import os from "node:os";
 import { execFile } from "node:child_process";
 import { makeEvent, newEventId, type XEvent } from "@xray/schema";
 import {
-  EventStore, Ingestor, FsWatchCollector, ProcessSampler, HookBridge, FileCorrelator, gitDiffSummary, discoverIntegrations,
+  EventStore, Ingestor, FsWatchCollector, ProcessSampler, HookBridge, BrowserLink, FileCorrelator, gitDiffSummary, discoverIntegrations,
   type ImportProvider, isClaudeHookInstalled, type CollectorStatus, type IntegrationCard,
 } from "@xray/engine";
 
@@ -21,13 +21,14 @@ export interface Settings {
   captureOnLaunch: boolean;
   hookProjects: string[];
   remoteEnabled: boolean;
+  browserEnabled: boolean;
 }
 
 export const ALLOWED_PROVIDERS = ["claude-code", "codex", "antigravity", "gemini-cli", "opencode", "cursor", "ollama", "lmstudio"] as const;
 
 const DEFAULTS: Settings = {
   firstRunDone: false, roots: [], providers: [...ALLOWED_PROVIDERS],
-  retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false,
+  retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false, browserEnabled: false,
 };
 
 function sanitizeSettings(raw: unknown): Settings {
@@ -47,6 +48,7 @@ function sanitizeSettings(raw: unknown): Settings {
     captureOnLaunch: bool(o.captureOnLaunch, DEFAULTS.captureOnLaunch),
     hookProjects: strArr(o.hookProjects, DEFAULTS.hookProjects).slice(0, 20),
     remoteEnabled: bool(o.remoteEnabled, DEFAULTS.remoteEnabled),
+    browserEnabled: bool(o.browserEnabled, DEFAULTS.browserEnabled),
   };
 }
 
@@ -68,6 +70,7 @@ export class XRayService {
   fs: FsWatchCollector | null = null;
   sampler: ProcessSampler | null = null;
   bridge: HookBridge;
+  browser: BrowserLink;
   correlator = new FileCorrelator();
   captureId: string | null = null;
   state: CaptureState = "stopped";
@@ -90,6 +93,13 @@ export class XRayService {
     this.recoveredGaps = this.store.recoverUnclosed();
     this.store.applyRetention(this.settings.retentionDays, this.settings.retentionMB * 1024 * 1024);
     this.bridge = new HookBridge(dataDir, (e) => this.ingest?.push(e), this.correlator, "local");
+    this.browser = new BrowserLink(dataDir, (e) => this.ingest?.push(e), () => !!this.ingest);
+  }
+
+  /** Browser extension link. Off until the user turns it on. */
+  async browserEnable(enabled: boolean) {
+    if (enabled && !this.closing) await this.browser.start(); else this.browser.stop();
+    this.saveSettings({ browserEnabled: enabled });
   }
 
   private link?: RemoteServer;
@@ -267,7 +277,7 @@ export class XRayService {
     else base.push({ id: "fallback.fs", label: "Workspace file watcher", state: "stopped", detail: "", events: 0, lastEventAt: null, capabilities: [], limitations: [] });
     if (this.sampler) base.push(this.sampler.status);
     else base.push({ id: "fallback.process", label: "AI process & connection sampler", state: "stopped", detail: "", events: 0, lastEventAt: null, capabilities: [], limitations: [] });
-    base.push(this.bridge.status);
+    base.push(this.bridge.status, this.browser.status);
     return base;
   }
 
@@ -322,6 +332,7 @@ export class XRayService {
     this.closing = true;
     this.stop();
     this.bridge.stop();
+    this.browser.stop();
     if (this.sysTimer) { clearInterval(this.sysTimer); this.sysTimer = null; }
     if (this.gpuTimer) { clearInterval(this.gpuTimer); this.gpuTimer = null; }
     this.store.close();

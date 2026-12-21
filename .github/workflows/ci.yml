@@ -51,3 +51,5 @@ jobs:
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @xray/desktop --fail-if-no-match build
+      - run: pnpm --filter @xray/extension --fail-if-no-match typecheck
+      - run: pnpm --filter @xray/extension --fail-if-no-match build

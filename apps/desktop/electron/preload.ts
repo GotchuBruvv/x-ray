@@ -8,6 +8,12 @@ contextBridge.exposeInMainWorld("xray", {
   remoteOffer: () => invoke("xray:remoteOffer"),
   remoteDevices: () => invoke("xray:remoteDevices"),
   remoteRevoke: (id: string) => invoke("xray:remoteRevoke", id),
+  browserEnable: (enabled: boolean) => invoke("xray:browserEnable", enabled),
+  browserPair: () => invoke("xray:browserPair"),
+  browserCancelPair: () => invoke("xray:browserCancelPair"),
+  browserList: () => invoke("xray:browserList"),
+  browserRevoke: (id: string) => invoke("xray:browserRevoke", id),
+  browserFolder: () => invoke("xray:browserFolder"),
   remoteDecide: (id: string, approve: boolean) => invoke("xray:remoteDecide", id, approve),
   onPairRequest: (fn: (request: unknown) => void) => {
     if (typeof fn !== "function") throw new TypeError("listener must be a function");

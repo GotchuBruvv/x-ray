@@ -7,6 +7,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 - Replaying very large recordings is smooth: a 50,000-event replay went from about 14 frames per second to the display's full rate.
 - The product is named **X-RAY** everywhere, with no byline. The repository is `x-ray`.
 ### Added
+- **Browser extension** for Chrome and Edge, off by default. It reports the address, title and search words of pages in tabs you switch on, after pairing with a one-time code. Sign-in, mail, banking and local pages are skipped, and private windows are never seen.
 - **Web references.** X-RAY shows what an agent searched for, which pages came back, which ones it opened and what it asked them, with titles and short descriptions. Zoom into the graph, select a page, or open Network & tools. Works with Claude Code and Codex, and picks up pages requested with `curl` and similar commands (marked probable).
 - Plain-language owners for network connections (for example "Anthropic's network, which serves Claude"), worked out offline from a small table checked against the public address registries.
 - OpenCode adapter: `adapters/opencode/xray-opencode.mjs run ...` reports sessions, tools, file writes, web activity and usage (Codex; extended for OpenCode 2.x by Claude). Not verified with a live session.

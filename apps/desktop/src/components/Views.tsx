@@ -8,6 +8,7 @@ import { agentColor } from "../lib/colors";
 import type { Recording } from "../lib/usePane";
 import type { Selection } from "./Inspector";
 import { RemoteCard } from "./RemoteCard";
+import { BrowserCard } from "./BrowserCard";
 import { api, type AppState } from "../lib/api";
 
 const bytes = (n: number) => (n > 1e9 ? (n / 1e9).toFixed(2) + " GB" : n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : n > 1e3 ? (n / 1e3).toFixed(1) + " KB" : Math.round(n) + " B");
@@ -100,7 +101,7 @@ export function NetworkView({ state, setSel }: { state: GraphState; setSel: (s: 
   return (
     <div className="view">
       <h2>Internet & tool observatory</h2>
-      <p className="lede">A connection is not a search, an upload or a successful request. Search queries and visited pages appear only when a provider integration reports them. "What it is" is worked out on this computer from the address: it names who runs the network, not the page that was used.</p>
+      <p className="lede">A connection is not a search, an upload or a successful request. Searches and pages appear only when an AI reports them or the browser extension sees them in a tab you switched on. "What it is" is worked out on this computer from the address: it names who runs the network, not the page that was used.</p>
       <div className="cmp">
         <div className="card">
           <h3>Connections <span className="badge">{hosts.length}</span></h3>
@@ -122,7 +123,7 @@ export function NetworkView({ state, setSel }: { state: GraphState; setSel: (s: 
         </div>
         <div className="card">
           <h3>Web references <span className="badge">{pages.length}</span></h3>
-          <p className="note" style={{ marginTop: 6 }}>What agents searched for and which pages came up, as they reported it.</p>
+          <p className="note" style={{ marginTop: 6 }}>What was searched for and which pages came up or were opened.</p>
           <div style={{ marginTop: 8 }}>
             {pages.map((n) => {
               const role = String(n.meta.role ?? "");
@@ -446,6 +447,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
           <button className="btn small" style={{ marginTop: 8 }} onClick={async () => { const p = await api.pickRoot(); if (p && app) { await api.saveSetup({ ...app.settings, roots: [...app.settings.roots, p] }); refresh(); } }}>Add folder…</button>
           <div className="note">Changes apply to the next capture.</div>
         </div>
+        <BrowserCard enabled={app?.settings.browserEnabled ?? false} status={app?.collectors.find((c) => c.id === "browser")} />
         <RemoteCard enabled={app?.settings.remoteEnabled ?? false} />
         <div className="card">
           <h3>Start with Windows</h3>

@@ -19,7 +19,7 @@ export const PROVIDERS = [
 ] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
-export const CLASSIFICATIONS = ["provider-reported", "os-observed", "inferred", "unavailable", "fixture"] as const;
+export const CLASSIFICATIONS = ["provider-reported", "os-observed", "browser-observed", "inferred", "unavailable", "fixture"] as const;
 export type Classification = (typeof CLASSIFICATIONS)[number];
 export const CONFIDENCES = ["exact", "probable", "ambiguous", "unknown"] as const;
 export type Confidence = (typeof CONFIDENCES)[number];

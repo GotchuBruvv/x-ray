@@ -10,7 +10,7 @@ What's next, with the exact blocker or open question for each. Finished work is 
 5. **Live check of the OpenCode adapter.** Written against the 1.x and 2.x source. Needs a session on a model whose cost has been confirmed.
 
 ## To build
-6. **Browser integration, opt-in.** A user-installed extension limited to tabs the user enables, reporting visited addresses for AI sessions only. Never private windows, sign-in pages, form content or cookies.
+6. **Browser extension: store release.** It works when loaded by hand. Publishing to the Chrome Web Store needs a developer account and review, and it should be tried in Edge first.
 7. **More provider adapters.** Gemini CLI and Copilot, once their current documented events are verified. X-RAY cannot detect Copilot today.
 8. **Site names for connections.** Connections show who runs the network, not the site. Windows' DNS cache was empty on the test machine, so this probably needs ETW DNS events (after item 2).
 9. **Linux and macOS collectors.** Linux eBPF and macOS Endpoint Security, which needs Apple entitlements. They will not match the Windows collectors exactly.

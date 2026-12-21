@@ -24,7 +24,7 @@ Unknown raw provider payloads are never forwarded: map to these fields or drop.
   "project_id": "string | null",
   "resource": { "type": "file | directory | process | host | tool | command | session | artifact | repo | metric | none", "id": "string", "display": "string" },
   "operation": { "status": "attempted | observed | ok | error | reported", "bytes": 0, "exit_code": 0, "duration_ms": 0, "detail": "short redacted string" },
-  "evidence": { "classification": "provider-reported | os-observed | inferred | unavailable | fixture", "confidence": "exact | probable | ambiguous | unknown", "reason": "plain text" },
+  "evidence": { "classification": "provider-reported | os-observed | browser-observed | inferred | unavailable | fixture", "confidence": "exact | probable | ambiguous | unknown", "reason": "plain text" },
   "privacy": { "redacted": true, "content_retained": false },
   "links": { "parent_process_key": "string|null", "tool_use_id": "string|null", "pid": 0, "ppid": 0, "image": "exe name only", "remote_addr": "ip", "remote_port": 0, "local_port": 0, "path_from": "string|null" }
 }

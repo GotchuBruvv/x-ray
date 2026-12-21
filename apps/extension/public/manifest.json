@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "X-RAY",
+  "description": "Shows X-RAY on this computer which pages your AI opens, only in the tabs you switch on.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "120",
+  "incognito": "not_allowed",
+  "permissions": ["storage"],
+  "optional_permissions": ["tabs", "webNavigation"],
+  "host_permissions": ["http://127.0.0.1:47615/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "X-RAY", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "content_security_policy": { "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src http://127.0.0.1:47615; base-uri 'none'; form-action 'none'" }
+}
