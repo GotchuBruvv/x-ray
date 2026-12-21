@@ -277,8 +277,8 @@ describe.runIf(process.platform === "win32")("E2E 3: ProcessSampler real snapsho
       while (Date.now() < deadline) {
         await sleep(250);
       }
-      // If PowerShell cold-start is still finishing its first snapshot, give up to 4 more seconds
-      await waitFor(() => rawLines.length >= 1, 4000, 200);
+      // If PowerShell cold-start is still finishing its first snapshot, give up to 30 more seconds: hosted machines can be slow
+      await waitFor(() => rawLines.length >= 1, 30_000, 200);
 
       expect(sampler.status.state).toBe("limited");
       expect(rawLines.length).toBeGreaterThanOrEqual(1);
@@ -332,7 +332,7 @@ describe.runIf(process.platform === "win32")("E2E 3: ProcessSampler real snapsho
       sampler.stop();
     }
     expect(sampler.status.state).toBe("stopped");
-  }, 20_000);
+  }, 60_000);
 });
 
 const hasDotnet = process.platform === "win32" && existsSync(DOTNET_EXE);
