@@ -1,3 +1,4 @@
+import { Guide } from "./Guide";
 import { useEffect, useState } from "react";
 import type { Service } from "@xray/engine";
 import { api, hasBridge, type Connectors } from "../lib/api";
@@ -7,9 +8,10 @@ import { ProvidersTab } from "./hub/ProvidersTab";
 import { ProfilesTab } from "./hub/ProfilesTab";
 import { MarketTab } from "./hub/MarketTab";
 
-type ConnTab = "accounts" | "mcp" | "providers" | "profiles" | "marketplace";
+type ConnTab = "guide" | "accounts" | "mcp" | "providers" | "profiles" | "marketplace";
 const CONN_TABS: [ConnTab, string][] = [
   ["accounts", "Accounts"],
+  ["guide", "Guided setup"],
   ["mcp", "MCP servers"],
   ["providers", "AI providers"],
   ["profiles", "Browser profiles"],
@@ -39,6 +41,7 @@ function ConnFeedback({ tone, text, onDismiss }: { tone: FeedbackTone; text: str
 
 /** Connectors hub: Accounts, MCP servers, AI providers, Browser profiles, and Marketplace. */
 export function ConnectorsPage({ say, onTerminal }: { say: (m: string) => void; onTerminal: () => void }) {
+  const [enabled, setEnabled] = useState(false);
   const [tab, setTab] = useState<ConnTab>("accounts");
 
   const onTabKey = (e: React.KeyboardEvent, idx: number) => {
@@ -79,6 +82,10 @@ export function ConnectorsPage({ say, onTerminal }: { say: (m: string) => void; 
 
       <div id="conn-panel-accounts" role="tabpanel" aria-labelledby="conn-tab-accounts" hidden={tab !== "accounts"} className="hub-tabpanel">
         {tab === "accounts" && <AccountsTab say={say} onTerminal={onTerminal} />}
+      </div>
+      <div id="conn-panel-guide" role="tabpanel" aria-labelledby="conn-tab-guide" hidden={tab !== "guide"} className="hub-tabpanel">
+        {tab === "guide" && (hasBridge ? <Guide enabled={enabled} onChange={setEnabled} /> :
+          <p className="muted">Open the X-RAY desktop app to run guided setup with Hutch.</p>)}
       </div>
       <div id="conn-panel-mcp" role="tabpanel" aria-labelledby="conn-tab-mcp" hidden={tab !== "mcp"} className="hub-tabpanel">
         {tab === "mcp" && <McpTab say={say} />}
