@@ -24,6 +24,15 @@ const BOTS = [
   ['Work that repeats', 'Workflows and a schedule run while X-RAY is open. The library keeps every file they make.'],
 ];
 
+const HARNESS = [
+  ['Multi-agent', 'Claude Code, Codex and Antigravity work on one project side by side, up to 12 at once, and check each other’s work.'],
+  ['Multi-bot', 'As many bots as you like, each with its own model and memory. In a channel they share the work.'],
+  ['Multimodal', 'Type or speak, and add pictures and files.'],
+  ['The right account for each project', 'Every project builds with its own GitHub, Vercel, Cloudflare, Supabase or Hostinger account. Several projects build at the same time, and you never sign out of anything.'],
+  ['The right browser profile', 'Name the profile a build should use. Each linked one has a separate browser session with its own sign-ins, so work and personal stay apart.'],
+  ['Anonymous', 'No X-RAY account, no name, no tracking. The AI services you sign in to still know the account you have with them.'],
+];
+
 const BUILD = [
   ['Open a project', 'X-RAY finds what Claude Code, Codex, Antigravity or Gemini CLI already did there, even halfway through. Pick the sessions to carry on from, and switch between Visual map and IDE mode.'],
   ['Agree on the plan', 'One AI leads. It shows you its goals and tasks and waits. Edit items inline, shift goals and tasks either way, or switch on Work on its own and Yes mode (stops for passwords, codes, and CAPTCHAs).'],
@@ -61,7 +70,7 @@ const KEPT = ['Files read and changed', 'Programs and commands run', 'Addresses 
 const NEVER = ['What your files say', 'Your full prompts', 'Full web pages', 'Hidden model reasoning'];
 
 function Tag({ n, children }: { n: number; children: string }) {
-  return <p className="tag"><b>[ {String(n).padStart(2, '0')} / 07 ]</b> {children}</p>;
+  return <p className="tag"><b>[ {String(n).padStart(2, '0')} / 08 ]</b> {children}</p>;
 }
 
 function Header() {
@@ -110,10 +119,21 @@ function Bots() {
   );
 }
 
+function Harness() {
+  return (
+    <section id="harness" className="sec">
+      <Tag n={2}>Harness</Tag>
+      <h2>One harness, <span className="outline">all your AIs</span></h2>
+      <p className="lead">Made to be the best multimodal, multi-agent, multi-bot tool for efficient coding and automation. A state-of-the-art harness where each project works with its own accounts and browser profile, in parallel.</p>
+      <ul className="cells more">{HARNESS.map(([t, d], i) => <li key={t}><small>{String(i + 1).padStart(2, '0')}</small><strong>{t}</strong><p>{d}</p></li>)}</ul>
+    </section>
+  );
+}
+
 function Build() {
   return (
     <section id="build" className="sec">
-      <Tag n={2}>Build</Tag>
+      <Tag n={3}>Build</Tag>
       <h2>Work that <span className="outline">doesn’t stop</span></h2>
       <p className="lead">A visual workspace where several AIs build one project together. You set the goal and see everything. They pass the work on to each other until it is done.</p>
       <Relay />
@@ -129,7 +149,7 @@ function TheApp() {
   const s = SHOTS[on];
   return (
     <section id="app" className="sec">
-      <Tag n={3}>The app</Tag>
+      <Tag n={4}>The app</Tag>
       <h2>Seen for real</h2>
       <p className="lead">Three agents were given small tasks in one project at the same time. This is X-RAY playing back what it recorded, at 10× speed.</p>
       <div className="frame media">
@@ -170,11 +190,12 @@ export function App() {
         <Verbs />
         <Replay />
         <Bots />
+        <Harness />
         <Build />
         <TheApp />
 
         <section id="evidence" className="sec">
-          <Tag n={4}>Evidence</Tag>
+          <Tag n={5}>Evidence</Tag>
           <h2>How it <span className="outline">knows</span></h2>
           <p className="lead">Every line in the graph says how sure X-RAY is, and why.</p>
           <ol className="levels">
@@ -185,7 +206,7 @@ export function App() {
         </section>
 
         <section id="agents" className="sec">
-          <Tag n={5}>Agents</Tag>
+          <Tag n={6}>Agents</Tag>
           <h2>Who it watches</h2>
           <p className="lead">Some agents tell X-RAY what they do. For the rest, it watches what they do on your computer.</p>
           <ul className="cells">
@@ -197,7 +218,7 @@ export function App() {
         </section>
 
         <section id="privacy" className="sec">
-          <Tag n={6}>Privacy</Tag>
+          <Tag n={7}>Privacy</Tag>
           <h2>It stays <span className="outline">here</span></h2>
           <p className="lead">Live activity is shown on your computer and not saved. Your bots, chats and files are kept on it too, and nothing is sent to us. No account needed and no tracking. The AI you choose gets what you send it.</p>
           <div className="two">
@@ -208,7 +229,7 @@ export function App() {
         </section>
 
         <section id="download" className="sec last">
-          <Tag n={7}>Download</Tag>
+          <Tag n={8}>Download</Tag>
           <h2>Get it on <span className="outline">everything</span></h2>
           <p className="lead">The app runs on your computer. Your phone and your browser connect to it.</p>
           <Get />

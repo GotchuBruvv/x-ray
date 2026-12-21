@@ -55,7 +55,7 @@ export function Hero() {
   return (
     <section className="hero dots" ref={root} id="top">
       <dl className="strip">
-        <div><dt>X-RAY</dt><dd>A team of AI bots, and a map of what they do</dd></div>
+        <div><dt>X-RAY</dt><dd>The multimodal, multi-agent, multi-bot harness for coding and automation</dd></div>
         <div><dt>Works with</dt><dd>Claude Code · Codex · Antigravity</dd></div>
         <div><dt>Runs on</dt><dd>Windows · Mac (earlier version)</dd></div>
         <div><dt>Price</dt><dd>Free for noncommercial use</dd></div>

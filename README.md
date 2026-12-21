@@ -3,6 +3,7 @@
 <p align="center"><img src="docs/assets/banner.png" width="960" alt="X-RAY: every AI, one goal, one screen" /></p>
 
 <p align="center">
+  <b>The multimodal, multi-agent, multi-bot harness for coding and automation.</b><br/>
   A team of AI bots on your computer, and a workspace where Claude Code, Codex and Antigravity build your project together.<br/>
   When one runs out of its limit, the next carries on. X-RAY shows everything they touch, live, on one map.
 </p>
@@ -77,6 +78,10 @@ You need no account. An OpenBot account is only for what runs on OpenBot's serve
 **Or let it work on its own.** Switch on **Work on its own** or **Yes mode** (which auto-answers ordinary interactive prompts like folder trust and plan confirmation while still stopping for passwords, sign-ins, codes, CAPTCHAs, `sudo`, or delete prompts). An explicit opt-in **Full permissions** switch is available per build behind a confirmation dialog.
 
 **Visual map or IDE mode, always live.** A toggle in the workspace bar switches between **Visual map** and **IDE mode** (a VS Code-style project explorer, read-only file preview, and one-click **Open in VS Code**). The map shows live activity and never saves it. Panels and timelines are draggable and resizable, the sidebar collapses, and Home widgets are configurable.
+
+**The right account for each project, in parallel.** Every project builds with its own GitHub, Vercel, Cloudflare, Supabase or Hostinger account, and in the linked browser profile you name. Several projects can build at the same time, and you never sign out of anything.
+
+**No X-RAY account and no tracking.** X-RAY does not ask who you are. The AI services you sign in to still know the account you have with them.
 
 **Accounts, browser and Hutch.** Four pages of their own in **Connectors**: Accounts, Automatic setup, Browser profiles, Browser automation.
 - **Hutch by default:** Claude Code and Codex builds use [Hutch](https://github.com/AbuCTF/Hutch) as their default browser engine unless your goal names another tool such as Playwright. It installs automatically into X-RAY's own folder. Switch it off or on in **Settings → Live view, Hutch & folders**.
