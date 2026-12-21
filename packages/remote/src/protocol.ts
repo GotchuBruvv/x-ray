@@ -118,7 +118,13 @@ export class Channel {
     return message;
   }
 }
+export type Action = { t: "act"; id: string; build: string } & (
+  | { what: "pause" | "resume" | "stop"; agent?: never }
+  | { what: "handover"; agent: import("./builds").BuildAgent }
+);
+export type ActionResult = { ok: boolean; message: string };
 export type Request =
+  | Action
   | { t: "subscribe" | "ping" }
   | { t: "snapshot_request"; captureId?: string; live?: true }
   | { t: "replay_request"; from: number; to: number };
@@ -129,6 +135,8 @@ export type Status = {
 };
 export type Notice = { level: string; title: string; body: string };
 export type Reply =
+  | { t: "control"; allowed: boolean }
+  | ({ t: "acted"; id: string } & ActionResult)
   | ({ t: "builds" } & Builds)
   | { t: "hello"; device: string; version: 1; client: string }
   | { t: "events"; batch: XEvent[] }

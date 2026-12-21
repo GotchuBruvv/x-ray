@@ -2,7 +2,10 @@ import { redactString } from "@xray/schema";
 
 const states = ["todo", "doing", "done", "blocked"] as const;
 type Step = { text: string; state: typeof states[number]; who: string };
+export const agents = ["claude-code", "codex", "antigravity"] as const;
+export type BuildAgent = typeof agents[number];
 export type Build = {
+  agent?: BuildAgent; paused?: boolean; /** who may take over: only the helpers chosen for this build */ helpers?: BuildAgent[];
   id: string; title: string; project: string; running: boolean;
   now: string; share: number; goals: Step[]; tasks: Step[];
   asking: boolean; waitUntil: number | null; auto: boolean;
@@ -42,6 +45,7 @@ export function cleanBuilds(input: unknown): Builds {
     const folder = typeof x.project === "string" ? x.project.split(/[\\/]/).filter(Boolean).pop() : "";
     return [{
       id, title, project: line(folder, 120), running: x.running === true,
+      agent: agents.find(a => a === x.agent), paused: x.paused === true, helpers: agents.filter(a => Array.isArray(x.helpers) && x.helpers.includes(a) && a !== x.agent),
       now: line(x.now, 300), share: percent(x.share), goals: steps(x.goals), tasks: steps(x.tasks),
       asking: x.asking === true, waitUntil: x.waitUntil === -1 ? -1 : time(x.waitUntil), auto: x.auto === true,
     }];

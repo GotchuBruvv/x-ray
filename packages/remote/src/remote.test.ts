@@ -30,11 +30,12 @@ function phone(keys = keyPair()) {
   });
 }
 let getBuilds: (() => Builds) | undefined;
+const act = vi.fn(async () => ({ ok: true, message: "Build paused." }));
 beforeEach(async () => {
   getBuilds = undefined;
   vi.clearAllMocks();
   store = new MemoryTrustedDeviceStore();
-  server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, get builds() { return getBuilds; } });
+  server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, act, get builds() { return getBuilds; } });
   server.on("pairRequest", pair);
   await server.start();
   offer = parseOffer(server.createPairingOffer().qrPayload);
@@ -70,7 +71,8 @@ it("pairs only after matching approval, streams redacted data, snapshots and res
   await vi.waitFor(() => expect(received[0]?.t).toBe("hello"));
   client.send({ t: "subscribe" });
   client.send({ t: "snapshot_request", live: true });
-  await vi.waitFor(() => expect(received[1]?.t).toBe("snapshot"));
+  await vi.waitFor(() => expect(received[2]?.t).toBe("snapshot"));
+  expect(received[1]).toEqual({ t: "control", allowed: false });
   const event = makeEvent({
     kind: "file.write",
     source: "fixture",
@@ -87,13 +89,14 @@ it("pairs only after matching approval, streams redacted data, snapshots and res
   server.notify({ level: "info", title: "Done", body: "Task complete" });
   server.setStatus({ capture: "live", samples: [], collectors: [] });
   await vi.waitFor(() =>
-    expect(received[4]).toMatchObject({
+    expect(received[5]).toMatchObject({
       t: "events",
       batch: [{ event_id: event.event_id }],
     }),
   );
   expect(received.map((m) => m.t)).toEqual([
     "hello",
+    "control",
     "snapshot",
     "notification",
     "status",
@@ -175,6 +178,9 @@ it("persists trust and revocation across restarts", () => {
       expect(statSync(path).mode & 0o777).toBe(0o600);
     const reopened = new JsonTrustedDeviceStore(path);
     expect(reopened.list()).toEqual([device]);
+    expect(reopened.list()[0].control === true).toBe(false);
+    reopened.save({ ...device, control: true });
+    expect(new JsonTrustedDeviceStore(path).list()[0].control).toBe(true);
     reopened.revoke(device.pk);
     expect(new JsonTrustedDeviceStore(path).list()).toEqual([]);
   } finally {
@@ -209,6 +215,88 @@ it("pages a replay and limits it to the requested interval", async () => {
     events.slice(1, -1).map((e) => e.event_id),
   );
 });
+const pause = () => ({ t: "act", id: token(), build: "t1", what: "pause" } as const);
+async function pairedBuild() {
+  getBuilds = () => cleanBuilds({ builds: [{ id: "t1", title: "Lead", running: true }] });
+  await approve();
+  const replies: Reply[] = [];
+  client.onMessage = m => replies.push(m);
+  return { pk: encode(client.keys.publicKey), replies };
+}
+it("checks permission live, rejects unseen builds and ignores repeated actions", async () => {
+  const { pk, replies } = await pairedBuild();
+  const denied = pause();
+  client.send(denied);
+  await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: denied.id, ok: false }));
+  server.setControl(pk, true);
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true }));
+  const first = pause();
+  client.send(first);
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "acted", id: first.id, ok: true, message: "Build paused." }));
+  const now = Date.now();
+  vi.spyOn(Date, "now").mockReturnValue(now + 2000);
+  client.send(first);
+  const unknown = { ...pause(), build: "t2" };
+  client.send(unknown);
+  await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: unknown.id, ok: false, message: "Build unavailable." }));
+  server.setControl(pk, false);
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: false }));
+  const revoked = pause();
+  client.send(revoked);
+  await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: revoked.id, ok: false, message: "Control is off." }));
+  expect(act).toHaveBeenCalledTimes(1);
+});
+it("scopes handover permission to the paired key and the latest build list", async () => {
+  const { pk, replies } = await pairedBuild();
+  server.setControl(pk, true);
+  const handover = { ...pause(), what: "handover", agent: "codex" } as const;
+  client.send(handover);
+  await vi.waitFor(() => expect(act).toHaveBeenCalledWith(expect.objectContaining({ pk }), handover));
+  getBuilds = () => ({ builds: [], limits: [] });
+  server.publishBuilds();
+  await vi.waitFor(() => expect(replies.at(-1)?.t).toBe("builds"));
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2000);
+  client.send(pause());
+  await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ ok: false, message: "Build unavailable." }));
+  phone();
+  offer = server.createPairingOffer().offer;
+  const other = await pairedBuild();
+  client.send(pause());
+  await vi.waitFor(() => expect(other.replies.at(-1)).toMatchObject({ ok: false, message: "Control is off." }));
+  expect(act).toHaveBeenCalledTimes(1);
+});
+it("limits actions by phone across connections and a rolling minute", async () => {
+  const { pk } = await pairedBuild();
+  server.setControl(pk, true);
+  let now = Date.now();
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const attempt = () => new Promise<boolean>(resolve => {
+    client.onMessage = m => { if (m.t === "acted") resolve(m.ok); };
+    client.send(pause());
+  });
+  expect(await attempt()).toBe(true);
+  await connect();
+  expect(await attempt()).toBe(false);
+  for (let i = 1; i <= 10; i++) {
+    now += 1000;
+    expect(await attempt()).toBe(i < 10);
+  }
+  now += 50000;
+  expect(await attempt()).toBe(true);
+});
+it.each([
+  { t: "control", allowed: true }, { ...pause(), control: true },
+  { ...pause(), agent: "codex" }, { ...pause(), what: "handover" },
+  { ...pause(), what: "handover", agent: "other" },
+  { ...pause(), build: "t1x" }, { ...pause(), id: "bad" }, { ...pause(), what: "type" },
+])("disconnects on disallowed input %j", async bad => {
+  await pairedBuild();
+  const done = closed();
+  client.send(bad as never);
+  await done;
+  expect(store.list()[0].control).toBeFalsy();
+  expect(act).not.toHaveBeenCalled();
+});
 it("limits requests per connection", async () => {
   await approve();
   const done = closed();
@@ -224,7 +312,7 @@ it("sends current builds after hello, then clears them without a phone request",
     goals: [], tasks: [], notes: "private" };
   getBuilds = () => ({ builds: [build], limits: [] });
   server.once("pairRequest", ({ id }) => server.approve(id));
-  client.onMessage = m => messages.push(m);
+  client.onMessage = m => { if (m.t !== "control") messages.push(m); };
   client.connect(offer, offer.code);
   await vi.waitFor(() => expect(messages[1]?.t).toBe("builds"));
   expect(messages[0].t).toBe("hello");

@@ -70,7 +70,7 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
           <span className={"dot " + (enabled ? "live" : "")} />{enabled ? "On" : "Off"}
         </button>
       </div>
-      <div className="note">Watch your agents from your phone. It can only look, never control. You approve each phone, and everything is encrypted between your phone and this computer.</div>
+      <div className="note">Watch your agents from your phone. Build control is off until you allow it for that phone. The connection is encrypted.</div>
       {enabled && <label className="filter-row" style={{ position: "relative", padding: "10px 0 0", justifyContent: "flex-start", gap: 10 }}><input type="checkbox" className="sr-only" checked={away} disabled={busy} onChange={(e) => { const on = e.target.checked; void run(() => api.remoteAway(on)); }} /><span className={"check " + (away ? "on" : "")} aria-hidden="true" />Away from home too</label>}
       {enabled && <div className="note">{away ? "Phones can connect over the internet. The messages pass through X-RAY’s relay, which can’t read them and keeps none. Phones you paired before turning this on must be paired once more." : "Only on this Wi-Fi. Use it on a network you trust."}</div>}
       {enabled && <button className="btn small" disabled={busy || devices.length >= 5} onClick={() => run(async () => {
@@ -81,6 +81,13 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
       {(enabled || devices.length > 0) && <div className="note">Phones ({devices.length}/5)</div>}
       {devices.map(device => <div className="row" key={device.id}>
         <span>{device.deviceName} <span className="mono muted">{device.id.slice(0, 8)}</span></span>
+        <label className="filter-row phone-control"><input type="checkbox" className="sr-only" checked={device.control === true} disabled={busy} onChange={e => {
+          const allowed = e.currentTarget.checked;
+          run(async () => {
+            await api.remoteControl(device.id, allowed);
+            setDevices(await api.remoteDevices());
+          });
+        }} /><span className={"check " + (device.control ? "on" : "")} aria-hidden="true" />May control builds</label>
         <button className="btn small danger" disabled={busy} onClick={() => run(async () => {
           await api.remoteRevoke(device.id);
           setDevices(await api.remoteDevices());

@@ -30,6 +30,16 @@ showLocallyAsQR(qrPayload)
 
 The example assumes host-provided UI and data functions. Render the device name as untrusted text. Never log the QR, secret keys or events. Use link.broadcast(batch), link.setStatus({ collectors, capture, samples }) and link.notify({ level, title, body }) for updates. Send only explicitly shared, redacted fields, including in notifications, status, identifiers and paths. Use store.list() to populate device management, link.revoke(pk) to forget a phone and terminate its sockets, and await link.stop() when disabled. The default MemoryTrustedDeviceStore lasts for one server instance. JsonTrustedDeviceStore replaces a JSON array via an exclusive temporary file with mode 0600. Use one writer and a private parent directory with restrictive ACLs on Windows.
 
+## Phone control
+
+Each paired phone starts with view access only. Older trust files work the same way. Only the computer can save `control: true`. Under Phone, check **May control builds** and choose **Allow** for that phone.
+
+Anyone holding a stolen, still unlocked phone with control can pause, resume, stop or hand over a running build shown on it. Stopping interrupts workers and leaves file changes in place. A handover shares project context with another agent and keeps the build's existing permissions. A phone can only hand over to the helpers chosen for that build. It cannot start a new build, type, answer questions or grant permissions.
+
+Uncheck **May control builds** to block further actions immediately, even while connected. Choose **Revoke** to disconnect a lost phone and remove its access. Neither step undoes work already done.
+
+After hello and on permission changes the desktop sends `control` with boolean `allowed`. The phone sends `act` with a fresh 16-byte base64url `id`, a displayed `build` ID and `what` (pause, resume, stop or handover). Only handover takes an `agent` (claude-code, codex or antigravity). The desktop ignores recent duplicate IDs and limits each phone to one action per second and ten per minute. It replies with `acted`, the same `id`, boolean `ok` and a short `message`.
+
 ## Wire format
 
 Transport is text JSON on ws://host:port/xray. Binary values use unpadded base64url. The desktop and phone each own an X25519 TweetNaCl box keypair. The QR is xray://pair?h=HOST&p=PORT&k=DESKTOP_PUBLIC&c=CODE&e=EXPIRY. CODE is 16 random bytes and EXPIRY is Unix milliseconds, 120 seconds from issue. Issuing a new offer replaces the unused offer.

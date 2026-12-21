@@ -12,6 +12,8 @@ it("only exports build status, counting all items before clipping", () => {
   } as unknown as TermInfo;
   const data = phoneBuilds([{ ...term, plan: null }, term], []);
   expect(data.builds).toHaveLength(1);
+  const lead = { ...term, plan: { ...term.plan, lead: { agent: "codex" } } } as TermInfo;
+  expect(phoneBuilds([lead], [], new Set(["t1"])).builds[0]).toMatchObject({ paused: true, agent: "codex" });
   expect(data.builds[0]).toMatchObject({ project: "demo", running: true, asking: true, auto: true, share: 75 });
   expect(data.builds[0].goals).toHaveLength(60);
   expect(JSON.stringify(data)).not.toContain("private");

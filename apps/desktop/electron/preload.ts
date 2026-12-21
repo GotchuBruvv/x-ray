@@ -8,6 +8,12 @@ contextBridge.exposeInMainWorld("xray", {
   remoteOffer: () => invoke("xray:remoteOffer"),
   remoteDevices: () => invoke("xray:remoteDevices"),
   remoteRevoke: (id: string) => invoke("xray:remoteRevoke", id),
+  remoteControl: (id: string, allowed: boolean) => invoke("xray:remoteControl", id, allowed),
+  onPhoneAction: (fn: (body: string) => void) => {
+    const h = (_: unknown, body: string) => fn(body);
+    ipcRenderer.on("xray:phoneAction", h);
+    return () => ipcRenderer.removeListener("xray:phoneAction", h);
+  },
   browserEnable: (enabled: boolean) => invoke("xray:browserEnable", enabled),
   browserPair: () => invoke("xray:browserPair"),
   browserCancelPair: () => invoke("xray:browserCancelPair"),
