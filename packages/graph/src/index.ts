@@ -463,6 +463,36 @@ export function project(s: GraphState, f: Filters = {}): Projection {
     edges = [...merged.values()];
   }
 
+  // collapse repeated processes of the same image spawned by the same actor (e.g. 48× powershell.exe)
+  const procGroups = new Map<string, GNode[]>();
+  for (const n of nodes) if (n.type === "process") {
+    const parent = edges.find((e) => e.to === n.id && e.verb === "SPAWNS")?.from ?? "none";
+    const k = `procs:${parent}:${n.label.toLowerCase()}`;
+    if (!procGroups.has(k)) procGroups.set(k, []);
+    procGroups.get(k)!.push(n);
+  }
+  const premap = new Map<string, string>();
+  const groupNodes: GNode[] = [];
+  for (const [k, ps] of procGroups) {
+    if (ps.length <= 3 || f.expanded?.has(k)) continue;
+    const running = ps.filter((p) => p.status === "running").length;
+    const errors = ps.filter((p) => p.status === "error").length;
+    groupNodes.push({ id: k, type: "process", label: `${ps[0].label} ×${ps.length}`, sublabel: `${running} running${errors ? ` · ${errors} failed` : ""}`, provider: ps[0].provider, firstAt: Math.min(...ps.map((p) => p.firstAt)), lastAt: Math.max(...ps.map((p) => p.lastAt)), count: ps.reduce((a, b) => a + b.count, 0), status: running ? "running" : errors ? "error" : "ended", meta: { processes: ps.length, running, failed: errors }, children: ps.length });
+    for (const p of ps) premap.set(p.id, k);
+  }
+  if (premap.size) {
+    nodes = nodes.filter((n) => !premap.has(n.id)).concat(groupNodes);
+    const merged = new Map<string, GEdge>();
+    for (const e of edges) {
+      const from = premap.get(e.from) ?? e.from, to = premap.get(e.to) ?? e.to;
+      const id = `${from}|${e.verb}|${to}`;
+      const m = merged.get(id);
+      if (!m) merged.set(id, { ...e, id, from, to, evidence: [...e.evidence] });
+      else { m.count += e.count; m.firstAt = Math.min(m.firstAt, e.firstAt); m.lastAt = Math.max(m.lastAt, e.lastAt); m.evidence = m.evidence.concat(e.evidence).slice(-MAX_EVIDENCE); if (CONF_RANK[e.confidence] > CONF_RANK[m.confidence]) m.confidence = e.confidence; }
+    }
+    edges = [...merged.values()];
+  }
+
   if (q) {
     const match = new Set(nodes.filter((n) => n.label.toLowerCase().includes(q) || (n.sublabel ?? "").toLowerCase().includes(q)).map((n) => n.id));
     for (const e of edges) { if (match.has(e.to)) match.add(e.from); }

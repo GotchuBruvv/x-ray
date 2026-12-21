@@ -159,6 +159,7 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
     const n = state.nodes.get(sel.id);
     if (!n) {
       if (sel.id.startsWith("dir:")) return <DirInfo id={sel.id} state={state} />;
+      if (sel.id.startsWith("procs:")) return <ProcGroupInfo id={sel.id} state={state} />;
       return <Overview state={state} events={upTo} setSel={setSel} />;
     }
     const evs = upTo.filter((e) => eventTouches(e, state).includes(n.id));
@@ -229,6 +230,19 @@ function DirInfo({ id, state }: { id: string; state: GraphState }) {
       <div className="insp-head"><div className="kicker">directory (collapsed)</div><h2>{dir || "/"}</h2></div>
       <div className="insp-sec"><p className="muted">{files.length} files observed. Double-click the node in the graph to expand.</p>
         <div className="ev-list">{files.sort((a, b) => b.lastAt - a.lastAt).map((f) => <div key={f.id} className="ev-item"><span className="t">{f.count}×</span><span className="d">{f.label}</span></div>)}</div>
+      </div>
+    </div>
+  );
+}
+
+function ProcGroupInfo({ id, state }: { id: string; state: GraphState }) {
+  const [, parent, image] = id.match(/^procs:(.*):([^:]+)$/) ?? [];
+  const procs = [...state.edges.values()].filter((e) => e.from === parent && e.verb === "SPAWNS").map((e) => state.nodes.get(e.to)!).filter((n) => n && n.label.toLowerCase() === image);
+  return (
+    <div>
+      <div className="insp-head"><div className="kicker">process group (collapsed)</div><h2>{image} ×{procs.length}</h2><div className="mono muted">spawned by {state.nodes.get(parent)?.label ?? parent}</div></div>
+      <div className="insp-sec"><p className="muted">Double-click the node in the graph to expand into individual processes.</p>
+        <div className="ev-list">{procs.sort((a, b) => b.firstAt - a.firstAt).slice(0, 200).map((p) => <div key={p.id} className="ev-item"><span className="t">{t(p.firstAt)}</span><span className="d">pid {String(p.meta.pid ?? "?")} · {p.status}{p.meta.exit_code != null ? ` (exit ${p.meta.exit_code})` : ""}</span></div>)}</div>
       </div>
     </div>
   );

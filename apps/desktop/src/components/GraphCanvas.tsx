@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import type { Projection, LaidNode, GEdge } from "@xray/graph";
 import { nodeColor, agentColor, withAlpha } from "../lib/colors";
 
@@ -299,7 +299,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           if (d && !d.moved) { const h = hit(e.clientX, e.clientY); onSelect(h?.id ?? null, h?.kind ?? null); }
         }}
         onPointerLeave={() => { hover.current = null; setTip(null); }}
-        onDoubleClick={(e) => { const h = hit(e.clientX, e.clientY); if (h && h.id.startsWith("dir:")) onExpand?.(h.id); }}
+        onDoubleClick={(e) => { const h = hit(e.clientX, e.clientY); if (h && (h.id.startsWith("dir:") || h.id.startsWith("procs:"))) onExpand?.(h.id); }}
       />
       {tip && (
         <div style={{ position: "absolute", left: tip.x, top: tip.y, zIndex: 5, pointerEvents: "none", background: "var(--surface-2)", border: "1px solid var(--line-2)", borderRadius: 8, padding: "6px 9px", boxShadow: "0 8px 30px rgba(0,0,0,.4)", maxWidth: 360 }}>

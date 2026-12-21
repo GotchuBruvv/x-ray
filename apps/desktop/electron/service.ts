@@ -59,7 +59,7 @@ export class XRayService {
 
   private settingsPath() { return join(this.dataDir, "settings.json"); }
   loadSettings(): Settings {
-    try { return { ...DEFAULTS, ...JSON.parse(readFileSync(this.settingsPath(), "utf8")) }; } catch { return { ...DEFAULTS }; }
+    try { return { ...DEFAULTS, ...JSON.parse(readFileSync(this.settingsPath(), "utf8").replace(/^\uFEFF/, "")) }; } catch { return { ...DEFAULTS }; }
   }
   saveSettings(patch: Partial<Settings>) {
     this.settings = { ...this.settings, ...patch };
