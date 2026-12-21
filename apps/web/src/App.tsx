@@ -181,7 +181,7 @@ export function App() {
           <p className="lead">Live activity is shown on your computer and not saved. No account and no tracking. If you connect your phone over the internet, the messages are encrypted before they leave.</p>
           <div className="two">
             <div><h3>Shown</h3><ul>{KEPT.map((x) => <li key={x}>{x}</li>)}</ul></div>
-            <div><h3 className="outline">Never shown</h3><ul>{NEVER.map((x) => <li key={x}>{x}</li>)}</ul></div>
+            <div><h3 className="outline">Never collected</h3><ul>{NEVER.map((x) => <li key={x}>{x}</li>)}</ul></div>
           </div>
           <p className="fine">Passwords and keys it recognises are blanked out. It can miss unusual ones, so check a report before you share it. <a href={`${REPO}/blob/main/docs/PRIVACY.md`}>Full privacy notes</a></p>
         </section>

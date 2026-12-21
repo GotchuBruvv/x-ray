@@ -185,6 +185,14 @@ export default function App() {
 
   /** Imports, and recordings that older versions made. Live activity is never saved. */
   const saved = captures.filter((c) => c.event_count > 0), canSplit = split || saved.length > 0;
+  useEffect(() => { // a recording that was deleted or ran out must not stay open
+    const gone = (id: string) => recs.current.get(id)?.kind === "capture" && !saved.some((c) => c.id === id);
+    if (gone(primaryId)) { setPrimaryId("live"); setSel(null); }
+    if (gone(secondaryId)) { setSecondaryId(""); setSplit(false); setFocus("a"); setSel(null); }
+    else if (!secondaryId && !saved.length) setSplit(false);
+    for (const id of [...recs.current.keys()]) if (gone(id)) recs.current.delete(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [captures]);
   const capturing = app?.capture.state && app.capture.state !== "stopped";
   const [buildMode, setBuildMode] = useState<"visual" | "ide">(() => {
     try { return localStorage.getItem("build.mode") === "ide" ? "ide" : "visual"; } catch { return "visual"; }
@@ -296,7 +304,7 @@ export default function App() {
       ...(canSplit ? [{ id: "c-split", label: split ? "Close side by side" : "Show a saved recording side by side", hint: "Ctrl+\\", icon: "◫", run: () => setSplit(!split) }] : []),
       { id: "c-fit", label: "Fit the map to the window", hint: "F", icon: "⤢", run: () => setFitSignal((x) => x + 1) },
       ...TABS.map(([t, l], i) => ({ id: "tab-" + t, label: `Go to ${l}`, hint: i < 9 ? String(i + 1) : "", icon: "→", run: () => setTab(t) })),
-      ...captures.map((c) => ({ id: "cap-" + c.id, label: `Open saved recording: ${c.label}`, hint: `${c.event_count} events`, icon: "⏺", run: () => void loadCapture(c.id, "a") })),
+      ...saved.map((c) => ({ id: "cap-" + c.id, label: `Open saved recording: ${c.label}`, hint: `${c.event_count} events`, icon: "⏺", run: () => void loadCapture(c.id, "a") })),
     ];
     for (const n of s.nodes.values()) cmds.push({ id: "n-" + n.id, label: n.label, hint: `${n.type}${n.sublabel ? " · " + n.sublabel : ""}`, iconName: nodeIcon(n), icon: "·", run: () => { setTab("graph"); setSel({ kind: "node", id: n.id }); setTimeout(() => zoomTo(n.id), 60); } });
     return cmds;

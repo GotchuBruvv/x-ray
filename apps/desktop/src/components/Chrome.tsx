@@ -34,7 +34,7 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
       <div className="setup-card">
         <Logo size={34} />
         <h1>Set up X-RAY</h1>
-        <p className="lede">X-RAY shows the files, programs and websites your AI agents use, live and only on this computer. It watches nothing until you press Show live, and does not save what it sees.</p>
+        <p className="lede">X-RAY shows the files, programs and websites your AI agents use, live and only on this computer. It starts when you press Show live or start a build, and does not save what it sees.</p>
         <div className="step">
           <div className="n">1</div>
           <div>

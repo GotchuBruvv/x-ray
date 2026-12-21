@@ -19,13 +19,12 @@ flowchart LR
   Map -.-> C
   C --> V
   N --> B[Ingestor batches]
-  B -.-> DB[(SQLite)]
+  Import[Imported files] --> DB[(SQLite)]
   B -.-> G[Graph reducer]
-  DB -. replay .-> G
+  DB -. open a saved entry .-> G
   G -.-> IPC[Planned IPC batches]
   IPC -.-> R[Planned desktop renderer]
-  DB -. snapshot .-> Link[Remote link]
-  B -. live .-> Link
+  B -. live and recent events .-> Link[Remote link]
   Link --> Mobile[Expo mobile client]
 ```
 

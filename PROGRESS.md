@@ -68,3 +68,7 @@ U2 and U3 added connector icons, one-step phone pairing, trusted reconnect, star
 The earlier guided setup only opened sign-in pages, and failed on every run after the first because Hutch creates a profile only once. Claude rebuilt it: X-RAY finds tokens on the computer, and makes missing ones in Hutch's Chrome with a model that proposes one checked step at a time. X-RAY takes, checks and stores the token itself. Codes from the owner's Gmail are read only when switched on. Tried from end to end with real Chrome and Claude on a local practice site; on the five real services only the signed-out pages were checked, because making a token needs the owner's sign-in.
 
 The dashboard was measured on every page from 800 to 1700 pixels: menu icons, one page width, no cut-off controls, Home order and menu choices. Antigravity and Codex reviewed the work in four rounds; all findings were fixed. 321 tests pass, 3 skipped.
+
+### Live only, 2026-12-22
+
+The owner asked to remove the recording mode and just show live. The Record switch, its setup question and every path that wrote live events to the database are gone. Recordings from older versions still open from Home until they expire or are deleted, and imports always get their own entry. In a test profile the live view showed 106 events and wrote none; an older profile kept its 192 events unchanged. The MCP server reads the database, so it no longer sees new activity. The browser extension's end-to-end test could not run, because the installed X-RAY holds its fixed port. Not released yet.

@@ -67,7 +67,7 @@ export function Home({ app, saved, live, terms, widgets, order, onToggleWidget, 
   const liveBuilds = terms.filter((t) => t.exit === null && t.agent);
   const showSaved = widgets.recordings && saved.length > 0; // nothing new is saved, so there is no empty list to show
   const visibleBottom = Number(showSaved) + Number(widgets.watching);
-  const anyVisible = Object.values(widgets).some(Boolean);
+  const anyVisible = showSaved || Object.entries(widgets).some(([k, on]) => on && k !== "recordings");
   const statusLabel = live ? "Live" : "Idle";
 
   useEffect(() => {

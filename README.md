@@ -195,7 +195,7 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 <kbd><img src="docs/assets/brand/lmstudio.png" width="16" height="16" alt="" align="center"> LM Studio · OS-level</kbd>
 </p>
 
-"Verified live" means a real session was recorded with this build (see [`scripts/live-demo.ps1`](scripts/live-demo.ps1)). The OS-level entries are detected by executable identity and haven't been verified live yet.
+"Verified live" means a real session was watched with this build (see [`scripts/live-demo.ps1`](scripts/live-demo.ps1)). The OS-level entries are detected by executable identity and haven't been verified live yet.
 
 ## Quick start
 
@@ -213,16 +213,16 @@ pnpm --filter @xray/desktop build
 pnpm --filter @xray/desktop start
 ```
 
-On first launch, choose your project folders and the AI clients to observe, or click **Explore the demo first**. That opens the synthetic recording, labelled as such.
+On first launch, choose your project folders and the AI clients to observe, or click **Explore the demo first**. That opens made-up activity, labelled as such.
 
 <details>
-<summary><b>Record three agents at once (reproducible live demo)</b></summary>
+<summary><b>Watch three agents at once (reproducible live demo)</b></summary>
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/live-demo.ps1
 ```
 
-The script creates a throwaway project. It launches X-RAY with an isolated profile and capture on, and installs the observer-only Claude Code hook **in that project only**. It then runs Claude Code, Codex (through the X-RAY wrapper) and Antigravity simultaneously on three small real tasks. You need `claude`, `codex` and `agy` on your PATH and signed in. It uses your subscriptions for three small tasks.
+The script creates a throwaway project. It launches X-RAY with an isolated profile and the live view on, and installs the observer-only Claude Code hook **in that project only**. It then runs Claude Code, Codex (through the X-RAY wrapper) and Antigravity simultaneously on three small real tasks. You need `claude`, `codex` and `agy` on your PATH and signed in. It uses your subscriptions for three small tasks.
 </details>
 
 <details>

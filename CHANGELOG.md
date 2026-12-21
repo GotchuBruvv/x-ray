@@ -7,6 +7,8 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 - **X-RAY only shows live activity.** The "Live only / Record" switch is gone, and what the live view sees is never written to disk. The timeline still lets you look back while X-RAY is open.
 - Recordings made by older versions stay on Home, under "Saved recordings", until their time runs out or you delete them in Settings. "Side by side" appears only when there is one to show.
 - Imported files always get their own entry on Home, also while the live view is on.
+- Saved entries expire by the day they were saved. An import of older work used to vanish at the next start, and the size limit could delete newer entries first.
+- A recording that is deleted also closes on the map.
 - First setup no longer asks how long to keep recordings.
 - The MCP server reads the saved database, so it now finds only imports and older recordings, not live activity.
 

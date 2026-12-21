@@ -121,14 +121,15 @@ export class EventStore {
     return Number((this.db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n);
   }
 
-  /** Retention: delete events older than maxAgeDays, then oldest until under maxBytes (approx by json length). */
+  /** Retention: delete events saved more than maxAgeDays ago, then the first saved until under maxBytes (approx by json length).
+   *  It goes by when an event was saved, because an import can describe work that is much older. */
   applyRetention(maxAgeDays = 7, maxBytes = 500 * 1024 * 1024): number {
     const cutoff = new Date(Date.now() - maxAgeDays * 86400_000).toISOString();
-    let removed = Number(this.db.prepare("DELETE FROM events WHERE occurred_at < ?").run(cutoff).changes);
+    let removed = Number(this.db.prepare("DELETE FROM events WHERE captured_at < ?").run(cutoff).changes);
     const size = Number((this.db.prepare("SELECT COALESCE(SUM(LENGTH(json)),0) AS s FROM events").get() as { s: number }).s);
     if (size > maxBytes) {
       const excess = size - maxBytes;
-      const rows = this.db.prepare("SELECT seq, LENGTH(json) AS l FROM events ORDER BY occurred_at, seq").iterate() as Iterable<{ seq: number; l: number }>;
+      const rows = this.db.prepare("SELECT seq, LENGTH(json) AS l FROM events ORDER BY seq").iterate() as Iterable<{ seq: number; l: number }>;
       let acc = 0, lastSeq = -1;
       for (const r of rows) { acc += r.l; lastSeq = r.seq; if (acc >= excess) break; }
       if (lastSeq >= 0) removed += Number(this.db.prepare("DELETE FROM events WHERE seq <= ?").run(lastSeq).changes);
