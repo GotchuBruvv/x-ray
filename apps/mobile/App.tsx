@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import {
+  ActivityIndicator,
+  Pressable,
   View,
   Text,
   ScrollView,
@@ -22,9 +24,31 @@ import {
 } from "@xray/remote/protocol";
 import { compareEvents } from "@xray/graph";
 import type { XEvent } from "@xray/schema";
-import { Monitor, s, Button, blue, muted } from "./views";
+import {
+  Monitor,
+  Logo,
+  Badge,
+  Banner,
+  Button,
+  s,
+  bg,
+  blue,
+  antigravity,
+  muted,
+  faint,
+  white,
+} from "./views";
 
 type Saved = { target: Target; secret: string };
+type ConnState =
+  | "restoring"
+  | "offline"
+  | "connecting"
+  | "awaiting_approval"
+  | "connected"
+  | "error";
+type NoticeBanner = { tone: "info" | "warn" | "error"; title: string; body?: string };
+
 const storage = "xray.phone.v1",
   native = Platform.OS !== "web";
 const tabs = [
@@ -35,7 +59,8 @@ const tabs = [
   "Hardware",
   "Alerts",
   "Settings",
-];
+] as const;
+
 function localAddress(host: string) {
   const parts = host.split(".");
   if (
@@ -52,64 +77,140 @@ function localAddress(host: string) {
     (a === 169 && b === 254)
   );
 }
+
+function isValidSaved(value: unknown): value is Saved {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Partial<Saved>;
+  const t = v.target;
+  return Boolean(
+    t &&
+      typeof t.host === "string" &&
+      typeof t.port === "number" &&
+      t.port > 0 &&
+      t.port <= 65535 &&
+      typeof t.pk === "string" &&
+      typeof v.secret === "string",
+  );
+}
+
 export default function App() {
   const [saved, save] = useState<Saved>(),
+    [desktopName, setDesktopName] = useState(""),
     [link, input] = useState(""),
     [scan, camera] = useState(false);
   const [permission, ask] = useCameraPermissions();
-  const [message, info] = useState(""),
-    [online, connected] = useState(false),
-    [fp, compare] = useState("");
-  const [tab, select] = useState("Live"),
+  const [notice, setNotice] = useState<NoticeBanner | null>(null),
+    [connState, setConnState] = useState<ConnState>(
+      native ? "restoring" : "offline",
+    ),
+    [loadingSnapshot, setLoadingSnapshot] = useState(false),
+    [fp, compare] = useState(""),
+    [confirmUnpair, setConfirmUnpair] = useState(false);
+  const [tab, select] = useState<(typeof tabs)[number]>("Live"),
     [events, update] = useState<XEvent[]>([]),
     [frozen, freeze] = useState<XEvent[]>([]);
   const [alerts, notify] = useState<Notice[]>([]),
     [status, setStatus] = useState<Status>();
   const current = useRef<RemoteClient | null>(null);
-  function stop() {
+  const scanLock = useRef(false);
+
+  const online = connState === "connected";
+  const busy =
+    connState === "restoring" ||
+    connState === "connecting" ||
+    connState === "awaiting_approval";
+
+  function stop(nextState: ConnState = "offline") {
     const c = current.current;
     current.current = null;
     c?.close();
-    connected(false);
+    setConnState(nextState);
+    setLoadingSnapshot(false);
     compare("");
-    info("");
+    setNotice(null);
     camera(false);
+    scanLock.current = false;
   }
+
   function connect(data: Saved, code?: string) {
-    stop();
+    stop("connecting");
     if (!localAddress(data.target.host)) {
-      info("Use the private IPv4 address of your desktop.");
+      setConnState("error");
+      setNotice({
+        tone: "error",
+        title: "INVALID ADDRESS",
+        body: "Use the private IPv4 address of your desktop on the same LAN.",
+      });
       return;
     }
-    const c = (current.current = new RemoteClient(
-      keyPair.fromSecretKey(decode(data.secret, 32)),
-    ));
-    info("Connecting…");
+    let client: RemoteClient;
+    try {
+      client = new RemoteClient(
+        keyPair.fromSecretKey(decode(data.secret, 32)),
+      );
+    } catch {
+      setConnState("error");
+      setNotice({
+        tone: "error",
+        title: "INVALID KEY MATERIAL",
+        body: "Stored device key could not be decoded. Unpair and scan a fresh QR code.",
+      });
+      return;
+    }
+    current.current = client;
+    setNotice(
+      code
+        ? null
+        : {
+            tone: "info",
+            title: "CONNECTING",
+            body: `Reaching ${data.target.host}:${data.target.port} over your local network…`,
+          },
+    );
     let pages: XEvent[] = [];
     let incoming: XEvent[] | undefined = [];
-    c.onClose = () => {
-      if (current.current === c) {
-        stop();
-        info("Disconnected. Check desktop approval and LAN access.");
+    client.onClose = () => {
+      if (current.current === client) {
+        current.current = null;
+        setConnState("offline");
+        setLoadingSnapshot(false);
+        compare("");
+        camera(false);
+        scanLock.current = false;
+        setNotice({
+          tone: "error",
+          title: code ? "PAIRING DISCONNECTED" : "DISCONNECTED",
+          body: code
+            ? "Pairing was rejected, expired, or blocked on the LAN. Generate a new code on desktop."
+            : "Connection closed. Verify X-RAY Desktop is running, this phone is still approved, and both devices share a network.",
+        });
       }
     };
-    c.onMessage = (m) => {
-      if (current.current !== c) return;
+    client.onMessage = (m) => {
+      if (current.current !== client) return;
       switch (m.t) {
         case "hello":
-          if (code && native)
+          if (code && native) {
             Secure.setItemAsync(storage, JSON.stringify(data), {
               keychainAccessible: Secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
             }).catch(() =>
-              info("Could not save keys. This session is temporary."),
+              setNotice({
+                tone: "warn",
+                title: "TEMPORARY SESSION",
+                body: "Could not save pairing keys in secure storage. You will need to pair again next time.",
+              }),
             );
+          }
           save(data);
-          connected(true);
+          setDesktopName(m.device || "Desktop");
+          setConnState("connected");
+          setLoadingSnapshot(true);
           compare("");
-          info("");
+          setConfirmUnpair(false);
+          setNotice(null);
           select("Live");
-          c.send({ t: "subscribe" });
-          c.send({ t: "snapshot_request", live: true });
+          client.send({ t: "subscribe" });
+          client.send({ t: "snapshot_request", live: true });
           break;
         case "snapshot":
           pages.push(...m.events);
@@ -128,6 +229,7 @@ export default function App() {
             );
             incoming = undefined;
             pages = [];
+            setLoadingSnapshot(false);
           }
           break;
         case "events":
@@ -150,49 +252,111 @@ export default function App() {
           break;
         case "status":
           setStatus(m);
+          break;
       }
     };
-    const digits = c.connect(data.target, code, Platform.OS + " phone");
-    if (code) {
-      compare(digits);
-      info("Compare these digits on your desktop before approving.");
+    try {
+      const digits = client.connect(
+        data.target,
+        code,
+        Platform.OS + " phone",
+      );
+      if (code) {
+        compare(digits);
+        setConnState("awaiting_approval");
+        setNotice({
+          tone: "warn",
+          title: "WAITING FOR DESKTOP APPROVAL",
+          body: "Confirm all six digits match your desktop screen before approving.",
+        });
+      }
+    } catch {
+      current.current = null;
+      setConnState("error");
+      setNotice({
+        tone: "error",
+        title: "CONNECTION FAILED",
+        body: "Could not open the local WebSocket. Check the address, firewall, and desktop Remote setting.",
+      });
     }
   }
+
   useEffect(() => {
     let active = true;
-    if (native)
+    if (native) {
       Secure.getItemAsync(storage)
         .then((value) => {
-          if (active && value && !current.current) {
-            const restored: Saved = JSON.parse(value);
-            save(restored);
-            connect(restored);
+          if (!active || current.current) return;
+          if (!value) {
+            setConnState("offline");
+            return;
           }
+          const restored: unknown = JSON.parse(value);
+          if (!isValidSaved(restored)) {
+            setConnState("error");
+            setNotice({
+              tone: "error",
+              title: "SAVED PAIRING INVALID",
+              body: "Stored credentials could not be read. Pair again with a fresh QR code.",
+            });
+            return;
+          }
+          save(restored);
+          connect(restored);
         })
-        .catch(() => info("Unable to read saved pairing."));
+        .catch(() => {
+          if (!active) return;
+          setConnState("error");
+          setNotice({
+            tone: "error",
+            title: "STORAGE ERROR",
+            body: "Unable to read saved pairing from secure storage.",
+          });
+        });
+    }
     return () => {
       active = false;
       current.current?.close();
       current.current = null;
     };
   }, []);
+
   function pair(raw: string) {
-    if (current.current) return;
+    if (current.current || scanLock.current) return;
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setNotice({
+        tone: "warn",
+        title: "PASTE A PAIRING LINK",
+        body: "Copy the xray://pair?… link shown in X-RAY Desktop or scan its QR code.",
+      });
+      return;
+    }
+    scanLock.current = true;
     camera(false);
     try {
-      const { host, port, pk, code } = parseOffer(raw);
+      const { host, port, pk, code } = parseOffer(trimmed);
       input("");
       connect(
         { target: { host, port, pk }, secret: encode(keyPair().secretKey) },
         code,
       );
     } catch {
-      stop();
-      info("Could not pair. Use a fresh X-RAY link.");
+      stop("error");
+      setNotice({
+        tone: "error",
+        title: "INVALID OR EXPIRED LINK",
+        body: "Pairing links expire after two minutes. Generate a fresh QR code in X-RAY Desktop.",
+      });
+    } finally {
+      scanLock.current = false;
     }
   }
+
   async function forget() {
-    stop();
+    stop("offline");
+    setConfirmUnpair(false);
+    setDesktopName("");
     update([]);
     freeze([]);
     notify([]);
@@ -202,148 +366,369 @@ export default function App() {
       save(undefined);
       select("Live");
     } catch {
-      info("Key removal failed. Please retry.");
+      setConnState("error");
+      setNotice({
+        tone: "error",
+        title: "KEY REMOVAL FAILED",
+        body: "Could not remove saved keys from secure storage. Please retry.",
+      });
     }
   }
+
+  const statusBadge: {
+    label: string;
+    tone: "live" | "warn" | "error" | "muted" | "pairing";
+  } =
+    connState === "connected"
+      ? { label: "LIVE", tone: "live" }
+      : connState === "awaiting_approval"
+        ? { label: "PAIRING", tone: "pairing" }
+        : connState === "connecting"
+          ? { label: "CONNECTING", tone: "warn" }
+          : connState === "restoring"
+            ? { label: "LOADING", tone: "muted" }
+            : connState === "error"
+              ? { label: "ERROR", tone: "error" }
+              : { label: "OFFLINE", tone: "muted" };
+
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#07080B" }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
         <StatusBar barStyle="light-content" />
-        <View style={{ padding: 20, gap: 18 }}>
-          <View style={[s.row, { justifyContent: "space-between" }]}>
-            <Text
-              style={[
-                s.mono,
-                { color: blue, letterSpacing: 3, fontWeight: "700" },
-              ]}
-            >
-              X-RAY / MOBILE
-            </Text>
-            <Text style={[s.mono, { color: online ? blue : muted }]}>
-              ● {online ? "CONNECTED" : "OFFLINE"}
-            </Text>
-          </View>
-          <Text style={s.title}>{saved ? tab : "Pair desktop"}</Text>
-          {saved && (
-            <View style={s.row}>
-              {tabs.map((t) => (
-                <Button
-                  key={t}
-                  active={t === tab}
-                  label={t}
-                  action={() => {
-                    if (t === "Replay") freeze(events);
-                    select(t);
-                  }}
-                />
-              ))}
+        <View
+          style={{
+            paddingHorizontal: 18,
+            paddingTop: 14,
+            paddingBottom: 12,
+            gap: 12,
+            borderBottomWidth: 1,
+            borderBottomColor: "rgba(255,255,255,0.08)",
+          }}
+        >
+          <View style={s.rowBetween}>
+            <View style={[s.row, { gap: 8 }]}>
+              <Logo size={20} />
+              <Text
+                style={[
+                  s.mono,
+                  {
+                    color: white,
+                    letterSpacing: 2.2,
+                    fontWeight: "700",
+                    fontSize: 12,
+                  },
+                ]}
+              >
+                X-RAY
+              </Text>
+              <Text style={[s.mono, { color: faint, fontSize: 10 }]}>
+                MOBILE · READ-ONLY
+              </Text>
             </View>
+            <Badge
+              label={statusBadge.label}
+              tone={statusBadge.tone}
+              dot
+              accessibilityLabel={`Connection status: ${statusBadge.label}`}
+            />
+          </View>
+          <Text accessibilityRole="header" style={s.title}>
+            {saved ? tab : "Pair desktop"}
+          </Text>
+          {saved && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              accessibilityRole="tablist"
+              contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
+            >
+              {tabs.map((t) => {
+                const active = t === tab;
+                const badgeCount = t === "Alerts" ? alerts.length : 0;
+                return (
+                  <Pressable
+                    key={t}
+                    accessibilityRole="tab"
+                    accessibilityLabel={
+                      badgeCount ? `${t}, ${badgeCount} alerts` : t
+                    }
+                    accessibilityState={{ selected: active }}
+                    onPress={() => {
+                      if (t === "Replay") freeze(events);
+                      if (t !== "Settings") setConfirmUnpair(false);
+                      select(t);
+                    }}
+                    style={({ pressed }) => [
+                      s.tab,
+                      active && s.tabActive,
+                      pressed && { opacity: 0.7 },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: active ? "600" : "500",
+                        color: active ? white : muted,
+                      }}
+                    >
+                      {badgeCount ? `${t} (${badgeCount})` : t}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           )}
         </View>
         <ScrollView
-          key={tab}
+          key={saved ? tab : "pair"}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
-            paddingHorizontal: 20,
+            paddingHorizontal: 18,
+            paddingTop: 14,
             paddingBottom: 48,
             gap: 12,
           }}
         >
-          {!!message && <Text style={s.body}>{message}</Text>}
-          {!saved ? (
+          {notice && (
+            <Banner
+              tone={notice.tone}
+              title={notice.title}
+              body={notice.body}
+              busy={connState === "connecting" || connState === "awaiting_approval"}
+              actionLabel={
+                connState === "connecting" ? "Cancel" : "Dismiss"
+              }
+              onAction={() => {
+                if (connState === "connecting") stop("offline");
+                else setNotice(null);
+              }}
+            />
+          )}
+
+          {connState === "restoring" && !saved ? (
+            <View
+              accessible
+              accessibilityRole="progressbar"
+              accessibilityLabel="Restoring saved pairing"
+              style={[
+                s.card,
+                { alignItems: "center", paddingVertical: 32, gap: 10 },
+              ]}
+            >
+              <ActivityIndicator color={blue} />
+              <Text style={s.mono}>Checking saved desktop pairing…</Text>
+            </View>
+          ) : !saved ? (
             <View style={s.card}>
               {fp ? (
-                <>
-                  <Text style={[s.title, { letterSpacing: 6, color: blue }]}>
+                <View style={{ alignItems: "center", gap: 14, paddingVertical: 8 }}>
+                  <Text style={s.kicker}>02 / COMPARE VERIFICATION CODE</Text>
+                  <Text
+                    accessible
+                    accessibilityRole="text"
+                    accessibilityLiveRegion="polite"
+                    accessibilityLabel={`Verification code ${fp.split("").join(" ")}`}
+                    style={[
+                      s.title,
+                      {
+                        fontSize: 38,
+                        letterSpacing: 8,
+                        color: antigravity,
+                        fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+                      },
+                    ]}
+                  >
                     {fp}
                   </Text>
-                  <Button label="Cancel" action={stop} />
-                </>
+                  <Text style={[s.bodyMuted, { textAlign: "center" }]}>
+                    Approve on X-RAY Desktop only if all six digits match. Reject
+                    if anything differs.
+                  </Text>
+                  <Button
+                    label="Cancel pairing"
+                    danger
+                    action={() => stop("offline")}
+                  />
+                </View>
               ) : (
                 <>
-                  <Text style={s.mono}>01 / LOCAL NETWORK</Text>
-                  <Text style={s.body}>
-                    No desktop paired. Enable Remote in X-RAY on the same Wi-Fi,
-                    then scan its code or paste the pairing link.
+                  <Text style={s.kicker}>01 / LOCAL NETWORK PAIRING</Text>
+                  <Text style={s.bodyMuted}>
+                    No desktop paired yet. Enable Remote companion in X-RAY
+                    Desktop on the same trusted Wi-Fi, then scan its QR code or
+                    paste the pairing link.
                   </Text>
                   {scan && permission?.granted ? (
-                    <>
-                      <CameraView
-                        style={{ height: 300 }}
-                        barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-                        onBarcodeScanned={(e) => pair(e.data)}
-                      />
+                    <View style={{ gap: 10 }}>
+                      <View
+                        style={{
+                          borderRadius: 12,
+                          overflow: "hidden",
+                          borderWidth: 1,
+                          borderColor: "rgba(255,255,255,0.14)",
+                        }}
+                      >
+                        <CameraView
+                          style={{ height: 280 }}
+                          barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+                          onBarcodeScanned={(e) => pair(e.data)}
+                        />
+                      </View>
                       <Button
                         label="Cancel scan"
                         action={() => camera(false)}
                       />
-                    </>
+                    </View>
                   ) : (
                     <>
                       <Button
                         active
                         label="Scan QR code"
+                        accessibilityHint="Opens the camera to scan your desktop pairing QR code"
                         action={async () => {
-                          if (permission?.granted || (await ask()).granted)
+                          if (permission?.granted || (await ask()).granted) {
+                            setNotice(null);
                             camera(true);
-                          else info("Allow camera access or paste the link.");
+                          } else {
+                            setNotice({
+                              tone: "warn",
+                              title: "CAMERA PERMISSION DENIED",
+                              body: "Allow camera access in system settings or paste the pairing link below.",
+                            });
+                          }
                         }}
                       />
+                      <Text style={[s.kicker, { marginTop: 4 }]}>
+                        OR PASTE PAIRING LINK
+                      </Text>
                       <TextInput
                         accessibilityLabel="Pairing link"
+                        accessibilityHint="Paste an xray pair link copied from X-RAY Desktop"
                         autoCorrect={false}
                         autoCapitalize="none"
+                        returnKeyType="go"
+                        onSubmitEditing={() => pair(link)}
                         secureTextEntry
-                        style={[s.card, s.body]}
-                        placeholderTextColor={muted}
+                        style={s.input}
+                        placeholderTextColor={faint}
                         placeholder="xray://pair?…"
                         value={link}
                         onChangeText={input}
                       />
                       <Button
                         label="Pair with link"
+                        disabled={!link.trim()}
                         action={() => pair(link)}
                       />
                     </>
                   )}
-                  {!native && (
+                  <View
+                    style={{
+                      borderTopWidth: 1,
+                      borderTopColor: "rgba(255,255,255,0.08)",
+                      paddingTop: 10,
+                      gap: 4,
+                    }}
+                  >
                     <Text style={s.mono}>
-                      Web preview · keys last only for this session.
+                      End-to-end encrypted · Read-only · No cloud relay
                     </Text>
-                  )}
+                    {!native && (
+                      <Text style={[s.mono, { color: blue }]}>
+                        Web preview · keys last only for this browser session.
+                      </Text>
+                    )}
+                  </View>
                 </>
               )}
             </View>
           ) : (
             <>
-              {!online && (
+              {!online && !busy && (
                 <Button
                   active
-                  label="Reconnect"
+                  label="Reconnect to desktop"
+                  accessibilityHint="Attempts to resume the encrypted link to your paired desktop"
                   action={() => connect(saved)}
                 />
               )}
               {tab === "Settings" ? (
-                <View style={s.card}>
-                  <Text style={s.mono}>
-                    {saved.target.host} · {saved.target.port}
-                  </Text>
-                  <Text style={s.body}>
-                    Read-only · Nothing leaves your LAN. The desktop decides
-                    what is shared.
-                  </Text>
-                  <Text style={s.mono}>
-                    Unpair removes local keys. Revoke this phone on the desktop
-                    too.
-                  </Text>
-                  <Button label="Unpair" action={forget} />
-                </View>
+                <>
+                  <View style={s.card}>
+                    <Text style={s.kicker}>PAIRED DESKTOP</Text>
+                    <Text style={s.subtitle}>
+                      {desktopName || "X-RAY Desktop"}
+                    </Text>
+                    <Text style={s.mono}>
+                      {saved.target.host}:{saved.target.port}
+                    </Text>
+                    <Text style={[s.mono, { color: faint }]}>
+                      KEY {saved.target.pk.slice(0, 12)}…
+                    </Text>
+                  </View>
+                  <View style={s.statGrid}>
+                    <View style={s.statBox}>
+                      <Text style={s.statLabel}>Events</Text>
+                      <Text style={s.statVal}>{events.length}</Text>
+                    </View>
+                    <View style={s.statBox}>
+                      <Text style={s.statLabel}>Alerts</Text>
+                      <Text style={s.statVal}>{alerts.length}</Text>
+                    </View>
+                    <View style={s.statBox}>
+                      <Text style={s.statLabel}>Cap</Text>
+                      <Text style={s.statVal}>5,000</Text>
+                    </View>
+                  </View>
+                  <View style={s.card}>
+                    <Text style={s.kicker}>PRIVACY & LIMITS</Text>
+                    <Text style={s.bodyMuted}>
+                      Read-only companion. Nothing leaves your local network,
+                      and this app cannot modify files or send commands. The
+                      desktop decides what redacted metadata is shared.
+                    </Text>
+                    {!native && (
+                      <Text style={[s.mono, { color: blue }]}>
+                        Web preview · credentials are not persisted after reload.
+                      </Text>
+                    )}
+                  </View>
+                  <View style={s.card}>
+                    <Text style={s.kicker}>UNPAIR DEVICE</Text>
+                    <Text style={s.mono}>
+                      Unpairing deletes local keys on this device. Also revoke
+                      this phone in X-RAY Desktop settings.
+                    </Text>
+                    {confirmUnpair ? (
+                      <View style={s.row}>
+                        <Button
+                          label="Confirm unpair"
+                          danger
+                          action={forget}
+                        />
+                        <Button
+                          label="Cancel"
+                          ghost
+                          action={() => setConfirmUnpair(false)}
+                        />
+                      </View>
+                    ) : (
+                      <Button
+                        label="Unpair"
+                        danger
+                        action={() => setConfirmUnpair(true)}
+                      />
+                    )}
+                  </View>
+                </>
               ) : (
                 <Monitor
                   tab={tab}
                   events={tab === "Replay" ? frozen : events}
                   alerts={alerts}
                   status={status}
+                  loadingSnapshot={loadingSnapshot}
+                  online={online}
                 />
               )}
             </>
