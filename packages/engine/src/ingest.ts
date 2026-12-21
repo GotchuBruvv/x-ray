@@ -100,6 +100,12 @@ export class Ingestor {
   private allowed(e: XEvent): boolean {
     if (e.actor.provider && this.scope.excludeProviders?.includes(e.actor.provider)) return false;
     if (e.resource.type === "file" || e.resource.type === "directory") {
+      if (e.resource.id.startsWith("import:")) {
+        const path = e.resource.id.slice(7);
+        return e.source === "import" && e.kind === "file.write" && e.resource.type === "file" &&
+          !e.links?.path_from && !!path && !isSensitivePath(path) &&
+          !/^(?:[a-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)/i.test(path);
+      }
       if (this.scope.allowFixture && e.source === "fixture" && e.evidence.classification === "fixture") return true;
       if (e.resource.id.startsWith("sensitive:")) return false;
       const p = e.resource.id.replace(/^[a-z-]+:(?=[A-Za-z]:|\/)/, "");

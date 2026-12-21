@@ -35,6 +35,7 @@ interface Bridge {
   deleteCapture(id: string): Promise<boolean>;
   purge(): Promise<boolean>;
   demo(): Promise<XEvent[]>;
+  importArtifacts(req: { provider: import("@xray/engine").ImportProvider }): Promise<{ count: number; captureId: string | null }>;
   integrations(): Promise<any[]>;
   hookPreview(root: string): Promise<{ path: string; before: string; after: string; alreadyInstalled: boolean }>;
   hookInstall(root: string): Promise<{ backup: string | null; installed: boolean }>;

@@ -334,7 +334,7 @@ function SourcePicker({ value, captures, onPick }: { value: string; captures: Ca
     <select className="btn small" value={value} onChange={(e) => onPick(e.target.value)} aria-label="Data source" style={{ maxWidth: 230 }}>
       {hasBridge && <option value="live">● Live capture</option>}
       <option value="demo">◇ Demo (synthetic)</option>
-      {captures.map((c) => <option key={c.id} value={c.id}>⏺ {new Date(c.started_at).toLocaleString()} · {c.event_count} ev</option>)}
+      {captures.map((c) => <option key={c.id} value={c.id}>⏺ {c.mode === "import" && c.label + " · "}{new Date(c.started_at).toLocaleString()} · {c.event_count} ev</option>)}
     </select>
   );
 }

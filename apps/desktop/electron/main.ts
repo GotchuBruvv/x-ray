@@ -1,6 +1,8 @@
 import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, session } from "electron";
 import { join, resolve, isAbsolute, extname, sep, dirname } from "node:path";
 import { existsSync, writeFileSync, statSync, lstatSync, realpathSync } from "node:fs";
+import { open, lstat } from "node:fs/promises";
+import { importArtifacts, IMPORT_EXTENSIONS, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, type ArtifactFile } from "@xray/engine";
 import QRCode from "qrcode";
 import { createHash } from "node:crypto";
 import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
@@ -241,7 +243,45 @@ function safeHookTarget(root: unknown): { root: string; settingsFile: string } {
   return { root: r, settingsFile };
 }
 
+async function readArtifact(path: string): Promise<ArtifactFile | null> {
+  if (!IMPORT_EXTENSIONS.includes(extname(path).slice(1).toLowerCase()) || !(await lstat(path)).isFile()) return null;
+  const handle = await open(path, "r");
+  try {
+    const { size, mtimeMs } = await handle.stat();
+    if (size > MAX_IMPORT_BYTES) return null;
+    // Bound the read even if the selected file grows after stat.
+    const buffer = Buffer.alloc(size + 1);
+    let offset = 0;
+    while (offset < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    if (offset !== size) return null;
+    return { path, size, mtimeMs, text: buffer.toString("utf8", 0, size) };
+  } finally {
+    await handle.close();
+  }
+}
+
 function registerIpc() {
+  handle("xray:importArtifacts", async (req: unknown) => {
+    const provider = (req as { provider?: unknown } | null)?.provider;
+    if (provider !== "antigravity" && provider !== "claude-code" && provider !== "codex" && provider !== "unknown")
+      throw new Error("Invalid import provider");
+    const result = await dialog.showOpenDialog(win!, {
+      title: "Import artifacts (up to 50 files, 2 MB each)",
+      properties: ["openFile", "multiSelections"],
+      filters: [{ name: "Artifacts", extensions: IMPORT_EXTENSIONS }],
+    });
+    if (result.canceled) return { count: 0, captureId: null };
+    const events: XEvent[] = [];
+    for (const path of result.filePaths.slice(0, MAX_IMPORT_FILES)) {
+      const file = await readArtifact(path).catch(() => null);
+      if (file) for (const event of importArtifacts([file], { provider })) events.push(event);
+    }
+    return service.saveImport(provider, events);
+  });
   handle("xray:remoteEnable", async (enabled: unknown) => {
     if (!isBool(enabled) || quitting) throw new Error("Invalid remote setting");
     await service.remoteEnable(enabled);

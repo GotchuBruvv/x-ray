@@ -55,9 +55,9 @@ export async function discoverIntegrations(opts: { claudeHookInstalled?: boolean
   const agyV = agy ? await run(agy, ["--version"]) : null;
   cards.push({
     provider: "antigravity", name: "Google Antigravity", executable: agy ? redactHome(agy, home) : null, version: agyV,
-    state: agy ? "limited" : "not_installed", integration: "OS-level process tree · explicit artifact import", dataSource: "OS-observed",
+    state: agy ? "limited" : "not_installed", integration: "OS-level process tree · explicit artifact import", dataSource: "OS-observed + provider-reported imports",
     capabilities: ["process tree", "TCP connections (sampled)", "workspace file changes (unattributed unless correlated)"],
-    note: "No public streaming API is documented; plans/searches are not visible unless exported by you.",
+    note: "Select exported plans, task lists, walkthroughs or code diffs to import them.",
   });
   for (const [prov, name, bin] of [["gemini-cli", "Gemini CLI", "gemini"], ["opencode", "OpenCode", "opencode"], ["ollama", "Ollama", "ollama"]] as const) {
     const p = await which(bin);
