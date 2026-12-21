@@ -7,6 +7,7 @@ import QRCode from "qrcode";
 import { createHash } from "node:crypto";
 import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
 import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
+import { revealTarget } from "./fileReveal.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
 import { parseEvent, type XEvent } from "@xray/schema";
@@ -76,10 +77,10 @@ const hookScript = resolve(appRoot, app.isPackaged ? "adapters/claude-code/xray-
 function createWindow() {
   win = new BrowserWindow({
     width: 1560, height: 960, minWidth: 1100, minHeight: 680,
-    backgroundColor: "#07080B",
+    backgroundColor: "#050505",
     title: "X-RAY",
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: "#07080B", symbolColor: "#8A90A2", height: 40 },
+    titleBarOverlay: { color: "#050505", symbolColor: "#F2F2EE", height: 40 },
     show: false,
     webPreferences: {
       preload: join(__dirname, "preload.cjs"),
@@ -113,16 +114,14 @@ function createWindow() {
 }
 
 function trayIcon() {
-  // 16x16 drawn icon: ring + dot (no external asset needed)
-  const size = 32;
+  // the X-RAY mark on its own dark tile, so it reads on light and dark taskbars; the centre fills in while capturing
+  const size = 32, on = service?.state !== "stopped";
   const buf = Buffer.alloc(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const d = Math.hypot(x - 15.5, y - 15.5);
-    const ring = Math.abs(d - 12) < 1.6, dot = d < 4.5;
-    const i = (y * size + x) * 4;
-    const on = service?.state !== "stopped";
-    const [r, g, b] = dot ? (on ? [61, 255, 168] : [138, 144, 162]) : [122, 162, 255];
-    buf[i] = b; buf[i + 1] = g; buf[i + 2] = r; buf[i + 3] = ring || dot ? 255 : 0;
+    const cx = Math.abs(x - 15.5), cy = Math.abs(y - 15.5), box = Math.max(cx, cy);
+    const lit = box > 13.5 || (box > 6 && box < 12 && Math.abs(cx - cy) < 2.4) || (box < 6 && (on || box > 4));
+    const [r, g, b] = lit ? [242, 242, 238] : [5, 5, 5];
+    buf.set([b, g, r, 255], (y * size + x) * 4);
   }
   return nativeImage.createFromBitmap(buf, { width: size, height: size }).resize({ width: 16, height: 16 });
 }
@@ -394,6 +393,12 @@ function registerIpc() {
   });
   handle("xray:demo", () => generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }));
   handle("xray:programIcon", (name: unknown) => programIcon(name));
+  handle("xray:revealPath", (input: unknown) => {
+    const target = revealTarget(input, service.settings.roots);
+    if (!target) return null;
+    shell.showItemInFolder(target.path); // selects it in Explorer; never opens or runs the file
+    return target.exact ? "shown" : "gone";
+  });
   handle("xray:canFileDiff", (input: unknown) => {
     try { return !!diffTarget(input); } catch { return false; }
   });
@@ -532,6 +537,7 @@ app.whenReady().then(async () => {
           else if (s.startsWith("key:")) { for (const type of ["keyDown", "keyUp"] as const) win!.webContents.sendInputEvent({ type, keyCode: s.slice(4) }); }
           else if (s.startsWith("perf:")) console.log("PERF " + s.slice(5) + " " + await win!.webContents.executeJavaScript('new Promise((done) => { const gaps = []; let last = performance.now(); const end = last + 3000; const f = (t) => { gaps.push(t - last); last = t; if (t < end) requestAnimationFrame(f); else { gaps.shift(); gaps.sort((a, b) => a - b); done("frames=" + gaps.length + " p50=" + gaps[gaps.length >> 1].toFixed(0) + "ms p95=" + gaps[Math.floor(gaps.length * 0.95)].toFixed(0) + "ms max=" + gaps[gaps.length - 1].toFixed(0) + "ms heapMB=" + Math.round(performance.memory.usedJSHeapSize / 1e6)); } }; requestAnimationFrame(f); })'));
           else if (s === "focus?") console.log("FOCUS " + await win!.webContents.executeJavaScript('(document.activeElement?.closest("[role=dialog]")?.getAttribute("aria-label") ?? "OUTSIDE") + " | " + (document.activeElement?.textContent || document.activeElement?.tagName)'));
+          else if (s.startsWith("mouse:")) { const [x, y] = s.slice(6).split(",").map(Number); for (const type of ["mouseMove", "mouseDown", "mouseUp"] as const) win!.webContents.sendInputEvent({ type, x, y, button: "left", clickCount: 1 }); }
           else if (s.startsWith("size:")) { const [w, h] = s.slice(5).split("x").map(Number); win!.unmaximize(); win!.setSize(w, h); }
           else if (s === "quit") { quitting = true; app.quit(); return; }
           else await win!.webContents.executeJavaScript(`window.__xrayAuto && window.__xrayAuto(${JSON.stringify(s)})`);

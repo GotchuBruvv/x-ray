@@ -12,6 +12,9 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Secure from "expo-secure-store";
+import { useFonts } from "expo-font";
+import { BigShoulders_300Light } from "@expo-google-fonts/big-shoulders/300Light";
+import { GeistMono_400Regular } from "@expo-google-fonts/geist-mono/400Regular";
 import {
   RemoteClient,
   parseOffer,
@@ -27,12 +30,12 @@ import type { XEvent } from "@xray/schema";
 import {
   Monitor,
   Logo,
+  monoFont,
   Badge,
   Banner,
   Button,
   s,
   bg,
-  blue,
   antigravity,
   muted,
   faint,
@@ -94,6 +97,8 @@ function isValidSaved(value: unknown): value is Saved {
 }
 
 export default function App() {
+  // text falls back to the system font until these load
+  useFonts({ BigShoulders: BigShoulders_300Light, GeistMono: GeistMono_400Regular });
   const [saved, save] = useState<Saved>(),
     [desktopName, setDesktopName] = useState(""),
     [link, input] = useState(""),
@@ -402,7 +407,7 @@ export default function App() {
             paddingBottom: 12,
             gap: 12,
             borderBottomWidth: 1,
-            borderBottomColor: "rgba(255,255,255,0.08)",
+            borderBottomColor: "rgba(242,242,238,0.08)",
           }}
         >
           <View style={s.rowBetween}>
@@ -466,9 +471,11 @@ export default function App() {
                   >
                     <Text
                       style={{
-                        fontSize: 12.5,
-                        fontWeight: active ? "600" : "500",
-                        color: active ? white : muted,
+                        fontSize: 12,
+                        fontFamily: monoFont,
+                        letterSpacing: 0.8,
+                        textTransform: "uppercase",
+                        color: active ? bg : muted,
                       }}
                     >
                       {badgeCount ? `${t} (${badgeCount})` : t}
@@ -515,7 +522,7 @@ export default function App() {
                 { alignItems: "center", paddingVertical: 32, gap: 10 },
               ]}
             >
-              <ActivityIndicator color={blue} />
+              <ActivityIndicator color={muted} />
               <Text style={s.mono}>Checking saved desktop pairing…</Text>
             </View>
           ) : !saved ? (
@@ -533,8 +540,8 @@ export default function App() {
                       {
                         fontSize: 38,
                         letterSpacing: 8,
-                        color: antigravity,
-                        fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+                        color: white,
+                        fontFamily: monoFont,
                       },
                     ]}
                   >
@@ -562,10 +569,9 @@ export default function App() {
                     <View style={{ gap: 10 }}>
                       <View
                         style={{
-                          borderRadius: 12,
                           overflow: "hidden",
                           borderWidth: 1,
-                          borderColor: "rgba(255,255,255,0.14)",
+                          borderColor: "rgba(242,242,238,0.14)",
                         }}
                       >
                         <CameraView
@@ -625,7 +631,7 @@ export default function App() {
                   <View
                     style={{
                       borderTopWidth: 1,
-                      borderTopColor: "rgba(255,255,255,0.08)",
+                      borderTopColor: "rgba(242,242,238,0.08)",
                       paddingTop: 10,
                       gap: 4,
                     }}
@@ -634,7 +640,7 @@ export default function App() {
                       End-to-end encrypted · Read-only · No cloud relay
                     </Text>
                     {!native && (
-                      <Text style={[s.mono, { color: blue }]}>
+                      <Text style={[s.mono, { color: muted }]}>
                         Web preview · keys last only for this browser session.
                       </Text>
                     )}
@@ -688,7 +694,7 @@ export default function App() {
                       desktop decides what redacted metadata is shared.
                     </Text>
                     {!native && (
-                      <Text style={[s.mono, { color: blue }]}>
+                      <Text style={[s.mono, { color: muted }]}>
                         Web preview · credentials are not persisted after reload.
                       </Text>
                     )}

@@ -1,7 +1,7 @@
 {
   "name": "@xray/desktop",
   "productName": "X-RAY",
-  "version": "0.1.0-alpha.4",
+  "version": "0.1.0-alpha.5",
   "private": true,
   "type": "module",
   "description": "X-RAY: live activity graph and flight recorder for AI agents",
@@ -18,20 +18,25 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@xray/schema": "workspace:*",
-    "@xray/graph": "workspace:*",
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "@xray/engine": "workspace:*",
+    "@xray/graph": "workspace:*",
     "@xray/remote": "workspace:*",
-    "qrcode": "^1.5.4",
+    "@xray/schema": "workspace:*",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
-    "vite": "^8.4.4",
-    "@vitejs/plugin-react": "^6.3.1",
+    "qrcode": "^1.5.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0",
-    "@types/qrcode": "^1.5.5"
+    "vite": "^8.4.4"
+  },
+  "dependencies": {
+    "@fontsource-variable/big-shoulders": "^5.3.1",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1"
   }
 }

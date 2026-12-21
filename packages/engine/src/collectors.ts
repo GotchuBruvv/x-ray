@@ -19,6 +19,17 @@ export interface CollectorStatus {
   lastEventAt: string | null;
 }
 
+/**
+ * Looks at a file without holding on to it. Electron treats *.asar files as folders and keeps every one it has looked
+ * into open until the app closes, which would lock files in the folders X-RAY watches.
+ */
+export function withoutAsar<T>(look: () => T): T {
+  const p = process as NodeJS.Process & { noAsar?: boolean };
+  const before = p.noAsar;
+  p.noAsar = true;
+  try { return look(); } finally { p.noAsar = before; }
+}
+
 const IGNORE_DIRS = /(^|[\\/])(node_modules|\.git|\.next|dist|build|out|\.turbo|\.cache|__pycache__|\.venv|target|bin|obj)([\\/]|$)/i;
 
 // ============================================================ recent provider-reported file ops (for correlation)
@@ -126,7 +137,7 @@ export class FsWatchCollector {
       let kind: XEvent["kind"] = "file.write";
       let bytes: number | undefined;
       try {
-        const st = statSync(full);
+        const st = withoutAsar(() => statSync(full));
         if (st.isDirectory()) return;
         bytes = st.size;
         if (type === "rename") kind = Date.now() - st.birthtimeMs < 1500 ? "file.create" : "file.rename";

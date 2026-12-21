@@ -4,6 +4,18 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.5] - 2026-12-21
+### Changed
+- **New look everywhere**: website, desktop app, browser extension, phone app, icon, tray and HTML report share one black-and-bone design. In the app, colour now means only two things: which agent, or something wrong.
+- **Simpler app.** It opens on a Home page where you start recording or open a past one. Pages sit in one list: Home, this recording (Map, Files, Web & programs, Compare) and X-RAY itself (Connections, This computer, Settings). All map filters are behind one button, and events are described in plain words.
+- The website is rebuilt: a replay you drive by scrolling, and a flight recorder drawn in dither dots with an x-ray scan. It loads about 98 KB of code (compressed) instead of a 3D engine.
+### Added
+- **Show in Explorer.** Click a file or folder on the map to find it in Windows Explorer, see its changes or copy its path. It only opens folders X-RAY may watch, and never runs the file.
+- Setup can connect your browser: turn on the extension, load it and pair, all in one step.
+### Fixed
+- X-RAY no longer keeps `.asar` files in watched folders locked, which broke builds of Electron projects while recording.
+- When the browser link cannot start because X-RAY is already open, the message says so.
+
 ## [0.1.0-alpha.4] - 2026-12-21
 ### Changed
 - Replaying very large recordings is smooth: a 50,000-event replay went from about 14 frames per second to the display's full rate.

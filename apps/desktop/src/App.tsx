@@ -1,6 +1,5 @@
 import { saveAppearance } from "./lib/appearance";
 import { nodeIcon } from "./lib/iconKey";
-import { ProviderIcon } from "./components/Icon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { XEvent } from "@xray/schema";
 import { project, ts, type NodeType, type Filters, type GraphState } from "@xray/graph";
@@ -8,18 +7,22 @@ import { GraphCanvas } from "./components/GraphCanvas";
 import { Timeline } from "./components/Timeline";
 import { Inspector, type Selection } from "./components/Inspector";
 import { FilesView, NetworkView, CompareView, IntegrationsView, HardwareView, SettingsView } from "./components/Views";
+import { Home } from "./components/Home";
+import { MapFilter, type Certainty } from "./components/MapFilter";
+import { NodeMenu } from "./components/NodeMenu";
 import { Logo, Setup, CommandPalette, type Command } from "./components/Chrome";
 import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { api, hasBridge, type AppState, type CaptureRow } from "./lib/api";
-import { agentColor } from "./lib/colors";
 
-type Tab = "graph" | "files" | "network" | "compare" | "integrations" | "hardware" | "settings";
-const TABS: [Tab, string][] = [["graph", "Live graph"], ["files", "Files"], ["network", "Network & tools"], ["compare", "Compare"], ["integrations", "Integrations"], ["hardware", "Hardware"], ["settings", "Settings"]];
-const TYPE_FILTERS: [NodeType, string][] = [["process", "Processes"], ["tool", "Tools"], ["file", "Files"], ["host", "Hosts"], ["artifact", "Plans & artifacts"], ["repo", "Repositories"], ["web", "Searches & pages"]];
+type Tab = "home" | "graph" | "files" | "network" | "compare" | "integrations" | "hardware" | "settings";
+/** Home, then what is in the open recording, then X-RAY itself. The number keys follow this order. */
+const HERE: [Tab, string][] = [["graph", "Map"], ["files", "Files"], ["network", "Web & programs"], ["compare", "Compare"]];
+const OWN: [Tab, string][] = [["integrations", "Connections"], ["hardware", "This computer"], ["settings", "Settings"]];
+const TABS: [Tab, string][] = [["home", "Home"], ...HERE, ...OWN];
 
 export default function App() {
   const [app, setApp] = useState<AppState | null>(null);
-  const [tab, setTab] = useState<Tab>("graph");
+  const [tab, setTab] = useState<Tab>("home");
   const [sel, setSel] = useState<Selection>(null);
   const [split, setSplit] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -27,7 +30,7 @@ export default function App() {
   const [toast, setToast] = useState<string[]>([]);
   const [hiddenAgents, setHiddenAgents] = useState<Set<string>>(new Set());
   const [hiddenTypes, setHiddenTypes] = useState<Set<NodeType>>(new Set());
-  const [minConf, setMinConf] = useState<"" | "exact" | "probable" | "ambiguous">("");
+  const [minConf, setMinConf] = useState<Certainty>("");
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [fitSignal, setFitSignal] = useState(0);
@@ -89,6 +92,7 @@ export default function App() {
     recs.current.set("demo", r);
     setShowSetup(false);
     setPrimaryId("demo");
+    setTab("graph");
     setSel(null);
     setFitSignal((x) => x + 1);
     return r;
@@ -102,7 +106,7 @@ export default function App() {
       r.add(await api.loadCapture(id));
       recs.current.set(id, r);
     }
-    if (into === "a") setPrimaryId(id); else { setSecondaryId(id); setSplit(true); }
+    if (into === "a") { setPrimaryId(id); setSel(null); setTab("graph"); } else { setSecondaryId(id); setSplit(true); }
     setFitSignal((x) => x + 1);
   };
 
@@ -118,10 +122,11 @@ export default function App() {
   const projB = useMemo(() => project(paneB.state, filters), [paneB.state, paneB.state.eventCount, filters, secondary?.version]);
 
   const capturing = app?.capture.state && app.capture.state !== "stopped";
+  const showLive = () => { setPrimaryId("live"); setSel(null); paneA.setLive(true); setTab("graph"); };
   const toggleCapture = async () => {
     try {
-      if (capturing) { setApp(await api.stopCapture()); notify("Capture stopped. Collection has ended; the recording is saved."); setCaptures(await api.captures()); }
-      else { setApp(await api.startCapture()); setPrimaryId("live"); paneA.setLive(true); notify("Capture started — observing authorized roots and AI process trees."); }
+      if (capturing) { setApp(await api.stopCapture()); notify("Recording saved. You can open it from Home."); setCaptures(await api.captures()); }
+      else { setApp(await api.startCapture()); showLive(); notify("Recording. Use your AI agents as usual."); }
     } catch (e) { notify(String((e as Error).message)); }
   };
 
@@ -187,10 +192,10 @@ export default function App() {
   const commands: Command[] = useMemo(() => {
     const s = fp.state;
     const cmds: Command[] = [
-      { id: "c-capture", label: capturing ? "Stop capture" : "Start capture", hint: "capture", icon: "●", run: toggleCapture },
-      { id: "c-demo", label: "Open demo recording (synthetic)", hint: "demo", icon: "◇", run: () => void loadDemo() },
-      { id: "c-split", label: split ? "Close split view" : "Split view: live + history", hint: "Ctrl+\\", icon: "◫", run: () => setSplit(!split) },
-      { id: "c-fit", label: "Fit graph to view", hint: "F", icon: "⤢", run: () => setFitSignal((x) => x + 1) },
+      { id: "c-capture", label: capturing ? "Stop recording" : "Start recording", hint: "record", icon: "●", run: toggleCapture },
+      { id: "c-demo", label: "Try the demo", hint: "demo", icon: "◇", run: () => void loadDemo() },
+      { id: "c-split", label: split ? "Close side by side" : "Show two recordings side by side", hint: "Ctrl+\\", icon: "◫", run: () => setSplit(!split) },
+      { id: "c-fit", label: "Fit the map to the window", hint: "F", icon: "⤢", run: () => setFitSignal((x) => x + 1) },
       ...TABS.map(([t, l], i) => ({ id: "tab-" + t, label: `Go to ${l}`, hint: String(i + 1), icon: "→", run: () => setTab(t) })),
       ...captures.map((c) => ({ id: "cap-" + c.id, label: `Open recording: ${c.label}`, hint: `${c.event_count} events`, icon: "⏺", run: () => void loadCapture(c.id, "a") })),
     ];
@@ -207,97 +212,52 @@ export default function App() {
     if (k === "motion") setReduced(v === "reduced");
   };
 
+  const filterButton = <MapFilter agents={agents} projects={[...projects]} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents} hiddenTypes={hiddenTypes} setHiddenTypes={setHiddenTypes} sure={minConf} setSure={setMinConf} project={search} setProject={setSearch} />;
+  const row = frec.kind === "capture" ? captures.find((c) => c.id === frec.id) : undefined;
+  const place = frec.isDemo ? "Demo" : frec.kind === "live" ? (capturing ? "Live" : "Not recording") : row ? new Date(row.started_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : frec.label;
+  const closeRecording = () => { setPrimaryId("live"); setSel(null); paneA.setLive(true); setTab(capturing ? "graph" : "home"); };
+  const link = ([t, l]: [Tab, string]) => <button key={t} className="nav-item" aria-current={tab === t ? "page" : undefined} onClick={() => setTab(t)}>{l}<kbd aria-hidden="true">{TABS.findIndex(([x]) => x === t) + 1}</kbd></button>;
+
   return (
     <div className="app">
       <header className="titlebar">
         <div className="brand"><Logo /> X-RAY</div>
-        <SourcePicker value={primaryId} captures={captures} onPick={(id) => (id === "demo" ? void loadDemo() : id === "live" ? setPrimaryId("live") : void loadCapture(id, "a"))} />
-        <div className="seg" role="group" aria-label="Mode">
-          <button aria-pressed={paneA.live && primary.kind === "live"} onClick={() => { setPrimaryId("live"); paneA.setLive(true); }} disabled={!hasBridge}>Live</button>
-          <button aria-pressed={!paneA.live || primary.kind !== "live"} onClick={() => paneA.setLive(false)}>Replay</button>
+        <div className="place">
+          {frec.kind === "live" && <span className={"dot " + (capturing ? "live" : "")} />}<span>{place}</span>
+          {frec.isDemo && <span className="badge demo">Made-up data</span>}
+          {primary.kind !== "live" && hasBridge && <button className="btn small" onClick={closeRecording}>Close</button>}
         </div>
-        <button className="btn ghost small" aria-pressed={split} onClick={() => setSplit(!split)} title="Split view (Ctrl+\)">◫ Split</button>
         <div className="spacer" />
-        <button className="search-trigger" onClick={() => setPalette(true)}>⌕ Search entities & commands <span className="spacer" /> <kbd>Ctrl K</kbd></button>
+        <button className="search-trigger" onClick={() => setPalette(true)}>Search <span className="spacer" /> <kbd>Ctrl K</kbd></button>
         {hasBridge && (
-          <button className={"btn capture " + (capturing ? "on" : "")} onClick={toggleCapture} disabled={!app?.settings.firstRunDone} title={capturing ? "Stop collecting (data stays saved)" : "Start collecting"}>
-            <span className={"dot " + (capturing ? "live" : "")} /> {capturing ? `Capturing · ${app?.capture.state}` : "Capture off"}
+          <button className={"btn " + (capturing ? "record" : "primary")} onClick={toggleCapture} disabled={!app?.settings.firstRunDone}>
+            {capturing && <span className="dot live" />}{capturing ? "Stop recording" : "Start recording"}
           </button>
         )}
       </header>
 
       <div className={"main " + (tab === "graph" || tab === "files" || tab === "network" ? "" : "no-inspector")}>
-        <aside className="side" aria-label="Sessions and filters">
-          <h4>Sessions <span className="mono">{agents.length}</span></h4>
-          {agents.length === 0 && <div className="faint" style={{ padding: "4px 8px", fontSize: 12 }}>No agent activity in this view.</div>}
-          {agents.map((a) => {
-            const col = agentColor(a.id, a.provider);
-            const off = hiddenAgents.has(a.id);
-            const recent = fp.playhead - a.lastAt < 10_000 && a.status !== "ended";
-            return (
-              <div key={a.id} className={"agent-row " + (off ? "off " : "") + (sel?.id === a.id ? "sel" : "")} onClick={() => setSel({ kind: "node", id: a.id })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel({ kind: "node", id: a.id }); } }} role="button" tabIndex={0}>
-                <ProviderIcon provider={a.provider} color={col} live={recent} size={26} />
-                <div style={{ minWidth: 0 }}>
-                  <div className="name">{a.label}</div>
-                  <div className="sub">{a.type === "unattributed" ? "no reliable agent link" : a.meta.current_tool ? `● ${a.meta.current_tool}` : a.status === "ended" ? "session ended" : recent ? "active" : "no recent signal"}{a.model ? ` · ${a.model}` : ""}</div>
-                </div>
-                <button className="btn ghost small" aria-label={off ? `Show ${a.label}` : `Hide ${a.label}`} title={off ? "Show" : "Hide"} onClick={(e) => { e.stopPropagation(); const s = new Set(hiddenAgents); off ? s.delete(a.id) : s.add(a.id); setHiddenAgents(s); }}>{off ? "◌" : "◉"}</button>
-              </div>
-            );
-          })}
-          {projects.size > 0 && <><h4>Projects</h4>{[...projects].map((p) => (
-            <div key={p} className="filter-row" role="button" tabIndex={0} aria-pressed={search === p} onClick={() => setSearch(p === search ? "" : p)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSearch(p === search ? "" : p); } }}>
-              <span className="mono">{p}</span>
-            </div>
-          ))}</>}
-          <h4>Show</h4>
-          {TYPE_FILTERS.map(([t, l]) => (
-            <div key={t} className="filter-row" role="checkbox" aria-checked={!hiddenTypes.has(t)} tabIndex={0}
-              onClick={() => { const s = new Set(hiddenTypes); s.has(t) ? s.delete(t) : s.add(t); setHiddenTypes(s); }}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); const s = new Set(hiddenTypes); s.has(t) ? s.delete(t) : s.add(t); setHiddenTypes(s); } }}>
-              {l} <span className={"check " + (hiddenTypes.has(t) ? "" : "on")} aria-hidden="true" />
-            </div>
-          ))}
-          <h4>Evidence</h4>
-          <div className="seg" style={{ margin: "0 8px", display: "flex" }} role="group" aria-label="Minimum evidence confidence">
-            {(["", "ambiguous", "probable", "exact"] as const).map((c) => <button key={c || "all"} style={{ flex: 1, padding: "4px 2px", fontSize: 11 }} aria-pressed={minConf === c} aria-label={c ? `Show ${c} confidence or stronger` : "Show all confidence levels"} onClick={() => setMinConf(c)} title={c ? `show ${c} or stronger` : "show all"}>{c ? c.slice(0, 5) : "all"}</button>)}
-          </div>
-          <div className="faint" style={{ fontSize: 11, padding: "6px 8px" }}>Minimum attribution confidence shown. Filtering hides; it never deletes.</div>
-          {hasBridge && <>
-            <h4>Recordings <span className="mono">{captures.length}</span></h4>
-            {captures.slice(0, 12).map((c) => (
-              <div key={c.id} className="filter-row" role="button" tabIndex={0} title="Click: open · Shift+click: open in split pane"
-                onClick={(e) => void loadCapture(c.id, e.shiftKey ? "b" : "a")}
-                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void loadCapture(c.id, e.shiftKey ? "b" : "a"); } }}>
-                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{new Date(c.started_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
-                <span className="mono faint">{c.event_count}</span>
-              </div>
-            ))}
-          </>}
-          <div className="faint" style={{ fontSize: 10.5, padding: "18px 8px 0", lineHeight: 1.6 }}>
-            <kbd>Space</kbd> play · <kbd>←</kbd><kbd>→</kbd> step · <kbd>F</kbd> fit · <kbd>L</kbd> live · <kbd>1-7</kbd> views
-          </div>
-        </aside>
+        <nav className="side" aria-label="Pages">
+          {link(TABS[0])}
+          <h4>{frec.kind === "live" ? "Live" : frec.isDemo ? "Demo" : "This recording"}</h4>
+          {HERE.map(link)}
+          <h4>X-RAY</h4>
+          {OWN.map(link)}
+        </nav>
 
         <section className="center">
-          <nav className="tabs" role="tablist" aria-label="Views">
-            {TABS.map(([t, l]) => <button key={t} role="tab" className="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{l}</button>)}
-            <div className="spacer" />
-            {frec.isDemo && <span className="badge demo" title="Synthetic fixture data — not real telemetry">DEMO DATA · synthetic</span>}
-            {frec.kind === "capture" && <span className="badge">Recorded · {frec.label}</span>}
-          </nav>
           {tab === "graph" ? (
             <div className={"panes " + (split ? "split" : "")}>
-              <GraphPane focusOn={focusOn} pane={paneA} rec={primary} proj={projA} label={primary.kind === "live" ? (paneA.live ? "LIVE" : "LIVE · paused view") : primary.isDemo ? "DEMO REPLAY" : "REPLAY"} focused={focus === "a"} onFocus={() => setFocus("a")}
-                sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))}
+              <GraphPane focusOn={focusOn} pane={paneA} tools={<>{filterButton}<button className="btn small" aria-pressed={split} onClick={() => setSplit(!split)} title="Ctrl+\">Side by side</button></>} rec={primary} proj={projA} label={primary.kind === "live" ? (paneA.live ? "LIVE" : "LIVE · paused") : primary.isDemo ? "DEMO" : "REPLAY"} focused={focus === "a"} onFocus={() => setFocus("a")}
+                sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents}
                 capturing={!!capturing} firstRun={!app?.settings.firstRunDone} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
               {split && (secondary ? (
-                <GraphPane focusOn={focusOn} pane={paneB} rec={secondary} proj={projB} label={secondary.isDemo ? "DEMO REPLAY" : "HISTORY"} focused={focus === "b"} onFocus={() => setFocus("b")}
-                  sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))}
+                <GraphPane focusOn={focusOn} pane={paneB} rec={secondary} proj={projB} label={secondary.isDemo ? "DEMO" : "REPLAY"} focused={focus === "b"} onFocus={() => setFocus("b")}
+                  sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents}
                   capturing={false} firstRun={false} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
               ) : (
                 <div className="pane"><div className="graph-wrap"><div className="empty"><div>
-                  <h3>History pane</h3><p>Pick a recording to replay here while the other pane keeps following live activity.</p>
+                  <h3>Side by side</h3><p>Pick a recording to show here, next to the other one.</p>
                   <div style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
                     {captures.slice(0, 6).map((c) => <button key={c.id} className="btn small" onClick={() => void loadCapture(c.id, "b")}>{new Date(c.started_at).toLocaleTimeString()} · {c.event_count}</button>)}
                     <button className="btn small" onClick={async () => {
@@ -318,6 +278,7 @@ export default function App() {
             </div>
           ) : (
             <div style={{ minHeight: 0, display: "grid" }}>
+              {tab === "home" && <Home app={app} captures={captures} recording={!!capturing} onRecord={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={setTab} />}
               {tab === "files" && <FilesView state={fp.state} setSel={setSel} sel={sel} />}
               {tab === "network" && <NetworkView state={fp.state} setSel={setSel} />}
               {tab === "compare" && <CompareView state={fp.state} rec={frec} recordings={[...recs.current.values()]} />}
@@ -329,31 +290,21 @@ export default function App() {
         </section>
 
         {(tab === "graph" || tab === "files" || tab === "network") && (
-          <aside className="inspector" aria-label="Inspector">
+          <aside className="inspector" aria-label="Details">
             <Inspector sel={sel} setSel={setSel} state={fp.state as GraphState} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} />
           </aside>
         )}
       </div>
 
-      {showSetup && app && <Setup app={app} onDone={() => { setShowSetup(false); void refresh(); }} onDemo={() => void loadDemo()} />}
+      {showSetup && app && <Setup app={app} onDone={() => { setShowSetup(false); setTab("home"); void refresh(); }} onDemo={() => void loadDemo()} />}
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
       <div className="toast-stack" aria-live="polite">{toast.map((t, i) => <div key={i} className="toast">{t}</div>)}</div>
     </div>
   );
 }
 
-function SourcePicker({ value, captures, onPick }: { value: string; captures: CaptureRow[]; onPick: (id: string) => void }) {
-  return (
-    <select className="btn small" value={value} onChange={(e) => onPick(e.target.value)} aria-label="Data source" style={{ maxWidth: 230 }}>
-      {hasBridge && <option value="live">● Live capture</option>}
-      <option value="demo">◇ Demo (synthetic)</option>
-      {captures.map((c) => <option key={c.id} value={c.id}>⏺ {c.mode === "import" && c.label + " · "}{new Date(c.started_at).toLocaleString()} · {c.event_count} ev</option>)}
-    </select>
-  );
-}
-
 interface PaneProps {
-  focusOn: { id: string; n: number } | null;
+  focusOn: { id: string; n: number } | null; tools?: React.ReactNode; hiddenAgents: Set<string>; setHiddenAgents: (s: Set<string>) => void;
   pane: PaneView; rec: Recording; proj: ReturnType<typeof project>; label: string; focused: boolean; onFocus: () => void;
   sel: Selection; setSel: (s: Selection) => void; reduced: boolean; fitSignal: number; onExpand: (id: string) => void;
   capturing: boolean; firstRun: boolean; onCapture: () => void; onDemo: () => void; hasBridge: boolean;
@@ -367,37 +318,42 @@ function GraphPane(p: PaneProps) {
     return { at: g.at, dur: ev?.operation.duration_ms ?? 0 };
   });
   const empty = p.proj.nodes.length === 0;
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const node = menu && p.sel?.id === menu.id ? p.proj.nodes.find((n) => n.id === menu.id) : undefined;
+  const shut = (e: React.SyntheticEvent) => { if (menu && !(e.target as Element).closest(".node-menu, .file-diff")) setMenu(null); };
   return (
     <div className="pane" onMouseDown={p.onFocus} style={{ outline: p.focused ? "none" : undefined }}>
-      <div className="graph-wrap">
+      <div className="graph-wrap" onPointerDownCapture={shut} onWheelCapture={shut}>
         <div className="grid-bg" />
         <div className="pane-head">
           <span className={"badge " + (p.label.startsWith("LIVE") ? "live" : p.label.startsWith("DEMO") ? "demo" : "")}>{p.label.startsWith("LIVE") && <span className={"dot " + (p.pane.live ? "live" : "")} />}{p.label}</span>
-          <span className="mono faint" style={{ fontSize: 10.5 }}>{p.proj.nodes.length} nodes · {p.proj.edges.length} relations{p.proj.hidden ? ` · ${p.proj.hidden} older hidden` : ""} · {p.pane.state.eventCount} events</span>
+          <span className="mono faint" style={{ fontSize: 10.5 }}>{p.pane.state.eventCount.toLocaleString()} events{p.proj.hidden ? ` · ${p.proj.hidden} older items hidden` : ""}</span>
         </div>
         <div className="graph-tools">
-          <button className="btn small ghost" onClick={() => setOwnFit((x) => x + 1)} title="Fit">⤢ Fit</button>
+          {p.tools}<button className="btn small" onClick={() => setOwnFit((x) => x + 1)} title="F">Fit</button>
         </div>
         {!empty && (
           <GraphCanvas projection={p.proj} pulses={p.pane.pulses} selected={p.sel?.kind !== "event" ? p.sel?.id ?? null : null}
-            onSelect={(id, kind) => p.setSel(id ? { kind: kind!, id } : null)} onExpand={p.onExpand} conflictFiles={conflictFiles}
+            onSelect={(id, kind, at) => { p.setSel(id ? { kind: kind!, id } : null); setMenu(id && kind === "node" ? { id, ...at } : null); }} onExpand={p.onExpand} conflictFiles={conflictFiles}
             reducedMotion={p.reduced} now={p.pane.playhead} fitSignal={p.fitSignal + ownFit} focusOn={p.focused ? p.focusOn : null} />
         )}
+        {menu && node && <NodeMenu key={menu.id} at={menu} node={node} state={p.pane.state} demo={p.rec.isDemo} onExpand={p.onExpand} close={() => setMenu(null)}
+          agents={p.proj.nodes.filter((n) => n.type === "agent" || n.type === "unattributed").map((n) => n.id)} hiddenAgents={p.hiddenAgents} setHiddenAgents={p.setHiddenAgents} />}
         {empty && (
           <div className="empty"><div>
             <Logo size={40} />
             {p.rec.kind === "live" ? (
-              p.capturing ? <><h3>Listening…</h3><p>Capture is running. Agent activity appears here the moment it is observed: start Claude Code, Codex or Antigravity in an authorized folder. Nothing is simulated.</p></>
-                : <><h3>Capture is off</h3><p>{p.firstRun ? "Choose which folders and AI clients to observe. Nothing is recorded until you do." : "Start capture to record AI activity in your authorized folders, or explore the clearly labelled demo recording."}</p>
+              p.capturing ? <><h3>Listening…</h3><p>Use Claude Code, Codex or Antigravity in one of your watched folders. What it does will appear here.</p></>
+                : <><h3>Not recording</h3><p>{p.firstRun ? "Choose what X-RAY may watch first." : "Start recording to see your agents here, or look around the demo."}</p>
                   <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
-                    {p.hasBridge && !p.firstRun && <button className="btn primary" onClick={p.onCapture}><span className="dot" /> Start capture</button>}
-                    <button className="btn" onClick={p.onDemo}>Open demo recording</button>
+                    {p.hasBridge && !p.firstRun && <button className="btn primary" onClick={p.onCapture}>Start recording</button>}
+                    <button className="btn" onClick={p.onDemo}>Try the demo</button>
                   </div></>
-            ) : <><h3>Nothing recorded at this point</h3><p>Move the playhead forward or press play.</p></>}
+            ) : <><h3>Nothing yet</h3><p>Press play, or move along the timeline below.</p></>}
           </div></div>
         )}
         <div className="graph-legend" aria-hidden="true">
-          <span><i style={{ color: "#F5A35C", fontStyle: "normal" }}>●</i> file was changed</span><span><i style={{ color: "#FF5C7A", fontStyle: "normal" }}>▢</i> failed</span><span>— exact</span><span>- - probable</span><span>· · ambiguous</span>
+          <span><i style={{ color: "var(--text)", fontStyle: "normal" }}>■</i> file was changed</span><span><i style={{ color: "var(--error)", fontStyle: "normal" }}>▢</i> failed</span><span>── certain</span><span>- - likely</span><span>· · unsure</span>
         </div>
       </div>
       <Timeline lanes={p.pane.lanes} start={p.pane.start} end={Math.max(p.pane.end, p.pane.start + 1)} playhead={p.pane.playhead} live={p.pane.live} playing={p.pane.playing} speed={p.pane.speed}

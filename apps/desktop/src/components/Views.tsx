@@ -42,11 +42,11 @@ export function FilesView({ state, setSel, sel }: { state: GraphState; setSel: (
     }
     x += w;
   }
-  const heat = (v: number) => `color-mix(in srgb, ${metric === "reads" ? "#3DD6F5" : "#F5A35C"} ${Math.round(12 + (v / maxV) * 70)}%, #0D0F14)`;
+  const heat = (v: number) => `color-mix(in srgb, var(--text) ${Math.round(5 + (v / maxV) * 27)}%, var(--bg))`;
   return (
     <div className="view">
-      <h2>File intelligence</h2>
-      <p className="lede">Files observed inside your authorized roots. Reads are only shown where a provider reported them or a native collector saw them — the portable watcher sees changes, not reads. Line counts come from provider-reported edits or Git diffs, never from byte counts.</p>
+      <h2>Files</h2>
+      <p className="lede">Files your agents touched in the folders X-RAY watches. Click one for details, or to find it in Explorer. Reads are listed only when the agent reports them.</p>
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
         <div className="seg">
           {(["writes", "reads", "lines"] as const).map((m) => <button key={m} aria-pressed={metric === m} onClick={() => setMetric(m)}>{m === "lines" ? "changed lines" : m}</button>)}
@@ -100,7 +100,7 @@ export function NetworkView({ state, setSel }: { state: GraphState; setSel: (s: 
   const actorsOf = (id: string) => [...state.edges.values()].filter((e) => e.to === id).map((e) => state.nodes.get(e.from)!).filter(Boolean);
   return (
     <div className="view">
-      <h2>Internet & tool observatory</h2>
+      <h2>Web & programs</h2>
       <p className="lede">A connection is not a search, an upload or a successful request. Searches and pages appear only when an AI reports them or the browser extension sees them in a tab you switched on. "What it is" is worked out on this computer from the address: it names who runs the network, not the page that was used.</p>
       <div className="cmp">
         <div className="card">
@@ -196,7 +196,7 @@ export function CompareView({ state, rec, recordings }: { state: GraphState; rec
   return (
     <div className="view">
       <h2>Compare</h2>
-      <p className="lede">Side-by-side metrics come only from recorded evidence. No leaderboard: sessions doing different tasks are not comparable, and differing evidence coverage is shown rather than hidden.</p>
+      <p className="lede">Put two agents, two moments or two recordings next to each other. Different tasks give different numbers, so this is not a score.</p>
       <div className="seg" style={{ marginBottom: 14 }}>
         <button aria-pressed={mode === "sessions"} onClick={() => setMode("sessions")}>Two sessions</button>
         <button aria-pressed={mode === "time"} onClick={() => setMode("time")}>Two timestamps</button>
@@ -268,7 +268,7 @@ function DiffTable({ diff }: { diff: { label: string; d: ReturnType<typeof diffS
   );
 }
 
-// ===================================================================== Integrations & coverage
+// ===================================================================== Connections
 
 export function IntegrationsView({ app, refresh }: { app: AppState | null; refresh: () => void }) {
   const [importNote, setImportNote] = useState({ provider: "", message: "" });
@@ -299,9 +299,9 @@ export function IntegrationsView({ app, refresh }: { app: AppState | null; refre
   const stateCls = (s: string) => s === "connected" || s === "running" ? "ok" : s === "limited" || s === "detected" ? "limited" : s === "error" ? "err" : s === "permission_required" ? "limited" : "";
   return (
     <div className="view">
-      <h2>Integrations & coverage</h2>
-      <p className="lede">“Installed” is not “subscribed”, and “running” is not “working”. Each source states exactly what it can and cannot see.</p>
-      <h4 className="muted" style={{ margin: "6px 0 8px", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase" }}>Collectors</h4>
+      <h2>Connections</h2>
+      <p className="lede">Where X-RAY gets its information, and what each source can and can’t see.</p>
+      <h4 className="muted" style={{ margin: "6px 0 8px", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase" }}>Sources</h4>
       <div className="grid-cards">
         {(app?.collectors ?? []).map((c) => (
           <div className="card" key={c.id}>
@@ -313,7 +313,7 @@ export function IntegrationsView({ app, refresh }: { app: AppState | null; refre
           </div>
         ))}
       </div>
-      <h4 className="muted" style={{ margin: "22px 0 8px", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase" }}>AI clients on this computer</h4>
+      <h4 className="muted" style={{ margin: "22px 0 8px", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase" }}>AI agents on this computer</h4>
       <div className="grid-cards">
         {cards.map((c) => (
           <div className="card" key={c.provider}>
@@ -386,8 +386,8 @@ export function HardwareView({ app, events, state }: { app: AppState | null; eve
   const gpu = app?.gpu;
   return (
     <div className="view">
-      <h2>Hardware</h2>
-      <p className="lede">Device-level metrics describe the whole computer, not any one agent. Per-process CPU and memory are attributed only where the OS reports them for that exact process (children are not included). Unsupported sensors are shown as unavailable — never estimated.</p>
+      <h2>This computer</h2>
+      <p className="lede">Processor and memory use for the whole computer, and for each agent’s own program where Windows reports it.</p>
       <div className="stat-grid" style={{ marginBottom: 12 }}>
         <div className="stat"><div className="v">{app?.sys ? app.sys.cpuPct.toFixed(1) + "%" : "—"}</div><div className="l">CPU (device)</div></div>
         <div className="stat"><div className="v">{app?.sys ? bytes(app.sys.memUsed) : "—"}</div><div className="l">Memory used of {app?.sys ? bytes(app.sys.memTotal) : "—"}</div></div>
@@ -395,8 +395,8 @@ export function HardwareView({ app, events, state }: { app: AppState | null; eve
         <div className="stat"><div className="v">{gpu?.temp != null ? gpu.temp + " °C" : "—"}</div><div className="l">{gpu?.temp != null ? "GPU temperature (device)" : "Temperature: unavailable"}</div></div>
       </div>
       <div className="cmp">
-        <div className="card"><h3>Device CPU</h3>{spark(hist.map((h) => h.cpu), "#7AA2FF")}</div>
-        <div className="card"><h3>Device memory</h3>{spark(hist.map((h) => h.mem), "#9B7BFF")}</div>
+        <div className="card"><h3>Device CPU</h3>{spark(hist.map((h) => h.cpu), "var(--text)")}</div>
+        <div className="card"><h3>Device memory</h3>{spark(hist.map((h) => h.mem), "var(--text)")}</div>
       </div>
       <h4 className="muted" style={{ margin: "22px 0 8px", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase" }}>AI processes (recorded samples in this view)</h4>
       <div className="grid-cards">
@@ -437,21 +437,21 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
   }, [exp]);
   return (
     <div className="view">
-      <h2>Settings & privacy</h2>
-      <p className="lede">Recordings stay on this computer. Only paired phones can receive live activity when sharing is enabled. Excluded data is dropped before storage — filters in the UI only hide.</p>
+      <h2>Settings</h2>
+      <p className="lede">Recordings stay on this computer. Only a phone you pair can see live activity.</p>
       <div className="grid-cards">
         <div className="card">
-          <h3>Authorized roots</h3>
-          <div className="note">File events outside these folders are never stored.</div>
+          <h3>Folders to watch</h3>
+          <div className="note">X-RAY never records files outside these folders.</div>
           <div style={{ marginTop: 8 }}>{(app?.settings.roots ?? []).map((r) => <div key={r} className="root-chip">{r}</div>)}</div>
           <button className="btn small" style={{ marginTop: 8 }} onClick={async () => { const p = await api.pickRoot(); if (p && app) { await api.saveSetup({ ...app.settings, roots: [...app.settings.roots, p] }); refresh(); } }}>Add folder…</button>
-          <div className="note">Changes apply to the next capture.</div>
+          <div className="note">Changes apply to your next recording.</div>
         </div>
         <BrowserCard enabled={app?.settings.browserEnabled ?? false} status={app?.collectors.find((c) => c.id === "browser")} />
         <RemoteCard enabled={app?.settings.remoteEnabled ?? false} />
         <div className="card">
           <h3>Start with Windows</h3>
-          <div className="note">Uses the documented per-user startup entry. Capture policy is honoured on launch; nothing machine-wide is installed.</div>
+          <div className="note">Opens X-RAY when you sign in. Only for your Windows account.</div>
           <div className="row" style={{ marginTop: 10 }}>
             <button className="btn small" onClick={async () => { const r = await api.setStartup(!app?.settings.launchAtLogin); setNote(r.note || (r.verified ? "Startup entry registered and verified." : r.requested ? "Requested, but the OS did not confirm it — status pending." : "Startup entry removed.")); refresh(); }}>{app?.settings.launchAtLogin ? "Disable" : "Enable"}</button>
             <span className={"badge " + (app?.startup.verified ? "ok" : app?.startup.requested ? "limited" : "")}>{app?.startup.verified ? "verified" : app?.startup.requested ? "pending / not verified" : "off"}</span>
@@ -459,28 +459,28 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
           {note && <div className="note">{note}</div>}
         </div>
         <div className="card">
-          <h3>Retention</h3>
-          <div className="note">Default 7 days or 500 MB of metadata, whichever comes first.</div>
+          <h3>Keep recordings</h3>
+          <div className="note">Older recordings are deleted first, after this many days or at 500 MB.</div>
           <div className="row" style={{ marginTop: 8 }}>
             <select className="btn small" aria-label="Retention period" value={app?.settings.retentionDays ?? 7} onChange={async (e) => { await api.setRetention(Number(e.target.value)); refresh(); }}>
               {[1, 3, 7, 14, 30].map((d) => <option key={d} value={d}>{d} days</option>)}
             </select>
             <span className="mono muted">{app?.stats.stored ?? 0} events stored</span>
           </div>
-          <button className="btn small danger" style={{ marginTop: 10 }} onClick={async () => { await api.purge(); refresh(); }}>Purge all data…</button>
+          <button className="btn small danger" style={{ marginTop: 10 }} onClick={async () => { await api.purge(); refresh(); }}>Delete all recordings…</button>
         </div>
         <div className="card">
-          <h3>Appearance & accessibility</h3>
+          <h3>Appearance</h3>
           <div className="row" style={{ marginTop: 8 }}><span className="muted">Theme</span><div className="seg" role="group" aria-label="Theme"><button aria-pressed={theme === "dark"} onClick={() => setOpt("theme", "dark")}>Dark</button><button aria-pressed={theme === "light"} onClick={() => setOpt("theme", "light")}>Light</button></div></div>
           <div className="row" style={{ marginTop: 8 }}><span className="muted">Contrast</span><div className="seg" role="group" aria-label="Contrast"><button aria-pressed={contrast === "normal"} onClick={() => setOpt("contrast", "normal")}>Normal</button><button aria-pressed={contrast === "high"} onClick={() => setOpt("contrast", "high")}>High</button></div></div>
           <div className="row" style={{ marginTop: 8 }}><span className="muted">Motion</span><div className="seg" role="group" aria-label="Motion"><button aria-pressed={motion === "full"} onClick={() => setOpt("motion", "full")}>Full</button><button aria-pressed={motion === "reduced"} onClick={() => setOpt("motion", "reduced")}>Reduced</button></div></div>
         </div>
         <div className="card">
           <h3>Export</h3>
-          <div className="note">Versioned JSON or a standalone HTML report of the current view. Preview before anything is saved. Public-demo mode strips usernames, full paths, identifiers, hostnames, prompts and free text.</div>
+          <div className="note">Save what you are looking at as a report. You see it before anything is saved.</div>
           <label className="row" style={{ marginTop: 8, justifyContent: "flex-start", gap: 8, cursor: "pointer" }}>
             <input type="checkbox" className="sr-only" checked={publicDemo} onChange={(e) => setPublicDemo(e.target.checked)} />
-            <span className={"check " + (publicDemo ? "on" : "")} aria-hidden="true" /> Public-demo sanitization
+            <span className={"check " + (publicDemo ? "on" : "")} aria-hidden="true" /> Hide names, paths and websites
           </label>
           <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
             <button className="btn small" disabled={!events.length} onClick={async () => { try { setExp(await api.exportPreview({ events, publicDemo, format: "json" })); } catch (e) { setNote(String(e)); } }}>Preview JSON</button>

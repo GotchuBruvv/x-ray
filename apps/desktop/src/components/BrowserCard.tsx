@@ -3,7 +3,8 @@ import { api, hasBridge, type CollectorStatus } from "../lib/api";
 
 type Paired = Awaited<ReturnType<typeof api.browserList>>;
 
-export function BrowserCard({ enabled, status }: { enabled: boolean; status?: CollectorStatus }) {
+/** The same controls in Settings (a card) and in first-run setup (a step). */
+export function BrowserCard({ enabled, status, step = false }: { enabled: boolean; status?: CollectorStatus; step?: boolean }) {
   const [paired, setPaired] = useState<Paired>([]);
   const [offer, setOffer] = useState<{ code: string; expiresAt: number } | null>(null);
   const [left, setLeft] = useState(0);
@@ -36,15 +37,15 @@ export function BrowserCard({ enabled, status }: { enabled: boolean; status?: Co
   }, [offer]);
 
   return (
-    <div className="card">
-      <div className="row">
-        <h3>Browser extension</h3>
+    <div className={step ? "" : "card"}>
+      <div className="row" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+        {step ? <b>Add your browser <span className="muted">(optional)</span></b> : <h3>Browser extension</h3>}
         <button className="btn small" role="switch" aria-label="Browser extension" aria-checked={enabled} disabled={busy || !hasBridge}
-          onClick={() => run(async () => { setOffer(null); await api.browserEnable(!enabled); }, status?.state === "error" ? status.detail : "Could not start. Another program may be using the port.")}>
+          onClick={() => run(async () => { setOffer(null); await api.browserEnable(!enabled); }, "Could not start. If another copy of X-RAY is open, close it first.")}>
           <span className={"dot " + (enabled && status?.state === "running" ? "live" : "")} />{enabled ? "On" : "Off"}
         </button>
       </div>
-      <div className="note">See which pages your AI opens in Chrome or Edge, only in tabs or tab groups you switch on. X-RAY gets the address, title and search words, never page content. It skips private windows and known sign-in, mail and banking sites, but can miss other private pages.</div>
+      <div className={step ? "muted" : "note"}>See which pages your AI opens in Chrome or Edge, only in tabs or tab groups you switch on. X-RAY gets the address, title and search words, never page content. It skips private windows and known sign-in, mail and banking sites, but can miss other private pages.</div>
       {enabled && status?.state === "error" && <div className="note" role="alert">{status.detail}</div>}
       {enabled && !offer && (
         <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
@@ -62,7 +63,7 @@ export function BrowserCard({ enabled, status }: { enabled: boolean; status?: Co
       {offer && (
         <div aria-live="polite">
           <div className="remote-code" style={{ fontSize: 28, whiteSpace: "nowrap" }}>{offer.code}</div>
-          <div className="row"><span className="muted">Type this into the extension. Expires in {left}s.</span><button className="btn small" onClick={() => { setOffer(null); void api.browserCancelPair(); }}>Cancel</button></div>
+          <div className="row" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}><span className="muted">Type this into the extension. Expires in {left}s.</span><button className="btn small" onClick={() => { setOffer(null); void api.browserCancelPair(); }}>Cancel</button></div>
         </div>
       )}
       {paired.map((b) => (

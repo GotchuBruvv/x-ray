@@ -31,7 +31,7 @@ const fmt = (t: number) => {
 };
 
 const KIND_COLOR = (kind: string, status: string, base: string) =>
-  status === "error" ? "#FF5C7A" : kind.startsWith("file.write") || kind === "file.create" || kind === "file.delete" || kind === "file.rename" ? base : kind.startsWith("network") ? "#4FE3C1" : kind.startsWith("tool") || kind.startsWith("process") ? withAlpha(base, 0.75) : withAlpha(base, 0.42);
+  status === "error" ? "#FF6B57" : kind.startsWith("file.write") || kind === "file.create" || kind === "file.delete" || kind === "file.rename" ? base : kind.startsWith("network") ? withAlpha(base, 0.6) : kind.startsWith("tool") || kind.startsWith("process") ? withAlpha(base, 0.75) : withAlpha(base, 0.42);
 
 export function Timeline(p: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -67,14 +67,14 @@ export function Timeline(p: Props) {
     if (width <= 0 || height <= 0) return;
     const light = document.documentElement.dataset.theme === "light";
     const highContrast = document.documentElement.dataset.contrast === "high";
-    const tickLine = light ? (highContrast ? "rgba(10,14,30,0.22)" : "rgba(10,14,30,0.08)") : (highContrast ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.05)");
-    const tickText = light ? (highContrast ? "#11141B" : "#646B7D") : (highContrast ? "#C9CDD8" : "#5B6173");
-    const laneStripe = light ? "rgba(10,14,30,0.025)" : "rgba(255,255,255,0.012)";
-    const laneText = light ? "#11141B" : "#D5D9E3";
-    const rail = light ? (highContrast ? "rgba(10,14,30,0.28)" : "rgba(10,14,30,0.10)") : (highContrast ? "rgba(255,255,255,0.24)" : "rgba(255,255,255,0.06)");
-    const ghost = light ? "rgba(10,14,30,0.10)" : "rgba(255,255,255,0.06)";
-    const liveHead = light ? "#0AA86A" : "#3DFFA8";
-    const head = light ? "#11141B" : "#FFFFFF";
+    const tickLine = light ? (highContrast ? "rgba(5,5,5,0.22)" : "rgba(5,5,5,0.08)") : (highContrast ? "rgba(242,242,238,0.22)" : "rgba(242,242,238,0.05)");
+    const tickText = light ? (highContrast ? "#050505" : "#575752") : (highContrast ? "#CFCFCA" : "#7D7D78");
+    const laneStripe = light ? "rgba(5,5,5,0.025)" : "rgba(242,242,238,0.012)";
+    const laneText = light ? "#050505" : "#C9C9C5";
+    const rail = light ? (highContrast ? "rgba(5,5,5,0.28)" : "rgba(5,5,5,0.10)") : (highContrast ? "rgba(242,242,238,0.24)" : "rgba(242,242,238,0.06)");
+    const ghost = light ? "rgba(5,5,5,0.10)" : "rgba(242,242,238,0.06)";
+    const liveHead = light ? "#050505" : "#F2F2EE";
+    const head = light ? "#050505" : "#F2F2EE";
     const pw = Math.round(width * dpr), ph = Math.round(height * dpr);
     if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
     const { lanes, start, end, playhead, gaps } = p;
@@ -87,7 +87,7 @@ export function Timeline(p: Props) {
     const ctx = layer.getContext("2d")!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // ticks
-    ctx.font = "500 9.5px JetBrains Mono, Consolas, monospace";
+    ctx.font = "500 9.5px Geist Mono Variable, Consolas, monospace";
     const step = [1e3, 5e3, 1e4, 3e4, 6e4, 3e5, 6e5, 1.8e6, 3.6e6, 2.16e7].find((s) => span / s < 10) ?? 8.64e7;
     for (let t = Math.ceil(start / step) * step; t <= end; t += step) {
       const x = X(t);
@@ -97,22 +97,22 @@ export function Timeline(p: Props) {
     // gaps
     for (const g of gaps) {
       const x0 = X(g.at - g.dur), x1 = Math.max(x0 + 3, X(g.at));
-      ctx.fillStyle = "rgba(255,200,87,0.10)"; ctx.fillRect(x0, TOP - 4, x1 - x0, height);
-      ctx.fillStyle = "rgba(255,200,87,0.7)"; ctx.fillRect(x0, TOP - 4, 1, height);
+      ctx.fillStyle = "rgba(255,184,77,0.10)"; ctx.fillRect(x0, TOP - 4, x1 - x0, height);
+      ctx.fillStyle = "rgba(255,184,77,0.7)"; ctx.fillRect(x0, TOP - 4, 1, height);
     }
     lanes.forEach((l, i) => {
       const y = TOP + i * LANE_H;
-      const base = l.id === "__gaps" ? "#FFC857" : agentColor(l.id, l.provider);
+      const base = l.id === "__gaps" ? "#FFB84D" : agentColor(l.id, l.provider);
       ctx.fillStyle = i % 2 ? laneStripe : "transparent";
       ctx.fillRect(0, y, width, LANE_H);
-      ctx.fillStyle = base; ctx.beginPath(); ctx.roundRect(5, y + 5, 3, LANE_H - 10, 1.5); ctx.fill();
+      ctx.fillStyle = base; ctx.beginPath(); ctx.rect(5, y + 5, 3, LANE_H - 10); ctx.fill();
       const logo = l.provider && l.provider !== "unknown" ? iconBitmap(`brand/${l.provider}`) : undefined;
       if (logo) {
-        if (light) { ctx.fillStyle = "#0D0F14"; ctx.beginPath(); ctx.roundRect(10.5, y + 3.5, 15, 15, 3); ctx.fill(); }
+        if (light) { ctx.fillStyle = "#0B0B0B"; ctx.beginPath(); ctx.rect(10.5, y + 3.5, 15, 15); ctx.fill(); }
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(logo, 12, y + 5, 12, 12);
       }
-      ctx.font = "550 11.5px Inter, Segoe UI, sans-serif"; ctx.fillStyle = laneText;
+      ctx.font = "550 11.5px Geist Variable, Segoe UI, sans-serif"; ctx.fillStyle = laneText;
       const label = l.label.length > 22 ? l.label.slice(0, 21) + "…" : l.label;
       ctx.fillText(label, 28, y + 15);
       ctx.fillStyle = rail; ctx.fillRect(LABEL_W, y + LANE_H / 2, W, 1);
@@ -125,7 +125,7 @@ export function Timeline(p: Props) {
         if (drawn.has(spot)) continue;
         drawn.add(spot);
         ctx.fillStyle = fill;
-        ctx.beginPath(); ctx.roundRect(x, y + 5, w, LANE_H - 10, 2); ctx.fill();
+        ctx.beginPath(); ctx.rect(x, y + 5, w, LANE_H - 10); ctx.fill();
       }
     });
     return layer;

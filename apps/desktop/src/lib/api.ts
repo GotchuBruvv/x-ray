@@ -20,6 +20,8 @@ export interface RemoteOffer { qrPayload: string; expiresAt: number; qrSvg: stri
 
 interface Bridge {
   programIcon(name: string): Promise<string | null>;
+  /** "shown", or "gone" when only a folder above it is left; null when it is outside the watched folders */
+  revealPath(path: string): Promise<"shown" | "gone" | null>;
   canFileDiff(path: string): Promise<boolean>;
   fileDiff(path: string): Promise<import("./diff").FileDiff | null>;
   remoteEnable(enabled: boolean): Promise<void>;

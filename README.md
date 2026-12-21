@@ -1,9 +1,6 @@
-<h1 align="center">
-  <img src="docs/assets/logo.svg" width="72" alt="" /><br/>
-  X-RAY
-</h1>
+<h1 align="center">X-RAY</h1>
 
-<p align="center"><b>See what your AI is actually doing.</b></p>
+<p align="center"><img src="docs/assets/banner.png" width="960" alt="X-RAY: see what your AI really did" /></p>
 
 <p align="center">
   A local-first flight recorder and live activity graph for AI agents.<br/>
@@ -11,12 +8,12 @@
 </p>
 
 <p align="center">
-  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3DFFA8?style=flat-square&labelColor=0D0F14">
-  <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-7AA2FF?style=flat-square&labelColor=0D0F14">
-  <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F5A35C?style=flat-square&labelColor=0D0F14">
-  <img alt="Tests: 192 passing" src="https://img.shields.io/badge/tests-192%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
-  <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-9B7BFF?style=flat-square&labelColor=0D0F14">
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3DD6F5?style=flat-square&labelColor=0D0F14">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-F2F2EE?style=flat-square&labelColor=050505">
+  <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-F2F2EE?style=flat-square&labelColor=050505">
+  <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F2F2EE?style=flat-square&labelColor=050505">
+  <img alt="Tests: 198 passing" src="https://img.shields.io/badge/tests-198%20passing-F2F2EE?style=flat-square&labelColor=050505">
+  <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-F2F2EE?style=flat-square&labelColor=050505">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-F2F2EE?style=flat-square&labelColor=050505">
 </p>
 
 <h3 align="center">
@@ -53,7 +50,7 @@ It records both locally and draws them on one live graph. Every edge says how it
 <td width="50%" valign="middle">
 
 ### Live intelligence graph
-Agents → processes, tools, plans → files, repositories → hosts and pages. The layered layout is stable and deterministic, with zoom, pan and focus-neighbourhood highlighting. Repeated processes and large directories collapse automatically; double-click to expand. Edges pulse **only when a real event is recorded**: no decorative traffic.
+Agents → processes, tools, plans → files, repositories → hosts and pages. The layered layout is stable and deterministic, with zoom, pan and focus-neighbourhood highlighting. Repeated processes and large directories collapse automatically; double-click to expand. Click a file to **show it in Windows Explorer** or see its changes. Edges pulse **only when a real event is recorded**: no decorative traffic.
 
 </td>
 <td width="50%"><img src="docs/screenshots/real-graph.png" alt="Live graph" /></td>
@@ -81,7 +78,7 @@ A persistent event log with deterministic graph reconstruction: `stateAt(t)` equ
 <td width="50%" valign="middle">
 
 ### File intelligence
-A heatmap by writes, reads or changed lines, with writer and reader swatches per file, first and last times, and the full chronology in the inspector. Line counts come from provider-reported edits or read-only `git diff --numstat`, never from byte counts.
+A heatmap by writes, reads or changed lines, with writer and reader swatches per file, first and last times, and the full chronology in the details panel. Line counts come from provider-reported edits or read-only `git diff --numstat`, never from byte counts.
 
 </td>
 </tr>
@@ -124,7 +121,7 @@ Capture is **off** until you choose project folders and AI clients. Excluded dat
 </table>
 
 **Also in the box:**
-- **Event inspector.** Click any node, edge or timeline mark to see the exact envelope: timestamps (occurred and captured), source, evidence reason, process key, exit code, bytes and lines, plus a plain-language "what happened".
+- **Event details.** Click any node, edge or timeline mark to see the exact envelope: timestamps (occurred and captured), source, evidence reason, process key, exit code, bytes and lines, plus a plain-language "what happened".
 - **AI activity overview.** Shows plans a provider exposed (Claude TodoWrite, Codex `todo_list`), the current tool per agent, gaps and overlaps.
 - **Hardware.** Device CPU and memory, per-process CPU and working set for AI roots, and NVIDIA GPU utilization and temperature via `nvidia-smi` when present. Anything else is reported as *unavailable*, never estimated.
 - **Tray and startup.** Capture on/off from the tray, a single-instance lock, and opt-in per-user start-at-login with a *verified* or *pending* status.
@@ -164,7 +161,7 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 
 ## Quick start
 
-**[Download the Windows installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.4/X-RAY-0.1.0-alpha.4-win-x64.exe)** (0.1.0-alpha.4, x64). It isn't code-signed yet, so Windows will warn you: choose **More info**, then **Run anyway**. A portable zip and checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.4).
+**[Download the Windows installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.5/X-RAY-0.1.0-alpha.5-win-x64.exe)** (0.1.0-alpha.5, x64). It isn't code-signed yet, so Windows will warn you: choose **More info**, then **Run anyway**. A portable zip and checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.5).
 
 ### Run from source
 
@@ -193,7 +190,7 @@ The script creates a throwaway project. It launches X-RAY with an isolated profi
 <details>
 <summary><b>Connect Claude Code (hook adapter)</b></summary>
 
-Go to **Integrations → Claude Code → Preview setup**. X-RAY shows the exact JSON it will append to `<project>/.claude/settings.local.json`, keeps your existing hooks and writes a backup first. The hook ([`adapters/claude-code/xray-hook.mjs`](adapters/claude-code/xray-hook.mjs)) **fails open**: it never blocks, approves or denies a tool call, makes no remote calls and exits within 1.5 s. Prompt text is never stored; only its length is.
+Go to **Connections → Claude Code → Preview setup**. X-RAY shows the exact JSON it will append to `<project>/.claude/settings.local.json`, keeps your existing hooks and writes a backup first. The hook ([`adapters/claude-code/xray-hook.mjs`](adapters/claude-code/xray-hook.mjs)) **fails open**: it never blocks, approves or denies a tool call, makes no remote calls and exits within 1.5 s. Prompt text is never stored; only its length is.
 </details>
 
 <details>

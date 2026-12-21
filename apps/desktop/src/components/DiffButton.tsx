@@ -25,7 +25,7 @@ export function DiffButton({ path }: { path: string }) {
   };
 
   return <>
-    <button className="btn small diff-open" onClick={show}>View diff…</button>
+    <button className="btn small" onClick={show}>View changes</button>
     <dialog className="file-diff" ref={dialog} aria-label="Working tree diff"
       onKeyDown={e => e.stopPropagation()} onClose={() => { request.current++; setDiff(undefined); }}>
       <header>

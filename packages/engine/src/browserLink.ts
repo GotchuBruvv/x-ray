@@ -68,7 +68,7 @@ export class BrowserLink {
     });
     await new Promise<void>((ok, no) => { server.once("error", no); server.listen(this.port, "127.0.0.1", ok); }).catch((e: NodeJS.ErrnoException) => {
       this.status.state = "error";
-      this.status.detail = e.code === "EADDRINUSE" ? `Another program is using port ${this.port}` : "Could not start the local link";
+      this.status.detail = e.code === "EADDRINUSE" ? `Port ${this.port} is in use. If X-RAY is already open, close the other copy first.` : "Could not start the local link";
       throw new Error(this.status.detail);
     });
     server.on("error", () => {});

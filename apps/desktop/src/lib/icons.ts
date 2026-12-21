@@ -1,7 +1,7 @@
 import { api } from "./api";
 
 const raw = import.meta.glob("../icons/*/*.svg", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-const INK = "#E8EAF0"; // single-colour logos use currentColor; icons are always drawn on the dark tile
+const INK = "#F2F2EE"; // single-colour logos use currentColor; icons are always drawn on the dark tile
 
 const urls = new Map<string, string>();
 for (const [path, svg] of Object.entries(raw)) {

@@ -11,7 +11,8 @@ interface Props {
   projection: Projection;
   pulses: Pulse[];
   selected: string | null;
-  onSelect: (id: string | null, kind: "node" | "edge" | null) => void;
+  /** `at` is where the user clicked, inside the canvas */
+  onSelect: (id: string | null, kind: "node" | "edge" | null, at: { x: number; y: number }) => void;
   onExpand?: (id: string) => void;
   conflictFiles: Set<string>;
   reducedMotion: boolean;
@@ -45,10 +46,10 @@ const VERB_DASH: Record<string, number[]> = { probable: [5, 4], ambiguous: [2, 4
 function drawShape(ctx: CanvasRenderingContext2D, n: LaidNode, x: number, y: number, r: number) {
   ctx.beginPath();
   switch (n.type) {
-    case "process": { const s = r * 1.1; ctx.roundRect(x - s, y - s, s * 2, s * 2, 3); break; }
+    case "process": { const s = r * 1.1; ctx.rect(x - s, y - s, s * 2, s * 2); break; }
     case "tool": ctx.moveTo(x, y - r * 1.3); ctx.lineTo(x + r * 1.3, y); ctx.lineTo(x, y + r * 1.3); ctx.lineTo(x - r * 1.3, y); ctx.closePath(); break;
     case "host": case "web": for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i + Math.PI / 6; const px = x + Math.cos(a) * r * 1.2, py = y + Math.sin(a) * r * 1.2; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.closePath(); break;
-    case "artifact": ctx.roundRect(x - r, y - r * 1.25, r * 2, r * 2.5, 2); break;
+    case "artifact": ctx.rect(x - r, y - r * 1.25, r * 2, r * 2.5); break;
     case "repo": ctx.moveTo(x, y - r * 1.2); ctx.lineTo(x + r * 1.1, y + r); ctx.lineTo(x - r * 1.1, y + r); ctx.closePath(); break;
     default: ctx.arc(x, y, r, 0, Math.PI * 2);
   }
@@ -115,13 +116,13 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
       raf = requestAnimationFrame(draw);
       const { projection: p, pulses: ps, selected: sel, conflictFiles: cf, reducedMotion: rm, now: tNow } = propsRef.current;
       const light = document.documentElement.dataset.theme === "light";
-      const labelPrimary = light ? "#11141B" : "#E8EAF0";
-      const labelNode = light ? "#11141B" : "#D5D9E3";
-      const labelSub = light ? "#3A4050" : "#8A90A2";
-      const labelFaint = light ? "#646B7D" : "#5B6173";
-      const selStroke = light ? "#11141B" : "#FFFFFF";
-      const dotStroke = light ? "#F6F7F9" : "#07080B";
-      const labelErr = light ? "#C42343" : "#FF8DA1";
+      const labelPrimary = light ? "#050505" : "#F2F2EE";
+      const labelNode = light ? "#050505" : "#C9C9C5";
+      const labelSub = light ? "#32322F" : "#9B9B96";
+      const labelFaint = light ? "#575752" : "#7D7D78";
+      const selStroke = light ? "#050505" : "#F2F2EE";
+      const dotStroke = light ? "#F2F2EE" : "#050505";
+      const labelErr = light ? "#B3261E" : "#FF9A8B";
       const dpr = window.devicePixelRatio || 1;
       const { width, height } = c.getBoundingClientRect();
       if (c.width !== Math.round(width * dpr) || c.height !== Math.round(height * dpr)) { c.width = Math.round(width * dpr); c.height = Math.round(height * dpr); }
@@ -150,7 +151,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         const A = m.get(e.from), B = m.get(e.to);
         const fn = byId.get(e.from);
         if (!A || !B || !fn) continue;
-        const col = fn.type === "agent" ? agentColor(fn.id, fn.provider) : "#8A90A2";
+        const col = fn.type === "agent" ? agentColor(fn.id, fn.provider) : "#9B9B96";
         const dim = isEdgeFocused(e) ? 1 : 0.08;
         const recent = e.lastAt > tNow ? 0 : Math.min(1, Math.max(0, 1 - (tNow - e.lastAt) / 15000));
         const alpha = Math.min(A.a, B.a) * dim * ((light ? 0.5 : 0.22) + 0.5 * recent + (e.id === sel ? 0.4 : 0));
@@ -159,13 +160,13 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         ctx.moveTo(A.x, A.y);
         ctx.bezierCurveTo(mx, A.y, mx, B.y, B.x, B.y);
         ctx.setLineDash(VERB_DASH[e.confidence] ?? []);
-        ctx.strokeStyle = e.lastStatus === "error" ? withAlpha("#FF5C7A", alpha + 0.2) : withAlpha(col, alpha);
+        ctx.strokeStyle = e.lastStatus === "error" ? withAlpha("#FF6B57", alpha + 0.2) : withAlpha(col, alpha);
         ctx.lineWidth = (Math.min(3.2, 0.8 + Math.log2(1 + e.count) * 0.55)) / Math.sqrt(k);
         ctx.stroke();
         ctx.setLineDash([]);
         // edge verb label on focus
         if (focus && dim === 1 && k > 0.55) {
-          ctx.font = `600 ${9 / Math.sqrt(k)}px JetBrains Mono, Consolas, monospace`;
+          ctx.font = `600 ${9 / Math.sqrt(k)}px Geist Mono Variable, Consolas, monospace`;
           ctx.fillStyle = withAlpha(col, 0.85);
           const label = `${e.verb}${e.count > 1 ? " ×" + e.count : ""}`;
           ctx.fillText(label, mx - ctx.measureText(label).width / 2, (A.y + B.y) / 2 - 4);
@@ -187,7 +188,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           const mx = (A.x + B.x) / 2;
           const bx = (u: number) => (1 - u) ** 3 * A.x + 3 * (1 - u) ** 2 * u * mx + 3 * (1 - u) * u * u * mx + u ** 3 * B.x;
           const by = (u: number) => (1 - u) ** 3 * A.y + 3 * (1 - u) ** 2 * u * A.y + 3 * (1 - u) * u * u * B.y + u ** 3 * B.y;
-          const col = pu.kind === "error" ? "#FF5C7A" : agentColor(fn.id, fn.provider);
+          const col = pu.kind === "error" ? "#FF6B57" : agentColor(fn.id, fn.provider);
           for (let j = 0; j < 6; j++) {
             const u = Math.max(0, t - j * 0.025);
             ctx.beginPath();
@@ -216,13 +217,9 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         const isAgent = n.type === "agent" || n.type === "unattributed";
         if (isAgent) {
           const live = n.status === "running" && recent > 0;
-          const g = ctx.createRadialGradient(a.x, a.y, n.r * 0.4, a.x, a.y, n.r * (live ? 2.6 : 1.8));
-          g.addColorStop(0, withAlpha(col, 0.28 * alpha));
-          g.addColorStop(1, withAlpha(col, 0));
-          ctx.fillStyle = g;
-          ctx.beginPath(); ctx.arc(a.x, a.y, n.r * 2.6, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(a.x, a.y, n.r, 0, Math.PI * 2);
-          ctx.fillStyle = withAlpha("#0D0F14", alpha);
+          const h = n.r * 0.94; // agents are framed squares, like every other box in X-RAY
+          ctx.beginPath(); ctx.rect(a.x - h, a.y - h, h * 2, h * 2);
+          ctx.fillStyle = withAlpha("#0B0B0B", alpha);
           ctx.fill();
           ctx.lineWidth = 2;
           ctx.strokeStyle = withAlpha(col, alpha);
@@ -231,7 +228,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           ctx.setLineDash([]);
           if (live && !rm) {
             const ph = (wall % 1600) / 1600;
-            ctx.beginPath(); ctx.arc(a.x, a.y, n.r + 4 + ph * 10, 0, Math.PI * 2);
+            const o = h + 3 + ph * 9; ctx.beginPath(); ctx.rect(a.x - o, a.y - o, o * 2, o * 2);
             ctx.strokeStyle = withAlpha(col, (1 - ph) * 0.5 * alpha); ctx.lineWidth = 1.2; ctx.stroke();
           }
           const logo = iconBitmap(nodeIcon(n));
@@ -241,50 +238,50 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
             ctx.globalAlpha = 1;
           } else {
             ctx.fillStyle = withAlpha(col, alpha);
-            ctx.font = "700 13px Inter, Segoe UI, sans-serif";
+            ctx.font = "700 13px Geist Variable, Segoe UI, sans-serif";
             ctx.fillText("?", a.x - ctx.measureText("?").width / 2, a.y + 5);
           }
-          ctx.font = "600 12.5px Inter, Segoe UI, sans-serif";
+          ctx.font = "600 12.5px Geist Variable, Segoe UI, sans-serif";
           ctx.fillStyle = withAlpha(labelPrimary, alpha);
           ctx.fillText(n.label, a.x - n.r - 8 - ctx.measureText(n.label).width, a.y - 2);
-          ctx.font = "500 10.5px JetBrains Mono, Consolas, monospace";
+          ctx.font = "500 10.5px Geist Mono Variable, Consolas, monospace";
           ctx.fillStyle = withAlpha(labelSub, alpha);
           const sub = n.sublabel ?? (n.model ? n.model : "model unknown");
           ctx.fillText(sub, a.x - n.r - 8 - ctx.measureText(sub).width, a.y + 12);
         } else {
           if (recent > 0.05 && !rm) {
-            ctx.beginPath(); ctx.arc(a.x, a.y, n.r + 6 * recent + 2, 0, Math.PI * 2);
-            ctx.fillStyle = withAlpha(col, 0.18 * recent * alpha); ctx.fill();
+            const o = iconHalf(k) + 3 + 5 * recent; ctx.beginPath(); ctx.rect(a.x - o, a.y - o, o * 2, o * 2);
+            ctx.strokeStyle = withAlpha(col, 0.7 * recent * alpha); ctx.lineWidth = 1; ctx.stroke();
           }
           const icon = iconBitmap(nodeIcon(n));
           const s = icon ? ICON_HALF : n.r;
           if (icon) {
             // opaque tile hides edges behind the icon; outlined for failures and selection
-            ctx.beginPath(); ctx.roundRect(a.x - s - 2, a.y - s - 2, s * 2 + 4, s * 2 + 4, 5);
-            ctx.fillStyle = withAlpha("#0D0F14", alpha); ctx.fill();
+            ctx.beginPath(); ctx.rect(a.x - s - 2, a.y - s - 2, s * 2 + 4, s * 2 + 4);
+            ctx.fillStyle = withAlpha("#0B0B0B", alpha); ctx.fill();
             if (n.id === sel || n.status === "error") { ctx.lineWidth = n.id === sel ? 2 : 1.4; ctx.strokeStyle = withAlpha(n.id === sel ? selStroke : col, alpha); ctx.stroke(); }
             ctx.globalAlpha = alpha; ctx.drawImage(icon, a.x - s, a.y - s, s * 2, s * 2); ctx.globalAlpha = 1;
           } else {
             drawShape(ctx, n, a.x, a.y, n.r);
-            ctx.fillStyle = withAlpha("#0D0F14", alpha); ctx.fill();
+            ctx.fillStyle = withAlpha("#0B0B0B", alpha); ctx.fill();
             ctx.lineWidth = n.id === sel ? 2.2 : 1.3; ctx.strokeStyle = withAlpha(n.id === sel ? selStroke : col, alpha); ctx.stroke();
           }
           if (n.type === "file" && Number(n.meta.writes ?? 0) > 0) {
-            ctx.beginPath(); ctx.arc(a.x + s, a.y + s, 3.2, 0, Math.PI * 2);
-            ctx.fillStyle = withAlpha("#F5A35C", alpha); ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = withAlpha(dotStroke, alpha); ctx.stroke();
+            ctx.beginPath(); ctx.rect(a.x + s - 3, a.y + s - 3, 6, 6);
+            ctx.fillStyle = withAlpha("#F2F2EE", alpha); ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = withAlpha(dotStroke, alpha); ctx.stroke();
           }
           if (cf.has(n.id)) {
-            ctx.beginPath(); ctx.arc(a.x, a.y, s + 6, 0, Math.PI * 2);
-            ctx.setLineDash([3, 3]); ctx.strokeStyle = withAlpha("#FFC857", alpha); ctx.lineWidth = 1.4; ctx.stroke(); ctx.setLineDash([]);
-            ctx.fillStyle = withAlpha("#FFC857", alpha); ctx.font = "700 10px Inter, sans-serif"; ctx.fillText("⚠", a.x + s + 2, a.y - s - 1);
+            ctx.beginPath(); ctx.rect(a.x - s - 6, a.y - s - 6, s * 2 + 12, s * 2 + 12);
+            ctx.setLineDash([3, 3]); ctx.strokeStyle = withAlpha("#FFB84D", alpha); ctx.lineWidth = 1.4; ctx.stroke(); ctx.setLineDash([]);
+            ctx.fillStyle = withAlpha("#FFB84D", alpha); ctx.font = "700 10px Geist Variable, sans-serif"; ctx.fillText("⚠", a.x + s + 2, a.y - s - 1);
           }
           if (k > 0.42 || neighbors.has(n.id)) {
-            ctx.font = `${n.type === "directory" ? 600 : 500} 11.5px Inter, Segoe UI, sans-serif`;
+            ctx.font = `${n.type === "directory" ? 600 : 500} 11.5px Geist Variable, Segoe UI, sans-serif`;
             ctx.fillStyle = withAlpha(n.status === "error" ? labelErr : labelNode, alpha * (n.type === "file" ? 0.92 : 1));
             const lab = n.type === "directory" ? `${n.label}  ${n.children}` : n.label;
             ctx.fillText(lab.length > 34 ? lab.slice(0, 32) + "…" : lab, a.x + s + 9, a.y + 4);
             if (n.sublabel && k > 0.9 && n.type !== "directory") {
-              ctx.font = "500 9.5px JetBrains Mono, Consolas, monospace";
+              ctx.font = "500 9.5px Geist Mono Variable, Consolas, monospace";
               ctx.fillStyle = withAlpha(labelFaint, alpha);
               ctx.fillText(n.sublabel.length > 40 ? "…" + n.sublabel.slice(-38) : n.sublabel, a.x + s + 9, a.y + 15);
             }
@@ -292,8 +289,8 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
             const about = n.type === "host" || n.type === "web" ? String(n.meta.about ?? "") : "";
             if (about && k > ABOUT_ZOOM) {
               const text = n.meta.owner ? `${n.meta.owner}: ${about}` : about;
-              ctx.font = "500 9.5px Inter, Segoe UI, sans-serif";
-              ctx.fillStyle = withAlpha("#A9B0C2", alpha);
+              ctx.font = "500 9.5px Geist Variable, Segoe UI, sans-serif";
+              ctx.fillStyle = withAlpha("#9B9B96", alpha);
               wrapText(text, 62, n.sublabel ? 1 : 2).forEach((l, i) => ctx.fillText(l, a.x + ICON_HALF + 9, a.y + (n.sublabel ? 26 : 15) + i * 11));
             }
           }
@@ -339,9 +336,16 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
     return be ? { id: be.e.id, kind: "edge" } : null;
   };
 
+  const pick = (e: React.MouseEvent) => {
+    const h = hit(e.clientX, e.clientY), r = ref.current!.getBoundingClientRect();
+    setTip(null);
+    onSelect(h?.id ?? null, h?.kind ?? null, { x: e.clientX - r.left, y: e.clientY - r.top });
+  };
+
   return (
     <>
       <canvas
+        onContextMenu={(e) => { e.preventDefault(); pick(e); }}
         ref={ref}
         className={dragging ? "dragging" : ""}
         role="img"
@@ -389,14 +393,14 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         onPointerUp={(e) => {
           const d = drag.current;
           drag.current = null; setDragging(false);
-          if (d && !d.moved && e.button === 0) { const h = hit(e.clientX, e.clientY); onSelect(h?.id ?? null, h?.kind ?? null); }
+          if (d && !d.moved && e.button === 0) pick(e);
         }}
         onPointerCancel={() => { drag.current = null; setDragging(false); }}
         onPointerLeave={() => { hover.current = null; setTip(null); }}
         onDoubleClick={(e) => { const h = hit(e.clientX, e.clientY); if (h && (h.id.startsWith("dir:") || h.id.startsWith("procs:") || h.id.startsWith("results:"))) onExpand?.(h.id); }}
       />
       {tip && (
-        <div style={{ position: "absolute", left: tip.x, top: tip.y, zIndex: 5, pointerEvents: "none", background: "var(--surface-2)", border: "1px solid var(--line-2)", borderRadius: 8, padding: "6px 9px", boxShadow: "0 8px 30px rgba(0,0,0,.4)", maxWidth: 360 }}>
+        <div style={{ position: "absolute", left: tip.x, top: tip.y, zIndex: 5, pointerEvents: "none", background: "var(--surface-2)", border: "1px solid var(--line-2)", padding: "6px 9px", maxWidth: 360 }}>
           <div style={{ fontWeight: 600, fontSize: 12 }}>{tip.text}</div>
           <div className="mono muted" style={{ fontSize: 10.5 }}>{tip.sub}</div>
         </div>

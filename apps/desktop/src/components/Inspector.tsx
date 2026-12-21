@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { api } from "../lib/api";
 import { Icon, ProviderIcon } from "./Icon";
 import { nodeIcon } from "../lib/iconKey";
-import { DiffButton } from "./DiffButton";
+import { FileActions, nodePath } from "./FileActions";
 import type { XEvent } from "@xray/schema";
 import { agentNodeId, ts, type GraphState, type GNode, type GEdge } from "@xray/graph";
 import { agentColor, nodeColor } from "../lib/colors";
@@ -15,6 +15,19 @@ const t = (ms: number | string) => {
   return d.toLocaleTimeString([], { hour12: false }) + "." + String(d.getMilliseconds()).padStart(3, "0");
 };
 const bytes = (n: number) => (n > 1e9 ? (n / 1e9).toFixed(2) + " GB" : n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : n > 1e3 ? (n / 1e3).toFixed(1) + " KB" : n + " B");
+
+/** Event kinds in plain words. Unlisted kinds show their own name. */
+const DID: Record<string, string> = {
+  "file.read": "read", "file.write": "changed", "file.create": "created", "file.delete": "deleted", "file.rename": "renamed",
+  "process.start": "started", "process.exit": "closed", "network.connect": "connected", "network.close": "disconnected",
+  "tool.start": "using", "tool.end": "used", "tool.error": "failed", "search.reported": "searched", "web.visit.reported": "opened", "web.result.reported": "found",
+  "plan.reported": "plan", "capture.gap": "gap", "session.start": "began", "session.end": "ended",
+};
+const LINK: Record<string, [string, string]> = {
+  READS: ["read", "read by"], WRITES: ["changed", "changed by"], SPAWNS: ["started", "started by"], CONNECTS_TO: ["connected to", "connection from"],
+  CALLS: ["used", "used by"], SEARCHES: ["searched", "searched by"], VISITS: ["opened", "opened by"], OPENS: ["opened", "opened by"], MODIFIES: ["changed", "changed by"], TOUCHES: ["touched", "touched by"], PRODUCES: ["made", "made by"], REPORTS_PLAN: ["planned", "planned by"], OBSERVED_IN: ["seen in", "seen with"], RETURNED: ["found", "found by"],
+};
+const KNOWN: Record<string, string> = { "provider-reported": "Told by the agent", "os-observed": "Seen by Windows", "browser-observed": "Seen in the browser", inferred: "Worked out", fixture: "Made up" };
 
 function Conf({ c }: { c: string }) {
   return <span className={"conf " + c} title={`attribution confidence: ${c}`}><i />{c}</span>;
@@ -47,7 +60,7 @@ function EventList({ events, onPick, selected }: { events: XEvent[]; onPick: (id
         <div key={e.event_id} className={"ev-item " + (selected === e.event_id ? "sel" : "")} onClick={() => onPick(e.event_id)} role="button" tabIndex={0} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); onPick(e.event_id); } }}>
           <span className="t">{t(e.occurred_at)}</span>
           <span>
-            <span className="k">{e.kind}</span>{" "}
+            <span className="k" title={e.kind}>{DID[e.kind] ?? e.kind}</span>{" "}
             <span className="d">{e.operation.detail ?? e.resource.display}</span>
           </span>
         </div>
@@ -144,7 +157,7 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
       <div>
         <div className="insp-head">
           <div className="kicker">Relation</div>
-          <h2><span style={{ color: from ? nodeColor(from) : undefined }}>{from?.label}</span> <span className="mono muted">{e.verb}</span> {to?.label}</h2>
+          <h2><span style={{ color: from?.type === "agent" ? nodeColor(from) : undefined }}>{from?.label}</span> <span className="mono muted">{e.verb}</span> {to?.label}</h2>
           <div style={{ display: "flex", gap: 6, marginTop: 6 }}><Cls c={e.classification} /> <Conf c={e.confidence} /></div>
           {e.reason && <p>{e.reason}</p>}
         </div>
@@ -179,10 +192,7 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
           <div className="kicker"><Icon name={nodeIcon(n)} size={28} color={n.type === "agent" ? agentColor(n.id, n.provider) : undefined} /> {n.type}{n.provider ? " · " + n.provider : ""}</div>
           <h2 style={{ color: n.type === "agent" ? agentColor(n.id, n.provider) : undefined }}>{n.label}</h2>
           {n.sublabel && <div className="mono muted">{n.sublabel}</div>}
-          {n.type === "file" && rec && (rec.isDemo
-            ? <button className="btn small diff-open" disabled title="Demo data has no working tree">View diff…</button>
-            : !n.id.startsWith("file:import:") && evs.some(e => e.evidence.classification !== "fixture" && !e.source_event_id?.startsWith("import:")) &&
-              <DiffButton key={`${rec.id}:${n.id}`} path={n.id.slice(5)} />)}
+          {n.type === "file" && nodePath(state, n.id) && <FileActions path={nodePath(state, n.id)!} demo={rec?.isDemo} />}
         </div>
         {(n.type === "host" || n.type === "web") && (
           <div className="insp-sec">
@@ -222,21 +232,21 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
         </div>
         {(outE.length > 0 || inE.length > 0) && (
           <div className="insp-sec">
-            <h5>Relations</h5>
+            <h5>Connected to</h5>
             <div className="ev-list">
               {[...outE, ...inE].sort((a, b) => b.lastAt - a.lastAt).slice(0, 40).map((e) => {
                 const other = state.nodes.get(e.from === n.id ? e.to : e.from);
                 return (
                   <div key={e.id} className="ev-item" role="button" tabIndex={0} onClick={() => setSel({ kind: "edge", id: e.id })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "edge", id: e.id }); } }}>
                     <span className="t">×{e.count}</span>
-                    <span><span className="k">{e.from === n.id ? e.verb + " →" : "← " + e.verb}</span> <span className="d">{other?.label}</span></span>
+                    <span><span className="k">{LINK[e.verb]?.[e.from === n.id ? 0 : 1] ?? (e.from === n.id ? `${e.verb} →` : `← ${e.verb}`)}</span> <span className="d">{other?.label}</span></span>
                   </div>
                 );
               })}
             </div>
           </div>
         )}
-        <div className="insp-sec"><h5>Chronology</h5><EventList events={evs} onPick={pickEvent} /></div>
+        <div className="insp-sec"><h5>What happened</h5><EventList events={evs} onPick={pickEvent} /></div>
       </div>
     );
   }
@@ -259,8 +269,8 @@ function DirInfo({ id, state }: { id: string; state: GraphState }) {
   const files = [...state.nodes.values()].filter((n) => n.type === "file" && n.sublabel === dir);
   return (
     <div>
-      <div className="insp-head"><div className="kicker">directory (collapsed)</div><h2>{dir || "/"}</h2></div>
-      <div className="insp-sec"><p className="muted">{files.length} files observed. Double-click the node in the graph to expand.</p>
+      <div className="insp-head"><div className="kicker">Folder</div><h2>{dir || "/"}</h2>{nodePath(state, id) && <FileActions path={nodePath(state, id)!} folder />}</div>
+      <div className="insp-sec"><p className="muted">{files.length} files observed. Double-click it on the map to unfold.</p>
         <div className="ev-list">{files.sort((a, b) => b.lastAt - a.lastAt).map((f) => <div key={f.id} className="ev-item"><span className="t">{f.count}×</span><span className="d">{f.label}</span></div>)}</div>
       </div>
     </div>
@@ -272,8 +282,8 @@ function ProcGroupInfo({ id, state }: { id: string; state: GraphState }) {
   const procs = [...state.edges.values()].filter((e) => e.from === parent && e.verb === "SPAWNS").map((e) => state.nodes.get(e.to)!).filter((n) => n && n.label.toLowerCase() === image);
   return (
     <div>
-      <div className="insp-head"><div className="kicker">process group (collapsed)</div><h2>{image} ×{procs.length}</h2><div className="mono muted">spawned by {state.nodes.get(parent)?.label ?? parent}</div></div>
-      <div className="insp-sec"><p className="muted">Double-click the node in the graph to expand into individual processes.</p>
+      <div className="insp-head"><div className="kicker">Programs</div><h2>{image} ×{procs.length}</h2><div className="mono muted">spawned by {state.nodes.get(parent)?.label ?? parent}</div></div>
+      <div className="insp-sec"><p className="muted">Double-click it on the map to unfold.</p>
         <div className="ev-list">{procs.sort((a, b) => b.firstAt - a.firstAt).slice(0, 200).map((p) => <div key={p.id} className="ev-item"><span className="t">{t(p.firstAt)}</span><span className="d">pid {String(p.meta.pid ?? "?")} · {p.status}{p.meta.exit_code != null ? ` (exit ${p.meta.exit_code})` : ""}</span></div>)}</div>
       </div>
     </div>
@@ -334,25 +344,24 @@ function Overview({ state, events, setSel }: { state: GraphState; events: XEvent
   return (
     <div>
       <div className="insp-head">
-        <div className="kicker">AI activity overview</div>
         <h2>What happened</h2>
-        <div className="muted" style={{ fontSize: 12 }}>Observed actions and provider-exposed plans only. Select any node, edge or event to drill in.</div>
+        <div className="muted" style={{ fontSize: 12 }}>Click anything on the map for its details.</div>
       </div>
-      {agents.length === 0 && <div className="insp-sec muted">No agent sessions in view yet.</div>}
+      {agents.length === 0 && <div className="insp-sec muted">No agents yet.</div>}
       {agents.map((a) => (
         <div className="insp-sec" key={a.id} role="button" tabIndex={0} onClick={() => setSel({ kind: "node", id: a.id })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "node", id: a.id }); } }} style={{ cursor: "pointer" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
             <ProviderIcon provider={a.provider} live={a.status === "running"} color={agentColor(a.id, a.provider)} size={22} />
-            <b style={{ whiteSpace: "nowrap" }}>{a.label}</b> <span className="mono faint" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{a.sessionId?.startsWith("os:") ? "OS-observed" : a.sessionId?.startsWith("browser:") ? "browser tabs" : a.sessionId?.slice(0, 8)}</span>
+            <b style={{ whiteSpace: "nowrap" }}>{a.label}</b> <span className="mono faint" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{a.sessionId?.startsWith("os:") ? "seen by Windows" : a.sessionId?.startsWith("browser:") ? "browser tabs" : a.sessionId?.slice(0, 8)}</span>
             <span className="spacer" style={{ flex: 1 }} />
-            <span className="state-chip">{a.meta.current_tool ? `running ${a.meta.current_tool}` : a.status === "ended" ? "ended" : "no tool running"}</span>
+            <span className="state-chip">{a.meta.current_tool ? `running ${a.meta.current_tool}` : a.status === "ended" ? "ended" : `${a.count} events`}</span>
           </div>
-          {a.meta.plan ? <div className="plan">{String(a.meta.plan)}</div> : <div className="faint" style={{ fontSize: 11.5 }}>No plan exposed by this provider.</div>}
+          {a.meta.plan && <div className="plan">{String(a.meta.plan)}</div>}
         </div>
       ))}
       {state.conflicts.length > 0 && (
         <div className="insp-sec">
-          <h5>Overlapping writes</h5>
+          <h5>Changed by two agents</h5>
           {state.conflicts.map((c) => (
             <div key={c.fileId + c.at} className="callout warn" role="button" tabIndex={0} style={{ marginBottom: 6, cursor: "pointer" }} onClick={() => setSel({ kind: "node", id: c.fileId })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "node", id: c.fileId }); } }}>
               <b className="mono">{c.label}</b> — {c.agents.map((x) => state.nodes.get(x)?.label ?? x).join(" & ")}
@@ -364,13 +373,13 @@ function Overview({ state, events, setSel }: { state: GraphState; events: XEvent
         <div className="insp-sec"><h5>Capture gaps</h5>{state.gaps.map((g) => <div key={g.eventId} className="callout" role="button" tabIndex={0} style={{ marginBottom: 6, cursor: "pointer" }} onClick={() => setSel({ kind: "event", id: g.eventId })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "event", id: g.eventId }); } }}>{g.reason}</div>)}</div>
       )}
       <div className="insp-sec">
-        <h5>Evidence sources</h5>
+        <h5>How X-RAY knows</h5>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {[...cls].map(([k, v]) => <span key={k} className="badge">{k} · {v}</span>)}
+          {[...cls].map(([k, v]) => <span key={k} className="badge">{KNOWN[k] ?? k} · {v}</span>)}
           {!cls.size && <span className="muted">—</span>}
         </div>
       </div>
-      <div className="insp-sec"><h5>Latest evidence</h5><EventList events={latest} onPick={(id) => setSel({ kind: "event", id })} /></div>
+      <div className="insp-sec"><h5>Latest</h5><EventList events={latest} onPick={(id) => setSel({ kind: "event", id })} /></div>
     </div>
   );
 }

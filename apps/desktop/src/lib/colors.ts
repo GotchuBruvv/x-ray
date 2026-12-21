@@ -12,7 +12,7 @@ export const PROVIDER_COLOR: Record<string, string> = {
   ollama: "#F2F2F2",
   lmstudio: "#B4A6FF",
 };
-export const UNATTRIBUTED = "#8A90A2";
+export const UNATTRIBUTED = "#9B9B96";
 
 function hexToHsl(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);
@@ -47,18 +47,8 @@ export function agentColor(id: string, provider: string | null): string {
 export function nodeColor(n: GNode): string {
   if (n.type === "agent") return agentColor(n.id, n.provider);
   if (n.type === "unattributed") return UNATTRIBUTED;
-  if (n.status === "error") return "#FF5C7A";
-  switch (n.type) {
-    case "file": return "#C9CEDB";
-    case "directory": return "#A9B0C2";
-    case "process": return "#7AA2FF";
-    case "tool": return "#9FB8FF";
-    case "host": return "#4FE3C1";
-    case "web": return "#4FE3C1";
-    case "artifact": return "#FFD27A";
-    case "repo": return "#FF9F7A";
-    default: return "#C9CEDB";
-  }
+  if (n.status === "error") return "#FF6B57";
+  return "#C9C9C5"; // things are told apart by shape and icon; colour belongs to agents and to failures
 }
 
 export function withAlpha(color: string, a: number): string {

@@ -1,3 +1,4 @@
+import { BrowserCard } from "./BrowserCard";
 import { useModalFocus } from "../lib/useModalFocus";
 import { Icon, ProviderIcon } from "./Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -6,13 +7,10 @@ import { PROVIDER_COLOR } from "../lib/colors";
 
 export function Logo({ size = 18 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <defs>
-        <linearGradient id="xg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#7AA2FF" /><stop offset="1" stopColor="#9B7BFF" /></linearGradient>
-      </defs>
-      <rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="none" stroke="url(#xg)" strokeWidth="1.6" />
-      <path d="M7 7l10 10M17 7L7 17" stroke="var(--text)" strokeWidth="1.8" strokeLinecap="round" />
-      <circle cx="12" cy="12" r="2.2" fill="#3DFFA8" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+      <path d="M.75 .75h22.5v22.5H.75z" strokeWidth="1.5" />
+      <path d="M5.5 5.5l4 4M18.5 5.5l-4 4M5.5 18.5l4-4M18.5 18.5l-4-4" strokeWidth="2.5" />
+      <path d="M9.5 9.5h5v5h-5z" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -31,13 +29,13 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
     <div ref={modal} className="setup" role="dialog" aria-modal="true" aria-label="X-RAY setup">
       <div className="setup-card">
         <Logo size={34} />
-        <h1>See what your AI is actually doing.</h1>
-        <p className="lede">X-RAY records which files, processes, tools and network destinations your AI agents touch — locally, with evidence for every line it draws. Capture stays <b>off</b> until you choose what to watch.</p>
+        <h1>See what your AI really did</h1>
+        <p className="lede">X-RAY records the files, programs and websites your AI agents use, and keeps it all on this computer. Nothing is recorded until you press Start.</p>
         <div className="step">
           <div className="n">1</div>
           <div>
-            <b>Authorize project folders</b>
-            <div className="muted" style={{ margin: "2px 0 8px" }}>File activity is recorded only inside these folders. Credential files (.env, SSH keys, tokens) are always excluded.</div>
+            <b>Choose folders to watch</b>
+            <div className="muted" style={{ margin: "2px 0 8px" }}>X-RAY records file activity only inside these folders. It hides password and key files such as .env.</div>
             {roots.map((r) => <span key={r} className="root-chip">{r}<button className="btn ghost small" aria-label={`Remove ${r}`} onClick={() => setRoots(roots.filter((x) => x !== r))}>×</button></span>)}
             <div><button className="btn small" onClick={async () => { const p = await api.pickRoot(); if (p && !roots.includes(p)) setRoots([...roots, p]); }}>+ Add folder</button></div>
           </div>
@@ -45,8 +43,8 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
         <div className="step">
           <div className="n">2</div>
           <div>
-            <b>Choose AI clients to observe</b>
-            <div className="muted" style={{ margin: "2px 0 8px" }}>Detected by executable identity. Events from unchecked clients are dropped before storage.</div>
+            <b>Choose your AI agents</b>
+            <div className="muted" style={{ margin: "2px 0 8px" }}>Agents you leave out are never recorded.</div>
             <div className="prov-grid">
               {PROVS.map(([id, label]) => (
                 <div key={id} className={"prov " + (provs.includes(id) ? "on" : "")} role="checkbox" aria-checked={provs.includes(id)} tabIndex={0}
@@ -60,15 +58,19 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
         </div>
         <div className="step">
           <div className="n">3</div>
+          <BrowserCard step enabled={app.settings.browserEnabled} status={app.collectors.find((c) => c.id === "browser")} />
+        </div>
+        <div className="step">
+          <div className="n">4</div>
           <div>
-            <b>Retention</b>
+            <b>How long to keep recordings</b>
             <div className="row" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 6 }}>
               <div className="seg">{[1, 3, 7, 14, 30].map((d) => <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>{d}d</button>)}</div>
-              <span className="muted">or 500 MB of metadata, whichever first</span>
+              <span className="muted">or until they reach 500 MB</span>
             </div>
             <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, cursor: "pointer" }}>
               <input type="checkbox" className="sr-only" checked={onLaunch} onChange={(e) => setOnLaunch(e.target.checked)} />
-              <span className={"check " + (onLaunch ? "on" : "")} aria-hidden="true" /> Start capturing automatically when X-RAY launches
+              <span className={"check " + (onLaunch ? "on" : "")} aria-hidden="true" /> Start recording whenever X-RAY opens
             </label>
           </div>
         </div>
@@ -80,9 +82,9 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
             catch (e) { setErr(String((e as Error).message ?? e)); }
             finally { setBusy(false); }
           }}>Save & continue</button>
-          <button className="btn ghost" onClick={onDemo}>Explore the demo first</button>
+          <button className="btn ghost" onClick={onDemo}>Try the demo first</button>
           <span className="spacer" />
-          <span className="faint" style={{ fontSize: 11.5 }}>Metadata only · no prompts, file contents or reasoning</span>
+          <span className="faint" style={{ fontSize: 11.5 }}>Never saves full prompts or file contents</span>
         </div>
       </div>
     </div>

@@ -15,32 +15,29 @@ import Svg, {
   Image as SvgImage,
   G,
   Rect,
-  Defs,
-  LinearGradient,
-  Stop,
 } from "react-native-svg";
 import Slider from "@react-native-community/slider";
 import { reduce, buildLanes, ts } from "@xray/graph";
 import type { XEvent } from "@xray/schema";
 import type { Notice, Status } from "@xray/remote/protocol";
 
-export const bg = "#07080B",
-  surface = "#0D0F14",
-  surface2 = "#12151C",
-  surface3 = "#181C25",
-  line = "rgba(255,255,255,0.08)",
-  line2 = "rgba(255,255,255,0.14)",
-  white = "#E8EAF0",
-  text2 = "#B4B9C6",
-  muted = "#8A90A2",
-  faint = "#5B6173",
+export const bg = "#050505",
+  surface = "#0B0B0B",
+  surface2 = "#131312",
+  surface3 = "#20201E",
+  line = "rgba(242,242,238,0.08)",
+  line2 = "rgba(242,242,238,0.14)",
+  white = "#F2F2EE",
+  text2 = "#C9C9C5",
+  muted = "#9B9B96",
+  faint = "#7D7D78",
   claude = "#F5A35C",
   blue = "#3DD6F5",
   antigravity = "#9B7BFF",
-  live = "#3DFFA8",
-  warn = "#FFC857",
-  error = "#FF5C7A",
-  accent = "#7AA2FF";
+  live = "#F2F2EE",
+  warn = "#FFB84D",
+  error = "#FF6B57",
+  accent = "#F2F2EE";
 
 const LOGO: Record<string, number> = {
   "claude-code": require("./assets/brand/claude-code.png"),
@@ -57,9 +54,9 @@ const LOGO: Record<string, number> = {
 function ProviderLogo({ provider, size = 18 }: { provider: string | null; size?: number }) {
   const source = provider ? LOGO[provider] : undefined;
   return source ? (
-    <Image source={source} style={{ width: size, height: size, borderRadius: size / 4 }} accessible={false} />
+    <Image source={source} style={{ width: size, height: size, borderRadius: 0 }} accessible={false} />
   ) : (
-    <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: providerColor(provider) }} />
+    <View style={{ width: 8, height: 8, backgroundColor: providerColor(provider) }} />
   );
 }
 
@@ -93,7 +90,8 @@ export const providerColor = (p: string | null) =>
 const providerLabel = (p: string | null) =>
   p && PROVIDER_LABEL[p] ? PROVIDER_LABEL[p] : p || "Unattributed";
 
-const monoFont = Platform.OS === "ios" ? "Menlo" : "monospace";
+export const monoFont = "GeistMono";
+export const displayFont = "BigShoulders";
 
 export function isDemoEvent(e: XEvent): boolean {
   const src = (e.source ?? "").toLowerCase();
@@ -123,34 +121,32 @@ export const s = StyleSheet.create({
   },
   card: {
     padding: 15,
-    borderRadius: 12,
     gap: 8,
     backgroundColor: surface,
     borderWidth: 1,
     borderColor: line,
   },
   cardWarn: {
-    borderColor: "rgba(255,200,87,0.45)",
-    backgroundColor: "rgba(255,200,87,0.06)",
+    borderColor: "rgba(255,184,77,0.45)",
+    backgroundColor: "rgba(255,184,77,0.06)",
   },
   cardError: {
-    borderColor: "rgba(255,92,122,0.45)",
-    backgroundColor: "rgba(255,92,122,0.07)",
+    borderColor: "rgba(255,107,87,0.45)",
+    backgroundColor: "rgba(255,107,87,0.07)",
   },
   cardInfo: {
-    borderColor: "rgba(61,214,245,0.35)",
-    backgroundColor: "rgba(61,214,245,0.06)",
+    borderColor: "rgba(242,242,238,0.35)",
+    backgroundColor: "rgba(242,242,238,0.06)",
   },
   cardLive: {
-    borderColor: "rgba(61,255,168,0.35)",
-    backgroundColor: "rgba(61,255,168,0.06)",
+    borderColor: "rgba(242,242,238,0.35)",
+    backgroundColor: "rgba(242,242,238,0.06)",
   },
   input: {
     paddingHorizontal: 14,
     paddingVertical: 12,
     minHeight: 44,
-    borderRadius: 10,
-    backgroundColor: "#0A0C10",
+    backgroundColor: "#050505",
     borderWidth: 1,
     borderColor: line2,
     color: white,
@@ -176,22 +172,22 @@ export const s = StyleSheet.create({
     textTransform: "uppercase",
   },
   title: {
-    fontSize: 28,
-    fontWeight: "700",
-    letterSpacing: -0.8,
+    fontSize: 52,
+    lineHeight: 52,
+    fontFamily: displayFont,
+    textTransform: "uppercase",
     color: white,
   },
   subtitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    letterSpacing: -0.2,
+    fontSize: 24,
+    lineHeight: 26,
+    fontFamily: displayFont,
     color: white,
   },
   button: {
     paddingHorizontal: 13,
     paddingVertical: 9,
     minHeight: 38,
-    borderRadius: 9,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: surface2,
@@ -203,8 +199,8 @@ export const s = StyleSheet.create({
     borderColor: white,
   },
   buttonDanger: {
-    backgroundColor: "rgba(255,92,122,0.08)",
-    borderColor: "rgba(255,92,122,0.4)",
+    backgroundColor: "rgba(255,107,87,0.08)",
+    borderColor: "rgba(255,107,87,0.4)",
   },
   buttonGhost: {
     backgroundColor: "transparent",
@@ -214,7 +210,6 @@ export const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     minHeight: 34,
-    borderRadius: 7,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: "transparent",
@@ -222,8 +217,8 @@ export const s = StyleSheet.create({
     borderColor: "transparent",
   },
   tabActive: {
-    backgroundColor: surface3,
-    borderColor: line2,
+    backgroundColor: white,
+    borderColor: white,
   },
   badge: {
     flexDirection: "row",
@@ -231,7 +226,6 @@ export const s = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 999,
     borderWidth: 1,
     borderColor: line2,
     backgroundColor: surface2,
@@ -248,17 +242,16 @@ export const s = StyleSheet.create({
   statBox: {
     flex: 1,
     padding: 12,
-    borderRadius: 10,
     backgroundColor: surface,
     borderWidth: 1,
     borderColor: line,
     gap: 2,
   },
   statVal: {
-    fontSize: 18,
-    fontWeight: "600",
+    fontSize: 32,
+    lineHeight: 34,
     color: white,
-    fontFamily: monoFont,
+    fontFamily: displayFont,
   },
   statLabel: {
     fontSize: 10,
@@ -271,30 +264,10 @@ export const s = StyleSheet.create({
 
 export function Logo({ size = 20 }: { size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
-      <Defs>
-        <LinearGradient id="xg" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor={accent} />
-          <Stop offset="1" stopColor={antigravity} />
-        </LinearGradient>
-      </Defs>
-      <Rect
-        x="1.5"
-        y="1.5"
-        width="21"
-        height="21"
-        rx="6"
-        fill="none"
-        stroke="url(#xg)"
-        strokeWidth="1.6"
-      />
-      <Path
-        d="M7 7l10 10M17 7L7 17"
-        stroke={white}
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-      <Circle cx="12" cy="12" r="2.2" fill={live} />
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={white} accessible={false}>
+      <Path d="M.75 .75h22.5v22.5H.75z" strokeWidth="1.5" />
+      <Path d="M5.5 5.5l4 4M18.5 5.5l-4 4M5.5 18.5l4-4M18.5 18.5l-4-4" strokeWidth="2.5" />
+      <Path d="M9.5 9.5h5v5h-5z" strokeWidth="1.5" />
     </Svg>
   );
 }
@@ -324,25 +297,25 @@ export function Badge({
               : muted;
   const borderColor =
     tone === "live"
-      ? "rgba(61,255,168,0.4)"
+      ? "rgba(242,242,238,0.4)"
       : tone === "warn"
-        ? "rgba(255,200,87,0.45)"
+        ? "rgba(255,184,77,0.45)"
         : tone === "error"
-          ? "rgba(255,92,122,0.45)"
+          ? "rgba(255,107,87,0.45)"
           : tone === "info"
-            ? "rgba(61,214,245,0.4)"
+            ? "rgba(242,242,238,0.4)"
             : tone === "pairing"
-              ? "rgba(155,123,255,0.45)"
+              ? "rgba(242,242,238,0.45)"
               : line2;
   const bgColor =
     tone === "warn"
-      ? "rgba(255,200,87,0.08)"
+      ? "rgba(255,184,77,0.08)"
       : tone === "error"
-        ? "rgba(255,92,122,0.08)"
+        ? "rgba(255,107,87,0.08)"
         : tone === "live"
-          ? "rgba(61,255,168,0.08)"
+          ? "rgba(242,242,238,0.08)"
           : tone === "pairing"
-            ? "rgba(155,123,255,0.08)"
+            ? "rgba(242,242,238,0.08)"
             : surface2;
   return (
     <View
@@ -409,8 +382,10 @@ export function Button({
     >
       <Text
         style={{
-          fontSize: 13,
-          fontWeight: "600",
+          fontSize: 12,
+          fontFamily: monoFont,
+          letterSpacing: 0.8,
+          textTransform: "uppercase",
           color: active ? bg : danger ? error : ghost ? muted : white,
         }}
       >
@@ -1149,7 +1124,6 @@ export function Monitor({
               <View
                 style={{
                   height: 12,
-                  borderRadius: 4,
                   backgroundColor: surface3,
                   marginVertical: 4,
                   overflow: "hidden",
