@@ -16,20 +16,38 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
   const [order, setOrder] = useState(services);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [selected, select] = useState<Service[]>([]);
   const run = useRef(0);
   const guiding = useRef(false);
   const ready = (s: Service) => view?.profiles.some(p => p.service === s && p.signedIn);
   const missing = services.filter(s => !ready(s));
 
+  const queue = missing.filter(s => selected.includes(s));
   async function start(action: "check" | "plan" | "open", service?: Service) {
     const id = ++run.current;
     setError("");
     guiding.current = action !== "check";
     setStatus(action === "plan" ? "Preparing checklist…" : action === "open" ? "Finish sign-in in Hutch, then resume there." : "Checking connections…");
+    let phase = action;
     try {
       if (action === "plan") {
-        const next = await api.setupGuide("plan", { agent, model, services: missing });
-        if (id === run.current) setOrder([...next, ...services.filter(s => !next.includes(s))]);
+        const next = await api.setupGuide("plan", { agent, model, services: queue });
+        if (id !== run.current) return;
+        setOrder([...next, ...services.filter(s => !next.includes(s))]);
+        let current = view;
+        for (const s of next) {
+          if (current?.profiles.some(p => p.service === s && p.signedIn)) continue;
+          phase = "open";
+          setStatus("Finish " + labels[s] + " sign-in in Hutch, then resume there.");
+          await api.setupGuide("open", s);
+          if (id !== run.current) return;
+          phase = "check";
+          setStatus("Checking connections?");
+          current = await api.connectors(true);
+          if (id !== run.current) return;
+          setView(current);
+          select(prev => prev.filter(item => item !== s));
+        }
       } else {
         if (action === "open") await api.setupGuide("open", service);
         if (id !== run.current) return;
@@ -39,8 +57,8 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
         if (id === run.current) setView(data);
       }
     } catch {
-      if (id === run.current) setError(action === "open" ? "Hutch could not complete the handoff. Check installation and retry." :
-        action === "plan" ? "Check your assistant sign-in or pick a service directly." : "Checks unavailable. Retry when connected.");
+      if (id === run.current) setError(phase === "open" ? "Hutch could not complete the handoff. Check installation and retry." :
+        phase === "plan" ? "Check your assistant sign-in or pick a service directly." : "Checks unavailable. Retry when connected.");
     } finally {
       if (id === run.current) { guiding.current = false; setStatus(""); }
     }
@@ -82,12 +100,13 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
           <option value="">Default model</option>
           {models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select></label>
-        <button className="btn primary" disabled={!!status || !view || !missing.length} onClick={() => void start("plan")}>Prioritize setup</button>
+        <button className="btn primary" disabled={!!status || !enabled || !view?.browser || !queue.length} onClick={() => void start("plan")}>Start guided setup</button>
       </div>
-      <small className="muted">Sends the names of unconnected services to your assistant to order the list. Uses your model allowance.</small>
-    </> : <small className="muted">Manual setup available. Sign in to Claude Code or Codex and reopen setup for assisted ordering.</small>}
+      <small className="muted">Select services below. Your assistant orders the selected names using your model allowance. Hutch opens each in turn.</small>
+    </> : <small className="muted">Manual setup available. Sign in to Claude Code or Codex and reopen setup for guided setup.</small>}
     <p className="muted">Hutch opens a separate browser. Complete passwords and codes yourself. Browser sign-in alone does not grant X-RAY access. Use Connectors to authorize any remaining services.</p>
     {order.map(s => <div className="guide-service" key={s}>
+      {agents.length > 0 && !ready(s) && <input type="checkbox" aria-label={"Include " + labels[s]} disabled={!!status} checked={selected.includes(s)} onChange={e => select(e.target.checked ? [...selected, s] : selected.filter(item => item !== s))} />}
       <b>{labels[s]}</b>
       <span className="muted">{ready(s) ? "Connected" : !view ? "Unchecked" : view.profiles.some(p => p.service === s && p.signedIn === false) ? "Sign in again" : "No verified access"}</span>
       {!ready(s) && <button className="btn small" aria-label={"Open " + labels[s] + " in Hutch"} disabled={!!status || !enabled || !view?.browser} onClick={() => void start("open", s)}>Open in Hutch</button>}
