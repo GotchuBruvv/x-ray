@@ -4,7 +4,25 @@ import { contextBridge, ipcRenderer } from "electron";
 // Narrow, typed API. The renderer cannot run commands or touch arbitrary files.
 const invoke = (ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a);
 
+// The host may send its selection before React has mounted.
+function latest(channel: string) {
+  let value: string | undefined;
+  const listeners = new Set<(v: string) => void>();
+  ipcRenderer.on(channel, (_, next: string) => {
+    value = next;
+    for (const listener of listeners) listener(next);
+  });
+  return (fn: (v: string) => void) => {
+    listeners.add(fn);
+    if (value !== undefined) fn(value);
+    return () => { listeners.delete(fn); };
+  };
+}
+
 contextBridge.exposeInMainWorld("xray", {
+  onPage: latest("xray:page"),
+  onTheme: latest("xray:theme"),
+  hostPage: (page: string) => invoke("xray:hostPage", page),
   hub: {
     hutch: (...args) => invoke("xray:hub:hutch", ...args),
     hutchInstall: (...args) => invoke("xray:hub:hutchInstall", ...args),

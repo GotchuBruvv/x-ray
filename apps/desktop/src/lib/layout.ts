@@ -27,7 +27,7 @@ export interface LayoutPrefs {
   hiddenPages: string[];
 }
 /** Every page and its name, in the order of the menu */
-export const PAGES: [string, string][] = [["home", "Home"], ["graph", "Map"], ["usage", "Usage"], ["pc", "Whole PC"], ["hardware", "AI computer use"], ["connectors", "Connectors"], ["schedule", "Schedule"], ["integrations", "AI apps"], ["phone", "Phone"], ["settings", "Settings"]];
+export const PAGES: [string, string][] = [["home", "Home"], ["graph", "Map"], ["usage", "Usage"], ["pc", "Whole PC"], ["hardware", "AI computer use"], ["connectors", "Connectors"], ["schedule", "Schedule"], ["phone", "Phone"], ["settings", "Settings"]];
 export const FIXED_PAGES = ["home", "settings"];
 
 const KEY = "xray.layout.v1";

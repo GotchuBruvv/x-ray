@@ -1,3 +1,5 @@
+import type { EmbedPage } from "../../electron/embed";
+export const embedded = typeof location !== "undefined" && new URLSearchParams(location.search).get("embed") === "1";
 import type { XEvent } from "@xray/schema";
 
 export interface CollectorStatus { id: string; label: string; state: string; detail: string; capabilities: string[]; limitations: string[]; events: number; lastEventAt: string | null }
@@ -134,6 +136,9 @@ interface Bridge {
   setRetention(d: number): Promise<number>;
   openExternal(u: string): Promise<void>;
   onEvents(fn: (b: XEvent[]) => void): () => void;
+  hostPage(page: EmbedPage | "schedule" | "connectors" | "phone" | "ai-providers"): Promise<void>;
+  onPage(fn: (page: EmbedPage) => void): () => void;
+  onTheme(fn: (theme: "dark" | "light") => void): () => void;
   onStatus(fn: (s: AppState) => void): () => void;
 }
 

@@ -8,10 +8,9 @@ import { agentColor } from "../lib/colors";
 import { BrowserCard } from "./BrowserCard";
 import { PanelChooser, PANELS } from "./PanelChooser";
 import { FIXED_PAGES, PAGES } from "../lib/layout";
-import { api, type AppState } from "../lib/api";
+import { api, embedded, type AppState } from "../lib/api";
 
 const bytes = (n: number) => (n > 1e9 ? (n / 1e9).toFixed(2) + " GB" : n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : n > 1e3 ? (n / 1e3).toFixed(1) + " KB" : Math.round(n) + " B");
-const hms = (t: number) => (t ? new Date(t).toLocaleTimeString([], { hour12: false }) : "—");
 const plainErr = (e: unknown) =>
   String((e as Error)?.message ?? e ?? "Something went wrong.")
     .replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "")
@@ -29,7 +28,7 @@ function FeedbackBar({ tone, text, onDismiss }: { tone: FeedbackTone; text: stri
 
 // ===================================================================== Connections
 
-export function IntegrationsView({ app, refresh }: { app: AppState | null; refresh: () => void }) {
+function ImportSettings({ app, refresh }: { app: AppState | null; refresh: () => void }) {
   const [importNote, setImportNote] = useState<{ provider: string; tone: FeedbackTone; message: string }>({ provider: "", tone: "info", message: "" });
   const selectArtifacts = async (provider: import("@xray/engine").ImportProvider) => {
     try {
@@ -65,26 +64,12 @@ export function IntegrationsView({ app, refresh }: { app: AppState | null; refre
   const roots = app?.settings.roots ?? [];
   const stateCls = (s: string) => s === "connected" || s === "running" ? "ok" : s === "limited" || s === "detected" ? "limited" : s === "error" ? "err" : s === "permission_required" ? "limited" : "";
   return (
-    <div className="view">
-      <h2>AI apps</h2>
-      <p className="lede">Where X-RAY gets its information, and what each source can and can’t see.</p>
+    <section className="settings-section" id="settings-import">
+      <h3>Import artifacts and set up Claude Code</h3>
       {msg && <FeedbackBar tone={msg.tone} text={msg.text} onDismiss={() => setMsg(null)} />}
-      {loadErr && <FeedbackBar tone="err" text={`Could not load AI app integrations: ${loadErr}`} />}
-      <h4 className="section-kicker">Sources <span className="badge">{(app?.collectors ?? []).length}</span></h4>
+      {loadErr && <FeedbackBar tone="err" text={loadErr} />}
       <div className="grid-cards">
-        {(app?.collectors ?? []).map((c) => (
-          <div className="card int-card" key={c.id}>
-            <div className="row"><h3>{c.label}</h3><span className={"badge " + stateCls(c.state)}>{c.state.replace("_", " ")}</span></div>
-            {c.detail && <div className="note mono">{c.detail}</div>}
-            {c.capabilities.length > 0 && <ul>{c.capabilities.map((x) => <li key={x}>{x}</li>)}</ul>}
-            {c.limitations.length > 0 && <div className="note">Limits: {c.limitations.join(" · ")}</div>}
-            <div className="int-card-foot note mono">{c.events} events{c.lastEventAt ? ` · last ${hms(Date.parse(c.lastEventAt))}` : ""}</div>
-          </div>
-        ))}
-      </div>
-      <h4 className="section-kicker" style={{ marginTop: 26 }}>AI agents on this computer <span className="badge">{cards.length}</span></h4>
-      <div className="grid-cards">
-        {cards.map((c) => (
+        {cards.filter(c => ["antigravity", "claude-code", "codex"].includes(c.provider)).map((c) => (
           <div className="card int-card" key={c.provider}>
             <div className="row"><h3><ProviderIcon provider={c.provider} size={24} />{c.name}</h3><span className={"badge " + stateCls(c.state)}>{c.state.replace("_", " ")}</span></div>
             <div className="note mono">{c.version ?? ""} {c.executable ?? "not found"}</div>
@@ -92,17 +77,15 @@ export function IntegrationsView({ app, refresh }: { app: AppState | null; refre
             <ul>{c.capabilities.map((x: string) => <li key={x}>{x}</li>)}</ul>
             {c.note && <div className="note">{c.note}</div>}
             <div className="int-card-foot">
-              {["antigravity", "claude-code", "codex"].includes(c.provider) && <>
                 <div className="actions">
                   <button type="button" className={c.provider === "antigravity" ? "btn primary small" : "btn small"}
                     onClick={() => void selectArtifacts(c.provider)}>Import artifacts…</button>
                 </div>
-                <div className="note">Only files you select are read; X-RAY keeps titles, checklist lines and diff statistics — not file contents.</div>
+                <div className="note">X-RAY reads only the files you select. It keeps titles, checklist lines and change counts.</div>
                 {importNote.provider === c.provider && <FeedbackBar tone={importNote.tone} text={importNote.message} onDismiss={() => setImportNote({ provider: "", tone: "info", message: "" })} />}
-              </>}
               {c.provider === "claude-code" && c.state !== "not_installed" && (
                 <div style={{ marginTop: 10, display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  {roots.length === 0 && <span className="note">Authorize a project folder first (Settings).</span>}
+                  {roots.length === 0 && <span className="note">Choose a folder to watch first.</span>}
                   {roots.map((r) => (
                     <button key={r} type="button" className="btn small" onClick={async () => { try { setPreview({ root: r, ...(await api.hookPreview(r)) }); } catch (e) { setMsg({ tone: "err", text: plainErr(e) }); } }}>Preview setup · {r.split(/[\\/]/).pop()}</button>
                   ))}
@@ -130,7 +113,7 @@ export function IntegrationsView({ app, refresh }: { app: AppState | null; refre
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -209,6 +192,7 @@ const SETTINGS_SECTIONS: [string, string][] = [
   ["settings-recording", "Watching & privacy"],
   ["settings-appearance", "Appearance & layout"],
   ["settings-system", "System & updates"],
+  ["settings-import", "Import and Claude Code"],
   ["settings-export", "Export"],
 ];
 
@@ -269,7 +253,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
       <p className="lede">Live activity is shown and never saved. Only a phone you pair can see it too.</p>
 
       <nav className="settings-nav" aria-label="Settings sections">
-        {SETTINGS_SECTIONS.map(([id, label]) => (
+        {SETTINGS_SECTIONS.filter(([id]) => !embedded || id !== "settings-system").map(([id, label]) => (
           <button key={id} type="button" className="btn small" onClick={() => jumpTo(id)}>{label}</button>
         ))}
       </nav>
@@ -325,6 +309,15 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                     finally { setAreaBusy("roots", false); }
                   }}>{busy.roots ? "Saving..." : "Add folder..."}</button>
                 </div>
+                {app && <label className="filter-row">
+                  <input type="checkbox" checked={app.settings.captureOnLaunch} disabled={busy.roots || !app.settings.firstRunDone} onChange={async e => {
+                    setAreaBusy("roots", true);
+                    try { await api.saveSetup({ ...app.settings, captureOnLaunch: e.target.checked }); refresh(); }
+                    catch (err) { report("roots", err); }
+                    finally { setAreaBusy("roots", false); }
+                  }} />
+                  Start live on launch
+                </label>}
                 <div className="note">Changes apply the next time you turn on the live view.</div>
                 {areaFeedback("roots")}
               </div>
@@ -369,7 +362,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
               </div>
             </div>
 
-            <BrowserCard enabled={app?.settings.browserEnabled ?? false} status={app?.collectors.find((c) => c.id === "browser")} />
+            {!embedded && <BrowserCard enabled={app?.settings.browserEnabled ?? false} status={app?.collectors.find((c) => c.id === "browser")} />}
           </div>
         </section>
 
@@ -379,7 +372,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
             <p className="muted">Changes apply immediately and are saved on this computer.</p>
           </div>
           <div className="settings-grid">
-            <div className="card settings-card">
+            {!embedded && <div className="card settings-card">
               <h4>Appearance</h4>
               <div className="settings-rows">
                 <div className="settings-row">
@@ -411,13 +404,13 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                 </div>
               </div>
               {areaFeedback("appearance")}
-            </div>
+            </div>}
 
             {layout && onLayout && (
               <div className="card settings-card">
                 <h4>Layout & dashboard</h4>
                 <div className="settings-rows">
-                  <div className="settings-row">
+                  {!embedded && <div className="settings-row">
                     <span className="settings-row-label">Density</span>
                     <div className="settings-row-ctrl">
                       <div className="seg" role="group" aria-label="Density">
@@ -425,7 +418,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                         <button type="button" aria-pressed={layout.density === "compact"} onClick={() => updateLayoutPref({ density: "compact" }, "Density set to compact.")}>Compact</button>
                       </div>
                     </div>
-                  </div>
+                  </div>}
                   <div className="settings-row">
                     <span className="settings-row-label">Map detail</span>
                     <div className="settings-row-ctrl">
@@ -436,7 +429,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                       </div>
                     </div>
                   </div>
-                  <div className="settings-row">
+                  {!embedded && <><div className="settings-row">
                     <span className="settings-row-label">Sidebar</span>
                     <div className="settings-row-ctrl">
                       <div className="seg" role="group" aria-label="Sidebar">
@@ -452,7 +445,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                         {PAGES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                       </select>
                     </div>
-                  </div>
+                  </div></>}
                 </div>
                 <div className="settings-card-foot">{areaFeedback("layout")}</div>
               </div>
@@ -460,14 +453,14 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
 
             {layout && onLayout && (
               <div className="card settings-card">
-                <h4>Home and menu</h4>
+                <h4>{embedded ? "Home" : "Home and menu"}</h4>
                 <div className="settings-subblock">
                   <div className="settings-row-label" style={{ marginBottom: 6 }}>Home panels</div>
                   <PanelChooser widgets={layout.homeWidgets} order={layout.homeOrder}
                     onToggle={(k) => updateLayoutPref({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } }, `${PANELS[k]} ${layout.homeWidgets[k] ? "hidden" : "shown"}.`)}
                     onOrder={(homeOrder) => updateLayoutPref({ homeOrder }, "Order saved.")} />
                 </div>
-                <div className="settings-subblock">
+                {!embedded && <><div className="settings-subblock">
                   <div className="settings-row-label" style={{ marginBottom: 6 }}>Pages in the menu</div>
                   <div className="page-chooser">
                     {PAGES.filter(([id]) => !FIXED_PAGES.includes(id)).map(([id, name]) => { const on = !layout.hiddenPages.includes(id); return (
@@ -485,13 +478,13 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                     </div>
                   )}
                   
-                </div>
+                </div></>}
               </div>
             )}
           </div>
         </section>
 
-        <section id="settings-system" className="settings-section" aria-labelledby="settings-h-system">
+        {!embedded && <section id="settings-system" className="settings-section" aria-labelledby="settings-h-system">
           <div className="settings-sec-head">
             <h3 id="settings-h-system">System & updates</h3>
             <p className="muted">Control version checks, startup behavior, and the guided tour.</p>
@@ -548,8 +541,9 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
               </div>
             </div>
           </div>
-        </section>
+        </section>}
 
+        <ImportSettings app={app} refresh={refresh} />
         <section id="settings-export" className="settings-section" aria-labelledby="settings-h-export">
           <div className="settings-sec-head">
             <h3 id="settings-h-export">Export</h3>

@@ -8,7 +8,7 @@ import { project, type NodeType, type Filters, type GraphState } from "@xray/gra
 import { GraphCanvas } from "./components/GraphCanvas";
 import { Timeline } from "./components/Timeline";
 import { Inspector, type Selection } from "./components/Inspector";
-import { IntegrationsView, HardwareView, SettingsView } from "./components/Views";
+import { HardwareView, SettingsView } from "./components/Views";
 import { BuildPane } from "./components/BuildPane";
 import { UsagePage } from "./components/UsagePage";
 import { WholePc } from "./components/WholePc";
@@ -25,18 +25,20 @@ import { NodeMenu } from "./components/NodeMenu";
 import { Logo, Setup, CommandPalette, type Command } from "./components/Chrome";
 import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { LinkIcon } from "./components/LinkIcon";
-import { api, hasBridge, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
+import { api, embedded, hasBridge, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
-type Tab = "home" | "schedule" | "graph" | "usage" | "pc" | "connectors" | "phone" | "integrations" | "hardware" | "settings";
+type Tab = "accounts" | "browser" | "home" | "schedule" | "graph" | "usage" | "pc" | "connectors" | "phone" | "hardware" | "settings";
 /** Grouped navigation order. Single-digit shortcuts 1-9 follow the first nine items in visual order. */
 const OVERVIEW: [Tab, string][] = [["home", "Home"]];
 const HERE: [Tab, string][] = [["graph", "Map"]];
 const MONITOR: [Tab, string][] = [["usage", "Usage"], ["pc", "Whole PC"], ["hardware", "AI computer use"]];
-const CONNECT: [Tab, string][] = [["connectors", "Connectors"], ["schedule", "Schedule"], ["integrations", "AI apps"], ["phone", "Phone"]];
+const CONNECT: [Tab, string][] = [["connectors", "Connectors"], ["schedule", "Schedule"], ["phone", "Phone"]];
 const SYSTEM: [Tab, string][] = [["settings", "Settings"]];
 /** pages with the details panel beside them */
 const PANEL = new Set<Tab>(["graph"]);
-const TABS: [Tab, string][] = [...OVERVIEW, ...HERE, ...MONITOR, ...CONNECT, ...SYSTEM];
+const TABS: [Tab, string][] = embedded
+  ? [["home", "Home"], ["graph", "Build"], ["usage", "Usage"], ["pc", "Whole PC"], ["accounts", "Accounts"], ["browser", "Browser"], ...CONNECT, ...SYSTEM]
+  : [...OVERVIEW, ...HERE, ...MONITOR, ...CONNECT, ...SYSTEM];
 
 type ToastTone = "info" | "ok" | "error";
 interface ToastItem { id: number; message: string; tone: ToastTone }
@@ -56,9 +58,20 @@ export default function App() {
   }, []);
   const handleResetLayout = useCallback(() => { setLayout(resetLayout()); }, []);
   const [app, setApp] = useState<AppState | null>(null);
-  const [tab, setTab] = useState<Tab>(() => (TABS.some(([t]) => t === layout.defaultTab) ? layout.defaultTab as Tab : "home"));
+  const [tab, selectTab] = useState<Tab>(() => (!embedded && TABS.some(([t]) => t === layout.defaultTab) ? layout.defaultTab as Tab : "home"));
+  const setTab = (next: Tab) => {
+    if (!embedded || !hasBridge) return selectTab(next);
+    void api.hostPage(next === "graph" ? "build" : next === "hardware" ? "pc" : next);
+  };
+  useEffect(() => {
+    if (!embedded || !hasBridge) return;
+    return api.onPage(page => {
+      selectTab(page === "build" ? "graph" : page);
+      if (page === "build") setSide("build");
+    });
+  }, []);
   const [connTab, setConnTab] = useState<"accounts" | "guide">("accounts");
-  useEffect(() => { if (tab !== "connectors") setConnTab("accounts"); }, [tab]); // only the button on Home leads to automatic setup
+  useEffect(() => { if (tab !== "connectors" && tab !== "accounts") setConnTab("accounts"); }, [tab]); // only the button on Home leads to automatic setup
   const [sel, setSel] = useState<Selection>(null);
   const [split, setSplit] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -127,7 +140,7 @@ export default function App() {
       const s = await api.getState();
       setApp(s);
       setCaptures(await api.captures());
-      if (!s.settings.firstRunDone) setShowSetup(true);
+      if (!embedded && !s.settings.firstRunDone) setShowSetup(true);
     } catch (e) {
       notify(String((e as Error).message ?? e), "error");
     }
@@ -211,7 +224,7 @@ export default function App() {
   const [tour, setTour] = useState<null | "news" | "all">(null);
   const version = app?.version, setUp = app?.settings.firstRunDone;
   useEffect(() => { // once after the first setup, and once after every update
-    if (!version || !setUp || !hasBridge) return;
+    if (embedded || !version || !setUp || !hasBridge) return;
     let seen: string | null = null; try { seen = localStorage.getItem("seen.version"); } catch { /* not kept */ }
     if (seen !== version) setTour(fresh.current ? "all" : "news");
   }, [version, setUp]);
@@ -303,6 +316,7 @@ export default function App() {
       ...(canSplit ? [{ id: "c-split", label: split ? "Close side by side" : "Show a saved recording side by side", hint: "Ctrl+\\", icon: "◫", run: () => setSplit(!split) }] : []),
       { id: "c-fit", label: "Fit the map to the window", hint: "F", icon: "⤢", run: () => setFitSignal((x) => x + 1) },
       ...TABS.map(([t, l], i) => ({ id: "tab-" + t, label: `Go to ${l}`, hint: i < 9 ? String(i + 1) : "", icon: "→", run: () => setTab(t) })),
+      ...(embedded ? [{ id: "tab-providers", label: "Go to AI providers", hint: "", icon: ">", run: () => void api.hostPage("ai-providers") }] : []),
       ...saved.map((c) => ({ id: "cap-" + c.id, label: `Open saved recording: ${c.label}`, hint: `${c.event_count} events`, icon: "⏺", run: () => void loadCapture(c.id, "a") })),
     ];
     for (const n of s.nodes.values()) cmds.push({ id: "n-" + n.id, label: n.label, hint: `${n.type}${n.sublabel ? " · " + n.sublabel : ""}`, iconName: nodeIcon(n), icon: "·", run: () => { setTab("graph"); setSel({ kind: "node", id: n.id }); setTimeout(() => zoomTo(n.id), 60); } });
@@ -341,24 +355,26 @@ export default function App() {
         aria-current={tab === t && !(t === "graph" && side === "build") ? "page" : undefined}
         onClick={() => { setTab(t); if (t === "graph") setSide("details"); }}
       >
-        <LinkIcon name={t} />{!railCollapsed && <span className="nav-label">{l}</span>}
+        <LinkIcon name={t === "browser" ? "profiles" : t} />{!railCollapsed && <span className="nav-label">{l}</span>}
         {!railCollapsed && shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
       </button>
     );
   };
   const liveBuild = terms.some((t) => t.exit === null);
-  const sideW = railCollapsed ? 60 : 208;
+  const sideW = embedded ? 0 : railCollapsed ? 60 : 208;
   const maxRight = Math.max(260, winW - sideW - 320);
   const rightW = !PANEL.has(tab) ? 0 : Math.min(maxRight, side === "build" ? layout.buildWidth : layout.inspectorWidth);
-  const mainStyle = isMobileNav
+  const mainStyle = embedded
+    ? { gridTemplateColumns: isStacked ? "minmax(0, 1fr)" : `minmax(0, 1fr) ${rightW}px` }
+    : isMobileNav
     ? undefined
     : isStacked
       ? { gridTemplateColumns: `${sideW}px minmax(0, 1fr)` }
       : { gridTemplateColumns: `${sideW}px minmax(0, 1fr) ${rightW}px` };
 
   return (
-    <div className={"app" + (isStacked ? " shell-stacked" : "") + (isMobileNav ? " shell-narrow" : "")}>
-      <header className="titlebar">
+    <div className={"app" + (embedded ? " embedded" : "") + (isStacked ? " shell-stacked" : "") + (isMobileNav ? " shell-narrow" : "")}>
+      {!embedded && <header className="titlebar">
         <div className="brand"><Logo /> <span>X-RAY</span></div>
         {hasBridge && <Version app={app} onOpen={() => setTab("settings")} />}
         <div className="place">
@@ -377,13 +393,13 @@ export default function App() {
             <span>{capturing ? "Stop live" : "Show live"}</span>
           </button>
         )}
-      </header>
+      </header>}
 
       <div
         className={"main " + (!PANEL.has(tab) ? "no-inspector" : side === "build" ? "building" : "") + (isStacked && PANEL.has(tab) ? " stacked-inspector" : "")}
         style={mainStyle}
       >
-        <nav className="side" aria-label="Pages" data-rail={railCollapsed ? "collapsed" : "open"}>
+        {!embedded && <nav className="side" aria-label="Pages" data-rail={railCollapsed ? "collapsed" : "open"}>
           {!isMobileNav && (
             <div className="side-top">
               <button
@@ -439,12 +455,13 @@ export default function App() {
             {railCollapsed && <div className="nav-group-sep" aria-hidden="true" />}
             {SYSTEM.map(link)}
           </div>
-        </nav>
+        </nav>}
 
         <section className="center">
           {tab === "graph" ? (
             <div className="workspace-col">
               <div className="workspace-bar" role="group" aria-label="Workspace mode">
+                {embedded && <button className="btn small" disabled={!app?.settings.firstRunDone} onClick={toggleCapture}>{capturing ? "Stop live" : "Show live"}</button>}
                 <div className="seg" role="group" aria-label="View mode">
                   <button type="button" aria-pressed={buildMode === "visual"} onClick={() => changeBuildMode("visual")}>Visual map</button>
                   <button type="button" aria-pressed={buildMode === "ide"} onClick={() => changeBuildMode("ide")}>IDE mode</button>
@@ -492,13 +509,18 @@ export default function App() {
             </div>
           ) : (
             <div style={{ minHeight: 0, display: "grid" }}>
-              {tab === "home" && <Home app={app} saved={saved} live={!!capturing} terms={terms} widgets={layout.homeWidgets} order={layout.homeOrder} onOrder={(homeOrder) => updateLayout({ homeOrder })} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onToggleLive={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={(t) => { setConnTab(t === "guide" ? "guide" : "accounts"); setTab(t === "guide" ? "connectors" : t); }} onBuild={openBuild} />}
+              {tab === "home" && <Home app={app} onSetup={embedded && app && !setUp ? async () => {
+                try {
+                  const root = await api.pickRoot();
+                  if (root) setApp(await api.saveSetup({ ...app.settings, roots: [...app.settings.roots, root] }));
+                } catch (error) { notify(String(error), "error"); }
+              } : undefined} saved={saved} live={!!capturing} terms={terms} widgets={layout.homeWidgets} order={layout.homeOrder} onOrder={(homeOrder) => updateLayout({ homeOrder })} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onToggleLive={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={(t) => { setConnTab(t === "guide" ? "guide" : "accounts"); setTab(t === "guide" ? (embedded ? "accounts" : "connectors") : t); }} onBuild={openBuild} />}
               {tab === "usage" && <UsagePage say={notify} />}
               {tab === "pc" && <WholePc say={notify} />}
               {tab === "phone" && <PhonePage app={app} />}
+              {(tab === "accounts" || tab === "browser") && <ConnectorsPage key={tab} only={tab} app={app} say={notify} onTerminal={openBuild} first={connTab} />}
               {tab === "connectors" && <ConnectorsPage say={notify} onTerminal={openBuild} first={connTab} />}
               {tab === "schedule" && <SchedulePage app={app} say={notify} />}
-              {tab === "integrations" && <IntegrationsView app={app} refresh={refresh} />}
               {tab === "hardware" && <HardwareView app={app} events={eventsUpTo} state={fp.state} />}
               {tab === "settings" && <SettingsView app={app} refresh={refresh} events={eventsUpTo} isDemo={frec.isDemo} onTheme={onTheme} layout={layout} onLayout={updateLayout} onResetLayout={handleResetLayout} say={notify} />}
             </div>
@@ -525,8 +547,8 @@ export default function App() {
         )}
       </div>
 
-      {showSetup && app && <Setup app={app} onDone={() => { fresh.current = !app.settings.firstRunDone; setShowSetup(false); setTab("home"); void refresh(); }} onDemo={() => void loadDemo()} />}
-      {tour && !showSetup && <Tour news={tour === "news"} go={tourTo} onDone={endTour} />}
+      {!embedded && showSetup && app && <Setup app={app} onDone={() => { fresh.current = !app.settings.firstRunDone; setShowSetup(false); setTab("home"); void refresh(); }} onDemo={() => void loadDemo()} />}
+      {!embedded && tour && !showSetup && <Tour news={tour === "news"} go={tourTo} onDone={endTour} />}
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
       <div className="toast-stack" aria-live="polite" aria-relevant="additions">
         {toast.map((t) => (

@@ -15,8 +15,9 @@ interface Props {
   onToggleWidget: (k: keyof HomeWidgets) => void;
   onOrder: (order: (keyof HomeWidgets)[]) => void;
   onToggleLive: () => void; onLive: () => void; onOpen: (id: string) => void; onDemo: () => void;
+  onGo: (page: "settings" | "schedule" | "connectors" | "guide" | "usage") => void;
+  onSetup?: () => void;
   onBuild: (folder?: string, termId?: string) => void;
-  onGo: (page: "integrations" | "settings" | "schedule" | "connectors" | "guide" | "usage") => void;
 }
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -58,7 +59,7 @@ function Earlier({ roots, onBuild }: { roots: string[]; onBuild: (folder: string
 }
 
 /** Configurable command-center home dashboard matching the ink-and-bone design system. */
-export function Home({ app, saved, live, terms, widgets, order, onToggleWidget, onOrder, onToggleLive, onLive, onOpen, onDemo, onBuild, onGo }: Props) {
+export function Home({ app, saved, live, terms, widgets, order, onToggleWidget, onOrder, onToggleLive, onLive, onOpen, onDemo, onBuild, onGo, onSetup }: Props) {
   const [customize, setCustomize] = useState(false);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [schedErr, setSchedErr] = useState("");
@@ -121,7 +122,6 @@ export function Home({ app, saved, live, terms, widgets, order, onToggleWidget, 
               </dl>
               <div className="actions">
                 <button type="button" className="btn small" onClick={() => onGo("settings")}>Change</button>
-                <button type="button" className="btn small" onClick={() => onGo("integrations")}>Connect an agent</button>
               </div>
             </section>
           )}
@@ -219,6 +219,11 @@ export function Home({ app, saved, live, terms, widgets, order, onToggleWidget, 
         </div>
       </div>
 
+      {onSetup && <div className="card">
+        <h3>Choose folders to watch</h3>
+        <p className="muted">Pick a project folder. You can add more in Settings.</p>
+        <button className="btn primary" onClick={onSetup}>Choose folder</button>
+      </div>}
       {customize && (
         <div id="home-customize-panel" className="card home-customize" role="group" aria-label="Dashboard panels">
           <div className="row">

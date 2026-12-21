@@ -19,7 +19,7 @@ type Store = {
 
 export function createHub(dir: string, safe: Safe, connectors: Connectors, change: () => void,
   handle: (channel: string, fn: (...args: any[]) => unknown) => void, planIn: (raw: unknown) => BuildPlan,
-  launch: (plan: BuildPlan) => Promise<unknown>, setup: boolean) {
+  launch: (plan: BuildPlan) => Promise<unknown>, setup: boolean, parent?: () => Electron.BrowserWindow | null) {
   const file = join(dir, "hub.json");
   let data: Store = { on: true, attempted: "", servers: [], providers: [], links: [], schedules: [] };
   let damaged = false;
@@ -95,8 +95,10 @@ export function createHub(dir: string, safe: Safe, connectors: Connectors, chang
         const program = isAbsolute(row.command) ? { file: row.command, before: [] } : /^[\w.-]+$/.test(row.command) && findProgram(row.command.replace(/\.exe$/i, ""));
         if (!program || !existsSync(program.file)) throw new Error("Install the program or enter its full path.");
         row.command = program.file; row.args.unshift(...program.before);
-        const result = await dialog.showMessageBox({ type: "warning", title: "X-RAY", message: "Allow this program to run on your computer during builds?",
-          detail: [row.command, ...row.args].map(x => JSON.stringify(x)).join(" "), buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1, noLink: true });
+        const options: Electron.MessageBoxOptions = { type: "warning", title: "X-RAY", message: "Allow this program to run on your computer during builds?",
+          detail: [row.command, ...row.args].map(x => JSON.stringify(x)).join(" "), buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1, noLink: true };
+        const owner = parent?.();
+        const result = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options);
         if (result.response !== 0) return list();
       }
       checkServer(input, id, [hutchServer(""), ...servers()]);
@@ -134,9 +136,9 @@ export function createHub(dir: string, safe: Safe, connectors: Connectors, chang
       throw new Error(e instanceof Error && /^[A-Z][a-zA-Z0-9 ,.:-]{1,180}\.$/.test(e.message) ? e.message : "X-RAY could not complete that request.");
     }
   });
-  app.once("before-quit", () => { schedules.stop(); void browser.tokenStop(); });
   if (setup && !damaged) void hutch.startup(app.getVersion()).catch(() => {});
   return {
+    stop: () => { schedules.stop(); return browser.tokenStop(); },
     install: api.hutchInstall, hutch: api.hutch, command: hutch.command,
     parts: () => ({ servers: servers(), bearerIds: data.servers.filter(x => x.bearer).map(x => x.row.id), profiles: data.links.map(l => l.hutchProfile).filter(n => /^[a-z0-9-]{1,50}$/.test(n)) }),
     environment(plan: BuildPlan) {

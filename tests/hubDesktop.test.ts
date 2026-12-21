@@ -7,9 +7,9 @@ import { createHub } from "../apps/desktop/electron/hub.ts";
 import { browserHub } from "../apps/desktop/electron/hubProfiles.ts";
 import type { Connectors } from "../apps/desktop/electron/connectors.ts";
 
-const mocks = vi.hoisted(() => ({ quit: () => {}, readText: vi.fn(), clear: vi.fn(), confirm: vi.fn(), open: vi.fn() }));
+const mocks = vi.hoisted(() => ({ readText: vi.fn(), clear: vi.fn(), confirm: vi.fn(), open: vi.fn() }));
 vi.mock("../apps/desktop/node_modules/electron/index.js", () => ({
-  app: { once: (_: string, fn: () => void) => { mocks.quit = fn; } },
+  app: {},
   dialog: { showMessageBox: mocks.confirm },
   clipboard: { readText: mocks.readText, clear: mocks.clear },
 }));
@@ -18,11 +18,13 @@ vi.mock("node:child_process", async importOriginal => ({ ...await importOriginal
 
 it("keeps the Hutch row, checks the lock and passes secrets only in the terminal environment", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hub-"));
+  let stop: (() => Promise<unknown>) | undefined;
   try {
     let on = false;
     const safe = { on: () => on, lock: (s: string) => Buffer.from(s).toString("base64"), open: (s: string) => Buffer.from(s, "base64").toString() };
     const handlers = new Map<string, (...args: any[]) => any>();
     const hub = createHub(dir, safe, {} as Connectors, () => {}, (n, fn) => handlers.set(n, fn), checkPlan, async () => {}, false);
+    stop = hub.stop;
     const call = (name: string, ...args: any[]) => handlers.get("xray:hub:" + name)!(...args);
     expect(handlers.size).toBe(21);
     expect((await call("mcpList"))[0].from).toBe("hutch");
@@ -47,7 +49,7 @@ it("keeps the Hutch row, checks the lock and passes secrets only in the terminal
     mocks.confirm.mockResolvedValue({ response: 1 });
     expect(await call("mcpAdd", { kind: "stdio", name: "Node", command: process.execPath, args: ["--version"] })).toHaveLength(3);
     expect(mocks.confirm.mock.calls[0][0].detail).toContain("--version");
-  } finally { mocks.quit(); rmSync(dir, { recursive: true, force: true }); }
+  } finally { await stop?.(); rmSync(dir, { recursive: true, force: true }); }
 });
 
 it("ignores an in-flight clipboard read after stop and clears a fresh matched token only", async () => {
