@@ -2,7 +2,7 @@ import type { XEvent } from "@xray/schema";
 
 export interface CollectorStatus { id: string; label: string; state: string; detail: string; capabilities: string[]; limitations: string[]; events: number; lastEventAt: string | null }
 export interface AppState {
-  settings: { firstRunDone: boolean; roots: string[]; providers: string[]; retentionDays: number; retentionMB: number; launchAtLogin: boolean; captureOnLaunch: boolean; hookProjects: string[]; remoteEnabled: boolean; browserEnabled: boolean };
+  settings: { firstRunDone: boolean; roots: string[]; providers: string[]; retentionDays: number; retentionMB: number; launchAtLogin: boolean; captureOnLaunch: boolean; hookProjects: string[]; remoteEnabled: boolean; browserEnabled: boolean; autoUpdate: boolean };
   capture: { state: "stopped" | "running" | "limited" | "error"; captureId: string | null };
   collectors: CollectorStatus[];
   stats: { stored: number; ingest: { accepted: number; rejectedInvalid: number; rejectedScope: number; dropped: number; duplicates: number; lastError: string | null } | null };
@@ -11,6 +11,7 @@ export interface AppState {
   startup: { requested: boolean; verified: boolean };
   platform: string;
   version: string;
+  update: { state: "idle" | "checking" | "current" | "available" | "downloading" | "ready" | "error"; version: string; percent: number; checkedAt: number; problem: string } | null;
 }
 export interface CaptureRow { id: string; started_at: string; ended_at: string | null; label: string; mode: string; event_count: number }
 
@@ -18,7 +19,33 @@ export interface RemoteDevice { id: string; deviceName: string }
 export interface PairRequest extends RemoteDevice { fingerprint: string }
 export interface RemoteOffer { qrPayload: string; expiresAt: number; qrSvg: string }
 
+export type { RunningAgent } from "@xray/engine";
+export interface TermInfo { id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
+
 interface Bridge {
+  buildAgents(): Promise<Record<string, boolean>>;
+  buildModels(agent: string): Promise<{ id: string; name: string }[]>;
+  buildPreview(plan: import("@xray/engine").BuildPlan): Promise<string>;
+  /** Opens the lead's own app in a terminal and starts recording. Returns the terminal's id. */
+  buildStart(plan: import("@xray/engine").BuildPlan): Promise<string>;
+  buildAdd(id: string, kind: "goal" | "task", text: string): Promise<void>;
+  buildDrop(id: string, item: string): Promise<void>;
+  updateCheck(): Promise<void>;
+  updateGet(): Promise<void>;
+  updateInstall(): Promise<void>;
+  updateAuto(on: boolean): Promise<void>;
+  terms(): Promise<TermInfo[]>;
+  termShell(folder: string): Promise<string>;
+  termText(id: string): Promise<string>;
+  termWrite(id: string, data: string): Promise<void>;
+  termResize(id: string, cols: number, rows: number): Promise<void>;
+  termAct(id: string, what: "stop" | "pause" | "resume"): Promise<string>;
+  termClose(id: string): Promise<void>;
+  onTerm(fn: (id: string, data: string) => void): () => void;
+  onTerms(fn: (t: TermInfo[]) => void): () => void;
+  usage(since: number): Promise<import("@xray/engine").UsageReport>;
+  antigravityLimits(): Promise<{ name: string; left: number; resetsAt: number }[]>;
+  runningAgents(): Promise<import("@xray/engine").RunningAgent[]>;
   programIcon(name: string): Promise<string | null>;
   pcView(): Promise<import("@xray/engine").PcView>;
   pcStart(admin: boolean): Promise<void>;

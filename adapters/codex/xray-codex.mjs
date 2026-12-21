@@ -5,7 +5,7 @@
 // otherwise a short human-readable progress line is printed per command/file change.
 // Observer only: never alters Codex behaviour beyond adding --json.
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -33,7 +33,8 @@ if (!info) console.error("[xray] X-RAY is not running; codex runs normally witho
 // Lazy-load the parser from the X-RAY engine sources (TypeScript via Node type stripping) or the bundled copy.
 let parseCodexLine, newCodexState;
 try {
-  ({ parseCodexLine, newCodexState } = await import(new URL("../../packages/engine/src/adapters.ts", import.meta.url).href));
+  const bundled = new URL("./parser.mjs", import.meta.url);
+  ({ parseCodexLine, newCodexState } = await import((existsSync(bundled) ? bundled : new URL("../../packages/engine/src/adapters.ts", import.meta.url)).href));
 } catch (e) {
   console.error("[xray] parser unavailable (" + e.message + "); forwarding disabled");
 }

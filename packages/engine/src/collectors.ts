@@ -30,7 +30,7 @@ export function withoutAsar<T>(look: () => T): T {
   try { return look(); } finally { p.noAsar = before; }
 }
 
-const IGNORE_DIRS = /(^|[\\/])(node_modules|\.git|\.next|dist|build|out|\.turbo|\.cache|__pycache__|\.venv|target|bin|obj)([\\/]|$)/i;
+const IGNORE_DIRS = /(^|[\\/])(node_modules|\.git|\.xray|\.next|dist|build|out|\.turbo|\.cache|__pycache__|\.venv|target|bin|obj)([\\/]|$)/i;
 
 // ============================================================ recent provider-reported file ops (for correlation)
 
@@ -41,15 +41,42 @@ export class FileCorrelator {
   private recent = new Map<string, { e: XEvent; t: number }>();
   private listeners = new Set<Emit>();
   constructor(public windowMs = 3000, readonly maxEntries = 5000) {}
+  private commands = new Map<string, { actor: XEvent["actor"]; from: number; to: number }>();
+
+  /** Notes when an agent's shell command runs, because a command can change files without the agent naming them. */
+  private noteCommand(e: XEvent) {
+    if (!/^(shell|bash|powershell)$/i.test(e.resource.id) || !e.actor.provider || !e.links?.tool_use_id) return;
+    const id = `${e.actor.session_id}|${e.links.tool_use_id}`, now = Date.now();
+    if (e.kind === "tool.start") this.commands.set(id, { actor: e.actor, from: now, to: Infinity });
+    else { const c = this.commands.get(id); if (c) c.to = now; }
+    for (const [k, c] of this.commands) if (c.to < now - 60_000 || c.from < now - 3600_000 || this.commands.size > 500) this.commands.delete(k);
+  }
+
+  /** The only agent whose command was running just now. Null when there was none, or more than one. */
+  commandNow(): XEvent["actor"] | null {
+    const now = Date.now(), busy = [...this.commands.values()].filter((c) => c.to > now - 1500);
+    return busy.length && new Set(busy.map((c) => `${c.actor.provider}|${c.actor.session_id}`)).size === 1 ? busy[0].actor : null;
+  }
+
+  /** Windows itself named the program that wrote this file (whole-computer view, as administrator). */
+  sawWriter(path: string, actor: XEvent["actor"]) {
+    const e = makeEvent({ kind: "file.write", source: "etw", actor, resource: { type: "file", id: path, display: path }, operation: { status: "observed" }, evidence: { classification: "os-observed", confidence: "exact", reason: "Windows named the program that wrote this file" } });
+    this.put(e);
+  }
+
   onMutation(listener: Emit) {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
   key(p: string) { return p.replace(/\\/g, "/").toLowerCase(); }
   remember(e: XEvent) {
+    if (e.kind === "tool.start" || e.kind === "tool.end" || e.kind === "tool.error") return this.noteCommand(e);
     if (e.resource.type !== "file" || !MUTATING_FILE_KINDS.has(e.kind)) return;
     if (e.evidence.classification !== "provider-reported" || !e.actor.provider || e.actor.provider === "unknown" ||
         e.evidence.confidence === "ambiguous" || e.evidence.confidence === "unknown") return;
+    this.put(e);
+  }
+  private put(e: XEvent) {
     const k = this.key(e.resource.id);
     this.recent.delete(k); // refresh insertion order for recency eviction
     this.recent.set(k, { e, t: Date.now() });
@@ -116,7 +143,7 @@ export class FsWatchCollector {
         source_event_id: `watch-link:${id}`, actor: { ...provider.actor }, project_id: change.project,
         resource: { ...provider.resource, id: change.path }, links: { path_from: id },
         operation: { status: "observed", detail: `watcher event ${id} attributed to ${provider.actor.provider} ${provider.event_id}` },
-        evidence: { classification: "inferred", confidence: "probable", reason: `same path reported by provider within ${fc.windowMs} ms` },
+        evidence: provider.source === "etw" ? { classification: "os-observed", confidence: "exact", reason: provider.evidence.reason } : { classification: "inferred", confidence: "probable", reason: `same path reported by provider within ${fc.windowMs} ms` },
       }));
     }
   }
@@ -144,14 +171,16 @@ export class FsWatchCollector {
       } catch {
         kind = "file.delete";
       }
-      const matched = this.correlator?.match(full);
+      const matched = this.correlator?.match(full), busy = matched ? null : this.correlator?.commandNow();
       const e = makeEvent({
         kind, source: "fallback.fs", source_version: "fs.watch",
-        actor: matched ? { ...matched.actor } : {},
+        actor: matched ? { ...matched.actor } : busy ? { ...busy } : {},
         project_id: this.projectOf?.(full) ?? null,
         resource: { type: "file", id: full, display: rel.replace(/\\/g, "/") },
         operation: { status: "observed", bytes },
-        evidence: matched
+        evidence: matched?.source === "etw" ? { classification: "os-observed", confidence: "exact", reason: matched.evidence.reason }
+          : busy ? { classification: "inferred", confidence: "ambiguous", reason: "changed while this agent's command was the only one running; Windows did not say who changed it" }
+          : matched
           ? { classification: "inferred", confidence: "probable", reason: `watcher change matched ${matched.source} event ${matched.event_id} for same path within 3s` }
           : { classification: "os-observed", confidence: "unknown", reason: "filesystem watcher reports the change but not which process made it" },
       });
@@ -372,6 +401,12 @@ export class ProcessSampler {
   }
 
   private emitE(e: XEvent) { this.status.events++; this.status.lastEventAt = e.captured_at; this.emit(e); }
+
+  /** The AI agent that a running program belongs to. */
+  ownerOf(pid: number): XEvent["actor"] | null {
+    for (const [key, p] of this.known) if (p.pid === pid) return { provider: p.provider, process_key: key, session_id: `os:${p.provider}`, agent_id: p.rootKey, model: null };
+    return null;
+  }
 
   /** Process keys currently tracked (for resource sampling). */
   tracked() { return [...this.known.entries()].filter(([, p]) => p.root).map(([k, p]) => ({ key: k, ...p })); }

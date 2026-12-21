@@ -30,7 +30,7 @@ export function MapFilter(p: Props) {
   const check = (key: string, label: React.ReactNode, shown: boolean, toggle: () => void) => (
     <label key={key} className="filter-row"><input type="checkbox" className="sr-only" checked={shown} onChange={toggle} />{label}<span className={"check " + (shown ? "on" : "")} aria-hidden="true" /></label>
   );
-  const name = (a: GNode) => a.type === "unattributed" ? "Unknown agent" : a.sessionId && !/^(os|browser):/.test(a.sessionId) ? `${a.label} · ${a.sessionId.slice(0, 6)}` : a.label;
+  const name = (a: GNode) => a.type === "unattributed" ? "Unknown" : a.sessionId && !/^(os|browser):/.test(a.sessionId) ? `${a.label} · ${a.sessionId.slice(0, 6)}` : a.label;
   return (
     <div ref={root} className="filter" onKeyDown={(e) => { if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); root.current?.querySelector("button")?.focus(); } }}>
       <button className="btn small" aria-expanded={open} onClick={() => setOpen(!open)}>Filter{on ? ` · ${on}` : ""}</button>

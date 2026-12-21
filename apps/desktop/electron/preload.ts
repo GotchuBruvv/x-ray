@@ -33,6 +33,38 @@ contextBridge.exposeInMainWorld("xray", {
   demo: () => invoke("xray:demo"),
   importArtifacts: (req: unknown) => invoke("xray:importArtifacts", req),
   programIcon: (name: string) => invoke("xray:programIcon", name),
+  buildAgents: () => invoke("xray:buildAgents"),
+  buildModels: (agent: string) => invoke("xray:buildModels", agent),
+  buildPreview: (plan: unknown) => invoke("xray:buildPreview", plan),
+  buildStart: (plan: unknown) => invoke("xray:buildStart", plan),
+  buildAdd: (id: string, kind: string, text: string) => invoke("xray:buildAdd", { id, kind, text }),
+  buildDrop: (id: string, item: string) => invoke("xray:buildDrop", { id, item }),
+  updateCheck: () => invoke("xray:updateCheck"),
+  updateGet: () => invoke("xray:updateGet"),
+  updateInstall: () => invoke("xray:updateInstall"),
+  updateAuto: (on: boolean) => invoke("xray:updateAuto", on),
+  terms: () => invoke("xray:terms"),
+  termShell: (folder: string) => invoke("xray:termShell", folder),
+  termText: (id: string) => invoke("xray:termText", id),
+  termWrite: (id: string, data: string) => invoke("xray:termWrite", { id, data }),
+  termResize: (id: string, cols: number, rows: number) => invoke("xray:termResize", { id, cols, rows }),
+  termAct: (id: string, what: string) => invoke("xray:termAct", { id, what }),
+  termClose: (id: string) => invoke("xray:termClose", id),
+  usage: (since: number) => invoke("xray:usage", since),
+  antigravityLimits: () => invoke("xray:antigravityLimits"),
+  runningAgents: () => invoke("xray:runningAgents"),
+  onTerm: (fn: (id: string, data: string) => void) => {
+    if (typeof fn !== "function") throw new TypeError("listener must be a function");
+    const h = (_: unknown, v: any) => fn(v.id, v.data);
+    ipcRenderer.on("xray:term", h);
+    return () => ipcRenderer.removeListener("xray:term", h);
+  },
+  onTerms: (fn: (v: unknown) => void) => {
+    if (typeof fn !== "function") throw new TypeError("listener must be a function");
+    const h = (_: unknown, v: any) => fn(v);
+    ipcRenderer.on("xray:terms", h);
+    return () => ipcRenderer.removeListener("xray:terms", h);
+  },
   pcView: () => invoke("xray:pcView"),
   pcStart: (admin: boolean) => invoke("xray:pcStart", admin),
   pcStop: () => invoke("xray:pcStop"),

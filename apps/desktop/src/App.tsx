@@ -7,6 +7,8 @@ import { GraphCanvas } from "./components/GraphCanvas";
 import { Timeline } from "./components/Timeline";
 import { Inspector, type Selection } from "./components/Inspector";
 import { FilesView, NetworkView, CompareView, IntegrationsView, HardwareView, SettingsView } from "./components/Views";
+import { BuildPane } from "./components/BuildPane";
+import { UsagePage } from "./components/UsagePage";
 import { WholePc } from "./components/WholePc";
 import { Steps } from "./components/Steps";
 import { Home } from "./components/Home";
@@ -14,12 +16,12 @@ import { MapFilter, type Certainty } from "./components/MapFilter";
 import { NodeMenu } from "./components/NodeMenu";
 import { Logo, Setup, CommandPalette, type Command } from "./components/Chrome";
 import { Recording, usePane, type PaneView } from "./lib/usePane";
-import { api, hasBridge, type AppState, type CaptureRow } from "./lib/api";
+import { api, hasBridge, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
-type Tab = "home" | "graph" | "steps" | "pc" | "files" | "network" | "compare" | "integrations" | "hardware" | "settings";
+type Tab = "home" | "graph" | "steps" | "usage" | "pc" | "files" | "network" | "compare" | "integrations" | "hardware" | "settings";
 /** Home, then what is in the open recording, then X-RAY itself. The number keys follow this order. */
 const HERE: [Tab, string][] = [["graph", "Map"], ["steps", "Steps"], ["files", "Files"], ["network", "Web & programs"], ["compare", "Compare"]];
-const OWN: [Tab, string][] = [["pc", "Whole PC"], ["integrations", "Connections"], ["hardware", "AI computer use"], ["settings", "Settings"]];
+const OWN: [Tab, string][] = [["usage", "Usage"], ["pc", "Whole PC"], ["integrations", "Connections"], ["hardware", "AI computer use"], ["settings", "Settings"]];
 /** pages with the details panel beside them */
 const PANEL = new Set<Tab>(["graph", "steps", "files", "network"]);
 const TABS: [Tab, string][] = [["home", "Home"], ...HERE, ...OWN];
@@ -46,6 +48,9 @@ export default function App() {
     setTimeout(() => focusNode(id), folded.length ? 80 : 0);
   };
   const focusNode = (id: string) => setFocusOn((f) => ({ id, n: (f?.n ?? 0) + 1 }));
+  const [side, setSide] = useState<"details" | "build">("details");
+  const [terms, setTerms] = useState<TermInfo[]>([]);
+  useEffect(() => { if (!hasBridge) return; void api.terms().then(setTerms); return api.onTerms(setTerms); }, []);
   const [showSetup, setShowSetup] = useState(false);
   const [, bump] = useState(0);
   const [reduced, setReduced] = useState(() => { const m = document.documentElement.dataset.motion; return m ? m === "reduced" : window.matchMedia("(prefers-reduced-motion: reduce)").matches; });
@@ -126,6 +131,7 @@ export default function App() {
   const projB = useMemo(() => project(paneB.state, filters), [paneB.state, paneB.state.eventCount, filters, secondary?.version]);
 
   const capturing = app?.capture.state && app.capture.state !== "stopped";
+  const openBuild = () => { setTab("graph"); setSide("build"); };
   const showLive = () => { setPrimaryId("live"); setSel(null); paneA.setLive(true); setTab("graph"); };
   const toggleCapture = async () => {
     try {
@@ -181,6 +187,7 @@ export default function App() {
       else if (op === "select" && arg === "event") { const e = frec.tl.events.find((x) => x.kind === arg2); if (e) setSel({ kind: "event", id: e.event_id }); }
       else if (op === "clear") setSel(null);
       else if (op === "zoom") { const n = [...fp.state.nodes.values()].find((x) => x.label.toLowerCase().includes(arg.toLowerCase()) && (!arg2 || x.type === arg2)); if (n) zoomTo(n.id); }
+      else if (op === "fill") { const el = document.querySelector<HTMLTextAreaElement>(`textarea[placeholder*="${arg}"], input[placeholder*="${arg}"]`); if (el) { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")!.set!.call(el, arg2); el.dispatchEvent(new Event("input", { bubbles: true })); } }
       else if (op === "click") [...document.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")].find((b) => b.textContent?.includes(arg))?.click();
     };
   });
@@ -232,6 +239,7 @@ export default function App() {
           {primary.kind !== "live" && hasBridge && <button className="btn small" onClick={closeRecording}>Close</button>}
         </div>
         <div className="spacer" />
+        <UpdateNotice app={app} />
         <button className="search-trigger" onClick={() => setPalette(true)}>Search <span className="spacer" /> <kbd>Ctrl K</kbd></button>
         {hasBridge && (
           <button className={"btn " + (capturing ? "record" : "primary")} onClick={toggleCapture} disabled={!app?.settings.firstRunDone}>
@@ -240,9 +248,10 @@ export default function App() {
         )}
       </header>
 
-      <div className={"main " + (PANEL.has(tab) ? "" : "no-inspector")}>
+      <div className={"main " + (!PANEL.has(tab) ? "no-inspector" : side === "build" ? "building" : "")}>
         <nav className="side" aria-label="Pages">
           {link(TABS[0])}
+          {hasBridge && <button className="nav-item" onClick={openBuild}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button>}
           <h4>{frec.kind === "live" ? "Live" : frec.isDemo ? "Demo" : "This recording"}</h4>
           {HERE.map(link)}
           <h4>X-RAY</h4>
@@ -282,7 +291,8 @@ export default function App() {
             </div>
           ) : (
             <div style={{ minHeight: 0, display: "grid" }}>
-              {tab === "home" && <Home app={app} captures={captures} recording={!!capturing} onRecord={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={setTab} />}
+              {tab === "home" && <Home app={app} captures={captures} recording={!!capturing} onRecord={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={setTab} onBuild={openBuild} />}
+              {tab === "usage" && <UsagePage say={notify} />}
               {tab === "pc" && <WholePc say={notify} />}
               {tab === "steps" && <Steps key={frec.id} events={eventsUpTo} state={fp.state} version={frec.version} live={fp.live} sel={sel} setSel={setSel} />}
               {tab === "files" && <FilesView state={fp.state} setSel={setSel} sel={sel} />}
@@ -296,8 +306,10 @@ export default function App() {
         </section>
 
         {(PANEL.has(tab)) && (
-          <aside className="inspector" aria-label="Details">
-            <Inspector sel={sel} setSel={setSel} state={fp.state as GraphState} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} />
+          <aside className={"inspector " + side} aria-label={side === "build" ? "Build" : "Details"}>
+            {hasBridge && <div className="side-tabs" role="group" aria-label="What to show here"><button aria-pressed={side === "details"} onClick={() => setSide("details")}>Details</button><button aria-pressed={side === "build"} onClick={() => setSide("build")}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button></div>}
+            {side === "build" && <BuildPane app={app} terms={terms} say={notify} onStarted={() => { showLive(); void refresh(); }} />}
+            {side === "details" && <Inspector sel={sel} setSel={setSel} state={fp.state as GraphState} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} />}
           </aside>
         )}
       </div>
@@ -367,4 +379,13 @@ function GraphPane(p: PaneProps) {
         onJumpLive={() => p.pane.setLive(true)} onStep={p.pane.step} onSelectEvent={(id) => p.setSel({ kind: "event", id })} gaps={gaps} />
     </div>
   );
+}
+
+/** Shown only when there is something to do. */
+function UpdateNotice({ app }: { app: AppState | null }) {
+  const u = app?.update;
+  if (u?.state === "available") return <button className="btn small update" onClick={() => void api.updateGet()}>Update to {u.version}</button>;
+  if (u?.state === "downloading") return <span className="mono muted" role="status">Updating {u.percent}%</span>;
+  if (u?.state === "ready") return <button className="btn small update" onClick={() => void api.updateInstall()}>Restart to update</button>;
+  return null;
 }

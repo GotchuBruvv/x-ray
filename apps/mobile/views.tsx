@@ -88,7 +88,7 @@ export const providerColor = (p: string | null) =>
   p && PROVIDER_COLOR[p] ? PROVIDER_COLOR[p] : muted;
 
 const providerLabel = (p: string | null) =>
-  p && PROVIDER_LABEL[p] ? PROVIDER_LABEL[p] : p || "Unattributed";
+  p && PROVIDER_LABEL[p] ? PROVIDER_LABEL[p] : p || "Unknown";
 
 export const monoFont = "GeistMono";
 export const displayFont = "BigShoulders";
@@ -1072,7 +1072,7 @@ export function Monitor({
               ["Claude", claude],
               ["Codex", blue],
               ["Antigravity", antigravity],
-              ["Unattributed", muted],
+              ["Unknown", muted],
             ].map(([lbl, hex]) => (
               <View key={lbl} style={[s.row, { gap: 4 }]}>
                 <View

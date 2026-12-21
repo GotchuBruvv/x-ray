@@ -35,6 +35,10 @@ static class Program
                 case "stop": case "pause": case "resume": case "slow": case "normal":
                     Console.WriteLine(Actions.Run(args[0], int.Parse(args[1]), long.Parse(args[2]), int.Parse(Arg(args, "--keep"))));
                     return 0;
+                case "list":
+                    // pid, parent, program, started, memory, paused
+                    Console.WriteLine("[" + string.Join(",", System.Linq.Enumerable.Select(Native.Processes(), p => $"[{p.Pid},{p.Parent},{Json.Str(p.Name)},{p.Start},{p.Memory},{(p.Paused ? 1 : 0)}]")) + "]");
+                    return 0;
                 case "who": Console.WriteLine(Actions.Who(int.Parse(args[1]), long.Parse(args[2]))); return 0;
                 default: Console.Error.WriteLine("See Program.cs for usage."); return 2;
             }

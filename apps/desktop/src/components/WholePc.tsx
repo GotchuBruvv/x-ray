@@ -3,6 +3,7 @@ import type { PcApp, PcSite, PcView, ProcessAction } from "@xray/engine";
 import { api } from "../lib/api";
 import { programIcon } from "../lib/iconKey";
 import { Icon } from "./Icon";
+import { PcMap } from "./PcMap";
 
 export const size = (n: number) => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + " MB" : n >= 1e3 ? Math.round(n / 1e3) + " KB" : Math.round(n) + " B";
 const rate = (n: number) => n < 50 ? "" : size(n) + "/s";
@@ -23,13 +24,13 @@ const siteLabel = (s: PcSite) => {
   return <>{at} <span className="muted">({s.owner ?? "owner unknown"})</span></>;
 };
 
-type Tab = "programs" | "internet" | "services" | "files" | "log";
-const TABS: [Tab, string][] = [["programs", "Programs"], ["internet", "Internet"], ["services", "Services"], ["files", "Files"], ["log", "Started and closed"]];
+type Tab = "map" | "programs" | "internet" | "services" | "files" | "log";
+const TABS: [Tab, string][] = [["map", "Map"], ["programs", "Programs"], ["internet", "Internet"], ["services", "Services"], ["files", "Files"], ["log", "Started and closed"]];
 type Sort = "cpu" | "mem" | "disk" | "net" | "total";
 
 export function WholePc({ say }: { say: (m: string) => void }) {
   const [v, setV] = useState<PcView | null>(null);
-  const [tab, setTab] = useState<Tab>("programs");
+  const [tab, setTab] = useState<Tab>("map");
   const [find, setFind] = useState("");
   const [sort, setSort] = useState<Sort>("cpu");
   const [open, setOpen] = useState<string | null>(null);
@@ -76,8 +77,8 @@ export function WholePc({ say }: { say: (m: string) => void }) {
   const apps = now.apps.filter((a) => has(a.title, a.program, ...a.services)).sort((a, b) => order[sort](b) - order[sort](a) || b.mem - a.mem);
   const head = (key: Sort, label: string) => <th aria-sort={sort === key ? "descending" : undefined}><button onClick={() => setSort(key)}>{label}{sort === key ? " ↓" : ""}</button></th>;
   const graph = (key: "cpu" | "mem" | "netIn" | "netOut") => {
-    const all = now.history.map((h) => h[key]), top = key === "cpu" || key === "mem" ? 100 : Math.max(1000, ...all);
-    return <svg className="spark" viewBox="0 0 180 40" preserveAspectRatio="none" aria-hidden="true"><polyline points={all.map((y, i) => `${180 - all.length + i},${39 - (y / top) * 37}`).join(" ")} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" /></svg>;
+    const all = now.history.map((h) => h[key]), share = key === "cpu" || key === "mem", top = share ? 100 : Math.max(1000, ...all), high = Math.max(0, ...all);
+    return <><svg className="spark" viewBox="0 0 180 40" preserveAspectRatio="none" aria-hidden="true"><polyline points={all.map((y, i) => `${180 - all.length + i},${39 - (y / top) * 37}`).join(" ")} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" /></svg><div className="l">Highest {share ? high.toFixed(0) + "%" : size(high) + "/s"} in the last {all.length < 90 ? `${all.length} seconds` : `${Math.round(all.length / 60)} minutes`}</div></>;
   };
 
   return (
@@ -102,6 +103,8 @@ export function WholePc({ say }: { say: (m: string) => void }) {
         <input type="search" placeholder="Find" aria-label="Find" value={find} onChange={(e) => setFind(e.target.value)} />
         {tab === "internet" && <label className="filter-row"><input type="checkbox" className="sr-only" checked={local} onChange={() => setLocal(!local)} /><span className={"check " + (local ? "on" : "")} aria-hidden="true" /> Inside this computer and your network too</label>}
       </div>
+
+      {tab === "map" && <PcMap v={now} find={find} onOpen={(app) => { setTab("programs"); setFind(titleOf(app)); setOpen(app); }} />}
 
       {tab === "programs" && (
         <table className="data pc">

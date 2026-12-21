@@ -57,7 +57,7 @@ export function toolIcon(name: string): string {
 export function nodeIcon(n: Pick<GNode, "type" | "label" | "provider"> & Partial<Pick<GNode, "meta">>): string | null {
   switch (n.type) {
     case "agent": return n.provider ? `brand/${n.provider}` : null;
-    case "process": return programIcon(n.label);
+    case "process": return programIcon(String(n.meta?.image ?? n.label));
     case "tool": return toolIcon(n.label);
     case "file": return fileIcon(n.label);
     case "directory": return "program/folder-base";

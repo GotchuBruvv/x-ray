@@ -22,13 +22,14 @@ export interface Settings {
   hookProjects: string[];
   remoteEnabled: boolean;
   browserEnabled: boolean;
+  autoUpdate: boolean;
 }
 
 export const ALLOWED_PROVIDERS = ["claude-code", "codex", "antigravity", "gemini-cli", "opencode", "cursor", "ollama", "lmstudio"] as const;
 
 const DEFAULTS: Settings = {
   firstRunDone: false, roots: [], providers: [...ALLOWED_PROVIDERS],
-  retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false, browserEnabled: false,
+  retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false, browserEnabled: false, autoUpdate: true,
 };
 
 function sanitizeSettings(raw: unknown): Settings {
@@ -49,6 +50,7 @@ function sanitizeSettings(raw: unknown): Settings {
     hookProjects: strArr(o.hookProjects, DEFAULTS.hookProjects).slice(0, 20),
     remoteEnabled: bool(o.remoteEnabled, DEFAULTS.remoteEnabled),
     browserEnabled: bool(o.browserEnabled, DEFAULTS.browserEnabled),
+    autoUpdate: bool(o.autoUpdate, DEFAULTS.autoUpdate),
   };
 }
 
@@ -96,6 +98,14 @@ export class XRayService {
     this.store.applyRetention(this.settings.retentionDays, this.settings.retentionMB * 1024 * 1024);
     this.bridge = new HookBridge(dataDir, (e) => this.ingest?.push(e), this.correlator, "local");
     this.pc = new PcMonitor(monitorExe, (v) => this.onPc?.(v), monitorFiles);
+    this.pc.onWrites = (w) => {
+      if (!this.sampler || !this.ingest) return;
+      for (const [pid, path] of w) {
+        if (!this.settings.roots.some((r) => isWithinRoot(path, r))) continue;
+        const who = this.sampler.ownerOf(pid);
+        if (who) this.correlator.sawWriter(path, who);
+      }
+    };
     this.browser = new BrowserLink(dataDir, (e) => this.ingest?.push(e), () => !!this.ingest);
   }
 

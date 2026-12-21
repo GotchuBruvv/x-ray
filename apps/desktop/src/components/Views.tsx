@@ -364,6 +364,25 @@ export function IntegrationsView({ app, refresh }: { app: AppState | null; refre
 
 // ===================================================================== Hardware
 
+/** A line with its scale, the time it covers, and the numbers that matter in words. */
+export function Chart({ pts, max, say, color = "var(--text)" }: { pts: { t: number; v: number }[]; max: number; say: (v: number) => string; color?: string }) {
+  if (pts.length < 2) return <div className="muted" style={{ height: 120, display: "grid", placeItems: "center" }}>Measuring…</div>;
+  const from = pts[0].t, to = pts[pts.length - 1].t, all = pts.map((p) => p.v), top = Math.max(...all), mean = all.reduce((a, b) => a + b, 0) / all.length;
+  const line = pts.map((p) => `${((p.t - from) / Math.max(1, to - from)) * 400},${100 - (Math.min(max, p.v) / max) * 100}`).join(" ");
+  const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour12: false });
+  return (
+    <figure className="chart" style={{ color }}>
+      <div className="chart-scale" aria-hidden="true"><span>{say(max)}</span><span>{say(max / 2)}</span><span>{say(0)}</span></div>
+      <svg viewBox="0 0 400 100" preserveAspectRatio="none" role="img" aria-label={`From ${clock(from)} to ${clock(to)}: now ${say(all[all.length - 1])}, average ${say(mean)}, highest ${say(top)}`}>
+        {[0, 50, 100].map((y) => <line key={y} x1="0" x2="400" y1={y} y2={y} className="chart-grid" vectorEffect="non-scaling-stroke" />)}
+        <polyline points={`0,100 ${line} 400,100`} fill="currentColor" opacity=".12" /><polyline points={line} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <div className="chart-time" aria-hidden="true"><span>{clock(from)}</span><span>{clock(to)}</span></div>
+      <figcaption><span>Now <b>{say(all[all.length - 1])}</b></span><span>Average <b>{say(mean)}</b></span><span>Highest <b>{say(top)}</b></span></figcaption>
+    </figure>
+  );
+}
+
 export function HardwareView({ app, events, state }: { app: AppState | null; events: XEvent[]; state: GraphState }) {
   const [hist, setHist] = useState<{ t: number; cpu: number; mem: number }[]>([]);
   useEffect(() => {
@@ -377,38 +396,32 @@ export function HardwareView({ app, events, state }: { app: AppState | null; eve
     if (!byActor.has(k)) byActor.set(k, { label: `${e.actor.provider ?? "?"} · ${e.resource.display}`, provider: e.actor.provider, pts: [] });
     byActor.get(k)!.pts.push({ t: ts(e), cpu: e.operation.cpu_pct ?? 0, ws: e.operation.working_set ?? 0 });
   }
-  const spark = (pts: number[], color: string, max = 100) => {
-    if (pts.length < 2) return <div className="faint" style={{ height: 64, display: "grid", placeItems: "center" }}>collecting…</div>;
-    const w = 400, h = 64;
-    const d = pts.map((v, i) => `${(i / (pts.length - 1)) * w},${h - (Math.min(max, v) / max) * (h - 6) - 3}`).join(" ");
-    return <svg className="spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true"><polyline points={`0,${h} ${d} ${w},${h}`} fill={color} opacity=".12" /><polyline points={d} fill="none" stroke={color} strokeWidth="1.6" vectorEffect="non-scaling-stroke" /></svg>;
-  };
   const gpu = app?.gpu;
   return (
     <div className="view">
       <h2>AI computer use</h2>
       <p className="lede">Processor and memory use for the whole computer, and for each agent’s own program where Windows reports it.</p>
       <div className="stat-grid" style={{ marginBottom: 12 }}>
-        <div className="stat"><div className="v">{app?.sys ? app.sys.cpuPct.toFixed(1) + "%" : "—"}</div><div className="l">CPU (device)</div></div>
-        <div className="stat"><div className="v">{app?.sys ? bytes(app.sys.memUsed) : "—"}</div><div className="l">Memory used of {app?.sys ? bytes(app.sys.memTotal) : "—"}</div></div>
+        <div className="stat"><div className="v">{app?.sys ? app.sys.cpuPct.toFixed(1) + "%" : "—"}</div><div className="l">Processor, whole computer</div></div>
+        <div className="stat"><div className="v">{app?.sys ? bytes(app.sys.memUsed) : "—"}</div><div className="l">Memory in use, of {app?.sys ? bytes(app.sys.memTotal) : "—"}</div></div>
         <div className="stat"><div className="v">{gpu ? gpu.util + "%" : "—"}</div><div className="l">{gpu ? gpu.name : "GPU: unavailable (no supported vendor CLI found)"}</div></div>
-        <div className="stat"><div className="v">{gpu?.temp != null ? gpu.temp + " °C" : "—"}</div><div className="l">{gpu?.temp != null ? "GPU temperature (device)" : "Temperature: unavailable"}</div></div>
+        <div className="stat"><div className="v">{gpu?.temp != null ? gpu.temp + " °C" : "—"}</div><div className="l">{gpu?.temp != null ? "Graphics card temperature" : "Temperature: unavailable"}</div></div>
       </div>
       <div className="cmp">
-        <div className="card"><h3>Device CPU</h3>{spark(hist.map((h) => h.cpu), "var(--text)")}</div>
-        <div className="card"><h3>Device memory</h3>{spark(hist.map((h) => h.mem), "var(--text)")}</div>
+        <div className="card"><h3>Processor</h3><Chart pts={hist.map((h) => ({ t: h.t, v: h.cpu }))} max={100} say={(v) => v.toFixed(0) + "%"} /></div>
+        <div className="card"><h3>Memory</h3><Chart pts={hist.map((h) => ({ t: h.t, v: (h.mem / 100) * (app?.sys?.memTotal ?? 0) }))} max={app?.sys?.memTotal ?? 1} say={(v) => (v / 1e9).toFixed(1) + " GB"} /></div>
       </div>
-      <h4 className="muted" style={{ margin: "22px 0 8px", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase" }}>AI processes (recorded samples in this view)</h4>
+      <h4 className="muted" style={{ margin: "22px 0 8px", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase" }}>AI programs in this recording</h4>
       <div className="grid-cards">
         {[...byActor.values()].map((a) => (
           <div className="card" key={a.label}>
             <div className="row"><h3><ProviderIcon provider={a.provider} size={24} />{a.label}</h3><span className="mono muted">{a.pts.at(-1)?.cpu.toFixed(1)}% · {bytes(a.pts.at(-1)?.ws ?? 0)}</span></div>
-            {spark(a.pts.map((p) => p.cpu), agentColor("x", a.provider), Math.max(10, ...a.pts.map((p) => p.cpu)))}
+            <Chart pts={a.pts.map((p) => ({ t: p.t, v: p.cpu }))} max={Math.max(5, Math.ceil(Math.max(...a.pts.map((p) => p.cpu)) / 5) * 5)} say={(v) => v.toFixed(v < 10 ? 1 : 0) + "%"} color={agentColor("x", a.provider)} />
           </div>
         ))}
-        {!byActor.size && <div className="callout">No per-process samples in this recording. They are collected while capture is running and an AI client process is detected.</div>}
+        {!byActor.size && <div className="callout">No AI program was running in this recording.</div>}
       </div>
-      <p className="faint" style={{ marginTop: 14, fontSize: 11.5 }}>{state.nodes.size} entities in view · sampling every 2 s · no overclocking, fan control or tuning.</p>
+      <p className="faint" style={{ marginTop: 14, fontSize: 11.5 }}>Measured every 2 seconds.</p>
     </div>
   );
 }
@@ -449,6 +462,16 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
         </div>
         <BrowserCard enabled={app?.settings.browserEnabled ?? false} status={app?.collectors.find((c) => c.id === "browser")} />
         <RemoteCard enabled={app?.settings.remoteEnabled ?? false} />
+        <div className="card">
+          <h3>Updates</h3>
+          <div className="note">You have version {app?.version}. {({ checking: "Looking for a new one…", current: "It is the newest.", available: `Version ${app?.update?.version} is ready to download.`, downloading: `Downloading, ${app?.update?.percent}%.`, ready: "The new version is ready. X-RAY closes and opens again to install it.", error: app?.update?.problem } as Record<string, string | undefined>)[app?.update?.state ?? ""] ?? ""}</div>
+          <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+            {app?.update?.state === "available" ? <button className="btn small primary" onClick={() => void api.updateGet()}>Download it</button> : app?.update?.state === "ready" ? <button className="btn small primary" onClick={() => void api.updateInstall()}>Restart to update</button>
+              : <button className="btn small" disabled={app?.update?.state === "checking" || app?.update?.state === "downloading"} onClick={() => void api.updateCheck()}>Check for updates</button>}
+          </div>
+          <label className="filter-row" style={{ position: "relative", padding: "10px 0 0", justifyContent: "flex-start", gap: 10 }}><input type="checkbox" className="sr-only" checked={app?.settings.autoUpdate ?? true} onChange={(e) => void api.updateAuto(e.target.checked)} /><span className={"check " + (app?.settings.autoUpdate ?? true ? "on" : "")} aria-hidden="true" />Check by itself every few hours</label>
+          <div className="note">It asks GitHub for the newest version number and sends nothing about you.</div>
+        </div>
         <div className="card">
           <h3>Start with Windows</h3>
           <div className="note">Opens X-RAY when you sign in. Only for your Windows account.</div>

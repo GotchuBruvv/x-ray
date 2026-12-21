@@ -186,10 +186,14 @@ function upsertEdge(s: GraphState, from: string, to: string, verb: Verb, e: XEve
   return ed;
 }
 
+/** X-RAY's own notes (a source started, a Git summary, a gap) are not the work of some unknown agent. */
+const isOwnNote = (e: XEvent) => (!e.actor.provider || e.actor.provider === "unknown") && (e.kind === "adapter.status" || e.kind === "capture.gap" || e.kind.startsWith("git."));
+
 function ensureActor(s: GraphState, e: XEvent, t: number): GNode {
+  if (isOwnNote(e)) return { id: "xray", type: "unattributed", label: "X-RAY", provider: null, firstAt: t, lastAt: t, count: 1, meta: {} }; // never drawn
   const id = agentNodeId(e, s);
   if (id === "unattributed") {
-    return upsertNode(s, id, () => ({ id, type: "unattributed", label: "Unattributed", sublabel: "no reliable agent link", provider: null }), t);
+    return upsertNode(s, id, () => ({ id, type: "unattributed", label: "Unknown", sublabel: "Windows did not say who", provider: null }), t);
   }
   const owner = s.nodes.get(id);
   const n = upsertNode(s, id, () => ({
@@ -800,7 +804,7 @@ export function buildLanes(events: XEvent[], upTo = Infinity): Lane[] {
   for (const e of [...events].sort(compareEvents)) {
     const t = ts(e);
     if (t > upTo) break;
-    if (e.kind === "resource.sample" || e.kind === "adapter.status") continue;
+    if (e.kind === "resource.sample" || e.kind !== "capture.gap" && isOwnNote(e)) continue;
     let id = e.actor.provider && e.actor.provider !== "unknown" ? `agent:${e.actor.provider}:${e.actor.session_id ?? e.actor.process_key ?? "default"}` : "unattributed";
     if (id === "unattributed" && e.actor.process_key && procOwner.has(e.actor.process_key)) id = procOwner.get(e.actor.process_key)!;
     if (e.kind === "process.start" && id !== "unattributed" && e.actor.process_key) procOwner.set(e.actor.process_key, id);
@@ -808,7 +812,7 @@ export function buildLanes(events: XEvent[], upTo = Infinity): Lane[] {
     let lane = lanes.get(id);
     if (!lane) {
       const sid = e.actor.session_id;
-      lane = { id, label: id === "unattributed" ? "Unattributed" : id === "__gaps" ? "Capture gaps" : `${providerLabel(e.actor.provider)}${sid?.startsWith("os:") ? " · OS" : sid?.startsWith("browser:") ? " · browser" : sid ? " · " + sid.slice(0, 6) : ""}`, provider: e.actor.provider, segments: [] };
+      lane = { id, label: id === "unattributed" ? "Unknown" : id === "__gaps" ? "Not recorded" : `${providerLabel(e.actor.provider)}${sid?.startsWith("os:") ? " · OS" : sid?.startsWith("browser:") ? " · browser" : sid ? " · " + sid.slice(0, 6) : ""}`, provider: e.actor.provider, segments: [] };
       lanes.set(id, lane);
     }
     lane.segments.push({ start: t, end: t + (e.operation.duration_ms ?? 0), kind: e.kind, eventId: e.event_id, status: e.operation.status });

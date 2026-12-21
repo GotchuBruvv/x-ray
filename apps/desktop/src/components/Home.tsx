@@ -3,7 +3,7 @@ import { ProviderIcon } from "./Icon";
 
 interface Props {
   app: AppState | null; captures: CaptureRow[]; recording: boolean;
-  onRecord: () => void; onLive: () => void; onOpen: (id: string) => void; onDemo: () => void; onGo: (page: "integrations" | "settings") => void;
+  onRecord: () => void; onLive: () => void; onOpen: (id: string) => void; onDemo: () => void; onBuild: () => void; onGo: (page: "integrations" | "settings") => void;
 }
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -14,7 +14,7 @@ function lasted(c: CaptureRow) {
 }
 
 /** Where the app opens: record, or go back to something already recorded. */
-export function Home({ app, captures, recording, onRecord, onLive, onOpen, onDemo, onGo }: Props) {
+export function Home({ app, captures, recording, onRecord, onLive, onOpen, onDemo, onBuild, onGo }: Props) {
   const set = app?.settings;
   const past = captures.filter((c) => c.event_count > 0 && !(recording && c.id === app?.capture.captureId));
   const folders = set?.roots ?? [];
@@ -27,6 +27,7 @@ export function Home({ app, captures, recording, onRecord, onLive, onOpen, onDem
       <div className="actions">
         {recording && <button className="btn primary" onClick={onLive}>Open the live map</button>}
         {hasBridge && <button className={"btn " + (recording ? "" : "primary")} disabled={!set?.firstRunDone} onClick={onRecord}>{recording ? "Stop recording" : "Start recording"}</button>}
+        {hasBridge && <button className="btn" disabled={!set?.firstRunDone} onClick={onBuild}>Build something</button>}
         {!recording && <button className="btn" onClick={onDemo}>Try the demo</button>}
       </div>
       <div className="home-cols">

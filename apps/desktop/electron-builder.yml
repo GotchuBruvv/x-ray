@@ -10,6 +10,9 @@ files:
   - dist-electron/**/*
   - package.json
   - "!**/*.map"
+  - "!node_modules/node-pty/prebuilds/{darwin,linux,win32-arm64}*/**"
+  - "!node_modules/node-pty/{deps,src,third_party,scripts}/**"
+  - "!**/*.pdb"
 extraResources:
   - from: ../../native/windows-monitor/bin/Release/net48
     to: monitor
@@ -17,9 +20,13 @@ extraResources:
     to: browser-extension
   - from: src/icons/NOTICE.txt
     to: THIRD_PARTY_ICONS.txt
+  - from: dist-adapters/codex
+    to: adapters/codex
   - from: ../../adapters/claude-code/xray-hook.mjs
     to: adapters/claude-code/xray-hook.mjs
 asar: true
+asarUnpack:
+  - node_modules/node-pty/**
 npmRebuild: false
 nodeGypRebuild: false
 win:
@@ -39,3 +46,8 @@ nsis:
   shortcutName: X-RAY
   deleteAppDataOnUninstall: false
 artifactName: "X-RAY-${version}-win-${arch}.${ext}"
+publish:
+  provider: github
+  owner: GotchuBruvv
+  repo: x-ray
+  releaseType: prerelease

@@ -6,3 +6,4 @@ allowBuilds:
   electron: true
   esbuild: true
   electron-winstaller: false
+  node-pty: false # its ready-made Windows files are used

@@ -157,6 +157,26 @@ function blank(state: PcView["state"], problem = ""): PcView {
   return { state, admin: false, problem, since: 0, at: 0, cpu: 0, memUsed: 0, memTotal: 0, netIn: 0, netOut: 0, lost: 0, history: [], apps: [], sites: [], services: [], files: [], events: [] };
 }
 
+export interface RunningAgent { provider: string; program: string; pid: number; start: number; mem: number; parts: number; paused: boolean }
+
+/** AI agents among all programs: one entry per agent that was started by something else, with everything it started counted in. */
+export function agentsIn(list: [number, number, string, number, number, 0 | 1][]): RunningAgent[] {
+  const by = new Map(list.map((p) => [p[0], p])), kids = new Map<number, typeof list>();
+  for (const p of list) { const up = by.get(p[1]); if (up && up[3] <= p[3] && up !== p) kids.set(p[1], [...(kids.get(p[1]) ?? []), p]); }
+  const out: RunningAgent[] = [];
+  for (const p of list) {
+    const provider = providerForImage(p[2]);
+    if (!provider) continue;
+    let up = by.get(p[1]), child = p, inside = false;
+    for (let n = 0; up && up[3] <= child[3] && n < 64; n++) { if (providerForImage(up[2]) === provider) { inside = true; break; } child = up; up = by.get(up[1]); }
+    if (inside) continue;
+    const all = [p];
+    for (let i = 0; i < all.length && all.length < 2000; i++) for (const k of kids.get(all[i][0]) ?? []) if (!all.includes(k)) all.push(k);
+    out.push({ provider, program: p[2], pid: p[0], start: p[3], mem: all.reduce((n, x) => n + x[4], 0), parts: all.length, paused: p[5] === 1 });
+  }
+  return out.sort((a, b) => b.start - a.start);
+}
+
 export type ProcessAction = "stop" | "pause" | "resume" | "slow" | "normal";
 
 /** Runs the helper and listens to it. With administrator rights, Windows asks the user first, every time. */
@@ -166,6 +186,8 @@ export class PcMonitor {
   private model: PcModel | null = null;
   private view = blank("off");
   private run = 0;
+  /** programs that wrote files in the last second: [pid, path]; administrator only */
+  onWrites?: (w: [number, string][]) => void;
 
   /** `files`: SHA-256 of every file of the helper, built into the app. Checked before asking Windows for more rights. */
   constructor(private exe: string, private onView: (v: PcView) => void, private files?: Record<string, string>) {}
@@ -229,7 +251,10 @@ export class PcMonitor {
           this.model = model;
           model.view.admin = m.admin === true && m.trace === true;
           model.view.problem = m.admin && !m.trace ? "Windows would not open its activity feed, so some details are missing." : "";
-        } else if (run === this.run && Array.isArray(m?.procs)) this.set(model.add(m as Snapshot));
+        } else if (run === this.run && Array.isArray(m?.procs)) {
+          if (this.onWrites && m.files) this.onWrites((m as Snapshot).files!.filter((f) => f[3] > 0).map((f) => [f[0], f[1]]));
+          this.set(model.add(m as Snapshot));
+        }
       }
     });
     s.on("error", () => {});
@@ -246,6 +271,11 @@ export class PcMonitor {
     this.server = null;
     this.model = null;
     if (this.view.state !== "off") this.set(blank("off"));
+  }
+
+  /** Every program, without the cost of a whole snapshot: pid, parent, program, started, memory, paused. */
+  list(): Promise<[number, number, string, number, number, 0 | 1][]> {
+    return new Promise((done) => execFile(this.exe, ["list"], { windowsHide: true, timeout: 15_000, maxBuffer: 16 << 20 }, (err, out) => { try { done(err ? [] : JSON.parse(out)); } catch { done([]); } }));
   }
 
   /** Name and place of a program, from Windows. Null when it is gone. */

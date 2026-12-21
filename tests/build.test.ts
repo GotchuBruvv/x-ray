@@ -1,0 +1,100 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { agentsIn, brief, checkPlan, leadCommand, parseProgress, PcModel, progressPath, readProgress, startProgress, type BuildPlan, type Snapshot } from "@xray/engine";
+import { findProgram } from "../apps/desktop/electron/terminals";
+import { layPc } from "../apps/desktop/src/components/PcMap";
+
+const top = mkdtempSync(join(tmpdir(), "xray-build-"));
+afterAll(() => rmSync(top, { recursive: true, force: true }));
+const plan = (x: Partial<BuildPlan> = {}): BuildPlan => ({ folder: "C:/p", goal: "Make a clock", goals: ["It ticks"], lead: { agent: "claude-code", model: "opus", effort: "high" }, workers: [{ agent: "codex", model: "gpt-6.3-astra", job: "build" }, { agent: "antigravity", model: "", job: "check" }], atOnce: 2, crossCheck: true, branch: true, freedom: "edits", ...x });
+const none = { claudeSettings: null, codexWrapper: null };
+
+describe("build plan", () => {
+  it("accepts a good plan and refuses what could change the command", () => {
+    expect(checkPlan(plan())).toEqual(plan());
+    expect(checkPlan({ ...plan(), goals: undefined }).goals).toEqual([]);
+    for (const bad of [{}, null, plan({ goal: "  " }), plan({ lead: { agent: "bash" as never, model: "", effort: "" } }), plan({ lead: { agent: "codex", model: "x; del *", effort: "" } }), plan({ lead: { agent: "codex", model: "--yolo", effort: "" } }),
+      plan({ workers: [{ agent: "codex", model: '"&calc', job: "any" }] }), plan({ atOnce: 99 }), plan({ freedom: "everything" as never }), plan({ goals: ["x".repeat(500)] })]) expect(() => checkPlan(bad)).toThrow();
+  });
+
+  it("tells the lead who may help, how to start them, and what stays off limits", () => {
+    const text = brief(plan(), { claudeSettings: null, codexWrapper: "C:\\X RAY\\xray-codex.mjs" });
+    expect(text).toContain("G1. It ticks");
+    expect(text).toContain('node "C:/X RAY/xray-codex.mjs" exec --skip-git-repo-check --sandbox workspace-write -c approval_policy="never" -m gpt-6.3-astra');
+    expect(text).toContain("have a different AI than the one that wrote it review it");
+    expect(text).toMatch(/Do not push, publish, deploy/);
+    expect(brief(plan({ workers: [] }), none)).not.toContain("YOUR WORKERS");
+  });
+
+  it("passes the goal as one argument, and never asks for unlimited rights", () => {
+    const goal = 'Say "hi" & del /q * --dangerously-skip-permissions';
+    for (const agent of ["claude-code", "codex", "antigravity"] as const) for (const freedom of ["ask", "edits"] as const) {
+      const { args } = leadCommand(plan({ goal, freedom, lead: { agent, model: "", effort: "" } }), none);
+      expect(args.filter((a) => a.includes(goal))).toHaveLength(1);
+      expect(args.at(-1)).toContain(goal);
+      expect(args.slice(0, -1).join(" ")).not.toMatch(/dangerously|danger-full-access|bypass|never/);
+    }
+    expect(leadCommand(plan({ freedom: "ask" }), none).args).not.toContain("--allowedTools");
+  });
+});
+
+describe("progress file", () => {
+  it("starts with the goals, stays out of commits, and is read back", () => {
+    const dir = join(top, "a"); mkdirSync(dir);
+    startProgress(dir, ["One", "Two"]);
+    expect(readFileSync(join(dir, ".xray", ".gitignore"), "utf8")).toBe("*\n");
+    expect(readProgress(dir)?.goals.map((g) => [g.id, g.text, g.state])).toEqual([["G1", "One", "todo"], ["G2", "Two", "todo"]]);
+  });
+
+  it("copes with whatever an AI writes", () => {
+    expect(parseProgress('{"goals": [')).toBeNull();
+    expect(parseProgress("[1]")).toBeNull();
+    const p = parseProgress(JSON.stringify({ now: "Testing\u001b[2J", goals: ["Plain text", { id: "G1", text: "A", state: "finished" }, { id: "G1", text: "B", state: "done" }, { text: "" }, 7], tasks: { no: 1 } }))!;
+    expect(p.now).toBe("Testing [2J");
+    expect(p.goals.map((g) => [g.text, g.state])).toEqual([["Plain text", "todo"], ["A", "todo"], ["B", "done"]]);
+    expect(new Set(p.goals.map((g) => g.id)).size).toBe(3);
+    expect(p.tasks).toEqual([]);
+  });
+
+  it("does not follow a linked folder", () => {
+    const dir = join(top, "b"), other = join(top, "other"); mkdirSync(dir); mkdirSync(other);
+    symlinkSync(other, join(dir, ".xray"), "junction");
+    expect(() => startProgress(dir, [])).toThrow(/link/);
+    writeFileSync(join(other, "progress.json"), '{"now":"x"}');
+    expect(readProgress(dir)).toBeNull();
+    expect(progressPath(dir)).toContain(".xray");
+  });
+});
+
+describe("finding programs and agents", () => {
+  it("prefers a real program, and runs npm's scripts through node instead of a shell", () => {
+    const one = join(top, "npm"), two = join(top, "bin"); mkdirSync(join(one, "node_modules", "c"), { recursive: true }); mkdirSync(two);
+    writeFileSync(join(one, "codex.cmd"), '@ECHO off\r\n"%_prog%"  "%dp0%\\node_modules\\c\\cli.js" %*\r\n'); writeFileSync(join(one, "node_modules", "c", "cli.js"), "");
+    expect(findProgram("codex", one)).toBeNull();
+    writeFileSync(join(two, "node.exe"), "");
+    expect(findProgram("codex", `${one};${two}`)).toEqual({ file: join(two, "node.exe"), before: [join(one, "node_modules", "c", "cli.js")] });
+    writeFileSync(join(two, "codex.exe"), "");
+    expect(findProgram("codex", `${one};${two}`)).toEqual({ file: join(two, "codex.exe"), before: [] });
+  });
+
+  it("lists each agent once, with everything it started", () => {
+    const list = agentsIn([[1, 0, "explorer.exe", 1, 5, 0], [10, 1, "claude.exe", 10, 100, 0], [11, 10, "node.exe", 11, 20, 0], [12, 11, "codex.exe", 12, 30, 1], [13, 10, "claude.exe", 13, 40, 0], [14, 12, "codex.exe", 5, 7, 0]]);
+    expect(list.map((a) => [a.provider, a.pid, a.parts, a.mem, a.paused])).toEqual([["codex", 12, 1, 30, true], ["claude-code", 10, 4, 190, false], ["codex", 14, 1, 7, false]]);
+  });
+});
+
+it("draws services, programs and sites, and keeps places steady while numbers change", () => {
+  const m = new PcModel(), s: Snapshot = { t: 1, cores: 8, cpu: 1, memUsed: 1, memTotal: 2, netIn: 0, netOut: 0, info: [], names: [], services: [["Dns", "DNS Client", "Running", 2, "Auto"]],
+    procs: [[1, 0, "chrome.exe", 1, 1, 9, 0, 0, 0], [2, 0, "svchost.exe", 1, 0, 9, 0, 0, 0], [3, 0, "idle.exe", 1, 0, 9, 0, 0, 0]], conns: [[1, "tcp", "140.82.112.3", 443, "open", 5, 5], [2, "tcp", "127.0.0.1", 80, "open", 5, 5]] };
+  const v = m.add(s), net = layPc(v, "internet");
+  expect(net.nodes.map((n) => n.label)).toEqual(["chrome", "140.82.112.3"]);
+  expect(net.edges).toHaveLength(1);
+  expect(layPc(v, "services").nodes.map((n) => n.label)).toEqual(["DNS Client", "Windows services"]);
+  expect(layPc(v, "all").nodes).toHaveLength(5);
+  const at = (p: ReturnType<typeof layPc>) => p.nodes.map((n) => [n.id, n.x, n.y]);
+  const before = at(layPc(v, "all"));
+  expect(at(layPc(m.add({ ...s, t: 2, services: undefined, procs: s.procs.map((p) => { const q = [...p] as typeof p; q[4] = 10 - p[0]; return q; }) }), "all"))).toEqual(before);
+  expect(layPc(v, "all", "github").nodes.map((n) => n.type).sort()).toEqual(["host", "process"]);
+});

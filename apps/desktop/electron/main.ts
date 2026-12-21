@@ -8,6 +8,10 @@ import { createHash } from "node:crypto";
 import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
 import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { revealTarget } from "./fileReveal.ts";
+import { antigravityLimits, findProgram, listModels, Terminals } from "./terminals.ts";
+import { agentsIn, BUILDERS, brief, checkPlan, leadCommand, startProgress, readUsage, type BuildParts } from "@xray/engine";
+import { homedir } from "node:os";
+import { Updates } from "./updates.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
 import { parseEvent, type XEvent } from "@xray/schema";
@@ -73,6 +77,9 @@ const recentExports = new Map<string, string>(); // sha256(format + "\0" + conte
 const appRoot = app.isPackaged ? process.resourcesPath : resolve(__dirname, "..");
 declare const MONITOR_FILES: Record<string, string>; // filled in by the build
 const monitorExe = app.isPackaged ? join(process.resourcesPath, "monitor", "xray-monitor.exe") : resolve(appRoot, "../../native/windows-monitor/bin/Release/net48/xray-monitor.exe");
+let terminals: Terminals | null = null;
+let updates: Updates | null = null;
+const codexWrapper = app.isPackaged ? join(process.resourcesPath, "adapters", "codex", "xray-codex.mjs") : resolve(appRoot, "../../adapters/codex/xray-codex.mjs");
 const extensionDir = app.isPackaged ? join(process.resourcesPath, "browser-extension") : resolve(appRoot, "../extension/dist");
 const hookScript = resolve(appRoot, app.isPackaged ? "adapters/claude-code/xray-hook.mjs" : "../../adapters/claude-code/xray-hook.mjs");
 
@@ -110,7 +117,7 @@ function createWindow() {
   if (devUrl) void win.loadURL(devUrl);
   else void win.loadFile(join(__dirname, "../dist/index.html"));
   win.on("close", (e) => {
-    if (!quitting && tray && service.state !== "stopped") { e.preventDefault(); win?.hide(); }
+    if (!quitting && tray && (service.state !== "stopped" || terminals?.running)) { e.preventDefault(); win?.hide(); }
   });
   win.on("closed", () => { win = null; });
 }
@@ -172,6 +179,7 @@ function snapshotState() {
     startup: { requested: service.settings.launchAtLogin, verified: login.openAtLogin },
     platform: process.platform,
     version: app.getVersion(),
+    update: updates?.info ?? null,
   };
 }
 
@@ -395,6 +403,69 @@ function registerIpc() {
   });
   handle("xray:demo", () => generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }));
   handle("xray:programIcon", (name: unknown) => programIcon(name));
+  const toWin = (channel: string, ...args: unknown[]) => { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(channel, ...args); };
+  terminals = new Terminals((id, data) => toWin("xray:term", { id, data }), () => toWin("xray:terms", terminals!.list()));
+  const terms = terminals;
+  const termId = (id: unknown) => { if (!isStr(id, 12) || !/^t\d+$/.test(id)) throw new Error("Invalid terminal"); return id; };
+  /** Gives the lead and its workers X-RAY's own recorder for this run only. No file in the project or in the user's settings is changed. */
+  const parts = (): BuildParts => {
+    const dir = service.dataDir, file = join(dir, "build-hooks.json"), wrapper = codexWrapper;
+    let claudeSettings: string | null = null;
+    if (findProgram("node")) { writeFileSync(file, previewClaudeHook(join(dir, "none.json"), hookScript).after); claudeSettings = file; }
+    return { claudeSettings, codexWrapper: findProgram("node") && existsSync(wrapper) ? wrapper : null };
+  };
+  const planIn = (raw: unknown) => {
+    const p = checkPlan(raw), folder = canonicalizePath(p.folder);
+    if (!service.settings.roots.some((r) => normPath(canonicalizePath(r)) === normPath(folder)) || !isRealDirectory(folder)) throw new Error("Choose a folder that X-RAY may watch.");
+    return { ...p, folder };
+  };
+  handle("xray:buildAgents", () => Object.fromEntries(BUILDERS.map((b) => [b, !!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy" }[b])])));
+  handle("xray:buildModels", (a: unknown) => { if (!BUILDERS.includes(a as never)) throw new Error("Invalid agent"); return listModels(a as string, homedir()); });
+  handle("xray:buildPreview", (raw: unknown) => brief(planIn(raw), parts()));
+  handle("xray:buildStart", async (raw: unknown) => {
+    const plan = planIn(raw), { program, args } = leadCommand(plan, parts()), found = findProgram(program);
+    if (!found) throw new Error("X-RAY could not find that agent on this computer. Install it, sign in once, then try again.");
+    if (service.state === "stopped") { await service.start(); refreshTray(); pushStatus(); }
+    startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)]);
+    const title = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" }[plan.lead.agent];
+    return terms.open({ title, agent: plan.lead.agent, folder: plan.folder, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir } });
+  });
+  handle("xray:termShell", (folder: unknown) => {
+    if (!isStr(folder)) throw new Error("Choose a folder.");
+    return terms.open({ title: "Terminal", agent: null, folder: authorizedRoot(folder), file: join(process.env.SystemRoot ?? "C:\\Windows", "System32\\WindowsPowerShell\\v1.0\\powershell.exe"), args: ["-NoLogo"], env: { XRAY_DATA_DIR: service.dataDir } });
+  });
+  handle("xray:terms", () => terms.list());
+  handle("xray:termText", (id: unknown) => terms.text(termId(id)));
+  handle("xray:termWrite", (o: unknown) => { const { id, data } = (o ?? {}) as { id?: unknown; data?: unknown }; if (typeof data !== "string" || data.length > 1_000_000) throw new Error("Invalid input"); terms.write(termId(id), data); });
+  handle("xray:termResize", (o: unknown) => { const { id, cols, rows } = (o ?? {}) as { id?: unknown; cols?: unknown; rows?: unknown }; if (!Number.isInteger(cols) || !Number.isInteger(rows) || (cols as number) < 2 || (rows as number) < 1 || (cols as number) > 1000 || (rows as number) > 500) return; terms.resize(termId(id), cols as number, rows as number); });
+  const words = (x: unknown) => { if (!isStr(x, 4000) || !x.trim()) throw new Error("Write something first."); return x.trim(); };
+  handle("xray:buildAdd", (o: unknown) => { const { id, kind, text } = (o ?? {}) as { id?: unknown; kind?: unknown; text?: unknown }; if (kind !== "goal" && kind !== "task") throw new Error("Invalid request"); terms.add(termId(id), kind, words(text)); });
+  handle("xray:buildDrop", (o: unknown) => {
+    const { id, item } = (o ?? {}) as { id?: unknown; item?: unknown }, p = terms.get(termId(id))?.progress, found = [...(p?.goals ?? []), ...(p?.tasks ?? [])].find((x) => x.id === item);
+    if (found) terms.drop(termId(id), found);
+  });
+  updates = new Updates(pushStatus);
+  updates.automatic(service.settings.autoUpdate);
+  handle("xray:updateCheck", () => updates!.check());
+  handle("xray:updateGet", () => updates!.download());
+  handle("xray:updateInstall", () => { updates!.install(); });
+  handle("xray:updateAuto", (on: unknown) => { if (!isBool(on)) throw new Error("Invalid setting"); service.saveSettings({ autoUpdate: on }); updates!.automatic(on); pushStatus(); });
+  handle("xray:termClose", (id: unknown) => terms.close(termId(id)));
+  handle("xray:termAct", async (o: unknown) => {
+    const { id, what } = (o ?? {}) as { id?: unknown; what?: unknown }, t = terms.get(termId(id));
+    if (!t || t.exit !== null || !win || (what !== "stop" && what !== "pause" && what !== "resume")) return "gone";
+    if (what === "stop") {
+      const { response } = await dialog.showMessageBox(win, { type: "warning", title: "X-RAY", buttons: ["Stop it", "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: `Stop ${t.title}?`, detail: `It closes at once, with every worker it started. Files it already changed stay as they are.\n\n${t.folder}` });
+      if (response !== 0) return "cancelled";
+    }
+    const me = (await service.pc.list()).find((p) => p[0] === t.pid);
+    const r = me ? await service.pc.act(what, t.pid, me[3]) : "gone";
+    if (what === "stop") terms.kill(t.id);
+    return what === "stop" ? "ok" : r;
+  });
+  handle("xray:usage", (since: unknown) => { if (typeof since !== "number" || !(since > Date.now() - 40 * 864e5)) throw new Error("Invalid period"); return readUsage({ since }); });
+  handle("xray:antigravityLimits", () => antigravityLimits());
+  handle("xray:runningAgents", async () => agentsIn(await service.pc.list()).filter((a) => a.pid !== process.pid));
   handle("xray:pcView", () => service.pc.current());
   handle("xray:pcStart", (admin: unknown) => { if (!isBool(admin) || quitting) throw new Error("Invalid request"); return service.pc.start(admin); });
   handle("xray:pcStop", () => service.pc.stop());
@@ -582,9 +653,19 @@ app.whenReady().then(async () => {
 
 app.on("second-instance", () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } else createWindow(); });
 app.on("window-all-closed", () => { if (!service || service.state === "stopped") { quitting = true; app.quit(); } });
+let stopBuilds = false;
 let shuttingDown = false;
 let shutdownComplete = false;
 app.on("before-quit", (event) => {
+  if (terminals?.running && !stopBuilds) {
+    event.preventDefault();
+    const go = dialog.showMessageBoxSync({ type: "warning", title: "X-RAY", buttons: ["Close X-RAY", "Keep it open"], defaultId: 1, cancelId: 1, noLink: true, message: "Something is still running in a terminal", detail: "Closing X-RAY stops it, with every worker it started." });
+    if (go !== 0) { quitting = false; return; }
+    stopBuilds = true;
+    terminals.killAll();
+    setImmediate(() => app.quit());
+    return;
+  }
   if (!service || shutdownComplete) return;
   event.preventDefault();
   if (shuttingDown) return;

@@ -37,6 +37,10 @@
   "dependencies": {
     "@fontsource-variable/big-shoulders": "^5.3.1",
     "@fontsource-variable/geist": "^5.3.1",
-    "@fontsource-variable/geist-mono": "^5.3.1"
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "electron-updater": "6.8.11",
+    "node-pty": "1.1.0"
   }
 }
