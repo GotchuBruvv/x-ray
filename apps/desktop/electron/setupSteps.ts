@@ -36,7 +36,7 @@ export const PROBE = `(() => {
     shown: all("code,pre,samp,input,textarea,[data-clipboard-text]").filter(e => !/^(INPUT|TEXTAREA)$/.test(e.tagName) || e.readOnly || e.disabled).map(e => String(e.value || e.getAttribute("data-clipboard-text") || e.textContent || "").trim()).filter(x => x.length >= 24 && x.length <= 400).slice(0, 20) });
 })()`;
 
-const host = (url: string) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.host : ""; } catch { return ""; } };
+const host = (url: string) => { try { const u = new URL(url); return u.protocol === "https:" || u.hostname === "localhost" ? u.host : ""; } catch { return ""; } };
 const path = (url: string) => { try { return new URL(url).pathname; } catch { return ""; } };
 export const onSite = (url: string, r: Recipe) => r.hosts.includes(host(url));
 
@@ -85,6 +85,16 @@ export function control(shown: string, ref: string): string {
   const lines = shown.split("\n"), i = ref ? lines.findIndex(l => refOf(l) === ref) : -1;
   return i < 0 ? "" : branch(lines, i).join("\n");
 }
+/** The dialog a control stands in, by its name and headings: "Confirm" says nothing about what is confirmed. */
+function dialogOf(shown: string, ref: string): string {
+  const lines = shown.split("\n"), i = lines.findIndex(l => refOf(l) === ref);
+  for (let at = i, level = depth(lines[i]); at >= 0; at--) {
+    if (!lines[at].trim() || depth(lines[at]) >= level) continue;
+    level = depth(lines[at]);
+    if (/^\s*- '?(alert)?dialog\b/.test(lines[at])) return [lines[at], ...branch(lines, at).filter(l => /^\s*- '?heading\b/.test(l))].join("\n");
+  }
+  return "";
+}
 export type Step = { do: "click" | "fill" | "select" | "person" | "stuck"; ref: string; value: string };
 /** The model only proposes. Nothing that removes, pays, signs out or changes something else is ever pressed. */
 export function checkedStep(reply: string, shown: string): Step {
@@ -96,7 +106,7 @@ export function checkedStep(reply: string, shown: string): Step {
   const line = control(shown, ref);
   if (!line) throw new Error("that ref is not on the page");
   if (value.length > 60 || /\p{C}/u.test(value)) throw new Error("the value is too long");
-  if (what === "click" && /delet|remov|revok|regenerat|rotat|reset|destroy|terminat|suspend|archiv|disconnect|unlink|discard|invalidat|downgrad|\bleave\b|\broll\b|sign.?out|log.?out|\bpay|\bbuy|upgrad|subscri|purchas|billing|transfer|disabl|deactivat|authoriz|invite/i.test(line)) throw new Error("that control is off limits");
+  if (what === "click" && /delet|remov|revok|regenerat|rotat|reset|destroy|terminat|suspend|archiv|disconnect|unlink|discard|invalidat|downgrad|\bleave\b|\broll\b|sign.?out|log.?out|\bpay|\bbuy|upgrad|subscri|purchas|billing|transfer|disabl|deactivat|authoriz|invite/i.test(line + "\n" + dialogOf(shown, ref))) throw new Error("that control is off limits");
   if (what !== "click" && !value) throw new Error("a value is needed");
   return { do: what, ref, value };
 }

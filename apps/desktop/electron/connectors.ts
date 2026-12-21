@@ -87,19 +87,21 @@ export class Connectors {
     if (!/^[\x21-\x7e]{8,4096}$/.test(token)) throw new Error("That does not look like a token.");
     const [p] = cleanProfiles([{ id: `${service}-${randomBytes(4).toString("hex")}`, service, name, kind: "token" }]);
     if (!p) throw new Error("Give it a short name.");
-    this.saved.profiles.push(p); this.saved.tokens[p.id] = this.safe.lock(token); this.save();
+    const locked = this.safe.lock(token);
+    this.saved.profiles.push(p); this.saved.tokens[p.id] = locked;
+    try { this.save(); } catch (e) { this.saved.profiles = this.saved.profiles.filter((x) => x !== p); delete this.saved.tokens[p.id]; throw e; } // never pretend that it is kept
     return p.id;
   }
   safeToStore() { return this.safe.on(); }
   /** Asks the service about a token before it is kept. Nothing is saved when the service refuses it, or when the account is here already.
    *  `made`: it was just made for X-RAY, so it is kept even when the service cannot be reached right now, if it looks like one of its tokens. */
-  async adopt(service: Service, name: string, token: string, made = false): Promise<{ ok: boolean; who: string; known: boolean }> {
+  async adopt(service: Service, name: string, token: string, made = false): Promise<{ ok: boolean; who: string; known: boolean; /** the service itself said yes */ checked: boolean }> {
     const a = await checkAccount({ id: "new", service, name, kind: "token" }, { run: this.run, fetch, token, dir: this.dir });
-    if (a.signedIn === false || (a.signedIn === null && !(made && matchesToken(service, token)))) return { ok: false, who: "", known: false };
+    if (a.signedIn === false || (a.signedIn === null && !(made && matchesToken(service, token)))) return { ok: false, who: "", known: false, checked: false };
     const known = !!a.who && this.all().some((p) => p.service === service && this.accounts[p.id]?.signedIn && this.accounts[p.id].who === a.who);
-    for (const p of this.saved.profiles) if (p.service === service && await this.token(p) === token) return { ok: true, who: a.who, known: true };
+    for (const p of this.saved.profiles) if (p.service === service && await this.token(p) === token) return { ok: true, who: a.who, known: true, checked: a.signedIn === true };
     if (!known || made) { const id = this.addToken(service, name, token); this.accounts[id] = a; }
-    return { ok: true, who: a.who, known };
+    return { ok: true, who: a.who, known, checked: a.signedIn === true };
   }
   /** Who is signed in at a service, from the last check. */
   who(service: Service): string | null { const p = this.all().find((x) => x.service === service && this.accounts[x.id]?.signedIn); return p ? this.accounts[p.id].who || p.name : null; }
