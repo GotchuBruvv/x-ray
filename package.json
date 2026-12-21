@@ -13,7 +13,8 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "fixture": "node --experimental-strip-types scripts/gen-fixture.ts",
-    "secret-scan": "node scripts/secret-scan.mjs"
+    "secret-scan": "node scripts/secret-scan.mjs",
+    "release": "node scripts/release.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.0",

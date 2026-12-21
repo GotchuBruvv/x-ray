@@ -36,14 +36,14 @@
 
 | | |
 |---|---|
-| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
+| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.10/X-RAY-0.1.0-alpha.10-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
 | **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-mac-x64.dmg), macOS 13 or later. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. New: the Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
 | **Android** | Turn on **Phone** in X-RAY's left menu and scan the code. It opens in Chrome; **Add to Home screen** keeps it. There is also an [APK](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-phone.apk) (test build). |
 | **iPhone** | Scan the same code with the camera, open it in Safari, then **Share, Add to Home Screen**. |
-| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **AI apps**. |
+| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.10/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **AI apps**. |
 | **Safari** | The same zip through **Settings, Developer, Add Temporary Extension**. It lasts a day at most, and hasn't been tested. |
 
-Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.9).
+Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.10).
 
 ## Build with several AIs
 
@@ -61,7 +61,7 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 - **Connectors tabs:** Manage **Accounts** (GitHub, Vercel, Cloudflare, Supabase, Hostinger), custom **MCP servers** (HTTPS/loopback HTTP or direct stdio with encrypted env-var secrets), **AI providers** (OpenBot's provider list, presets, and opt-in build keys), **Browser profiles** (links Chrome, Edge, Brave, or Safari profiles with X-RAY's own random token and isolated Hutch session without reading cookies or passwords), and **Marketplace** (OpenBot's popular apps/categories plus the public MCP registry).
 - **Schedule:** Run builds automatically once, hourly, daily, on weekdays, on chosen days of the week, or monthly while X-RAY is open. Missed runs while closed are marked missed and never run late.
 
-**What's new on `feat/hub` (upcoming `v0.1.0-alpha.10`):** The features above are implemented and verified on branch `feat/hub` (304 passing tests). The download links above still point to the latest published installer (`v0.1.0-alpha.9`).
+**What's new in `v0.1.0-alpha.10`:** All features above are included in the published Windows installer and browser extension (304 passing tests). Mac installers and the Android APK remain on `v0.1.0-alpha.9` until rebuilt. Use `pnpm release` to bump the version, build, sign, update README and website metadata, publish the GitHub Release, and deploy the site in one command.
 
 X-RAY never goes around a limit, never reads cookies or saved passwords from your browser profiles, and has to stay open while agents work.
 

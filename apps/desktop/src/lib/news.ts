@@ -2,9 +2,9 @@
 export const NEWS: { version: string; items: string[] }[] = [
   { version: "0.1.0-alpha.10", items: [
     "Hutch is now the default browser engine for builds unless a goal names another tool such as Playwright. It installs automatically into X-RAY's folder.",
-    "Connectors now has tabs for Accounts, MCP servers, AI providers, Browser profiles, and Marketplace.",
-    "Connect your Chrome, Edge, Brave, or Safari profiles with X-RAY's own tokens, without reading cookies or saved passwords.",
-    "Schedule lets you run builds on a timer while X-RAY is open.",
+    "Connectors now has tabs for Accounts, MCP servers, AI providers, Browser profiles, and Marketplace, and Schedule runs builds on a timer while X-RAY is open.",
+    "Visual map / IDE mode toggle with a read-only file explorer and Open in VS Code, plus Live only vs Record to save events for replay.",
+    "Yes mode (with safety blocklist), opt-in Full permissions, mid-build model switching, inline editing with auto-sorting, goal/task shifting, draggable panels, configurable dashboard, 5-second limits, and phone QR pairing fixes.",
   ] },
   { version: "0.1.0-alpha.9", items: [
     "Phone has its own page in the left menu, and your phone now shows your builds: progress, goals, tasks and limits.",
@@ -40,7 +40,7 @@ export const TOUR: { page: Page; title: string; text: string }[] = [
   { page: "graph", title: "The map", text: "Every file, program and website an agent touched. This one is a made-up example. Click anything to see what happened, or to show a file on your computer." },
   { page: "steps", title: "Every step, in words", text: "The same recording as a list: what was read, changed, run and opened, in order." },
   { page: "pc", title: "Whole PC", text: "Turn it on to see every program, service and connection on this computer. You can stop things here, and uninstall them." },
-  { page: "usage", title: "What is left", text: "Tokens for each model, and how much of each limit is used. X-RAY asks again every minute." },
+  { page: "usage", title: "What is left", text: "Tokens for each model, and how much of each limit is used. X-RAY asks again every 5 seconds." },
   { page: "connectors", title: "Accounts, MCP servers and providers", text: "All your accounts, custom MCP servers, AI provider keys, and the Marketplace directory are together in Connectors." },
   { page: "connectors", title: "Connect your browser profiles", text: "In Browser profiles, X-RAY makes its own random token and Hutch profile for each browser profile you pick. It does not read cookies or saved passwords." },
   { page: "integrations", title: "Connect your AI apps", text: "Let Claude Code and Codex report exactly what they do, and add your browser." },

@@ -1,0 +1,139 @@
+name: Release
+# Publishes a signed Windows release automatically when a version tag (v*) is pushed.
+# Required repository secret: XRAY_UPDATE_KEY (contents of ~/.xray-release/update-key.pem, base64 or raw PEM).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and attach assets to (e.g. v0.1.0-alpha.11)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: pnpm/action-setup@v4
+
+      - name: Verify signing secret and version tag
+        id: check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ secrets.XRAY_UPDATE_KEY }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          $pkg = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          $tagVer = $env:TAG -replace '^v', ''
+          if ($tagVer -ne $pkg) {
+            throw "Tag version ($tagVer) does not match apps/desktop/package.json ($pkg)."
+          }
+          $assets = gh release view $env:TAG --json assets --jq '.assets[].name' 2>$null
+          if ($LASTEXITCODE -eq 0 -and ($assets -contains "X-RAY-$pkg-win-x64.exe.sig")) {
+            Write-Host "Release $env:TAG already has a signed Windows installer; skipping CI build."
+            "skip=true" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          if (-not $env:KEY) {
+            throw "Missing repository secret XRAY_UPDATE_KEY. Refusing to publish an unsigned installer."
+          }
+          "skip=false" >> $env:GITHUB_OUTPUT
+          "VERSION=$pkg" >> $env:GITHUB_ENV
+          "TAG=$env:TAG" >> $env:GITHUB_ENV
+
+      - if: steps.check.outputs.skip != 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.check.outputs.skip != 'true'
+        run: dotnet build -c Release native/windows-monitor
+      - if: steps.check.outputs.skip != 'true'
+        run: node apps/mobile/build-web.mjs
+      - if: steps.check.outputs.skip != 'true'
+        run: pnpm --filter @xray/extension build
+      - if: steps.check.outputs.skip != 'true'
+        run: pnpm --filter @xray/desktop build
+
+      - if: steps.check.outputs.skip != 'true'
+        name: Package Windows installer
+        working-directory: apps/desktop
+        run: pnpm exec electron-builder --win --x64 --publish never --config electron-builder.yml
+
+      - if: steps.check.outputs.skip != 'true'
+        name: Sign installer and package extension
+        shell: pwsh
+        env:
+          KEY: ${{ secrets.XRAY_UPDATE_KEY }}
+        run: |
+          $ver = $env:VERSION
+          $rel = Resolve-Path apps/desktop/release
+          $exe = Join-Path $rel "X-RAY-$ver-win-x64.exe"
+          if (-not (Test-Path $exe)) { throw "Installer not found: $exe" }
+
+          $keyDir = Join-Path $env:USERPROFILE ".xray-release"
+          $keyPath = Join-Path $keyDir "update-key.pem"
+          New-Item -ItemType Directory -Force -Path $keyDir | Out-Null
+          try {
+            $raw = $env:KEY.Trim()
+            if ($raw.StartsWith("-----BEGIN")) {
+              Set-Content -Path $keyPath -Value $raw -NoNewline
+            } else {
+              [IO.File]::WriteAllBytes($keyPath, [Convert]::FromBase64String($raw))
+            }
+            node scripts/sign-release.mjs $exe $ver
+          } finally {
+            Remove-Item -Force -ErrorAction SilentlyContinue $keyPath
+          }
+
+          $extZip = Join-Path $rel "X-RAY-browser-extension.zip"
+          if (Test-Path $extZip) { Remove-Item -Force $extZip }
+          Compress-Archive -Path "apps/extension/dist/*" -DestinationPath $extZip
+
+          $alpha = Join-Path $rel "alpha.yml"
+          $latest = Join-Path $rel "latest.yml"
+          if ((Test-Path $alpha) -and -not (Test-Path $latest)) { Copy-Item $alpha $latest }
+          elseif ((Test-Path $latest) -and -not (Test-Path $alpha)) { Copy-Item $latest $alpha }
+
+      - if: steps.check.outputs.skip != 'true'
+        name: Publish GitHub release assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ver = $env:VERSION
+          $tag = $env:TAG
+          $rel = Resolve-Path apps/desktop/release
+          $assets = @(
+            (Join-Path $rel "X-RAY-$ver-win-x64.exe"),
+            (Join-Path $rel "X-RAY-$ver-win-x64.exe.blockmap"),
+            (Join-Path $rel "X-RAY-$ver-win-x64.exe.sig"),
+            (Join-Path $rel "X-RAY-$ver-win-x64.zip"),
+            (Join-Path $rel "X-RAY-browser-extension.zip"),
+            (Join-Path $rel "alpha.yml"),
+            (Join-Path $rel "latest.yml")
+          ) | Where-Object { Test-Path $_ }
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            $pre = if ($ver -match '-') { '--prerelease' } else { '' }
+            $args = @('release', 'create', $tag, '--title', "X-RAY $ver", '--generate-notes')
+            if ($pre) { $args += $pre }
+            gh @args
+          }
+          gh release upload $tag @assets --clobber
