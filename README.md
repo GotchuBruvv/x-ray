@@ -11,7 +11,7 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Platform: Windows and macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F2F2EE?style=flat-square&labelColor=050505">
-  <img alt="Tests: 271 passing" src="https://img.shields.io/badge/tests-271%20passing-F2F2EE?style=flat-square&labelColor=050505">
+  <img alt="Tests: 287 passing" src="https://img.shields.io/badge/tests-287%20passing-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-F2F2EE?style=flat-square&labelColor=050505">
 </p>
@@ -36,14 +36,14 @@
 
 | | |
 |---|---|
-| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-0.1.0-alpha.8-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
-| **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-0.1.0-alpha.8-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-0.1.0-alpha.8-mac-x64.dmg), macOS 13 or later. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. New: the Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
-| **Android** | Turn on **Phone** in X-RAY's left menu and scan the code. It opens in Chrome; **Add to Home screen** keeps it. There is also an [APK](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-phone.apk) (test build). |
+| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
+| **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-mac-x64.dmg), macOS 13 or later. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. New: the Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
+| **Android** | Turn on **Phone** in X-RAY's left menu and scan the code. It opens in Chrome; **Add to Home screen** keeps it. There is also an [APK](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-phone.apk) (test build). |
 | **iPhone** | Scan the same code with the camera, open it in Safari, then **Share, Add to Home Screen**. |
-| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **AI apps**. |
+| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **AI apps**. |
 | **Safari** | The same zip through **Settings, Developer, Add Temporary Extension**. It lasts a day at most, and hasn't been tested. |
 
-Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.8).
+Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.9).
 
 ## Build with several AIs
 
@@ -149,7 +149,7 @@ Capture is **off** until you choose project folders and AI clients. Excluded dat
 **Also in the box:**
 - **Whole PC.** Every program, service and connection on the computer, live and never saved. Uninstall programs, and stop, turn off or delete services that did not come with Windows. Administrator rights add bytes, site names and files.
 - **Usage.** Tokens per model, every limit checked once a minute, and a way to pause or stop any running agent.
-- **Your phone.** Scan a code and watch from the browser, at home or over the internet, encrypted end to end. It can only look.
+- **Your phone.** Scan a code and watch from the browser, at home or over the internet, encrypted end to end. It shows your builds, and can pause, resume, stop or hand them over if you allow that phone.
 - **Steps.** Everything each agent did, in order and in plain words.
 - **Event details.** Click any node, edge or timeline mark to see the exact envelope: timestamps (occurred and captured), source, evidence reason, process key, exit code, bytes and lines, plus a plain-language "what happened".
 - **AI activity overview.** Shows plans a provider exposed (Claude TodoWrite, Codex `todo_list`), the current tool per agent, gaps and overlaps.

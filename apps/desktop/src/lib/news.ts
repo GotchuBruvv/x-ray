@@ -1,5 +1,11 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.9", items: [
+    "Phone has its own page in the left menu, and your phone now shows your builds: progress, goals, tasks and limits.",
+    "Allow a phone to control builds, and it can pause, resume, stop or hand them over from anywhere.",
+    "X-RAY tells you when an AI waits for your answer and when a goal is reached, also while its window is in the background.",
+    "\"Work on its own\" and \"May push and deploy\" are off at the start of every build.",
+  ] },
   { version: "0.1.0-alpha.8", items: [
     "Work on its own: one switch, and the AIs decide everything and go on until the goal is reached. You can turn it on in the middle of a build.",
     "Connectors: your GitHub, Vercel, Cloudflare, Supabase and Hostinger accounts in one place. X-RAY sees which project belongs to which account and uses that one.",
@@ -29,6 +35,6 @@ export const TOUR: { page: Page; title: string; text: string }[] = [
   { page: "usage", title: "What is left", text: "Tokens for each model, and how much of each limit is used. X-RAY asks again every minute." },
   { page: "connectors", title: "The right account", text: "All your accounts for GitHub, Vercel, Cloudflare, Supabase and Hostinger, and which project uses which. X-RAY chooses by looking at the project." },
   { page: "integrations", title: "Connect your AI apps", text: "Let Claude Code and Codex report exactly what they do, and add your browser." },
-  { page: "phone", title: "Your phone", text: "Scan a code here and follow your agents from anywhere, on Android and iPhone." },
+  { page: "phone", title: "Your phone", text: "Scan a code here and follow your builds from anywhere, on Android and iPhone. A phone can control them only if you allow it." },
   { page: "settings", title: "Settings, and updates", text: "Folders, how long recordings are kept, and more. The version beside the X-RAY name says when there is a new one." },
 ];

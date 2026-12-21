@@ -25,7 +25,7 @@ cd apps/mobile; npx expo start                         # mobile companion
 ## Tests actually executed (last full run)
 | Suite | Result | Notes |
 |---|---|---|
-| `npx vitest run` (root) | **271 passed**, 3 for Macs only skipped on Windows | core, review, e2e (real data), desktop playback, remote, remote-desktop, importer, correlation, mobile-protocol, secret-scan |
+| `npx vitest run` (root) | **287 passed**, 3 for Macs only skipped on Windows | core, review, e2e (real data), desktop playback, remote, remote-desktop, importer, correlation, mobile-protocol, secret-scan |
 | `dotnet test native/windows-collector` | **18 / 18 passed** (Codex run; re-run by Antigravity's e2e via Release build) | poll integration: process, file, loopback IPv4/IPv6; ETW non-elevated → `permission_required` |
 | `tsc --noEmit` (root, all packages + desktop) | pass | |
 | `pnpm --filter @xray/desktop build` | pass | |
@@ -50,7 +50,7 @@ cd apps/mobile; npx expo start                         # mobile companion
 | Startup and tray | ✅ toggle / ⚠ verification | tray works; per-user `openAtLogin` is registered **only in packaged builds**, so in this dev build startup was **not enabled or verified** |
 | Replay | ✅ | `stateAt(t)` == `reduce(events ≤ t)` tested at random times on 20k events |
 | Export and privacy | ✅ | JSON/HTML with preview; public-demo sanitizer tested (no paths, sessions or hosts; no `<script>`) |
-| GitHub/versioning | ✅ | `main` and tags `v0.1.0-alpha.1` to `v0.1.0-alpha.8` are on GitHub under GotchuBruvv; alpha.7 has the Windows installer and zip, the Mac apps, the browser extension and the Android APK |
+| GitHub/versioning | ✅ | `main` and tags `v0.1.0-alpha.1` to `v0.1.0-alpha.9` are on GitHub under GotchuBruvv; alpha.7 has the Windows installer and zip, the Mac apps, the browser extension and the Android APK |
 
 ## Additional requirements
 - **Deep activity visibility:** tool calls, subprocesses, connections, file ops, temp-file churn (`math.js.tmp.*` seen in the real capture), plans, searches and web fetches (when reported), usage (reported), and resource samples. Observed and inferred items are distinguished everywhere.
@@ -84,6 +84,7 @@ cd apps/mobile; npx expo start                         # mobile companion
 - **Clean clone check:** a fresh clone installs from the lockfile, typechecks, passes the tests and builds on Windows. CI also passes on Linux; its first Windows run failed on one test that assumed a long temp path (test fixed, app unaffected).
 - **Browser extension:** opt-in, for Chrome and Edge. Tested end to end with the real app in a separate Chromium, and security-reviewed by Codex. The browser's permission prompt and Edge are untested.
 - **Build:** Claude Code, Codex or Antigravity leads and the others help, in a real terminal beside the map, with goals, tasks and progress. One real build finished in about three minutes: Claude led, Codex wrote the test, Antigravity reviewed, and the test passes.
+- **New in alpha.9:** builds on the phone, and control of them from a phone the owner allows. Checked: 287 tests and the whole chain with a paired phone-sized browser and a running build. **Not checked:** a real phone, and control over the internet relay.
 - **New in alpha.8:** builds that work on their own, connector accounts for five services, accounts for builds that may push and deploy, and Hutch as a browser for builds. Checked: 271 tests, a real run with Codex on its own, restarts of a lead that quits, detection of the real GitHub and Vercel accounts on this computer, the packaged app. **Not checked:** Hutch itself (never installed or started here), a real push or deploy by a build, tokens for Cloudflare, Supabase and Hostinger against the real services, a second Vercel sign-in, and Claude Code or Antigravity leading on their own.
 - **New in alpha.7:** carrying on from earlier AI sessions, plan approval, live limits, automatic hand-over, waiting for a new limit, a list of installed programs with uninstall, service controls, a tour and a Mac version. Checked: tests, a real plan-and-build run with Codex, the hand-over chain with made-up limit numbers, service changes on a dummy service on CI, the packaged Windows app, and the packaged Mac app for Intel on a GitHub machine (all tests, every page opened). **Not checked:** a hand-over caused by a real used-up limit, uninstalling a real program, stopping a service that others need, Gemini CLI sessions (none on this computer), Safari, the Apple silicon app (built, not opened: GitHub had no free machine), and a Mac used by a person.
 - **Whole PC, Usage, Steps and updates** are new in alpha.6. Updating was checked from an older version up to the restart, signature included.

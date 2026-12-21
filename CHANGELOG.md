@@ -3,7 +3,11 @@
 All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
 
 ## [Unreleased]
+
+## [0.1.0-alpha.9] - 2026-12-21
 ### Added
+- **Builds on your phone.** Progress, goals, tasks, limits, and whether an AI is asking you something.
+- **Control from your phone,** off until you allow it for that phone on the computer: pause, resume, stop, or hand over to a helper of that build. Stop and hand over need a second tap. A phone can't start builds, type, answer questions or allow anything, and you can take the permission back at any time.
 - X-RAY says when an AI is waiting for your answer, on the tab, above the terminal and, when the window is in the background, as a notification. It also tells you there when a goal is reached.
 - **Phone** has its own page in the left menu, with steps for Android and iPhone. It was in Settings.
 ### Changed

@@ -29,7 +29,7 @@ const MORE = [
   ['Connectors', 'All your GitHub, Vercel, Cloudflare, Supabase and Hostinger accounts in one place. X-RAY sees which project belongs to which.'],
   ['Its own browser', 'Claude Code and Codex can use a separate Chrome during a build, with Hutch. Sign-ins and CAPTCHAs are handed to you.'],
   ['Steps', 'Everything an agent did, in order and in plain words.'],
-  ['Your phone', 'Scan a code and watch from anywhere. Encrypted all the way, and it can only look.'],
+  ['Your phone', 'Follow your builds from anywhere, encrypted all the way. If you allow it, pause, stop or hand them over with a tap.'],
   ['Your browser', 'An extension shows which pages your AI opens, only in the tabs you choose.'],
   ['Find the file', 'Click a file on the map to see what changed or to find it on your computer.'],
   ['Up to date', 'The version stands beside the name, and a short tour shows what is new after each update.'],

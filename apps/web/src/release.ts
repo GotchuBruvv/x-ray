@@ -1,5 +1,5 @@
 /** Change these four together for each release. */
-export const VERSION = '0.1.0-alpha.8';
+export const VERSION = '0.1.0-alpha.9';
 export const SIZE = '121 MB';
 export const SHA256 = '0a86cba86def36da0606bbe592174e43a3e79b75e61293ee2170d2b36c578f4c';
 export const REPO = 'https://github.com/GotchuBruvv/x-ray';

@@ -854,7 +854,6 @@ function BuildView({ data, allowed, answer, send }: { data: Builds | null; allow
       <View key={b.id + "-" + index} style={s.card}>
         <Text accessibilityRole="header" style={s.subtitle}>{b.title} · {b.project}</Text>
         <Text style={s.kicker}>{b.paused ? "PAUSED" : b.running ? "RUNNING" : "STOPPED"}{b.auto ? " · ON ITS OWN" : ""}</Text>
-        {allowed && b.running && <BuildControls build={b} send={send} />}
         <Text style={[s.statVal, { fontSize: 42, lineHeight: 48 }]} accessibilityLabel={b.share + "% done"}>{b.share}%</Text>
         <View style={{ backgroundColor: faint, height: 6 }}>
           <View style={{ backgroundColor: white, height: 6, width: `${b.share}%` }} />
@@ -864,6 +863,7 @@ function BuildView({ data, allowed, answer, send }: { data: Builds | null; allow
           {b.waitUntil > 0 ? "Waits until " + when(b.waitUntil) : b.waitUntil === 0 ? "Waits until limits reset." : "Waiting to retry."}
         </Text>}
         <Text style={s.bodyMuted}>{b.now || (b.running ? "Starting" : "Stopped")}</Text>
+        {allowed && b.running && <BuildControls build={b} send={send} />}
         {(["goals", "tasks"] as const).map(kind => (
           <View key={kind} style={{ gap: 8 }}>
             <Text accessibilityRole="header" style={s.kicker}>{kind.toUpperCase()}</Text>
