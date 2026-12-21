@@ -23,7 +23,7 @@ export class BrowserLink {
   status: CollectorStatus = {
     id: "browser", label: "Browser extension", state: "stopped", detail: "Off", events: 0, lastEventAt: null,
     capabilities: ["pages opened in tabs you switch on", "search words on common search engines"],
-    limitations: ["Only tabs or tab groups you switch on", "Never private windows, sign-in, mail, banking or local pages", "Which AI used a tab is what you told the extension"],
+    limitations: ["Only tabs or tab groups you switch on", "Private windows excluded by extension. Site filtering is approximate.", "Which AI used a tab is what you told the extension"],
   };
   private server: Server | null = null;
   private browsers: Stored[] = [];
@@ -90,7 +90,7 @@ export class BrowserLink {
     return new Promise<Record<string, unknown>>((ok, no) => {
       const parts: Buffer[] = [];
       let size = 0;
-      req.on("data", (c: Buffer) => { size += c.length; if (size > MAX_BODY) { no(new Error("size")); req.destroy(); } else parts.push(c); });
+      req.on("data", (c: Buffer) => { size += c.length; if (size > MAX_BODY) { no(new Error("size")); req.resume(); } else parts.push(c); });
       req.on("error", no);
       req.on("end", () => { try { const v = JSON.parse(Buffer.concat(parts).toString("utf8") || "{}"); if (v && typeof v === "object" && !Array.isArray(v)) ok(v); else no(new Error("shape")); } catch (e) { no(e as Error); } });
     });
@@ -115,7 +115,7 @@ export class BrowserLink {
 
   private pair(origin: string, body: Record<string, unknown>, reply: (code: number, body?: object) => void) {
     const offer = this.offer;
-    if (!offer || Date.now() > offer.expiresAt) { this.offer = null; return reply(410); }
+    if (!offer || Date.now() >= offer.expiresAt) { this.offer = null; return reply(410); }
     const code = typeof body.code === "string" ? body.code.toUpperCase().replace(/[^A-Z0-9]/g, "") : "";
     if (!same(code, offer.code)) { if (++offer.attempts >= MAX_ATTEMPTS) this.offer = null; return reply(403, { left: MAX_ATTEMPTS - offer.attempts }); }
     this.offer = null;
@@ -126,10 +126,10 @@ export class BrowserLink {
     reply(200, { token, capturing: this.capturing() });
   }
 
-  /** The extension already filters; filtering again here means a faulty or modified extension cannot record more. */
+  /** The extension already filters; filtering again here means the same URL rules apply at ingestion. */
   private toEvent(body: Record<string, unknown>): XEvent | null {
     if (typeof body.url !== "string" || body.url.length > 4000) return null;
-    const visit = filterVisit(body.url, typeof body.title === "string" ? body.title.slice(0, 1000) : "", body.searchWords !== false);
+    const visit = filterVisit(body.url, "", body.searchWords !== false);
     if (!visit) return null;
     const provider = PROVIDERS.includes(body.agent as Provider) && body.agent !== "unknown" ? (body.agent as Provider) : null;
     const search = visit.kind === "search";

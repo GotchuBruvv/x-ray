@@ -2,7 +2,7 @@ export const AGENTS = [["claude-code", "Claude"], ["codex", "Codex / ChatGPT"], 
 export type Agent = (typeof AGENTS)[number][0];
 
 /** Kept in session storage: the browser forgets it when it closes. */
-export interface Watching { tabs: Record<string, Agent>; groups: Record<string, Agent> }
+export interface Watching { tabs: Record<string, Agent>; groups: Record<string, Agent>; members: Record<string, number>; parents: Record<string, number> }
 export type LinkState = "unpaired" | "offline" | "idle" | "capturing";
 export type Request =
   | { type: "state"; tabId: number }

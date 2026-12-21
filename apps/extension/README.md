@@ -12,26 +12,21 @@ Shows X-RAY which pages your AI opens in Chrome or Edge, only in the tabs you sw
 
 X-RAY must be capturing for pages to be recorded.
 
-## What it does and does not send
+## What is shared
 
-| Sent, only for tabs you switch on | Never sent |
-|---|---|
-| Page address up to the `?` | Anything after `?` or `#` (except the words of a web search) |
-| Page title | Page content, forms, passwords, cookies, screenshots |
-| Search words (you can turn this off) | Private windows, tabs you did not switch on |
+The extension sends the scheme, host and path, plus optional search words on supported engines. It omits titles, fragments and other query parameters. It does not read page content, forms or cookies. Private windows are disabled. Both ends skip known sensitive sites and URL patterns. **Private hosts, paths and searches can still get through.**
 
-- Common sign-in, mail, chat, banking, payment, account and local-network pages are skipped. This works from a list of known sites and address patterns, so **an unusual private page can still be recorded**. Switch on only tabs your AI uses.
-- A link opened from a watched tab is followed into its new tab. A tab you open yourself is not.
-- A watched **group** covers every tab in it, including ones you add.
-- The green **ON** badge marks watched tabs. Everything is switched off when the browser closes.
-- Pages opened while X-RAY is closed or not capturing are dropped, not saved for later.
+- A watched tab includes links and scripted windows it opens in new tabs, recursively. Stopping or closing the source ends those inherited watches.
+- A watched group includes every member, even tabs you add manually. Links outside that group are excluded unless the source is individually watched.
+- The green ON badge indicates watch intent. Watch state survives worker restarts and ends when the browser session ends. Closing a window may leave the browser running. Pairing and search settings persist.
+- The extension checks capture status before sending a visit. Visits are not queued for retry. A request already sent cannot be recalled.
 
-## How it is protected
+## Local connection
 
-It talks only to `127.0.0.1:47615`, which X-RAY opens only while the setting is on. Pairing uses a one-time code (two minutes, five tries). X-RAY then accepts only that extension with its own key, checks the browser-set origin so web pages cannot use the link, and applies the same privacy filter again. **Remove** in X-RAY ends access.
+The extension contacts 127.0.0.1:47615. Pairing codes last two minutes with five guesses per offer. X-RAY checks Host, extension Origin and a bearer token and exposes no visit history on this port. Use a trusted computer. Local software can forge headers, replay stolen tokens or impersonate the listener when the port is free. **Remove** revokes the token in X-RAY. **Disconnect** clears local pairing and watches in the extension.
 
-You tell the extension which AI uses a tab, so X-RAY marks those pages *probable*, not *exact*.
+Attribution comes from your selection. X-RAY marks a selected AI as probable and an unspecified AI as unknown.
 
-## Tested
+## Tests
 
-Unit tests in `tests/browser-link.test.ts`, and `e2e.mjs` with the real app and a real Chromium. The browser's own permission prompt is pre-approved in that test, and Edge has not been tried.
+See tests/browser-link.test.ts and e2e.mjs. The Chromium harness pre-approves optional permissions and does not cover Edge.

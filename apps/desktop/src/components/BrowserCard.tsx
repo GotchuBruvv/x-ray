@@ -42,7 +42,7 @@ export function BrowserCard({ enabled, status }: { enabled: boolean; status?: Co
           <span className={"dot " + (enabled && status?.state === "running" ? "live" : "")} />{enabled ? "On" : "Off"}
         </button>
       </div>
-      <div className="note">See which pages your AI opens in Chrome or Edge, only in tabs you switch on. X-RAY gets the address, title and search words, never page content. Private windows, sign-in, mail and banking pages are always skipped.</div>
+      <div className="note">Watch Chrome or Edge tabs, their new links, or entire tab groups. X-RAY gets addresses and optional search words. Private windows are excluded. Site filters can miss private pages.</div>
       {enabled && status?.state === "error" && <div className="note" role="alert">{status.detail}</div>}
       {enabled && !offer && (
         <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>

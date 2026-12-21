@@ -15,7 +15,7 @@
     <fieldset id="agents"><legend>Which AI is using it?</legend></fieldset>
     <div class="actions"><button id="tab" class="primary">Watch this tab</button><button id="group">Watch this tab group</button><button id="stop">Stop watching</button></div>
     <label class="check"><input type="checkbox" id="words"> Include search words</label>
-    <p class="fine">X-RAY gets the page address (nothing after “?”), its title and search words. Never page content, forms, passwords or cookies. Sign-in, mail, banking and local pages are always skipped. Everything stays on this computer.</p>
+    <p class="fine">X-RAY sends addresses without query strings or fragments, plus optional search words. Paths and searches may contain private details. Filters can miss sensitive sites. Watched groups include added tabs. Watched tabs include links opened in new tabs.</p>
     <button id="unpair" class="link">Disconnect this browser</button>
   </main>
   <script type="module" src="popup.js"></script>

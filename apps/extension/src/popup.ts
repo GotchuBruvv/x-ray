@@ -22,11 +22,11 @@ function show(s: State) {
   $("watch").hidden = s.link === "unpaired";
   if (s.link === "unpaired") return $("code").focus();
   $("title").textContent = s.scope === "group" ? "Watching this tab group" : s.scope ? "Watching this tab" : "Not watching this tab";
-  $("explain").textContent = !s.reportable ? "This page is a private or local kind of page, so X-RAY will skip it."
+  $("explain").textContent = !s.reportable ? "X-RAY will skip this page."
     : !s.scope ? "Switch it on for tabs your AI uses. It stops when you close the tab or the browser."
       : s.link === "offline" ? "Open X-RAY to record. Pages opened meanwhile are not saved."
         : s.link === "idle" ? "Start capture in X-RAY to record. Pages opened meanwhile are not saved."
-          : `${s.sent} page${s.sent === 1 ? "" : "s"} sent since the browser opened. Links it opens in new tabs are included; tabs you open yourself are not.`;
+          : `${s.sent} page${s.sent === 1 ? "" : "s"} sent since the browser opened. Check the ON badge before browsing privately.`;
   const radio = document.querySelector<HTMLInputElement>(`[name=agent][value="${s.agent}"]`);
   if (radio) radio.checked = true;
   $("tab").hidden = !!s.scope;
