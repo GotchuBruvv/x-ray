@@ -1,0 +1,20 @@
+name: Feature request
+description: Propose a change using a synthetic example.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What task is difficult today?
+      description: Leave out private traces, identifiers and credentials.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What behavior would help?
+    validations:
+      required: true
+  - type: textarea
+    id: privacy
+    attributes:
+      label: What data would be collected, stored or shared?
