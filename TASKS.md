@@ -31,3 +31,5 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 | T25 | Real logos and program/file icons across all apps | claude | done | apps/desktop/src/icons |
 | T26 | Web references with descriptions; connection owners | claude | done | tests/web-references.test.ts, live run |
 | T27 | Product renamed to X-RAY, byline removed | claude | done | repo renamed to x-ray |
+| T28 | OpenCode adapter (1.x and 2.x) | codex+claude | done | not verified live: no confirmed free model |
+| T29 | Cross-model review round 2 | agy | done | docs/reviews/round2-review-antigravity.md |

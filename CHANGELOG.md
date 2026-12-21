@@ -8,6 +8,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 ### Added
 - **Web references.** X-RAY shows what an agent searched for, which pages came back, which ones it opened and what it asked them, with titles and short descriptions. Zoom into the graph, select a page, or open Network & tools. Works with Claude Code and Codex, and picks up pages requested with `curl` and similar commands (marked probable).
 - Plain-language owners for network connections (for example "Anthropic's network, which serves Claude"), worked out offline from a small table checked against the public address registries.
+- OpenCode adapter: `adapters/opencode/xray-opencode.mjs run ...` reports sessions, tools, file writes, web activity and usage (Codex; extended for OpenCode 2.x by Claude). Not verified with a live session.
 - Picking something in the command palette zooms the graph to it.
 - Real logos for every AI tool and real icons for programs, tools and file types, across the graph, timeline, tables, inspector, command palette, website, README and mobile app. Programs without a bundled icon use the one Windows shows for them.
 - Local read-only MCP server (`packages/mcp-server`) that lets an agent query its own recorded activity. It refuses to start without `--only-session <id>` or `--allow-all` (Antigravity; reviewed by Claude).

@@ -151,7 +151,7 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 <kbd><img src="docs/assets/brand/codex.png" width="16" height="16" alt="" align="center"> Codex · exec --json wrapper · verified live</kbd>&nbsp;
 <kbd><img src="docs/assets/brand/antigravity.png" width="16" height="16" alt="" align="center"> Antigravity · OS-level + artifact import · verified live</kbd>&nbsp;
 <kbd><img src="docs/assets/brand/gemini-cli.png" width="16" height="16" alt="" align="center"> Gemini CLI · OS-level</kbd>&nbsp;
-<kbd><img src="docs/assets/brand/opencode.png" width="16" height="16" alt="" align="center"> OpenCode · OS-level</kbd>&nbsp;
+<kbd><img src="docs/assets/brand/opencode.png" width="16" height="16" alt="" align="center"> OpenCode · OS-level + <a href="adapters/opencode/xray-opencode.mjs">run JSON wrapper</a> · not verified live</kbd>&nbsp;
 <kbd><img src="docs/assets/brand/cursor.png" width="16" height="16" alt="" align="center"> Cursor · OS-level</kbd>&nbsp;
 <kbd><img src="docs/assets/brand/ollama.png" width="16" height="16" alt="" align="center"> Ollama · OS-level</kbd>&nbsp;
 <kbd><img src="docs/assets/brand/lmstudio.png" width="16" height="16" alt="" align="center"> LM Studio · OS-level</kbd>
