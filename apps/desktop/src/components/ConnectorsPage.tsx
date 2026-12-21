@@ -12,7 +12,7 @@ import { MarketTab } from "./hub/MarketTab";
 type ConnTab = "guide" | "accounts" | "mcp" | "providers" | "profiles" | "marketplace";
 const CONN_TABS: [ConnTab, string][] = [
   ["accounts", "Accounts"],
-  ["guide", "Guided setup"],
+  ["guide", "Automatic setup"],
   ["mcp", "MCP servers"],
   ["providers", "AI providers"],
   ["profiles", "Browser profiles"],
@@ -41,9 +41,9 @@ function ConnFeedback({ tone, text, onDismiss }: { tone: FeedbackTone; text: str
 }
 
 /** Connectors hub: Accounts, MCP servers, AI providers, Browser profiles, and Marketplace. */
-export function ConnectorsPage({ say, onTerminal }: { say: (m: string) => void; onTerminal: () => void }) {
+export function ConnectorsPage({ say, onTerminal, first = "accounts" }: { say: (m: string) => void; onTerminal: () => void; /** the section that is open at first */ first?: "accounts" | "guide" }) {
   const [enabled, setEnabled] = useState(false);
-  const [tab, setTab] = useState<ConnTab>("accounts");
+  const [tab, setTab] = useState<ConnTab>(first);
 
   const onTabKey = (e: React.KeyboardEvent, idx: number) => {
     let next = -1;
@@ -82,11 +82,11 @@ export function ConnectorsPage({ say, onTerminal }: { say: (m: string) => void; 
       </div>
 
       <div id="conn-panel-accounts" role="tabpanel" aria-labelledby="conn-tab-accounts" hidden={tab !== "accounts"} className="hub-tabpanel">
-        {tab === "accounts" && <AccountsTab say={say} onTerminal={onTerminal} />}
+        {tab === "accounts" && <AccountsTab say={say} onTerminal={onTerminal} onAuto={() => setTab("guide")} />}
       </div>
       <div id="conn-panel-guide" role="tabpanel" aria-labelledby="conn-tab-guide" hidden={tab !== "guide"} className="hub-tabpanel">
         {tab === "guide" && (hasBridge ? <Guide enabled={enabled} onChange={setEnabled} /> :
-          <p className="muted">Open the X-RAY desktop app to run guided setup with Hutch.</p>)}
+          <p className="muted">Open the X-RAY desktop app to connect your accounts automatically.</p>)}
       </div>
       <div id="conn-panel-mcp" role="tabpanel" aria-labelledby="conn-tab-mcp" hidden={tab !== "mcp"} className="hub-tabpanel">
         {tab === "mcp" && <McpTab say={say} />}
@@ -105,7 +105,7 @@ export function ConnectorsPage({ say, onTerminal }: { say: (m: string) => void; 
 }
 
 /** Every account in one place, and which project uses which. */
-function AccountsTab({ say, onTerminal }: { say: (m: string) => void; onTerminal: () => void }) {
+function AccountsTab({ say, onTerminal, onAuto }: { say: (m: string) => void; onTerminal: () => void; onAuto: () => void }) {
   const [v, setV] = useState<Connectors | null>(null);
   const [busy, setBusy] = useState(false);
   const [savingKey, setSavingKey] = useState<string | null>(null);
@@ -214,7 +214,10 @@ function AccountsTab({ say, onTerminal }: { say: (m: string) => void; onTerminal
     <div className="hub-panel">
       <div className="hub-bar">
         <p className="muted">Your accounts, and which project uses which. X-RAY reads the project's own files to choose, and never changes who is signed in on this computer.</p>
-        <button type="button" className="btn small" disabled={busy} onClick={() => load(true)}>{busy ? "Checking..." : "Check again"}</button>
+        <div className="actions">
+          {SERVICES.some((x) => !v.profiles.some((p) => p.service === x.id && p.signedIn)) && <button type="button" className="btn small primary" onClick={onAuto}>Connect automatically</button>}
+          <button type="button" className="btn small" disabled={busy} onClick={() => load(true)}>{busy ? "Checking..." : "Check again"}</button>
+        </div>
       </div>
 
       {loadErr && <ConnFeedback tone="err" text={`Refresh failed: ${loadErr}`} onDismiss={() => setLoadErr("")} />}

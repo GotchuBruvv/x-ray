@@ -28,7 +28,8 @@ export interface TermInfo { plan: import("@xray/engine").BuildPlan | null; spent
 export type Connectors = import("../../electron/connectors").ConnectorView & { browser: boolean };
 
 interface Bridge {
-  setupGuide(action: "plan" | "open" | "cancel", input?: unknown): Promise<import("@xray/engine").Service[]>;
+  /** finds, makes and stores tokens in the background; `state` says how far it is */
+  setupGuide(action: "start" | "state" | "cancel", input?: unknown): Promise<import("@xray/engine").SetupState>;
   buildAgents(): Promise<Account[]>;
   /** the build last started in a folder, when it can be continued */
   buildLast(folder: string): Promise<{ plan: import("@xray/engine").BuildPlan; progress: import("@xray/engine").Progress } | null>;

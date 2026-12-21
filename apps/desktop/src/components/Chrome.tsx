@@ -36,7 +36,6 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
         <Logo size={34} />
         <h1>Set up X-RAY</h1>
         <p className="lede">X-RAY records the files, programs and websites your AI agents use, and keeps it all on this computer. Nothing is recorded until you press Start.</p>
-        <Guide enabled={useHutch} onChange={setUseHutch} />
         <div className="step">
           <div className="n">1</div>
           <div>
@@ -57,7 +56,7 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
                 <div key={id} className={"prov " + (provs.includes(id) ? "on" : "")} role="checkbox" aria-checked={provs.includes(id)} tabIndex={0}
                   onClick={() => setProvs(provs.includes(id) ? provs.filter((p) => p !== id) : [...provs, id])}
                   onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); setProvs(provs.includes(id) ? provs.filter((p) => p !== id) : [...provs, id]); } }}>
-                  <ProviderIcon provider={id} size={20} /> {label}
+                  <ProviderIcon provider={id} size={20} /> {label}<span className={"check " + (provs.includes(id) ? "on" : "")} aria-hidden="true" />
                 </div>
               ))}
             </div>
@@ -65,10 +64,14 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
         </div>
         <div className="step">
           <div className="n">3</div>
-          <BrowserCard step enabled={app.settings.browserEnabled} status={app.collectors.find((c) => c.id === "browser")} />
+          <Guide enabled={useHutch} onChange={setUseHutch} />
         </div>
         <div className="step">
           <div className="n">4</div>
+          <BrowserCard step enabled={app.settings.browserEnabled} status={app.collectors.find((c) => c.id === "browser")} />
+        </div>
+        <div className="step">
+          <div className="n">5</div>
           <div>
             <b>How long to keep recordings</b>
             <div className="row" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 6 }}>
@@ -82,11 +85,11 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
           </div>
         </div>
         <div className="step">
-          <div className="n">5</div>
+          <div className="n">6</div>
           <ProfilesSetupStep />
         </div>
         <div className="step">
-          <div className="n">6</div>
+          <div className="n">7</div>
           <div>
             <b>More tools</b>
             <div className="muted">Add MCP servers, AI providers, and directory apps in Connectors, and automate builds in Schedule.</div>

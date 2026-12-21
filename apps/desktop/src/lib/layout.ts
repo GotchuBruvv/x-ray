@@ -21,7 +21,14 @@ export interface LayoutPrefs {
   timelineHeight: number;
   planHeightPct: number;
   homeWidgets: HomeWidgets;
+  /** the order of the panels on Home */
+  homeOrder: (keyof HomeWidgets)[];
+  /** pages that the menu leaves out; Home, Build and Settings always stay */
+  hiddenPages: string[];
 }
+/** Every page and its name, in the order of the menu */
+export const PAGES: [string, string][] = [["home", "Home"], ["graph", "Map"], ["steps", "Steps"], ["files", "Files"], ["network", "Web & programs"], ["usage", "Usage"], ["pc", "Whole PC"], ["hardware", "AI computer use"], ["connectors", "Connectors"], ["schedule", "Schedule"], ["integrations", "AI apps"], ["phone", "Phone"], ["settings", "Settings"]];
+export const FIXED_PAGES = ["home", "settings"];
 
 const KEY = "xray.layout.v1";
 
@@ -43,7 +50,16 @@ export const DEFAULT_LAYOUT: LayoutPrefs = {
     recordings: true,
     watching: true,
   },
+  homeOrder: ["actions", "activeBuilds", "limits", "earlier", "schedules", "recordings", "watching"],
+  hiddenPages: [],
 };
+
+export function movePanel(order: (keyof HomeWidgets)[], key: keyof HomeWidgets, by: -1 | 1) {
+  const from = order.indexOf(key), to = from + by;
+  if (from < 0 || to < 0 || to >= order.length) return order;
+  const next = [...order]; [next[from], next[to]] = [next[to], next[from]];
+  return next;
+}
 
 export const clamp = (v: number, min: number, max: number) =>
   Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : min;
@@ -71,6 +87,8 @@ export function loadLayout(): LayoutPrefs {
         recordings: hw.recordings !== false,
         watching: hw.watching !== false,
       },
+      homeOrder: [...new Set([...(Array.isArray(raw.homeOrder) ? raw.homeOrder : []), ...DEFAULT_LAYOUT.homeOrder])].filter((k): k is keyof HomeWidgets => DEFAULT_LAYOUT.homeOrder.includes(k)),
+      hiddenPages: Array.isArray(raw.hiddenPages) ? raw.hiddenPages.filter((p: unknown) => typeof p === "string" && !FIXED_PAGES.includes(p)) : [],
     };
   } catch {
     return DEFAULT_LAYOUT;

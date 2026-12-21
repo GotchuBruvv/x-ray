@@ -1,5 +1,6 @@
-import { setupGuide } from "./setupGuide.ts";
+import { setupGuide, type SetupHost } from "./setupGuide.ts";
 import { createHub } from "./hub.ts";
+import { RECIPES } from "./setupSteps.ts";
 import type { Safe } from "./connectors.ts";
 import { desktopCapturer, screen, powerMonitor } from "electron";
 import { app, Notification, safeStorage, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, session } from "electron";
@@ -700,7 +701,16 @@ function registerIpc() {
   };
   const hub = createHub(service.dataDir, safe, connectors, () => toWin("xray:hubChanged"), handle, planIn,
     plan => alone(plan.folder, () => launch(plan, !plan.fullPermissions)), service.settings.firstRunDone);
-  handle("xray:setupGuide", setupGuide(service.dataDir, hub.command));
+  const guide = setupGuide({ dir: service.dataDir, command: hub.command, sessions: () => hub.parts().profiles, roots: () => [...new Set([...roots(), ...approvedRoots])], vault: connectors,
+    install: async (signal) => {
+      let s = await hub.hutch();
+      if (s.on) s = await hub.install();
+      for (const until = Date.now() + 6 * 60_000; s.on && s.state === "installing" && Date.now() < until && !signal.aborted; s = await hub.hutch()) await new Promise((r) => setTimeout(r, 1000));
+    }, change: () => toWin("xray:hubChanged"),
+    // Development only: a file with other addresses, so that the whole way can be tried without a real account.
+    ...(!app.isPackaged && process.env.XRAY_SETUP_FIXTURE ? setupFixture(process.env.XRAY_SETUP_FIXTURE) : {}) });
+  handle("xray:setupGuide", guide);
+  stopSetup = () => guide("cancel", null);
   const leaveLimits = (folder: string) => { try { leaveNote(folder, "limits.json", JSON.stringify({ checked: new Date(limits!.now.at).toISOString(), limits: limits!.now.list.map((x) => ({ ai: NAMES[x.agent], window: x.name, usedPercent: Math.round(x.used), startsAgain: x.resetsAt ? new Date(x.resetsAt).toISOString() : null })) }, null, 2)); } catch { /* the build works without it */ } };
   handle("xray:buildStart", (raw: unknown) => { const plan = planIn(raw); return alone(plan.folder, () => launch(plan)); });
   handle("xray:buildLast", (folder: unknown) => {
@@ -1152,6 +1162,8 @@ async function stopTerminals(doing: string): Promise<boolean> {
 }
 let shuttingDown = false;
 let shutdownComplete = false;
+/** Ends account setup and closes its Chrome. */
+let stopSetup: () => Promise<unknown> = async () => {};
 app.on("before-quit", (event) => {
   if (terminals?.running) {
     event.preventDefault();
@@ -1164,11 +1176,17 @@ app.on("before-quit", (event) => {
   shuttingDown = true;
   quitting = true;
   if (batchTimer) { clearInterval(batchTimer); batchTimer = null; }
-  void service.shutdown().finally(() => {
+  const setupEnded = Promise.race([stopSetup().catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
+  void Promise.allSettled([service.shutdown(), setupEnded]).finally(() => {
     shutdownComplete = true;
     app.quit();
   });
 });
+
+function setupFixture(file: string): Pick<SetupHost, "recipes" | "mailUrl"> {
+  const o = JSON.parse(readFileSync(file, "utf8"));
+  return { recipes: { ...RECIPES, ...o.recipes }, mailUrl: () => o.mailUrl };
+}
 
 // --smoke: headless self-test used by scripts/smoke.mjs — loads UI, takes a screenshot, exits
 function runSmoke() {

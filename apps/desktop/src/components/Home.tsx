@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import type { EarlierSession } from "@xray/engine";
 import { api, hasBridge, type AppState, type CaptureRow, type TermInfo } from "../lib/api";
 import { getHub, type Schedule } from "../lib/hub";
 import type { HomeWidgets } from "../lib/layout";
+import { PanelChooser } from "./PanelChooser";
 import { ProviderIcon } from "./Icon";
 import { LimitBars } from "./LimitBars";
 
@@ -10,10 +11,12 @@ interface Props {
   app: AppState | null; captures: CaptureRow[]; recording: boolean;
   terms: TermInfo[];
   widgets: HomeWidgets;
+  order: (keyof HomeWidgets)[];
   onToggleWidget: (k: keyof HomeWidgets) => void;
+  onOrder: (order: (keyof HomeWidgets)[]) => void;
   onRecord: () => void; onLive: () => void; onOpen: (id: string) => void; onDemo: () => void;
   onBuild: (folder?: string, termId?: string) => void;
-  onGo: (page: "integrations" | "settings" | "schedule" | "connectors" | "usage") => void;
+  onGo: (page: "integrations" | "settings" | "schedule" | "connectors" | "guide" | "usage") => void;
 }
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -54,18 +57,8 @@ function Earlier({ roots, onBuild }: { roots: string[]; onBuild: (folder: string
   );
 }
 
-const WIDGET_LABELS: [keyof HomeWidgets, string][] = [
-  ["actions", "Quick actions"],
-  ["activeBuilds", "Active builds"],
-  ["limits", "Live limits"],
-  ["earlier", "Carry on"],
-  ["schedules", "Upcoming schedules"],
-  ["recordings", "Past recordings"],
-  ["watching", "Watching summary"],
-];
-
 /** Configurable command-center home dashboard matching the ink-and-bone design system. */
-export function Home({ app, captures, recording, terms, widgets, onToggleWidget, onRecord, onLive, onOpen, onDemo, onBuild, onGo }: Props) {
+export function Home({ app, captures, recording, terms, widgets, order, onToggleWidget, onOrder, onRecord, onLive, onOpen, onDemo, onBuild, onGo }: Props) {
   const [customize, setCustomize] = useState(false);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [schedErr, setSchedErr] = useState("");
@@ -98,142 +91,9 @@ export function Home({ app, captures, recording, terms, widgets, onToggleWidget,
     return () => window.removeEventListener("keydown", onKey);
   }, [customize]);
 
-  return (
-    <div className="view home">
-      <div className="home-top">
-        <div>
-          <h1>{recording ? <>Recording <span className="outline">now</span></> : <>Ready to <span className="outline">record</span></>}</h1>
-          <p className="lede">{recording
-            ? "Use your AI agents as usual, and stop when you are done."
-            : "Start recording, follow active builds, and inspect every file, command, and web call your agents make."}</p>
-        </div>
-        <div className="actions">
-          <button type="button" className="btn small" aria-expanded={customize} aria-controls="home-customize-panel" onClick={() => setCustomize((v) => !v)}>
-            {customize ? "Done" : "Customize"}
-          </button>
-        </div>
-      </div>
-
-      {customize && (
-        <div id="home-customize-panel" className="card home-customize" role="group" aria-label="Dashboard panels">
-          <div className="row">
-            <h4>Show on Home</h4>
-            <span className="faint mono" style={{ fontSize: 10.5 }}>Press Esc when done</span>
-          </div>
-          <div className="home-widget-toggles">
-            {WIDGET_LABELS.map(([k, label]) => (
-              <label key={k} className="filter-row">
-                <input type="checkbox" className="sr-only" checked={widgets[k]} onChange={() => onToggleWidget(k)} />
-                <span className={"check " + (widgets[k] ? "on" : "")} aria-hidden="true" />
-                <span>{label}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {widgets.actions && (
-        <div className="actions home-actions">
-          {recording && <button type="button" className="btn primary" onClick={onLive}>Open the live map</button>}
-          {hasBridge && <button type="button" className={"btn " + (recording ? "" : "primary")} disabled={!set?.firstRunDone} onClick={onRecord}>{recording ? "Stop recording" : "Start recording"}</button>}
-          {hasBridge && <button type="button" className="btn" disabled={!set?.firstRunDone} onClick={() => onBuild()}>Build something</button>}
-          <button type="button" className="btn" onClick={() => onGo("connectors")}>Connectors</button>
-          <button type="button" className="btn" onClick={() => onGo("schedule")}>Schedule</button>
-          {!recording && <button type="button" className="btn" onClick={onDemo}>Try the demo</button>}
-        </div>
-      )}
-
-      <div className="home-metrics" role="list" aria-label="Overview">
-        <div className="stat" role="listitem">
-          <div className="v">{statusLabel}</div>
-          <div className="l">Session status</div>
-        </div>
-        <div className="stat" role="listitem">
-          <div className="v">{folders.length}</div>
-          <div className="l">{folders.length === 1 ? "Watched folder" : "Watched folders"}</div>
-        </div>
-        <div className="stat" role="listitem">
-          <div className="v">{liveBuilds.length}</div>
-          <div className="l">{liveBuilds.length === 1 ? "Active build" : "Active builds"}</div>
-        </div>
-        <div className="stat" role="listitem">
-          <div className="v">{past.length}</div>
-          <div className="l">{past.length === 1 ? "Past recording" : "Past recordings"}</div>
-        </div>
-      </div>
-
-      {!anyVisible && (
-        <div className="callout home-empty-state" role="status">
-          All Home panels are hidden. Select <b>Customize</b> above to choose which panels to show.
-        </div>
-      )}
-
-      {widgets.activeBuilds && liveBuilds.length > 0 && (
-        <section className="home-section">
-          <div className="home-sec-head">
-            <h2>Active builds</h2>
-            <button type="button" className="btn ghost small" onClick={() => onBuild()}>Open Build</button>
-          </div>
-          <div className="home-grid">
-            {liveBuilds.map((t) => {
-              const all = [...(t.progress?.goals ?? []), ...(t.progress?.tasks ?? [])];
-              const done = all.filter((x) => x.state === "done").length;
-              const pct = all.length ? Math.round((done / all.length) * 100) : 0;
-              return (
-                <article className="card home-build-card" key={t.id}>
-                  <div className="row">
-                    <b>{t.title}</b>
-                    <span className="badge live"><span className="dot live" />{pct}%</span>
-                  </div>
-                  <div className="mono muted">{t.folder.split(/[\\/]/).filter(Boolean).at(-1)}</div>
-                  <div className="bar"><i style={{ width: `${pct}%` }} /></div>
-                  <small className="muted">{t.progress?.now || "Running"}</small>
-                  <button type="button" className="btn small" onClick={() => onBuild(t.folder, t.id)}>View</button>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {widgets.limits && hasBridge && (
-        <section className="home-section">
-          <div className="home-sec-head">
-            <h2>Limits</h2>
-            <button type="button" className="btn ghost small" onClick={() => onGo("usage")}>Open Usage</button>
-          </div>
-          <LimitBars small />
-        </section>
-      )}
-
-      {widgets.earlier && <Earlier roots={folders} onBuild={onBuild} />}
-
-      {widgets.schedules && (schedErr || schedules.length > 0) && (
-        <section className="home-section">
-          <div className="home-sec-head">
-            <h2>Upcoming schedules</h2>
-            <button type="button" className="btn ghost small" onClick={() => onGo("schedule")}>Manage</button>
-          </div>
-          {schedErr ? (
-            <div className="callout err" role="alert">{schedErr}</div>
-          ) : (
-            <ul className="rec-list">
-              {schedules.map((s) => (
-                <li key={s.id}>
-                  <button type="button" onClick={() => onGo("schedule")}>
-                    <strong>{s.name}</strong>
-                    <span>{s.lead}</span>
-                    <span>{s.next ? when(s.next) : "Paused"}</span>
-                    <i aria-hidden="true">-&gt;</i>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-
-      {visibleBottom > 0 && (
+  // Recordings and what is watched share a row, at the place of the first of the two.
+  const pair = order.find((k) => widgets[k] && (k === "recordings" || k === "watching"));
+  const bottom = visibleBottom > 0 && (
         <div className={"home-cols" + (visibleBottom === 1 ? " single" : "")}>
           {widgets.recordings && (
             <section>
@@ -267,7 +127,135 @@ export function Home({ app, captures, recording, terms, widgets, onToggleWidget,
             </section>
           )}
         </div>
+      );
+  const panels: Record<keyof HomeWidgets, ReactNode> = {
+    actions: widgets.actions && (
+        <div className="actions home-actions">
+          {recording && <button type="button" className="btn primary" onClick={onLive}>Open the live map</button>}
+          {hasBridge && <button type="button" className={"btn " + (recording ? "" : "primary")} disabled={!set?.firstRunDone} onClick={onRecord}>{recording ? "Stop recording" : "Start recording"}</button>}
+          {hasBridge && <button type="button" className="btn" disabled={!set?.firstRunDone} onClick={() => onBuild()}>Build something</button>}
+          <button type="button" className="btn" onClick={() => onGo("guide")}>Connect accounts</button>
+          <button type="button" className="btn" onClick={() => onGo("schedule")}>Schedule a build</button>
+          {!recording && <button type="button" className="btn" onClick={onDemo}>Try the demo</button>}
+        </div>
+      ),
+    activeBuilds: widgets.activeBuilds && liveBuilds.length > 0 && (
+        <section className="home-section">
+          <div className="home-sec-head">
+            <h2>Active builds</h2>
+            <button type="button" className="btn ghost small" onClick={() => onBuild()}>Open Build</button>
+          </div>
+          <div className="home-grid">
+            {liveBuilds.map((t) => {
+              const all = [...(t.progress?.goals ?? []), ...(t.progress?.tasks ?? [])];
+              const done = all.filter((x) => x.state === "done").length;
+              const pct = all.length ? Math.round((done / all.length) * 100) : 0;
+              return (
+                <article className="card home-build-card" key={t.id}>
+                  <div className="row">
+                    <b>{t.title}</b>
+                    <span className="badge live"><span className="dot live" />{pct}%</span>
+                  </div>
+                  <div className="mono muted">{t.folder.split(/[\\/]/).filter(Boolean).at(-1)}</div>
+                  <div className="bar"><i style={{ width: `${pct}%` }} /></div>
+                  <small className="muted">{t.progress?.now || "Running"}</small>
+                  <button type="button" className="btn small" onClick={() => onBuild(t.folder, t.id)}>View</button>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ),
+    limits: widgets.limits && hasBridge && (
+        <section className="home-section">
+          <div className="home-sec-head">
+            <h2>Limits</h2>
+            <button type="button" className="btn ghost small" onClick={() => onGo("usage")}>Open Usage</button>
+          </div>
+          <LimitBars small />
+        </section>
+      ),
+    earlier: widgets.earlier && <Earlier roots={folders} onBuild={onBuild} />,
+    schedules: widgets.schedules && (schedErr || schedules.length > 0) && (
+        <section className="home-section">
+          <div className="home-sec-head">
+            <h2>Upcoming schedules</h2>
+            <button type="button" className="btn ghost small" onClick={() => onGo("schedule")}>Manage</button>
+          </div>
+          {schedErr ? (
+            <div className="callout err" role="alert">{schedErr}</div>
+          ) : (
+            <ul className="rec-list">
+              {schedules.map((s) => (
+                <li key={s.id}>
+                  <button type="button" onClick={() => onGo("schedule")}>
+                    <strong>{s.name}</strong>
+                    <span>{s.lead}</span>
+                    <span>{s.next ? when(s.next) : "Paused"}</span>
+                    <i aria-hidden="true">-&gt;</i>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ),
+    recordings: pair === "recordings" && bottom,
+    watching: pair === "watching" && bottom,
+  };
+
+  return (
+    <div className="view home">
+      <div className="home-top">
+        <div>
+          <h1>{recording ? <>Recording <span className="outline">now</span></> : <>Ready to <span className="outline">record</span></>}</h1>
+          <p className="lede">{recording
+            ? "Use your AI agents as usual, and stop when you are done."
+            : "Start recording, follow active builds, and inspect every file, command, and web call your agents make."}</p>
+        </div>
+        <div className="actions">
+          <button type="button" className="btn small" aria-expanded={customize} aria-controls="home-customize-panel" onClick={() => setCustomize((v) => !v)}>
+            {customize ? "Done" : "Customize"}
+          </button>
+        </div>
+      </div>
+
+      {customize && (
+        <div id="home-customize-panel" className="card home-customize" role="group" aria-label="Dashboard panels">
+          <div className="row">
+            <h4>Show on Home</h4>
+            <span className="faint mono" style={{ fontSize: 10.5 }}>Press Esc when done</span>
+          </div>
+          <PanelChooser widgets={widgets} order={order} onToggle={onToggleWidget} onOrder={onOrder} />
+        </div>
       )}
+
+      <div className="home-metrics" role="group" aria-label="Overview">
+        <button type="button" className="stat" onClick={() => onLive()}>
+          <span className="v">{statusLabel}</span>
+          <span className="l">Session status</span>
+        </button>
+        <button type="button" className="stat" onClick={() => onGo("settings")}>
+          <span className="v">{folders.length}</span>
+          <span className="l">{folders.length === 1 ? "Watched folder" : "Watched folders"}</span>
+        </button>
+        <button type="button" className="stat" onClick={() => onBuild()}>
+          <span className="v">{liveBuilds.length}</span>
+          <span className="l">{liveBuilds.length === 1 ? "Active build" : "Active builds"}</span>
+        </button>
+        <div className="stat">
+          <div className="v">{past.length}</div>
+          <div className="l">{past.length === 1 ? "Past recording" : "Past recordings"}</div>
+        </div>
+      </div>
+
+      {!anyVisible && (
+        <div className="callout home-empty-state" role="status">
+          All Home panels are hidden. Select <b>Customize</b> above to choose which panels to show.
+        </div>
+      )}
+
+      {order.map((k) => <Fragment key={k}>{panels[k]}</Fragment>)}
     </div>
   );
 }

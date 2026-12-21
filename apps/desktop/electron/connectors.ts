@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { delimiter, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
-import { accountEnv, checkAccount, choose, cleanProfiles, projectUses, SERVICES, type ConnectorAccount, type Profile, type Service } from "@xray/engine";
+import { accountEnv, checkAccount, choose, matchesToken, cleanProfiles, projectUses, SERVICES, type ConnectorAccount, type Profile, type Service } from "@xray/engine";
 import { findProgram } from "./terminals.ts";
 
 export interface Safe { on(): boolean; lock(text: string): string; open(locked: string): string }
@@ -63,7 +63,8 @@ export class Connectors {
       this.people = [...new Set([...said.matchAll(/account ([A-Za-z0-9-]{1,39})\b/g)].map((m) => m[1]))].map((name) => ({ id: `gh-${name.toLowerCase()}`.slice(0, 40), service: "github", name, kind: "token" }));
       const all = this.all();
       const got = await Promise.all(all.map(async (p) => [p.id, await checkAccount(p, { run: this.run, fetch, token: await this.token(p), dir: this.place(p) })] as const));
-      this.accounts = Object.fromEntries(got); this.at = Date.now();
+      this.accounts = { ...Object.fromEntries(this.saved.profiles.filter((p) => this.accounts[p.id] && !all.some((x) => x.id === p.id)).map((p) => [p.id, this.accounts[p.id]])), ...Object.fromEntries(got) }; // one that was added meanwhile stays
+      this.at = Date.now();
     })().finally(() => { this.busy = null; });
   }
 
@@ -89,6 +90,19 @@ export class Connectors {
     this.saved.profiles.push(p); this.saved.tokens[p.id] = this.safe.lock(token); this.save();
     return p.id;
   }
+  safeToStore() { return this.safe.on(); }
+  /** Asks the service about a token before it is kept. Nothing is saved when the service refuses it, or when the account is here already.
+   *  `made`: it was just made for X-RAY, so it is kept even when the service cannot be reached right now, if it looks like one of its tokens. */
+  async adopt(service: Service, name: string, token: string, made = false): Promise<{ ok: boolean; who: string; known: boolean }> {
+    const a = await checkAccount({ id: "new", service, name, kind: "token" }, { run: this.run, fetch, token, dir: this.dir });
+    if (a.signedIn === false || (a.signedIn === null && !(made && matchesToken(service, token)))) return { ok: false, who: "", known: false };
+    const known = !!a.who && this.all().some((p) => p.service === service && this.accounts[p.id]?.signedIn && this.accounts[p.id].who === a.who);
+    for (const p of this.saved.profiles) if (p.service === service && await this.token(p) === token) return { ok: true, who: a.who, known: true };
+    if (!known || made) { const id = this.addToken(service, name, token); this.accounts[id] = a; }
+    return { ok: true, who: a.who, known };
+  }
+  /** Who is signed in at a service, from the last check. */
+  who(service: Service): string | null { const p = this.all().find((x) => x.service === service && this.accounts[x.id]?.signedIn); return p ? this.accounts[p.id].who || p.name : null; }
   /** A second Vercel sign-in with its own folder. Returns the program that asks the person to sign in. */
   addVercel(name: string): { file: string; args: string[] } {
     const [p] = cleanProfiles([{ id: `vercel-${randomBytes(4).toString("hex")}`, service: "vercel", name, kind: "folder" }]), cli = findProgram("vercel");
