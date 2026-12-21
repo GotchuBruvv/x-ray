@@ -3,8 +3,21 @@
 All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
 
 ## [Unreleased]
+
+## [0.1.0-alpha.11] - 2026-12-22
+### Added
+- **Automatic account setup** for GitHub, Vercel, Cloudflare, Supabase and Hostinger, during first setup and under Connectors. X-RAY uses accounts that are signed in already, then tokens in the environment and in the `.env` files of watched folders, and makes the missing ones in a separate Chrome with Hutch. Claude Code or Codex, with the model you choose, proposes each step. X-RAY checks the step, takes the new token itself, asks the service about it and stores it encrypted. The assistant never sees a token, a code or a mail. It works in the background and can be stopped at any time.
+- **Codes by mail,** off until you switch it on: X-RAY reads the newest mail from that service in your own Gmail and types the code. Passwords, passkeys, CAPTCHAs, and codes from an app or by text message stay with you.
+- Home panels can be put in any order, and the menu can leave out pages you do not use.
+- One-step phone pairing, connector icons, and a view of your screen on a phone you approve each time.
 ### Changed
+- The menu has icons, also when it is folded. Every page has the same width and edges. Tiles on Home lead to their page.
 - The Android app is signed with X-RAY's own key instead of a public test key. Remove an older copy once before installing this one; after that, updates install over it.
+- The page headed "Connections" says "AI apps", like the menu.
+### Fixed
+- Guided setup failed every time after the first, and waited for a command in a terminal.
+- The Build form and the map's buttons were cut off, and account cards had no space at their edges.
+- Limits no longer flicker when a page is opened, and stand in the same order for every AI.
 
 ## [0.1.0-alpha.9] - 2026-12-21
 ### Added

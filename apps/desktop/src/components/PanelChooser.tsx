@@ -13,7 +13,7 @@ export function PanelChooser({ widgets, order, onToggle, onOrder }: { widgets: H
       <input type="checkbox" className="sr-only" checked={widgets[k]} onChange={() => onToggle(k)} />
       <span className={"check " + (widgets[k] ? "on" : "")} aria-hidden="true" /><span>{PANELS[k]}</span>
     </label>
-    <button type="button" className="icon-btn" aria-label={`Move ${PANELS[k]} up`} title="Move up" disabled={i === 0} onClick={() => onOrder(movePanel(order, k, -1))}><LinkIcon name="up" size={15} /></button>
-    <button type="button" className="icon-btn" aria-label={`Move ${PANELS[k]} down`} title="Move down" disabled={i === order.length - 1} onClick={() => onOrder(movePanel(order, k, 1))}><LinkIcon name="down" size={15} /></button>
+    <button type="button" className="move-btn" aria-label={`Move ${PANELS[k]} up`} title="Move up" disabled={i === 0} onClick={() => onOrder(movePanel(order, k, -1))}><LinkIcon name="up" size={15} /></button>
+    <button type="button" className="move-btn" aria-label={`Move ${PANELS[k]} down`} title="Move down" disabled={i === order.length - 1} onClick={() => onOrder(movePanel(order, k, 1))}><LinkIcon name="down" size={15} /></button>
   </li>)}</ul>;
 }

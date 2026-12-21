@@ -120,7 +120,7 @@ export function NetworkView({ state, setSel }: { state: GraphState; setSel: (s: 
     <div className="view">
       <h2>Web & programs</h2>
       <p className="lede">A connection is not a search, an upload or a successful request. Searches and pages appear only when an AI reports them or the browser extension sees them in a tab you switched on. "What it is" is worked out on this computer from the address: it names who runs the network, not the page that was used.</p>
-      <div className="cmp">
+      <div className="cmp net">
         <div className="card">
           <h3>Connections <span className="badge">{hosts.length}</span></h3>
           <div className="table-wrap inner" style={{ marginTop: 8 }}>

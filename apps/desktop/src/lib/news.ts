@@ -1,5 +1,12 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.11", items: [
+    "Connect your accounts automatically: X-RAY finds tokens on this computer, and for the rest the assistant you choose finds its way through each website in a separate Chrome. X-RAY checks each new token and stores it encrypted.",
+    "It can also read sign-in codes from your own Gmail, if you switch that on. Passwords and CAPTCHAs stay with you, and it goes on by itself when you are done.",
+    "A clearer dashboard: icons in the menu, the same edges on every page, and nothing cut off beside Build.",
+    "Make it yours: change the order of the Home panels and choose which pages the menu shows.",
+    "Phone pairing in one step, icons for every connector, and a view of your screen on a phone you allow.",
+  ] },
   { version: "0.1.0-alpha.10", items: [
     "Hutch is now the default browser engine for builds unless a goal names another tool such as Playwright. It installs automatically into X-RAY's folder.",
     "Connectors now has tabs for Accounts, MCP servers, AI providers, Browser profiles, and Marketplace, and Schedule runs builds on a timer while X-RAY is open.",
@@ -41,7 +48,7 @@ export const TOUR: { page: Page; title: string; text: string }[] = [
   { page: "steps", title: "Every step, in words", text: "The same recording as a list: what was read, changed, run and opened, in order." },
   { page: "pc", title: "Whole PC", text: "Turn it on to see every program, service and connection on this computer. You can stop things here, and uninstall them." },
   { page: "usage", title: "What is left", text: "Tokens for each model, and how much of each limit is used. X-RAY asks again every 5 seconds." },
-  { page: "connectors", title: "Accounts, MCP servers and providers", text: "All your accounts, custom MCP servers, AI provider keys, and the Marketplace directory are together in Connectors." },
+  { page: "connectors", title: "Connect your accounts", text: "Automatic setup in Connectors finds your accounts, and makes and stores the tokens that are missing. MCP servers, AI provider keys and the Marketplace are there too." },
   { page: "connectors", title: "Connect your browser profiles", text: "In Browser profiles, X-RAY makes its own random token and Hutch profile for each browser profile you pick. It does not read cookies or saved passwords." },
   { page: "integrations", title: "Connect your AI apps", text: "Let Claude Code and Codex report exactly what they do, and add your browser." },
   { page: "phone", title: "Your phone", text: "Scan a code here and follow your builds from anywhere, on Android and iPhone. A phone can control them only if you allow it." },
