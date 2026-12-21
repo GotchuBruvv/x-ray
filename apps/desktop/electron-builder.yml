@@ -1,0 +1,35 @@
+# Unsigned Windows build (no code-signing certificate yet — see ROADMAP #4).
+appId: one.pixel.xray
+productName: X-RAY
+copyright: Copyright (c) 2026 Pixel One
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+  - "!**/*.map"
+extraResources:
+  - from: ../../adapters/claude-code/xray-hook.mjs
+    to: adapters/claude-code/xray-hook.mjs
+asar: true
+npmRebuild: false
+nodeGypRebuild: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: zip
+      arch: [x64]
+  icon: build/icon.png
+  signExecutable: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: X-RAY
+  deleteAppDataOnUninstall: false
+artifactName: "X-RAY-${version}-win-${arch}.${ext}"

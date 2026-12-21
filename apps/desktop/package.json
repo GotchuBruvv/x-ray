@@ -1,9 +1,12 @@
 {
   "name": "@xray/desktop",
-  "version": "0.1.0-alpha.1",
+  "productName": "X-RAY",
+  "version": "0.1.0-alpha.3",
   "private": true,
   "type": "module",
-  "description": "X-RAY desktop — live activity graph and flight recorder for AI agents",
+  "description": "X-RAY: live activity graph and flight recorder for AI agents",
+  "author": "Pixel One",
+  "license": "MIT",
   "main": "dist-electron/main.cjs",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -11,17 +14,17 @@
     "build:renderer": "vite build",
     "build": "pnpm build:renderer && pnpm build:main",
     "start": "electron .",
+    "dist": "pnpm build && electron-builder --win --x64 --config electron-builder.yml",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
-  "dependencies": {
+  "devDependencies": {
     "@xray/schema": "workspace:*",
     "@xray/graph": "workspace:*",
     "@xray/engine": "workspace:*",
     "@xray/remote": "workspace:*",
-    "qrcode": "^1.5.4"
-  },
-  "devDependencies": {
+    "qrcode": "^1.5.4",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "vite": "^8.4.4",
     "@vitejs/plugin-react": "^6.3.1",
