@@ -51,17 +51,30 @@ export function macPath(home: string): Promise<void> {
 
 /** Blanks out secrets in text that arrives in pieces. An end that could be the start of a secret waits for the next piece, or a moment. */
 export function hider(secrets: string[], show: (text: string) => void): (piece: string) => void {
-  const all = secrets.filter((s) => s.length >= 8);
+  const all = secrets.filter(Boolean).sort((a, b) => b.length - a.length);
   if (!all.length) return show;
-  let held = "", timer: ReturnType<typeof setTimeout> | undefined;
+  let held = "", visible = 0, timer: ReturnType<typeof setTimeout> | undefined;
   return (piece) => {
     clearTimeout(timer);
     let text = held + piece; held = "";
-    for (const s of all) text = text.split(s).join("[hidden]");
+    for (const s of all) {
+      const index = text.indexOf(s);
+      if (index < 0) continue;
+      visible = Math.min(visible, index);
+      text = text.split(s).join("[hidden]");
+    }
     let keep = 0;
     for (const s of all) for (let n = Math.min(s.length - 1, text.length); n > keep; n--) if (text.endsWith(s.slice(0, n))) { keep = n; break; }
-    if (keep) { held = text.slice(-keep); text = text.slice(0, -keep); timer = setTimeout(() => { const h = held; held = ""; if (h) show(h.length >= 8 ? "[hidden]" : h); }, 300); }
-    if (text) show(text);
+    if (keep) {
+      held = text.slice(-keep); text = text.slice(0, -keep);
+      // Remember a short prefix even after displaying it, so a slow split cannot reveal the full value.
+      timer = setTimeout(() => {
+        if (held.length > visible) show(held.length >= 8 ? "[hidden]" : held.slice(visible));
+        visible = held.length;
+      }, 300);
+    }
+    if (text.length > visible) show(text.slice(visible));
+    visible = Math.max(0, visible - text.length);
   };
 }
 
