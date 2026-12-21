@@ -9,8 +9,9 @@ import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
 import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { revealTarget } from "./fileReveal.ts";
 import { macPath, accounts, plainText, findProgram, listModels, Terminals } from "./terminals.ts";
-import { earlierTasks, earlierText, findSessions, leaveNote, type Installed, agentsIn, BUILDERS, brief, checkPlan, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, readUsage, type BuildParts } from "@xray/engine";
+import { earlierTasks, earlierText, leaveNote, type EarlierText, type Installed, agentsIn, BUILDERS, brief, checkPlan, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
+import { Worker } from "node:worker_threads";
 import { Updates } from "./updates.ts";
 import { freeAgain, FULL, LimitWatch, nextLead, usedUp, worst } from "./limits.ts";
 import { programIcon } from "./programIcon.ts";
@@ -81,6 +82,20 @@ const monitorExe = app.isPackaged ? join(process.resourcesPath, "monitor", "xray
 let terminals: Terminals | null = null;
 let updates: Updates | null = null;
 let limits: LimitWatch | null = null;
+let searcher: Worker | null = null, searches = 0;
+/** Reads the AI apps' own records in another thread, so that a long history never holds up the window. */
+function searchSessions(folder: string): Promise<EarlierText[]> {
+  searcher ??= new Worker(join(__dirname, "sessions.cjs"));
+  searcher.unref();
+  const w = searcher, id = ++searches;
+  return new Promise((done, fail) => {
+    const end = () => { clearTimeout(t); w.off("message", got); w.off("error", bad); };
+    const got = (m: { id: number; list: EarlierText[] }) => { if (m.id === id) { end(); done(m.list); } };
+    const bad = () => { end(); if (searcher === w) searcher = null; void w.terminate(); fail(new Error("X-RAY could not read the earlier sessions.")); };
+    const t = setTimeout(bad, 45_000);
+    w.on("message", got); w.on("error", bad); w.postMessage({ id, folder, home: homedir() });
+  });
+}
 const codexWrapper = app.isPackaged ? join(process.resourcesPath, "adapters", "codex", "xray-codex.mjs") : resolve(appRoot, "../../adapters/codex/xray-codex.mjs");
 const extensionDir = app.isPackaged ? join(process.resourcesPath, "browser-extension") : resolve(appRoot, "../extension/dist");
 const hookScript = resolve(appRoot, app.isPackaged ? "adapters/claude-code/xray-hook.mjs" : "../../adapters/claude-code/xray-hook.mjs");
@@ -440,12 +455,17 @@ function registerIpc() {
     for (const w of plan.workers) if (!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy" }[w.agent])) throw new Error(`${NAMES[w.agent]} is not installed. Take it off the list.`);
     return { found, args };
   };
-  const earlierOf = (plan: BuildPlan) => { const want = new Set(plan.sessions); return want.size ? findSessions(plan.folder, homedir()).filter((s) => want.has(s.id)) : []; };
+  const earlierOf = async (plan: BuildPlan) => {
+    if (!plan.sessions.length) return [];
+    const want = new Set(plan.sessions), found = (await searchSessions(plan.folder)).filter((s) => want.has(s.id));
+    if (found.length !== want.size) throw new Error("One of the earlier sessions is not there any more. Choose them again.");
+    return found;
+  };
   const launch = async (plan: BuildPlan, agreed = false, first = true) => {
     const { found, args } = ready(plan);
     terms.room();
     if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
-    const earlier = first ? earlierOf(plan) : []; // on a hand-over they are in the folder already
+    const earlier = first ? await earlierOf(plan) : []; // on a hand-over they are in the folder already
     const inside = plan.workers.map((w) => NAMES[w.agent]).join(" and ");
     if ((plan.freedom === "edits" || earlier.length) && win && !agreed) {
       const free = plan.freedom === "edits";
@@ -457,7 +477,10 @@ function registerIpc() {
     startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, plan.resume, earlierTasks(earlier));
     if (earlier.length) leaveNote(plan.folder, "earlier.md", earlierText(earlier).slice(0, 400_000));
     if (plan.autoSwitch) { limits!.want(); leaveLimits(plan.folder); }
-    return terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]) } });
+    const id = terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]) } });
+    // this folder belongs to the new build now, so nothing that waited here may start again
+    for (const t of terms.list()) if (t.id !== id && normPath(t.folder) === normPath(plan.folder)) terms.set(t.id, { waitUntil: null });
+    return id;
   };
   const leaveLimits = (folder: string) => { try { leaveNote(folder, "limits.json", JSON.stringify({ checked: new Date(limits!.now.at).toISOString(), limits: limits!.now.list.map((x) => ({ ai: NAMES[x.agent], window: x.name, usedPercent: Math.round(x.used), startsAgain: x.resetsAt ? new Date(x.resetsAt).toISOString() : null })) }, null, 2)); } catch { /* the build works without it */ } };
   handle("xray:buildStart", (raw: unknown) => { const plan = planIn(raw); return alone(plan.folder, () => launch(plan)); });
@@ -468,19 +491,17 @@ function registerIpc() {
     try { return progress ? { progress, plan: { ...checkPlan({ ...(lastPlan(root) as object), folder: root }), resume: true, planFirst: true, sessions: [], freedom: "ask" } } : null; } catch { return null; }
   });
   /** Earlier work of any AI app in a folder the user chose. Only titles and counts go to the window. */
-  handle("xray:sessions", (folder: unknown) => {
+  handle("xray:sessions", async (folder: unknown) => {
     if (!isStr(folder) || !isAbsolute(folder)) return [];
     const root = canonicalizePath(folder);
     if (!approvedRoots.has(normPath(root)) && !service.settings.roots.some((r) => normPath(canonicalizePath(r)) === normPath(root))) return [];
-    return findSessions(root, homedir()).slice(0, 60).map(({ id, agent, title, at, asked, done, total, files, open }) => ({ id, agent, title, at, asked, done, total, files, open }));
+    return (await searchSessions(root)).slice(0, 60).map(({ id, agent, title, at, asked, done, total, files, open }) => ({ id, agent, title, at, asked, done, total, files, open }));
   });
-  /** The person's answer to a finished plan: go, or what should be different. */
-  handle("xray:buildAnswer", async (o: unknown) => {
+  /** The person's answer to a finished plan: go, or what should be different. It is typed for them; they press Enter themselves. */
+  handle("xray:buildAnswer", (o: unknown) => {
     const { id, text } = (o ?? {}) as { id?: unknown; text?: unknown }, t = terms.get(termId(id));
-    if (!t?.plan || (text !== null && !isStr(text, 4000))) throw new Error("That build has ended.");
-    const r = await terms.say(t.id, text === null ? "Go. The plan is fine, start with it." : `Change the plan before you start: ${text} Then show it to me again and wait.`);
-    if (text === null) terms.set(t.id, { plan: { ...t.plan, planFirst: false } });
-    return r;
+    if (!t?.plan || t.progress?.ask !== "plan" || (text !== null && !isStr(text, 4000))) throw new Error("That plan is no longer waiting for an answer.");
+    terms.tell(t.id, text === null ? "Go. The plan is fine, start with it." : `Change the plan before you start: ${text} Then show it to me again and wait.`);
   });
   /** Another AI, or the same one again, carries on from the progress file. */
   handle("xray:buildHandOver", async (o: unknown) => {
@@ -500,20 +521,23 @@ function registerIpc() {
     const old = t.plan.lead.agent, same = next === old, helpers = t.plan.workers.filter((w) => w.agent !== next);
     // the old lead can still help later, once its limit starts again
     if (!same && !helpers.some((w) => w.agent === old)) helpers.push({ agent: old, model: t.plan.lead.model, job: "any" });
-    const plan = checkPlan({ ...t.plan, resume: true, lead: same ? t.plan.lead : { agent: next, model: t.plan.workers.find((w) => w.agent === next)?.model ?? "", effort: t.plan.lead.effort }, workers: helpers });
+    const begun = t.progress?.tasks.some((x) => x.state !== "todo" && !/^E\d/.test(x.id)); // work on the agreed plan has started
+    const plan = checkPlan({ ...t.plan, resume: true, planFirst: t.plan.planFirst && !begun, lead: same ? t.plan.lead : { agent: next, model: t.plan.workers.find((w) => w.agent === next)?.model ?? "", effort: t.plan.lead.effort }, workers: helpers });
     return alone(t.folder, async () => {
       ready(plan); // nothing is stopped before the next one is known to be there
       if (t.exit === null) {
-        const all = await service.pc.list(), me = all.find((p) => p[0] === t.pid), tree = me ? [me] : [];
+        const all = await service.pc.list(), me = all.find((p) => p[0] === t.pid);
+        if (!me) throw new Error("X-RAY could not see what the old lead started, so nothing was changed. Try again.");
+        const tree = [me];
         for (let i = 0; i < tree.length; i++) for (const p of all) if (p[1] === tree[i][0] && p[3] >= tree[i][3] && !tree.includes(p)) tree.push(p);
-        if (me) await service.pc.act("stop", t.pid, me[3]);
+        const r = await service.pc.act("stop", t.pid, me[3]);
+        if (r !== "ok" && r !== "partly" && r !== "gone") throw new Error("The old lead could not be stopped, so nobody else was started.");
         terms.kill(t.id);
         for (let i = 0; i < 50 && terms.get(t.id)?.exit === null; i++) await new Promise((r) => setTimeout(r, 100));
-        const left = async () => (await service.pc.list()).some((p) => tree.some((q) => q[0] === p[0] && q[3] === p[3]));
+        const left = async () => { const now = await service.pc.list(); return !now.length || now.some((p) => tree.some((q) => q[0] === p[0] && q[3] === p[3])); }; // no list means not sure
         for (let i = 0; i < 8 && await left(); i++) await new Promise((r) => setTimeout(r, 500));
         if (terms.get(t.id)?.exit === null || await left()) throw new Error("Something the old lead started is still running, so nobody else was started. Stop it, then continue.");
       }
-      terms.set(t.id, { waitUntil: null });
       try { leaveNote(t.folder, "last-terminal.txt", redactString(plainText(terms.text(t.id).text)).slice(-20_000)); } catch { /* the progress file is enough */ }
       return launch(plan, agreed, false);
     });
@@ -532,10 +556,10 @@ function registerIpc() {
         if (t.waitUntil === null && !usedUp(now, plan.lead, t.startedAt)) continue;
         const items = t.progress ? [...t.progress.goals, ...t.progress.tasks] : [];
         if (items.length && items.every((x) => x.state === "done")) continue; // nothing is left to do
-        const next = nextLead(now, plan.lead.agent, plan.workers) ?? (t.waitUntil !== null && (worst(now, plan.lead.agent, plan.lead.model) ?? 100) < FULL - 3 ? plan.lead.agent : null);
-        if (!next) { const at = freeAgain(now, all); if (t.waitUntil === null) toWin("xray:switched", { from: t.title, to: null, id: null, at }); terms.set(t.id, { waitUntil: at }); continue; }
+        const next = nextLead(now, plan.lead.agent, plan.workers) ?? (t.waitUntil !== null && (worst(now, plan.lead.agent, plan.lead.model) ?? (t.waitUntil > 0 && Date.now() > t.waitUntil ? 0 : 100)) < FULL - 3 ? plan.lead.agent : null);
+        if (!next) { const at = freeAgain(now, all) || Math.max(0, t.waitUntil ?? 0); if (t.waitUntil === null) toWin("xray:switched", { from: t.title, to: null, id: null, at }); terms.set(t.id, { waitUntil: at }); continue; }
         try { const id = await handOver(t.id, next, true); toWin("xray:switched", { from: t.title, to: terms.get(id ?? "")?.title ?? null, id, at: 0 }); }
-        catch (e) { failed.set(t.id, Date.now() + 5 * 60_000); toWin("xray:switched", { from: t.title, to: null, id: null, at: 0, problem: (e as Error).message }); }
+        catch (e) { failed.set(t.id, Date.now() + 5 * 60_000); terms.set(t.id, { waitUntil: -1 }); toWin("xray:switched", { from: t.title, to: null, id: null, at: 0, problem: (e as Error).message }); }
       }
     } finally { watching = false; }
   };

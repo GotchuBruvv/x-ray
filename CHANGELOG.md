@@ -4,6 +4,22 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.7] - 2026-12-21
+### Added
+- **Carry on from earlier work.** Open a project and X-RAY finds the sessions Claude Code, Codex, Antigravity and Gemini CLI had there, already during setup. The ones you pick go to the lead: what you asked, task lists, changed files and last answers. Their tasks start the progress bar.
+- **Plan first.** The lead shows its goals and tasks and waits. You start it, add to it, or ask for a different plan and look again.
+- **It goes on until every AI is used up.** At 98% of its limit the lead stops and the helper with the most left takes over with the goals, tasks, notes and the end of the terminal. When nobody has any left, the build waits and goes on by itself when the first limit starts again.
+- **Live limits** for Claude Code, Codex and Antigravity, checked once a minute, on the Usage and Build pages. Asking uses no tokens.
+- **Remove programs and services.** Whole PC lists everything installed and opens a program's own uninstaller. Services that did not come with Windows can be stopped, turned off, allowed again or deleted.
+- **Mac version** for Apple silicon and Intel.
+- A tour of the app after setup and after each update, with what is new. The title bar shows the version and whether it is the newest.
+- The website says what X-RAY is for first, and has steps for every device and browser.
+### Fixed
+- In rare cases the local link to Claude Code's hook got a port number that nothing would connect to.
+- A build can no longer be started twice in the same folder, and a hand-over waits until everything the old lead started has really ended.
+### Security
+- Two more reviews by Codex. X-RAY refuses services it cannot place, runs only the exact uninstaller you agreed to, blanks out keys it recognises before one AI's words go to another, and leaves out the thinking that some apps store.
+
 ## [0.1.0-alpha.6] - 2026-12-21
 ### Added
 - **Build.** Describe what you want, choose who leads (Claude Code, Codex or Antigravity) and which others it may use, each with its model and its kind of work, and start. The lead runs in a real terminal beside the map, on your own account. Goals, tasks and progress update as it works, and you can add to them at any time. A different AI can check every change.

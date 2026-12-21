@@ -45,3 +45,9 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 | T39 | Build pane: orchestrator, workers, goals, tasks, progress, terminal, live on the map; updates; Whole PC map | claude | done | alpha.7 |
 | T40 | Phone over the internet, installable web app, Android APK | claude | done | not tried on a real phone |
 | T41 | AI app detection, resume and handover in Build; signed updates | claude | done | v0.1.0-alpha.6 |
+| T42 | macOS version (ps, lsof, launchctl readers; build job) | claude | done | tests/mac.test.ts, .github/workflows/mac.yml |
+| T43 | Live limits, hand-over at 98% until all are used up, waiting for a reset | claude | done | tests/limits.test.ts; tried in the app with made-up limits; reviewed by codex |
+| T44 | Uninstall programs, change or delete added services | claude | done | CI changes a dummy service; reviewed by codex |
+| T45 | Earlier sessions of Claude Code, Codex, Antigravity, Gemini CLI | claude | done | tests/sessions.test.ts; Gemini CLI only from its documented format |
+| T46 | Plan first, tour, version in the title bar | claude | done | real run with Codex: plan, change, go, built |
+| T47 | Website: new message, steps for every device | claude | done | apps/web |

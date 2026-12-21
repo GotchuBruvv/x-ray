@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { brief, checkPlan, earlierTasks, earlierText, findSessions, leaveNote, readProgress, readTaskList, startProgress } from "@xray/engine";
-import { ASKING, plainText } from "../apps/desktop/electron/terminals";
 
 const top = mkdtempSync(join(tmpdir(), "xray-sessions-")), home = join(top, "home"), project = join(top, "my project"), other = join(top, "my project two");
 afterAll(() => rmSync(top, { recursive: true, force: true }));
@@ -18,6 +17,7 @@ put(join(home, ".claude/projects", key(project), `${id}.jsonl`), { type: "ai-tit
     { type: "tool_use", name: "TaskCreate", input: { subject: "Draw the face" } }, { type: "tool_use", name: "TaskCreate", input: { subject: "Add the hands" } }, { type: "tool_use", name: "TaskUpdate", input: { taskId: "1", status: "completed" } }, { type: "tool_use", name: "TaskUpdate", input: { taskId: "2", status: "in_progress" } }] } }, "{broken");
 // the same folder name to Claude Code, but another project
 put(join(home, ".claude/projects", key(other), "x1.jsonl"), { type: "user", cwd: other, message: { content: "Not this one" } });
+put(join(home, ".claude/projects", key(project), "x2.jsonl"), { type: "user", cwd: join(project, "..", "my project two"), message: { content: "Not this one either" } });
 put(join(home, ".codex/sessions/2026/12/21", `rollout-a-${id}.jsonl`), { type: "session_meta", payload: { cwd: project } }, { payload: { type: "item_completed", item: { type: "UserMessage", content: [{ text: "Test the clock" }] } } }, { payload: { type: "item_completed", item: { type: "Reasoning", raw_content: "PRIVATE THOUGHT", summary_text: "PRIVATE THOUGHT" } } },
   { payload: { type: "item_completed", item: { type: "FileChange", changes: { [join(project, "clock.test.js")]: {} } } } }, { payload: { type: "function_call", name: "update_plan", arguments: JSON.stringify({ plan: [{ step: "Write the test", status: "completed" }, { step: "Draw the face", status: "pending" }] }) } });
 const agy = join(home, ".gemini/antigravity-cli"); mkdirSync(agy, { recursive: true });
@@ -26,7 +26,7 @@ db.exec("CREATE TABLE conversation_summaries (conversation_id, title, preview, l
 db.prepare("INSERT INTO conversation_summaries VALUES (?,?,?,?,?,0)").run("abcd-1234", "", "Review the clock", "2026-12-21 10:34:53.721021+00:00", JSON.stringify([`file:///${encodeURI(project.replace(/\\/g, "/").replace(/^\//, ""))}`])); db.close();
 put(join(agy, "brain/abcd-1234/.system_generated/logs/transcript.jsonl"), { type: "USER_INPUT", content: "<USER_REQUEST>\nReview the clock\n</USER_REQUEST>" }, { type: "PLANNER_RESPONSE", content: "It is fine.", thinking: "PRIVATE THOUGHT" });
 put(join(agy, "brain/abcd-1234/task.md"), "- [x] Read it\n- [/] Check the hands\n- [ ] Report");
-put(join(home, ".gemini/tmp", createHash("sha256").update(project).digest("hex"), "chats/session-1.json"), { messages: [{ type: "user", content: "Name the clock" }, { type: "gemini", content: "Call it Tock.", thoughts: [{ description: "PRIVATE THOUGHT" }] }] });
+put(join(home, ".gemini/tmp", createHash("sha256").update(project).digest("hex"), "chats/session-1.json"), { messages: [{ type: "user", content: "Name the clock" }, { type: "gemini", content: [{ thought: true, text: "PRIVATE THOUGHT" }, { text: "Call it Tock." }], thoughts: [{ description: "PRIVATE THOUGHT" }] }] });
 
 describe("earlier sessions", () => {
   const list = findSessions(project, home), of = (a: string) => list.find((s) => s.agent === a)!;
@@ -61,8 +61,10 @@ describe("plan first", () => {
     expect(brief(plan(), none)).not.toMatch(/PLAN FIRST|EARLIER WORK/);
     expect(() => plan({ sessions: ["codex:../../x"] })).toThrow();
   });
-  it("sees when an app is waiting for a yes or no", () => {
-    for (const t of ["Do you want to make this edit?\n\x1b[1m\u276f 1. Yes\x1b[0m", "Would you like to run the following command?", "Do you trust the files in this folder?"]) expect(ASKING.test(plainText(t))).toBe(true);
-    expect(ASKING.test("The plan is ready. I will build a clock with two hands.")).toBe(false);
+  it("keeps an unreadable progress file, and nothing of another build", () => {
+    const dir = join(top, "p2"); mkdirSync(join(dir, ".xray"), { recursive: true }); writeFileSync(join(dir, ".xray/progress.json"), "{half"); writeFileSync(join(dir, ".xray/earlier.md"), "old");
+    startProgress(dir, ["G"], [], undefined, true);
+    expect(readFileSync(join(dir, ".xray/progress-unreadable.json"), "utf8")).toBe("{half"); expect(readProgress(dir)!.goals).toHaveLength(1);
+    startProgress(dir, ["G"]); expect(() => readFileSync(join(dir, ".xray/earlier.md"))).toThrow();
   });
 });

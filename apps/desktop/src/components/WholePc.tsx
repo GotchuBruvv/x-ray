@@ -193,7 +193,7 @@ function InstalledList({ find, say }: { find: string; say: (m: string) => void }
 }
 const uninstall = async (id: string, say: (m: string) => void) => { const r = await api.pcUninstall(id).catch(() => "failed"); if (r === "ok") say(MAC ? "Moved to the Trash." : "Its uninstaller is open."); else if (r !== "cancelled") say("X-RAY could not find a safe way to remove it. Use the system settings instead."); };
 
-const SERVICE: Record<string, string> = { ok: "Done. The list updates in a few seconds.", refused: "That service belongs to Windows, so X-RAY leaves it alone.", gone: "It is not there any more.", denied: "Windows did not allow that.", failed: "That did not work." };
+const SERVICE: Record<string, string> = { ok: "Done. The list updates in a few seconds.", refused: "That service belongs to Windows, so X-RAY leaves it alone.", gone: "It is not there any more.", denied: "Windows did not allow that.", needed: "Other running services need it, so nothing was changed. Stop those first.", failed: "That did not work." };
 function ServiceButtons({ s, say }: { s: PcView["services"][number]; say: (m: string) => void }) {
   if (!s.added) return null;
   const go = async (what: "stop" | "disable" | "enable" | "delete") => { const r = await api.pcService(what, s.name).catch(() => "failed"); if (r !== "cancelled") say(SERVICE[r] ?? SERVICE.failed); };

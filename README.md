@@ -1,17 +1,17 @@
 <h1 align="center">X-RAY</h1>
 
-<p align="center"><img src="docs/assets/banner.png" width="960" alt="X-RAY: see what your AI really did" /></p>
+<p align="center"><img src="docs/assets/banner.png" width="960" alt="X-RAY: every AI, one goal, one screen" /></p>
 
 <p align="center">
-  A local-first flight recorder and live activity graph for AI agents.<br/>
-  Claude Code, Codex, Antigravity and friends on one evidence-backed graph that you can scrub, replay and compare.
+  A visual workspace where Claude Code, Codex and Antigravity build your project together.<br/>
+  When one runs out of its limit, the next carries on. X-RAY records everything they touch on one map you can replay.
 </p>
 
 <p align="center">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-F2F2EE?style=flat-square&labelColor=050505">
-  <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-F2F2EE?style=flat-square&labelColor=050505">
+  <img alt="Platform: Windows and macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F2F2EE?style=flat-square&labelColor=050505">
-  <img alt="Tests: 241 passing" src="https://img.shields.io/badge/tests-241%20passing-F2F2EE?style=flat-square&labelColor=050505">
+  <img alt="Tests: TESTS passing" src="https://img.shields.io/badge/tests-TESTS%20passing-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-F2F2EE?style=flat-square&labelColor=050505">
 </p>
@@ -31,6 +31,28 @@
 </p>
 
 ---
+
+## Get it
+
+| | |
+|---|---|
+| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.7/X-RAY-0.1.0-alpha.7-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
+| **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.7/X-RAY-0.1.0-alpha.7-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.7/X-RAY-0.1.0-alpha.7-mac-x64.dmg), macOS 13 or later. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. New, and tested only by an automatic check. |
+| **Android** | Turn on **Your phone** in X-RAY's settings and scan the code. It opens in Chrome; **Add to Home screen** keeps it. There is also an [APK](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.7/X-RAY-phone.apk) (test build). |
+| **iPhone** | Scan the same code with the camera, open it in Safari, then **Share, Add to Home Screen**. |
+| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.7/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connections**. |
+| **Safari** | The same zip through **Settings, Developer, Add Temporary Extension**. It lasts a day at most, and hasn't been tested. |
+
+Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.7).
+
+## Build with several AIs
+
+1. **Open a project.** X-RAY finds what Claude Code, Codex, Antigravity or Gemini CLI already did there, even halfway through, and you pick the sessions to carry on from. Their task lists become the progress bar.
+2. **Agree on the plan.** One AI leads. It writes goals and tasks, changes nothing, and waits. Start it, add something, or ask for another plan.
+3. **Let them work side by side.** The lead gives each task to the AI that suits it, and a different one checks it. Everything runs in a real terminal beside the map, on your own accounts. Add goals and tasks at any time.
+4. **It passes the work on.** X-RAY checks every limit once a minute. When the lead has used 98%, the helper with the most left takes over with the goals, tasks, notes and the end of the terminal. When nobody has any left, the build waits for the first limit to start again.
+
+X-RAY never goes around a limit, never answers a permission question for you, and has to stay open while they work.
 
 ## Why
 
@@ -121,9 +143,8 @@ Capture is **off** until you choose project folders and AI clients. Excluded dat
 </table>
 
 **Also in the box:**
-- **Build.** Pick a lead and its workers, set goals, and watch them work in a real terminal beside the map. Add tasks while it runs.
-- **Whole PC.** Every program, service and connection on the computer, live and never saved. Administrator rights add bytes, site names and files.
-- **Usage.** Tokens per model, limits, and a way to pause or stop any running agent.
+- **Whole PC.** Every program, service and connection on the computer, live and never saved. Uninstall programs, and stop, turn off or delete services that did not come with Windows. Administrator rights add bytes, site names and files.
+- **Usage.** Tokens per model, every limit checked once a minute, and a way to pause or stop any running agent.
 - **Your phone.** Scan a code and watch from the browser, at home or over the internet, encrypted end to end. It can only look.
 - **Steps.** Everything each agent did, in order and in plain words.
 - **Event details.** Click any node, edge or timeline mark to see the exact envelope: timestamps (occurred and captured), source, evidence reason, process key, exit code, bytes and lines, plus a plain-language "what happened".
@@ -166,11 +187,11 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 
 ## Quick start
 
-**[Download the Windows installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.6/X-RAY-0.1.0-alpha.6-win-x64.exe)** (0.1.0-alpha.6, x64). It isn't code-signed yet, so Windows will warn you: choose **More info**, then **Run anyway**. A portable zip and checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.6).
+Installers are under [Get it](#get-it).
 
 ### Run from source
 
-**Requires:** Windows 11, Node 24+, pnpm 11. For the native collector, also the .NET 8 SDK. You can also build the installer yourself with `pnpm --filter @xray/desktop dist`, which writes `apps/desktop/release/X-RAY-<version>-win-x64.exe`.
+**Requires:** Windows 10 or 11, or macOS 13+, Node 24+, pnpm 11. For the Whole PC helper and the native collector on Windows, also the .NET 8 SDK. You can also build the installer yourself with `pnpm --filter @xray/desktop dist`, which writes `apps/desktop/release/X-RAY-<version>-win-x64.exe`.
 
 ```powershell
 git clone https://github.com/GotchuBruvv/x-ray.git
@@ -305,7 +326,8 @@ X-RAY is alpha. Known limits:
 - Elevated **ETW** capture is implemented but not yet verified; the default real-data path is the non-admin portable collectors.
 - In portable mode, **file reads** are visible only when a provider reports them, since the watcher sees changes but not reads.
 - OS-observed processes are grouped **per provider** and linked to provider sessions by launch time. These links are probable or ambiguous, never exact.
-- The **mobile app** passes typecheck, its exports and a protocol interop test, but hasn't been tested on a physical device. The Windows installer is **unsigned**.
+- The **mobile app** passes typecheck, its exports and a protocol interop test, but hasn't been tested on a physical device. The Windows installer and the Mac app are **unsigned**.
+- On a **Mac** there is no administrator view (bytes per site, site names, files in use), file changes are linked to an agent less often, services can be seen but not changed, and updates are downloaded from the release page.
 
 See [ROADMAP.md](ROADMAP.md) for the next steps and [OVERNIGHT_REPORT.md](OVERNIGHT_REPORT.md) for exactly what was verified and how.
 

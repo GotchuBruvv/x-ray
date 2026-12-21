@@ -315,13 +315,13 @@ export class PcMonitor {
     return new Promise((done) => execFile(this.exe, ["uninstall", id], { windowsHide: true, timeout: 120_000 }, (err, out) => { const r = String(out).trim(); done(!err && /^(ok|unknown|cancelled)$/.test(r) ? r as "ok" : "failed"); }));
   }
   /** Changes one Windows service. Windows asks for administrator rights first. */
-  service(what: "stop" | "disable" | "enable" | "delete", name: string): Promise<"ok" | "refused" | "gone" | "denied" | "cancelled" | "failed"> {
+  service(what: "stop" | "disable" | "enable" | "delete", name: string): Promise<"ok" | "refused" | "gone" | "denied" | "needed" | "cancelled" | "failed"> {
     if (process.platform !== "win32" || !/^[\w .$@()+{}-]{1,256}$/.test(name) || !this.untouched()) return Promise.resolve("failed");
     return new Promise((done) => {
       const p = spawn(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", "try { $p = Start-Process -FilePath $env:XRAY_EXE -ArgumentList $env:XRAY_ARGS -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop; exit $p.ExitCode } catch { exit 5 }"],
         { windowsHide: true, stdio: "ignore", env: { ...process.env, XRAY_EXE: this.exe, XRAY_ARGS: `service ${what} "${name}"` } });
       p.on("error", () => done("failed"));
-      p.on("exit", (code) => done(({ 0: "ok", 5: "cancelled", 10: "refused", 11: "gone", 12: "denied" } as const)[code as 0] ?? "failed"));
+      p.on("exit", (code) => done(({ 0: "ok", 5: "cancelled", 10: "refused", 11: "gone", 12: "denied", 14: "needed" } as const)[code as 0] ?? "failed"));
     });
   }
 

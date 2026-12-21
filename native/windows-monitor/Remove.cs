@@ -133,7 +133,7 @@ static class ServiceActions
         return n == 0 || n >= 1024 ? null : b.ToString().Replace(@"\\?\", "");
     }
 
-    /// <returns>0 done, 10 refused, 11 not found, 12 Windows said no, 13 bad request</returns>
+    /// <returns>0 done, 10 refused, 11 not found, 12 Windows said no, 13 bad request, 14 other running services need it</returns>
     public static int Run(string what, string name)
     {
         if (!Regex.IsMatch(name, @"^[\w .$@()+{}-]{1,256}$")) return 13;
@@ -141,21 +141,24 @@ static class ServiceActions
         using var s = q.Get().Cast<ManagementObject>().FirstOrDefault();
         if (s == null) return 11;
         if (!Added(s["PathName"] as string, s["ServiceType"] as string)) return 10;
-        bool Call(string method, params object[] a) => Convert.ToUInt32(s.InvokeMethod(method, a)) == 0;
-        // Done only when Windows says it has really stopped.
-        bool Stop()
+        uint Call(string method, params object[] a) => Convert.ToUInt32(s.InvokeMethod(method, a));
+        // Only this service is ever stopped: when others that run need it, nothing happens. Done means that Windows says it has stopped.
+        int Stop()
         {
             using var c = new ServiceController(name);
-            if (c.Status == ServiceControllerStatus.Stopped) return true;
-            try { if (c.Status != ServiceControllerStatus.StopPending) c.Stop(); c.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20)); return true; }
-            catch (Exception e) when (e is InvalidOperationException || e is System.ServiceProcess.TimeoutException) { return false; }
+            if (c.Status == ServiceControllerStatus.Stopped) return 0;
+            if (c.DependentServices.Any(d => d.Status != ServiceControllerStatus.Stopped)) return 14;
+            var r = c.Status == ServiceControllerStatus.StopPending ? 0 : Call("StopService");
+            if (r != 0) return r == 3 ? 14 : 12;
+            try { c.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20)); return 0; }
+            catch (System.ServiceProcess.TimeoutException) { return 12; }
         }
         switch (what)
         {
-            case "stop": return Stop() ? 0 : 12;
-            case "disable": return Call("ChangeStartMode", "Disabled") ? 0 : 12;
-            case "enable": return Call("ChangeStartMode", "Manual") ? 0 : 12;
-            case "delete": return Stop() && Call("Delete") ? 0 : 12;
+            case "stop": return Stop();
+            case "disable": return Call("ChangeStartMode", "Disabled") == 0 ? 0 : 12;
+            case "enable": return Call("ChangeStartMode", "Manual") == 0 ? 0 : 12;
+            case "delete": var stopped = Stop(); return stopped != 0 ? stopped : Call("Delete") == 0 ? 0 : 12;
             default: return 13;
         }
     }

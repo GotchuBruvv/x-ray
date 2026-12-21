@@ -31,8 +31,8 @@ interface Bridge {
   buildLast(folder: string): Promise<{ plan: import("@xray/engine").BuildPlan; progress: import("@xray/engine").Progress } | null>;
   /** earlier work of any AI app in a folder */
   sessions(folder: string): Promise<import("@xray/engine").EarlierSession[]>;
-  /** answers a finished plan: null means go. "typed": the lead is asking something else, so the person has to press Enter. */
-  buildAnswer(id: string, text: string | null): Promise<"sent" | "typed">;
+  /** Types the answer to a finished plan into the terminal: null means go. The person presses Enter. */
+  buildAnswer(id: string, text: string | null): Promise<void>;
   buildHandOver(id: string, agent: import("@xray/engine").Builder): Promise<string | null>;
   buildModels(agent: string): Promise<{ id: string; name: string }[]>;
   buildPreview(plan: import("@xray/engine").BuildPlan): Promise<string>;
@@ -62,7 +62,7 @@ interface Bridge {
   pcInstalled(path: string): Promise<import("@xray/engine").Installed | null>;
   pcApps(): Promise<import("@xray/engine").Installed[]>;
   pcUninstall(id: string): Promise<"ok" | "unknown" | "cancelled" | "failed">;
-  pcService(what: "stop" | "disable" | "enable" | "delete", name: string): Promise<"ok" | "refused" | "gone" | "denied" | "cancelled" | "failed">;
+  pcService(what: "stop" | "disable" | "enable" | "delete", name: string): Promise<"ok" | "refused" | "gone" | "denied" | "needed" | "cancelled" | "failed">;
   runningAgents(): Promise<import("@xray/engine").RunningAgent[]>;
   programIcon(name: string): Promise<string | null>;
   pcView(): Promise<import("@xray/engine").PcView>;

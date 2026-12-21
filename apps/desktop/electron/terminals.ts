@@ -5,13 +5,11 @@ import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:pat
 import type { IPty } from "node-pty";
 import { watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
 
-export interface TermInfo { id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** nobody has any limit left: when it goes on, 0 when not known */ waitUntil: number | null }
+export interface TermInfo { id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null }
 interface Term extends TermInfo { pty: IPty; text: string; end: number; pending: string; timer?: ReturnType<typeof setTimeout>; unwatch?: () => void }
 
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
 export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )?(reached|hit|exceeded)|(hit|reached) (your|the) [\w -]{0,24}limit|quota (exceeded|exhausted)|out of (usage|quota|credits)/i;
-/** An app that waits for a yes or no in the terminal. X-RAY never presses Enter then: only the person may answer. */
-export const ASKING = /(do you want to|would you like to|allow (this|command|access)|requires? (approval|permission)|do you trust|trust (this|the|and) (folder|files|contents|continue)|enter (confirm|continue)|❯\s*1\.|›\s*1\.|\(y\/n\)|\[y\/n\]|press enter to (confirm|continue)|yes, (proceed|and don|allow))/i;
 export const plainText = (s: string) => s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g, " ").replace(/\s+/g, " ");
 
 const KEEP = 400_000; // characters kept per terminal, so it can be shown again after switching pages
@@ -94,16 +92,6 @@ export class Terminals {
     const t = this.all.get(id), text = message.replace(/[\0-\x1f\x7f-\x9f]+/g, " ").trim();
     if (!t || !t.agent || t.exit !== null || !text) throw new Error("That build has ended.");
     t.pty.write(`\x1b[200~${text} \x1b[201~`);
-  }
-  /** Sends a message the person chose with a button. When the app is asking something, it is only typed, and "typed" comes back. */
-  async say(id: string, message: string): Promise<"sent" | "typed"> {
-    this.tell(id, message);
-    await new Promise((r) => setTimeout(r, 500));
-    const t = this.all.get(id);
-    if (!t || t.exit !== null) throw new Error("That build has ended.");
-    if (ASKING.test(plainText(t.text.slice(-2500)))) return "typed";
-    t.pty.write("\r");
-    return "sent";
   }
   /** Changes what X-RAY remembers about a build. */
   set(id: string, x: { plan?: BuildPlan; waitUntil?: number | null }) { const t = this.all.get(id); if (!t) return; if (x.waitUntil !== undefined && x.waitUntil === t.waitUntil && !x.plan) return; Object.assign(t, x); this.changed(); }

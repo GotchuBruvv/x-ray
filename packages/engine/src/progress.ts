@@ -1,4 +1,4 @@
-import { closeSync, constants, rmSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, rmSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
@@ -8,7 +8,7 @@ export type ItemState = (typeof STATES)[number];
 export interface Item { id: string; text: string; state: ItemState; who: string; note: string }
 export interface Progress { now: string; /** "plan": the lead has a plan and waits for the person */ ask: "plan" | ""; /** what the next lead has to know */ notes: string; goals: Item[]; tasks: Item[]; at: number }
 
-const DIR = ".xray", FILE = "progress.json", MAX = 256 * 1024;
+const DIR = ".xray", FILE = "progress.json", MAX = 1024 * 1024;
 export const progressPath = (folder: string) => join(folder, DIR, FILE);
 const line = (x: unknown, max: number) => typeof x === "string" ? x.replace(/[\0-\x1f\x7f]+/g, " ").trim().slice(0, max) : "";
 
@@ -46,7 +46,8 @@ export function startProgress(folder: string, goals: string[], tasks: string[] =
   if (lstatSync(dir).isSymbolicLink()) throw new Error("The .xray folder in this project is a link. Remove it first.");
   place(dir, ".gitignore", "*\n");
   if (plan) place(dir, "build.json", JSON.stringify(plan, null, 2));
-  if (!resume) rmSync(join(dir, "last-terminal.txt"), { force: true }); // from another build
+  if (!resume) for (const old of ["last-terminal.txt", "earlier.md"]) rmSync(join(dir, old), { force: true }); // from another build
+  else if (existsSync(progressPath(folder)) && !readProgress(folder)) renameSync(progressPath(folder), join(dir, "progress-unreadable.json")); // kept for whoever wants to look
   const before = resume ? readProgress(folder) : null;
   const save = (p: Progress) => place(dir, FILE, JSON.stringify({ now: p.now, ask: "", notes: p.notes, goals: p.goals, tasks: p.tasks }, null, 2));
   if (before) {

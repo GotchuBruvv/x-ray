@@ -49,9 +49,11 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
   const account = (a: Builder) => found?.find((x) => x.id === a);
   const missing = (a: Builder) => !!found && (!account(a)?.found || account(a)?.signedIn === false);
   const about = (a: Builder) => { const x = account(a); return !x ? "" : !x.found ? "Not installed" : x.signedIn === false ? "Not signed in" : x.plan || (x.signedIn ? "Signed in" : "Installed"); };
-  useEffect(() => { setLast(null); if (folder) void api.buildLast(folder).then(setLast).catch(() => {}); }, [folder]);
+  useEffect(() => { let on = true; setLast(null); if (folder) void api.buildLast(folder).then((l) => { if (on) setLast(l); }).catch(() => {}); return () => { on = false; }; }, [folder]);
  const [earlier, setEarlier] = useState<EarlierSession[]>([]);
   useEffect(() => { let on = true; setEarlier([]); if (folder) void api.sessions(folder).then((l) => { if (on) setEarlier(l); }).catch(() => {}); return () => { on = false; }; }, [folder]);
+  /** Another project: nothing that belongs to the old one comes along. */
+  const move = (to: string) => { if (to !== folder) change({ folder: to, sessions: [], ...(p.resume ? { resume: false, goal: "", goals: [], tasks: [] } : {}) }); };
   const goal = p.goal.trim() || (p.sessions.length ? CARRY_ON : "");
   const left = last ? [...last.progress.goals, ...last.progress.tasks].filter((x) => x.state !== "done").length : 0;
   const change = (x: Partial<BuildPlan>) => { setP({ ...p, ...x }); setPreview(""); };
@@ -80,8 +82,8 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
       {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { const { lead, workers } = p; setP({ ...last!.plan, lead, workers, folder }); }}>Continue it</button></div></div>}
       {p.resume && <div className="callout"><b>Continuing the last build.</b> It keeps the goals and tasks that are already there. Choose who carries on below.<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => setP({ ...p, resume: false, goal: "", goals: [], tasks: [] })}>Start something new instead</button></div></div>}
       <label className="field"><span>Where?</span>
-        <div className="actions">{roots.length > 0 && <select className="btn small grow" value={folder} onChange={(e) => change({ folder: e.target.value, sessions: [] })}>{roots.map((r) => <option key={r} value={r}>{r}</option>)}</select>}
-          <button className="btn small" onClick={async () => { const r = await api.pickRoot(); if (!r || !app) return; if (!roots.includes(r)) await api.saveSetup({ ...app.settings, roots: [...roots, r] }).catch((e) => say(String(e))); change({ folder: r, sessions: [] }); }}>Open a project</button></div>
+        <div className="actions">{roots.length > 0 && <select className="btn small grow" value={folder} onChange={(e) => move(e.target.value)}>{roots.map((r) => <option key={r} value={r}>{r}</option>)}</select>}
+          <button className="btn small" onClick={async () => { const r = await api.pickRoot(); if (!r || !app) return; if (!roots.includes(r)) await api.saveSetup({ ...app.settings, roots: [...roots, r] }).catch((e) => say(String(e))); move(r); }}>Open a project</button></div>
       </label>
       {!p.resume && <Sessions list={earlier} chosen={p.sessions} onChange={(sessions) => change({ sessions })} />}
       <label className="field"><span>{p.sessions.length ? <>What next? <span className="muted">(optional)</span></> : "What should it build?"}</span><textarea rows={5} value={p.goal} onChange={(e) => change({ goal: e.target.value })} placeholder={p.sessions.length ? "Leave this empty to finish what those sessions began, or say what should be different." : "Describe the result you want, and anything it must not touch."} /></label>
@@ -173,11 +175,12 @@ function Term({ info, say, onOpen, onClose }: { onOpen: (id: string) => void; in
       {builds && <section className="plan-pane" aria-label="Progress">
         <div className="plan-now"><b>{share}%</b><div><div className="bar" role="img" aria-label={`${share}% done`}><i style={{ width: `${share}%` }} /></div><p aria-live="polite">{!on ? (share === 100 ? "Finished" : "It ended before everything was done") : p?.now === "Starting" ? "Starting. If it asks something below, such as whether you trust this folder, answer it there." : p?.now || "Reading the project"}</p></div></div>
         {info.plan && <LimitBars small agents={[...new Set([info.plan.lead.agent, ...info.plan.workers.map((w) => w.agent)])]} />}
-        {info.waitUntil !== null && <div className="callout"><b>Every limit is used up.</b> {info.waitUntil ? `The first one starts again at ${clock(info.waitUntil)}, and X-RAY then goes on by itself. Keep it open.` : "X-RAY goes on by itself when one of them has room again. Keep it open."}</div>}
-        {waits && <Answer id={info.id} say={say} typed={() => { say("The lead is asking something in the terminal. Answer that first, then press Enter to send your message."); term.current?.focus(); }} />}
+        {info.waitUntil === -1 && <div className="callout warn"><b>Nobody could take over.</b> X-RAY tries again every few minutes. You can also continue it yourself below.</div>}
+        {info.waitUntil !== null && info.waitUntil >= 0 && <div className="callout"><b>Every limit is used up.</b> {info.waitUntil ? `The first one starts again at ${clock(info.waitUntil)}, and X-RAY then goes on by itself. Keep it open.` : "X-RAY goes on by itself when one of them has room again. Keep it open."}</div>}
+        {waits && <Answer id={info.id} say={say} typed={() => { say("It is typed in the terminal below. Press Enter there to send it."); term.current?.focus(); }} />}
         <div className="seg" role="tablist" aria-label="Plan">{([["goals", `Goals ${done(goals)}/${goals.length}`], ["tasks", `Tasks ${done(tasks)}/${tasks.length}`]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={list === k} aria-pressed={list === k} onClick={() => setList(k)}>{l}</button>)}</div>
         <Items key={list} kind={list === "goals" ? "goal" : "task"} items={list === "goals" ? goals : tasks} asked={info.asked.filter((a) => a.note === (list === "goals" ? "goal" : "task"))} on={on} id={info.id} say={say} typed={() => { say("It is typed in the terminal below. Press Enter there to send it."); term.current?.focus(); }} />
-        {(info.spent || !on) && info.waitUntil === null && share < 100 && <div className="callout">{info.spent ? <><b>{info.title} seems to have used up its limit.</b> </> : null}Another AI can carry on with what is left.</div>}
+        {(info.spent || !on) && (info.waitUntil ?? -1) < 0 && share < 100 && <div className="callout">{info.spent ? <><b>{info.title} seems to have used up its limit.</b> </> : null}Another AI can carry on with what is left.</div>}
         {share < 100 && info.plan && <div className="actions"><span className="muted">{on ? "Hand over to" : "Continue with"}</span><select className="btn small" aria-label="Who carries on" value={next} onChange={(e) => setNext(e.target.value as Builder)}>{AGENTS.filter(([a]) => !on || a !== info.agent).map(([a, l]) => <option key={a} value={a}>{l}</option>)}</select><button className={"btn small" + (info.spent || !on ? " primary" : "")} disabled={moving} onClick={() => void handOver()}>{moving ? "Changing over…" : on ? "Hand over" : "Continue"}</button></div>}
       </section>}
       <div className="term-box" ref={box} onKeyDown={(e) => e.stopPropagation()} />
@@ -210,9 +213,9 @@ function Sessions({ list, chosen, onChange }: { list: EarlierSession[]; chosen: 
 /** The lead has made its plan and waits. Nothing is changed until the person says go. */
 function Answer({ id, say, typed }: { id: string; say: (m: string) => void; typed: () => void }) {
   const [text, setText] = useState(""), [busy, setBusy] = useState(false);
-  const send = async (t: string | null) => { setBusy(true); try { if (await api.buildAnswer(id, t) === "typed") typed(); else { setText(""); say(t === null ? "It starts now." : "Sent. It shows you the new plan when it is ready."); } } catch (e) { say(String((e as Error).message).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "")); } finally { setBusy(false); } };
+  const send = async (t: string | null) => { setBusy(true); try { await api.buildAnswer(id, t); setText(""); typed(); } catch (e) { say(String((e as Error).message).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "")); } finally { setBusy(false); } };
   return (
-    <div className="callout answer" role="group" aria-label="The plan is ready"><b>The plan is ready. Is it right?</b><p>Look at the goals and tasks below. Nothing has been changed yet.</p>
+    <div className="callout answer" role="group" aria-label="The plan is ready"><b>The plan is ready. Is it right?</b><p>Look at the goals and tasks below. Your answer is typed in the terminal, and you send it with Enter.</p>
       <form className="add" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void send(text.trim()); }}><input aria-label="What should be different" value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} placeholder="Add something, or say what should be different" /><button className="btn small" disabled={busy || !text.trim()}>Change it</button></form>
       <div className="actions"><button className="btn small primary" disabled={busy} onClick={() => void send(null)}>Start with this plan</button></div>
     </div>
