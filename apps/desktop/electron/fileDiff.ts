@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { open } from "node:fs/promises";
 import { realpathSync, statSync } from "node:fs";
-import { extname, relative } from "node:path";
+import { extname, isAbsolute, relative } from "node:path";
 import { promisify } from "node:util";
 import { isSensitivePath } from "@xray/schema";
 import { parseDiff } from "../src/lib/diff.ts";
@@ -20,13 +20,16 @@ export function checkFile(path: string) {
   return stat;
 }
 
+const samePath = (a: string, b: string) => process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+
 export async function readDiff(root: string, path: string) {
   const rel = relative(root, path);
+  if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new Error("Unavailable file");
   const before = checkFile(path);
   const git = async (...args: string[]) => {
-    const { stdout } = await execute("git", ["-c", "core.fsmonitor=false", "-C", root, "--literal-pathspecs", ...args, "--", rel], {
+    const { stdout } = await execute("git", ["-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-C", root, "--literal-pathspecs", ...args, "--", rel], {
       windowsHide: true, timeout: 5000, maxBuffer: 4 * 1024 * 1024,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", GIT_PAGER: "cat" },
     });
     return stdout;
   };
@@ -39,7 +42,7 @@ export async function readDiff(root: string, path: string) {
   const file = await open(path, "r");
   try {
     const stat = await file.stat();
-    if (stat.dev !== before.dev || stat.ino !== before.ino || realpathSync.native(path) !== path) throw new Error("File changed");
+    if (!stat.isFile() || stat.dev !== before.dev || stat.ino !== before.ino || !samePath(realpathSync.native(path), path)) throw new Error("File changed");
     const buffer = Buffer.alloc(MAX_BYTES + 1);
     let length = 0;
     while (length <= MAX_BYTES) {

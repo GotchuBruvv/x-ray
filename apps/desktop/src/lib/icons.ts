@@ -11,7 +11,18 @@ for (const [path, svg] of Object.entries(raw)) {
 }
 
 const listeners = new Set<() => void>();
+const keyListeners = new Map<string, Set<() => void>>();
 export const onIconsChanged = (fn: () => void) => { listeners.add(fn); return () => void listeners.delete(fn); };
+/** Subscribe only to a specific icon key (used by DOM <Icon> so unrelated icon loads do not redraw every tile). */
+export function onIconChanged(key: string, fn: () => void): () => void {
+  let set = keyListeners.get(key);
+  if (!set) { set = new Set(); keyListeners.set(key, set); }
+  set.add(fn);
+  return () => {
+    set!.delete(fn);
+    if (set!.size === 0) keyListeners.delete(key);
+  };
+}
 
 const asked = new Set<string>();
 /** URL for an icon key. "win/*" falls back to a generic app icon until (and unless) Windows returns the program's own icon. */
@@ -22,7 +33,19 @@ export function iconUrl(key: string | null): string | null {
   if (!key.startsWith("win/")) return null;
   if (!asked.has(key)) {
     asked.add(key);
-    void api.programIcon(key.slice(4)).then((u) => { if (u) { urls.set(key, u); listeners.forEach((f) => f()); } }).catch(() => {});
+    void api.programIcon(key.slice(4)).then((u) => {
+      if (u) {
+        urls.set(key, u);
+        listeners.forEach((f) => f());
+        const kset = keyListeners.get(key);
+        if (kset) {
+          keyListeners.delete(key);
+          kset.forEach((f) => f());
+        }
+      } else {
+        keyListeners.delete(key);
+      }
+    }).catch(() => { keyListeners.delete(key); });
   }
   return urls.get("glyph/app-window") ?? null;
 }

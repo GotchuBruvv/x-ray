@@ -10,6 +10,7 @@ export function DiffButton({ path }: { path: string }) {
 
   useEffect(() => {
     let active = true;
+    setAllowed(false);
     api.canFileDiff(path).then(ok => { if (active) setAllowed(ok); }).catch(() => {});
     return () => { active = false; };
   }, [path]);
@@ -17,7 +18,8 @@ export function DiffButton({ path }: { path: string }) {
   if (!allowed) return null;
   const show = async () => {
     const id = ++request.current;
-    dialog.current?.showModal();
+    setDiff(undefined);
+    if (!dialog.current?.open) dialog.current?.showModal();
     const result = await api.fileDiff(path).catch(() => null);
     if (id === request.current) setDiff(result);
   };

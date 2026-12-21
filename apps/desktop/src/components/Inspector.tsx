@@ -181,7 +181,7 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
           {n.type === "file" && rec && (rec.isDemo
             ? <button className="btn small diff-open" disabled title="Demo data has no working tree">View diff…</button>
             : !n.id.startsWith("file:import:") && evs.some(e => e.evidence.classification !== "fixture" && !e.source_event_id?.startsWith("import:")) &&
-              <DiffButton key={rec.id + n.id} path={n.id.slice(5)} />)}
+              <DiffButton key={`${rec.id}:${n.id}`} path={n.id.slice(5)} />)}
         </div>
         {(n.type === "host" || n.type === "web") && (
           <div className="insp-sec">

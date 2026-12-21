@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Lane } from "@xray/graph";
 import { agentColor, withAlpha } from "../lib/colors";
-import { iconBitmap } from "../lib/icons";
+import { iconBitmap, onIconsChanged } from "../lib/icons";
 import { scrubTimeFromX, segmentTolerance } from "../lib/playback";
 
 export const SPEEDS = [1, 2, 3, 4, 5, 10, 20];
@@ -39,6 +39,19 @@ export function Timeline(p: Props) {
   const height = TOP + Math.max(1, p.lanes.length) * LANE_H + 8;
   const pr = useRef(p);
   pr.current = p;
+  const [drawTick, setDrawTick] = useState(0);
+
+  useEffect(() => onIconsChanged(() => setDrawTick((t) => t + 1)), []);
+
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const ro = new ResizeObserver(() => setDrawTick((t) => t + 1));
+    ro.observe(c);
+    const mo = new MutationObserver(() => setDrawTick((t) => t + 1));
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-contrast"] });
+    return () => { ro.disconnect(); mo.disconnect(); };
+  }, []);
 
   useEffect(() => {
     const c = ref.current;
@@ -48,6 +61,16 @@ export function Timeline(p: Props) {
     const dpr = window.devicePixelRatio || 1;
     const { width } = c.getBoundingClientRect();
     if (width <= 0 || height <= 0) return;
+    const light = document.documentElement.dataset.theme === "light";
+    const highContrast = document.documentElement.dataset.contrast === "high";
+    const tickLine = light ? (highContrast ? "rgba(10,14,30,0.22)" : "rgba(10,14,30,0.08)") : (highContrast ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.05)");
+    const tickText = light ? (highContrast ? "#11141B" : "#646B7D") : (highContrast ? "#C9CDD8" : "#5B6173");
+    const laneStripe = light ? "rgba(10,14,30,0.025)" : "rgba(255,255,255,0.012)";
+    const laneText = light ? "#11141B" : "#D5D9E3";
+    const rail = light ? (highContrast ? "rgba(10,14,30,0.28)" : "rgba(10,14,30,0.10)") : (highContrast ? "rgba(255,255,255,0.24)" : "rgba(255,255,255,0.06)");
+    const ghost = light ? "rgba(10,14,30,0.10)" : "rgba(255,255,255,0.06)";
+    const liveHead = light ? "#0AA86A" : "#3DFFA8";
+    const head = light ? "#11141B" : "#FFFFFF";
     c.width = Math.round(width * dpr); c.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
@@ -60,8 +83,8 @@ export function Timeline(p: Props) {
     const step = [1e3, 5e3, 1e4, 3e4, 6e4, 3e5, 6e5, 1.8e6, 3.6e6, 2.16e7].find((s) => span / s < 10) ?? 8.64e7;
     for (let t = Math.ceil(start / step) * step; t <= end; t += step) {
       const x = X(t);
-      ctx.fillStyle = "rgba(255,255,255,0.05)"; ctx.fillRect(x, TOP - 4, 1, height);
-      ctx.fillStyle = "#5B6173"; ctx.fillText(new Date(t).toLocaleTimeString([], { hour12: false }), x + 3, 11);
+      ctx.fillStyle = tickLine; ctx.fillRect(x, TOP - 4, 1, height);
+      ctx.fillStyle = tickText; ctx.fillText(new Date(t).toLocaleTimeString([], { hour12: false }), x + 3, 11);
     }
     // gaps
     for (const g of gaps) {
@@ -72,19 +95,23 @@ export function Timeline(p: Props) {
     lanes.forEach((l, i) => {
       const y = TOP + i * LANE_H;
       const base = l.id === "__gaps" ? "#FFC857" : agentColor(l.id, l.provider);
-      ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.012)" : "transparent";
+      ctx.fillStyle = i % 2 ? laneStripe : "transparent";
       ctx.fillRect(0, y, width, LANE_H);
       ctx.fillStyle = base; ctx.beginPath(); ctx.roundRect(5, y + 5, 3, LANE_H - 10, 1.5); ctx.fill();
-      const logo = l.provider ? iconBitmap(`brand/${l.provider}`) : undefined;
-      if (logo) { ctx.imageSmoothingQuality = "high"; ctx.drawImage(logo, 12, y + 5, 12, 12); }
-      ctx.font = "550 11.5px Inter, Segoe UI, sans-serif"; ctx.fillStyle = "#D5D9E3";
+      const logo = l.provider && l.provider !== "unknown" ? iconBitmap(`brand/${l.provider}`) : undefined;
+      if (logo) {
+        if (light) { ctx.fillStyle = "#0D0F14"; ctx.beginPath(); ctx.roundRect(10.5, y + 3.5, 15, 15, 3); ctx.fill(); }
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(logo, 12, y + 5, 12, 12);
+      }
+      ctx.font = "550 11.5px Inter, Segoe UI, sans-serif"; ctx.fillStyle = laneText;
       const label = l.label.length > 22 ? l.label.slice(0, 21) + "…" : l.label;
       ctx.fillText(label, 28, y + 15);
-      ctx.fillStyle = "rgba(255,255,255,0.06)"; ctx.fillRect(LABEL_W, y + LANE_H / 2, W, 1);
+      ctx.fillStyle = rail; ctx.fillRect(LABEL_W, y + LANE_H / 2, W, 1);
       for (const s of l.segments) {
         if (s.start > playhead && !p.live) {
           // future (not yet replayed): ghosted
-          ctx.fillStyle = "rgba(255,255,255,0.06)";
+          ctx.fillStyle = ghost;
         } else ctx.fillStyle = KIND_COLOR(s.kind, s.status, base);
         const x = X(s.start), w = Math.max(2, X(s.end) - x);
         ctx.beginPath(); ctx.roundRect(x, y + 5, w, LANE_H - 10, 2); ctx.fill();
@@ -92,10 +119,10 @@ export function Timeline(p: Props) {
     });
     // playhead
     const px = X(playhead);
-    ctx.fillStyle = p.live ? "#3DFFA8" : "#FFFFFF";
+    ctx.fillStyle = p.live ? liveHead : head;
     ctx.fillRect(px - 0.75, TOP - 6, 1.5, height);
     ctx.beginPath(); ctx.moveTo(px - 5, TOP - 10); ctx.lineTo(px + 5, TOP - 10); ctx.lineTo(px, TOP - 4); ctx.closePath(); ctx.fill();
-  }, [p, height]);
+  }, [p, height, drawTick]);
 
   const toTime = (clientX: number) => {
     const c = ref.current;
