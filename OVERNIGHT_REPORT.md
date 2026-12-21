@@ -86,8 +86,11 @@ cd apps/mobile; npx expo start                         # mobile companion
    gh auth refresh -h github.com -s workflow
    git -C D:\GotchuBruvv push -u origin main --tags
    ```
-2. Optional: `git config core.hooksPath .githooks` to enable the secret-scan pre-commit hook.
-3. Optional: run `scripts/live-demo.ps1` yourself to watch three agents live.
+2. Optional: publish the installer as a pre-release (after step 1):
+   ```n   pnpm --filter @xray/desktop dist
+   gh release create v0.1.0-alpha.3 apps/desktop/release/X-RAY-0.1.0-alpha.3-win-x64.exe apps/desktop/release/X-RAY-0.1.0-alpha.3-win-x64.zip --prerelease --title "X-RAY 0.1.0-alpha.3" --notes-file CHANGELOG.md
+   ```n3. Optional: `git config core.hooksPath .githooks` to enable the secret-scan pre-commit hook.
+4. Optional: run `scripts/live-demo.ps1` yourself to watch three agents live.
 
 ## Next actions
 See [ROADMAP.md](ROADMAP.md): elevated ETW verification, session↔process linking, symmetric correlation, signed installer, device testing for mobile, Monaco diff, browser extension, local MCP/SDK, more adapters, cross-platform collectors.
