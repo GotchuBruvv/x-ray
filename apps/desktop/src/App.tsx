@@ -362,7 +362,8 @@ export default function App() {
   };
   const liveBuild = terms.some((t) => t.exit === null);
   const sideW = embedded ? 0 : railCollapsed ? 60 : 208;
-  const maxRight = Math.max(260, winW - sideW - 320);
+  // Build may take nearly the whole window; a strip of the map stays, with the handle to drag it back.
+  const maxRight = Math.max(260, winW - sideW - (side === "build" ? 72 : 320));
   const rightW = !PANEL.has(tab) ? 0 : Math.min(maxRight, side === "build" ? layout.buildWidth : layout.inspectorWidth);
   const mainStyle = embedded
     ? { gridTemplateColumns: isStacked ? "minmax(0, 1fr)" : `minmax(0, 1fr) ${rightW}px` }
@@ -535,7 +536,7 @@ export default function App() {
                 label={side === "build" ? "Build panel width" : "Details panel width"}
                 value={rightW}
                 min={side === "build" ? Math.min(360, maxRight) : Math.min(260, maxRight)}
-                max={side === "build" ? Math.min(920, maxRight) : Math.min(640, maxRight)}
+                max={side === "build" ? maxRight : Math.min(640, maxRight)}
                 invert
                 onChange={(w) => updateLayout(side === "build" ? { buildWidth: w } : { inspectorWidth: w })}
               />

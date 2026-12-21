@@ -75,7 +75,7 @@ export function loadLayout(): LayoutPrefs {
       mapDetail: raw.mapDetail === "detailed" || raw.mapDetail === "balanced" ? raw.mapDetail : "compact",
       defaultTab: typeof raw.defaultTab === "string" && PAGES.some(([p]) => p === raw.defaultTab) ? raw.defaultTab : "home",
       inspectorWidth: clamp(Number(raw.inspectorWidth ?? DEFAULT_LAYOUT.inspectorWidth), 260, 640),
-      buildWidth: clamp(Number(raw.buildWidth ?? DEFAULT_LAYOUT.buildWidth), 360, 920),
+      buildWidth: clamp(Number(raw.buildWidth ?? DEFAULT_LAYOUT.buildWidth), 360, 6000),
       timelineHeight: clamp(Number(raw.timelineHeight ?? DEFAULT_LAYOUT.timelineHeight), 92, 420),
       planHeightPct: clamp(Number(raw.planHeightPct ?? DEFAULT_LAYOUT.planHeightPct), 24, 76),
       homeWidgets: {
