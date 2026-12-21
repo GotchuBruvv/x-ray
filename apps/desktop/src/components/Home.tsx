@@ -250,7 +250,7 @@ export function Home({ app, saved, live, terms, widgets, order, onToggleWidget, 
 
       {!anyVisible && (
         <div className="callout home-empty-state" role="status">
-          All Home panels are hidden. Select <b>Customize</b> above to choose which panels to show.
+          There is nothing to show here. Select <b>Customize</b> above to choose which panels to show.
         </div>
       )}
 

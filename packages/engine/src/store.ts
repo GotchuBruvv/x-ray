@@ -59,7 +59,7 @@ export class EventStore {
   }
 
   startCapture(label: string, mode: string): string {
-    const id = `cap_${Date.now().toString(36)}`;
+    const id = `cap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     this.db.prepare("INSERT INTO captures (id, started_at, label, mode) VALUES (?,?,?,?)").run(id, new Date().toISOString(), label, mode);
     this.captureId = id;
     return id;
