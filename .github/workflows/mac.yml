@@ -35,6 +35,7 @@ jobs:
       - name: Open the finished app
         run: |
           codesign --verify --deep --strict apps/desktop/release/${{ matrix.app }}/X-RAY.app && echo "seal is intact"
+          size=$(du -m apps/desktop/release/${{ matrix.app }}/X-RAY.app/Contents/Resources/app.asar | cut -f1); echo "app.asar: $size MB"; [ "$size" -lt 80 ]
           mkdir -p shots
           node apps/desktop/scripts/check-packed.mjs apps/desktop/release/${{ matrix.app }}/X-RAY.app/Contents/MacOS/X-RAY shots
       - if: always()
