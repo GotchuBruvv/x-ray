@@ -14,7 +14,7 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3DFFA8?style=flat-square&labelColor=0D0F14">
   <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-7AA2FF?style=flat-square&labelColor=0D0F14">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F5A35C?style=flat-square&labelColor=0D0F14">
-  <img alt="Tests: 135 passing" src="https://img.shields.io/badge/tests-135%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
+  <img alt="Tests: 136 passing" src="https://img.shields.io/badge/tests-136%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-9B7BFF?style=flat-square&labelColor=0D0F14">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3DD6F5?style=flat-square&labelColor=0D0F14">
 </p>
@@ -282,7 +282,8 @@ Measured on an i7-13700HX (24 threads, 16 GB RAM) with Node 26. Full method in [
 | Burst 1,000 ev/s × 3 s | 0 dropped · p50 76 ms / p95 153 ms |
 | Reducer `applyEvent` | 2.7 µs / event |
 | `project()` at 400 visible nodes | p50 0.53 ms |
-| `Timeline.stateAt` at 50k events | p50 0.83 ms |
+| `Timeline.stateAt` at 50k events | p50 0.52 ms |
+| App frame time, 50k-event replay at 20× | median 6 ms, p95 11 ms |
 
 ## Built by three AI models
 

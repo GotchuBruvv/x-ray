@@ -53,11 +53,15 @@ export function Timeline(p: Props) {
     return () => { ro.disconnect(); mo.disconnect(); };
   }, []);
 
+  // Everything except the playhead is drawn once per change, as a "played" and a "not yet replayed" layer.
+  const layers = useRef<{ played: HTMLCanvasElement; future: HTMLCanvasElement } | null>(null);
+  const layerKey = useRef<unknown[]>([]);
+
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
+    const screen = c.getContext("2d");
+    if (!screen) return;
     const dpr = window.devicePixelRatio || 1;
     const { width } = c.getBoundingClientRect();
     if (width <= 0 || height <= 0) return;
@@ -71,13 +75,17 @@ export function Timeline(p: Props) {
     const ghost = light ? "rgba(10,14,30,0.10)" : "rgba(255,255,255,0.06)";
     const liveHead = light ? "#0AA86A" : "#3DFFA8";
     const head = light ? "#11141B" : "#FFFFFF";
-    c.width = Math.round(width * dpr); c.height = Math.round(height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
+    const pw = Math.round(width * dpr), ph = Math.round(height * dpr);
+    if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
     const { lanes, start, end, playhead, gaps } = p;
     const span = Math.max(1, end - start);
     const W = Math.max(1, width - LABEL_W - PAD_R);
     const X = (t: number) => LABEL_W + ((t - start) / span) * W;
+    const paint = (future: boolean) => {
+    const layer = document.createElement("canvas");
+    layer.width = pw; layer.height = ph;
+    const ctx = layer.getContext("2d")!;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // ticks
     ctx.font = "500 9.5px JetBrains Mono, Consolas, monospace";
     const step = [1e3, 5e3, 1e4, 3e4, 6e4, 3e5, 6e5, 1.8e6, 3.6e6, 2.16e7].find((s) => span / s < 10) ?? 8.64e7;
@@ -108,20 +116,32 @@ export function Timeline(p: Props) {
       const label = l.label.length > 22 ? l.label.slice(0, 21) + "…" : l.label;
       ctx.fillText(label, 28, y + 15);
       ctx.fillStyle = rail; ctx.fillRect(LABEL_W, y + LANE_H / 2, W, 1);
+      const drawn = new Set<string>();
       for (const s of l.segments) {
-        if (s.start > playhead && !p.live) {
-          // future (not yet replayed): ghosted
-          ctx.fillStyle = ghost;
-        } else ctx.fillStyle = KIND_COLOR(s.kind, s.status, base);
         const x = X(s.start), w = Math.max(2, X(s.end) - x);
+        const fill = future ? ghost : KIND_COLOR(s.kind, s.status, base);
+        // marks of one colour that land on the same half pixel look identical: draw one
+        const spot = `${Math.round(x * 2)}|${Math.round(w * 2)}|${fill}`;
+        if (drawn.has(spot)) continue;
+        drawn.add(spot);
+        ctx.fillStyle = fill;
         ctx.beginPath(); ctx.roundRect(x, y + 5, w, LANE_H - 10, 2); ctx.fill();
       }
     });
-    // playhead
+    return layer;
+    };
+    const key = [lanes, start, end, pw, ph, light, highContrast, drawTick, gaps.length];
+    if (!layers.current || key.some((v, i) => v !== layerKey.current[i])) { layers.current = { played: paint(false), future: paint(true) }; layerKey.current = key; }
     const px = X(playhead);
-    ctx.fillStyle = p.live ? liveHead : head;
-    ctx.fillRect(px - 0.75, TOP - 6, 1.5, height);
-    ctx.beginPath(); ctx.moveTo(px - 5, TOP - 10); ctx.lineTo(px + 5, TOP - 10); ctx.lineTo(px, TOP - 4); ctx.closePath(); ctx.fill();
+    const cut = p.live ? pw : Math.min(pw, Math.round((px + 1) * dpr));
+    screen.setTransform(1, 0, 0, 1, 0, 0);
+    screen.clearRect(0, 0, pw, ph);
+    if (cut > 0) screen.drawImage(layers.current.played, 0, 0, cut, ph, 0, 0, cut, ph);
+    if (cut < pw) screen.drawImage(layers.current.future, cut, 0, pw - cut, ph, cut, 0, pw - cut, ph);
+    screen.setTransform(dpr, 0, 0, dpr, 0, 0);
+    screen.fillStyle = p.live ? liveHead : head;
+    screen.fillRect(px - 0.75, TOP - 6, 1.5, height);
+    screen.beginPath(); screen.moveTo(px - 5, TOP - 10); screen.lineTo(px + 5, TOP - 10); screen.lineTo(px, TOP - 4); screen.closePath(); screen.fill();
   }, [p, height, drawTick]);
 
   const toTime = (clientX: number) => {

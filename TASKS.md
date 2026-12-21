@@ -35,3 +35,4 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 | T29 | Cross-model review round 2 | agy | done | docs/reviews/round2-review-antigravity.md |
 | T30 | Clean-clone check, known gaps, roadmap refresh | claude | done | tests/known-gaps.test.ts |
 | T31 | Saved appearance settings, light theme fixes | claude | done | tests/known-gaps.test.ts |
+| T32 | Smooth replay of 50k-event recordings | claude | done | docs/BENCHMARKS.md |

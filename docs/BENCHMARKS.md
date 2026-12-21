@@ -97,3 +97,16 @@ Graph built with 423 total nodes across 40 directories (`maxNodes: 400`, `collap
 ## Update 2026-12-21 (incremental out-of-order rebuild)
 
 After `Timeline.add` was changed to rebuild only from the last checkpoint before the earliest newly inserted event (instead of from scratch), the same `node scripts/bench.mjs --json` run on the same machine measured: **Timeline load (50k events) 1,835 ms** (was 7,790 ms on main immediately before), `stateAt` p50 0.52 ms / p95 1.29 ms, reducer 2.41 µs/event.
+
+## App frame times, 2026-12-21
+
+Measured in the real desktop window (1560×960, about 165 Hz display) over 3 seconds per row, with a synthetic recording of 50,112 events. Median / 95th percentile time between frames:
+
+| View | Before | After |
+|---|---|---|
+| Replay at 20× | 72 / 161 ms | 6 / 11 ms |
+| Replay at 1× | 67 / 128 ms | 6 / 6 ms |
+| Files, while replaying | 22 / 22 ms | 6 / 6 ms |
+| Network & tools, while replaying | 17 / 23 ms | 6 / 6 ms |
+
+The app no longer rescans every event or redraws the whole timeline on each frame. This recording repeats the same 47 graph nodes, so it tests event volume, not a graph with many different nodes. To repeat: `XRAY_AUTO="...;play:20;perf:label"` in a development build.

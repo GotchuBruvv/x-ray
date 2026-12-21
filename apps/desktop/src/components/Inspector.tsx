@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { api } from "../lib/api";
 import { Icon, ProviderIcon } from "./Icon";
 import { nodeIcon } from "../lib/iconKey";
@@ -65,7 +66,7 @@ interface Props {
 }
 
 export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) {
-  const upTo = (rec?.tl.events ?? []).filter((e) => ts(e) <= playhead);
+  const upTo = rec?.tl.upTo(playhead) ?? [];
   const pickEvent = (id: string) => setSel({ kind: "event", id });
 
   if (sel?.kind === "event") {
@@ -323,9 +324,13 @@ function describe(e: XEvent): string {
 
 function Overview({ state, events, setSel }: { state: GraphState; events: XEvent[]; setSel: (s: Selection) => void }) {
   const agents = [...state.nodes.values()].filter((n) => n.type === "agent");
-  const cls = new Map<string, number>();
-  for (const e of events) cls.set(e.evidence.classification, (cls.get(e.evidence.classification) ?? 0) + 1);
-  const latest = events.filter((e) => e.kind !== "resource.sample").slice(-14);
+  const cls = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const e of events) counts.set(e.evidence.classification, (counts.get(e.evidence.classification) ?? 0) + 1);
+    return counts;
+  }, [events]);
+  const latest: XEvent[] = [];
+  for (let i = events.length - 1; i >= 0 && latest.length < 14; i--) if (events[i].kind !== "resource.sample") latest.unshift(events[i]);
   return (
     <div>
       <div className="insp-head">

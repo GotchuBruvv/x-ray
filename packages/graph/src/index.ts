@@ -575,15 +575,28 @@ export class Timeline {
   get start(): number { return this.events.length ? ts(this.events[0]) : 0; }
   get end(): number { return this.events.length ? ts(this.events[this.events.length - 1]) : 0; }
 
-  /** Graph as recorded up to and including time t (deterministic). */
-  stateAt(t: number): GraphState {
-    if (t >= this.end) return this.live;
-    // find last event index with ts <= t
+  /** Index of the last event at or before t, or -1. */
+  indexAt(t: number): number {
     let lo = 0, hi = this.events.length - 1, idx = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
       if (ts(this.events[mid]) <= t) { idx = mid; lo = mid + 1; } else hi = mid - 1;
     }
+    return idx;
+  }
+
+  private prefix: { count: number; total: number; events: XEvent[] } | null = null;
+  /** Events at or before t. Returns the same array until the answer changes, so views can skip needless work. */
+  upTo(t: number): XEvent[] {
+    const count = this.indexAt(t) + 1;
+    if (this.prefix?.count !== count || this.prefix.total !== this.events.length) this.prefix = { count, total: this.events.length, events: this.events.slice(0, count) };
+    return this.prefix.events;
+  }
+
+  /** Graph as recorded up to and including time t (deterministic). */
+  stateAt(t: number): GraphState {
+    if (t >= this.end) return this.live;
+    const idx = this.indexAt(t);
     let base: GraphState = emptyState();
     let from = 0;
     for (let c = this.checkpoints.length - 1; c >= 0; c--) {

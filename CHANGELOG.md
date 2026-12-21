@@ -4,6 +4,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 ### Changed
+- Replaying very large recordings is smooth: a 50,000-event replay went from about 14 frames per second to the display's full rate.
 - The product is named **X-RAY** everywhere, with no byline. The repository is `x-ray`.
 ### Added
 - **Web references.** X-RAY shows what an agent searched for, which pages came back, which ones it opened and what it asked them, with titles and short descriptions. Zoom into the graph, select a page, or open Network & tools. Works with Claude Code and Codex, and picks up pages requested with `curl` and similar commands (marked probable).

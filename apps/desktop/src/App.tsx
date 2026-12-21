@@ -199,8 +199,8 @@ export default function App() {
   }, [fp.state, fp.state.eventCount, frec.id, captures, split, capturing]);
 
   const agents = [...fp.state.nodes.values()].filter((n) => n.type === "agent" || n.type === "unattributed").sort((a, b) => (a.type === "unattributed" ? 1 : b.type === "unattributed" ? -1 : a.label.localeCompare(b.label)));
-  const projects = new Set(frec.tl.events.map((e) => e.project_id).filter(Boolean) as string[]);
-  const eventsUpTo = useMemo(() => frec.tl.events.filter((e) => ts(e) <= fp.playhead), [frec.version, fp.playhead, frec.id]);
+  const projects = useMemo(() => new Set(frec.tl.events.map((e) => e.project_id).filter(Boolean) as string[]), [frec.version, frec.id]);
+  const eventsUpTo = frec.tl.upTo(fp.playhead);
 
   const onTheme = (k: string, v: string) => {
     saveAppearance(k, v, document.documentElement.dataset, localStorage);

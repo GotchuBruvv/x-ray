@@ -1,5 +1,6 @@
 import { restoreAppearance, saveAppearance } from "../apps/desktop/src/lib/appearance";
 import { describe, expect, it } from "vitest";
+import { reduce, Timeline, ts } from "@xray/graph";
 import { exportJson, generateFixture, hookCommand } from "@xray/engine";
 import { agentColor, PROVIDER_COLOR } from "../apps/desktop/src/lib/colors";
 
@@ -32,4 +33,17 @@ it("hookCommand refuses paths that could break out of the quotes", () => {
 it("public-demo exports hide web searches, page titles and questions", () => {
   const text = exportJson(generateFixture(), { publicDemo: true });
   for (const secret of ["jwtVerify", "npmjs.com", "clock difference", "panva"]) expect(text).not.toContain(secret);
+});
+
+it("Timeline.upTo matches a plain filter, reuses its answer, and notices late events", () => {
+  const all = generateFixture().sort((a, b) => ts(a) - ts(b));
+  const tl = new Timeline(50);
+  tl.add(all.filter((_, i) => i !== 40));
+  for (const t of [0, tl.start - 1, tl.start, ts(all[90]), ts(all[90]) + 0.5, tl.end, Infinity]) expect(tl.upTo(t)).toEqual(tl.events.filter((e) => ts(e) <= t));
+  const mid = ts(all[90]);
+  expect(tl.upTo(mid)).toBe(tl.upTo(mid));
+  const before = tl.upTo(mid).length;
+  tl.add([all[40]]);
+  expect(tl.upTo(mid).length).toBe(before + 1);
+  expect(tl.stateAt(mid).eventCount).toBe(reduce(all, mid).eventCount);
 });

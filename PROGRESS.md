@@ -31,6 +31,7 @@
 | 10:30 | Logos and icons, web references, connection owners, OpenCode adapter and review round 2 merged. Product and repo renamed to X-RAY / `x-ray`. Antigravity review runs work when diffs are saved inside its worktree (it cannot read command output stored elsewhere). |
 | 10:45 | Clean clone verified on Windows. Four known gaps closed (session colours, dialog focus, per-pane Fit, hook path safety). Roadmap rewritten: what is left mostly waits on the owner. |
 | 11:00 | Appearance settings now survive a restart; light theme checked visually for the first time and fixed. |
+| 11:35 | Measured the app window on 50k events: replay ran at about 14 fps. Fixed; now 6 ms median frames. |
 
 ## Provider status
 - Codex: OK throughout, no limit hit.
