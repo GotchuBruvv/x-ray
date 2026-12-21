@@ -1,0 +1,29 @@
+# Capture privacy
+
+## What enters a capture
+
+X-RAY is local-first. Depending on the enabled source, events can include times, device and session identifiers, provider and model, process identity and parentage, CPU and memory samples, project and file paths, change counts, TCP endpoints, tool status, duration, exit codes and evidence confidence. Unknown or inferred attribution is possible.
+
+The [provider mappings](../packages/engine/src/adapters.ts) can retain command snippets, grep patterns, search queries, URL paths, error messages, task descriptions and plan text. These can disclose private information even after filtering. The Claude hook forwards raw input over authenticated loopback for mapping. Prompt submission records character count. The Codex wrapper can echo raw JSON to the caller when requested.
+
+## What the built-in sources omit
+
+The Windows collector never records file contents, network payloads, environment values or command lines. The provider mappings omit raw prompt bodies, transcripts and full tool output from stored events. They can process content transiently, for example to count edited lines. A command argument or plan may repeat sensitive text. Treat imported events as untrusted.
+
+## Scope and redaction
+
+The engine checks configured roots for file activity and rename origins and can exclude providers. This is a persistence boundary. A standalone collector can already have emitted machine names, addresses or paths. Use trusted roots because lexical checks cannot resolve every link or junction.
+
+See [SECRET_PATTERNS, SENSITIVE_PATH and redactEvent](../packages/schema/src/index.ts). String rules mask sk-prefixed credentials, GitHub tokens, AWS access IDs, Slack tokens, JWTs, bearer values, selected command flags, environment assignments, query parameters and URL credentials. Runtime rules differ from the Git scanner.
+
+The schema filters resource IDs, display strings, operation details and rename origins. Details are capped at 512 characters. Sensitive file and directory paths such as .env variants, SSH and cloud credential directories, private key files and browser cookie stores receive hashed identifiers and a generic label. Their operation detail is removed. Sensitive rename origins are hashed too. Pattern matching can miss secrets and leaves other identifiers visible.
+
+## Retention and sharing
+
+[applyRetention](../packages/engine/src/store.ts) defaults to **7 days / 500 MB** when called. It removes expired events by occurrence time and estimates size from stored JSON lengths using a 500 × 1024² threshold. This is neither a strict disk limit nor a scheduled purge in this checkout. Manage exported files and backups separately.
+
+[Exports](../packages/engine/src/export.ts) reapply detail redaction. Standard exports can retain names and paths. Public-demo mode replaces device, session, process, project and host identifiers, hashes file names while retaining extensions, drops detail and strips links except image names. Timestamps, tool names, evidence text and event IDs can remain. Inspect before sharing. Use only synthetic data for contributions.
+
+## Remote access
+
+The [remote link threat model](REMOTE.md#threat-model) assumes trusted endpoints and a private pairing display. Compare both displays in person and approve only known phones. Restrict the listener to a private LAN. Authenticated encryption protects application traffic while IPs, timing and message sizes remain observable. Static keys lack forward secrecy. Every approved phone can copy the published stream. Revocation stops future access and leaves prior copies intact. The protocol offers no remote command or file browsing interface.
