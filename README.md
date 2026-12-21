@@ -58,10 +58,11 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 
 **Connectors hub, Marketplace, Schedule, and Hutch.**
 - **Hutch by default:** Claude Code and Codex builds use [Hutch](https://github.com/AbuCTF/Hutch) as their default browser engine unless your goal names another tool such as Playwright. It installs automatically into X-RAY's own folder.
+- **Automatic account setup:** X-RAY finds the tokens that are on this computer. For the rest, Claude Code or Codex, with the model you choose, finds its way through each website in a separate Chrome, one checked step at a time. X-RAY takes the new token itself, checks it and stores it encrypted; the assistant never sees it. If you allow it, X-RAY also reads sign-in codes from your own Gmail. Passwords, passkeys and CAPTCHAs stay with you.
 - **Connectors tabs:** Manage **Accounts** (GitHub, Vercel, Cloudflare, Supabase, Hostinger), custom **MCP servers** (HTTPS/loopback HTTP or direct stdio with encrypted env-var secrets), **AI providers** (OpenBot's provider list, presets, and opt-in build keys), **Browser profiles** (links Chrome, Edge, Brave, or Safari profiles with X-RAY's own random token and isolated Hutch session without reading cookies or passwords), and **Marketplace** (OpenBot's popular apps/categories plus the public MCP registry).
 - **Schedule:** Run builds automatically once, hourly, daily, on weekdays, on chosen days of the week, or monthly while X-RAY is open. Missed runs while closed are marked missed and never run late.
 
-**What's new in `v0.1.0-alpha.10`:** All features above are included in the published Windows installer and browser extension (304 passing tests). Mac installers and the Android APK remain on `v0.1.0-alpha.9` until rebuilt. Use `pnpm release` to bump the version, build, sign, update README and website metadata, publish the GitHub Release, and deploy the site in one command.
+**What's new in `v0.1.0-alpha.11`:** Automatic account setup, a clearer and more configurable dashboard, and one-step phone pairing. See the [changelog](CHANGELOG.md). Mac installers and the Android APK remain on `v0.1.0-alpha.9` until rebuilt. Use `pnpm release` to bump the version, build, sign, update README and website metadata, publish the GitHub Release, and deploy the site in one command.
 
 X-RAY never goes around a limit, never reads cookies or saved passwords from your browser profiles, and has to stay open while agents work.
 
