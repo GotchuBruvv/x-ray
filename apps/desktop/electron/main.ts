@@ -1176,7 +1176,7 @@ app.on("before-quit", (event) => {
   shuttingDown = true;
   quitting = true;
   if (batchTimer) { clearInterval(batchTimer); batchTimer = null; }
-  const setupEnded = Promise.race([stopSetup().catch(() => {}), new Promise((r) => setTimeout(r, 30_000))]);
+  const setupEnded = Promise.race([stopSetup().catch(() => {}), new Promise((r) => setTimeout(r, 60_000))]);
   void Promise.allSettled([service.shutdown(), setupEnded]).finally(() => {
     shutdownComplete = true;
     app.quit();
