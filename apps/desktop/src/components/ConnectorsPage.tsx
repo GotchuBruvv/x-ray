@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Service } from "@xray/engine";
-import { api, type Connectors } from "../lib/api";
+import { api, hasBridge, type Connectors } from "../lib/api";
 import { SERVICE_ICON } from "../lib/serviceIcons";
 import { McpTab } from "./hub/McpTab";
 import { ProvidersTab } from "./hub/ProvidersTab";
@@ -124,6 +124,7 @@ function AccountsTab({ say, onTerminal }: { say: (m: string) => void; onTerminal
   };
 
   useEffect(() => {
+    if (!hasBridge) return;
     load();
     const back = () => load(true);
     window.addEventListener("focus", back);
@@ -183,6 +184,7 @@ function AccountsTab({ say, onTerminal }: { say: (m: string) => void; onTerminal
     }
   };
 
+  if (!hasBridge) return <p className="hub-panel muted">Open the X-RAY desktop app to check and manage service accounts.</p>;
   if (!v && loadErr) {
     return (
       <div className="hub-panel">

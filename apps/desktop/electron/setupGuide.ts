@@ -67,6 +67,7 @@ async function open(command: string, dir: string, service: unknown, signal: Abor
   if (!command || typeof service !== "string" || !SERVICES.includes(service as Service)) throw new Error("Enable Hutch and choose a service.");
   const proc = spawn(command, [], { windowsHide: true, signal, stdio: ["pipe","pipe","ignore"],
     env: { ...process.env, HUTCH_BASE_DIR: join(dir, "hutch-profiles") } });
+  const stopped = new Promise<void>(resolve => proc.once("close", () => resolve()));
   const lines = createInterface({ input: proc.stdout });
   let id = 0;
   let pending: ((ok: boolean) => void) | undefined;
@@ -99,7 +100,16 @@ async function open(command: string, dir: string, service: unknown, signal: Abor
   } finally {
     lines.close();
     proc.stdin.end();
-    if (proc.exitCode === null) setTimeout(() => proc.kill(), 2000).unref();
+    proc.stdout.resume();
+    const timer = setTimeout(() => {
+      if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
+    }, 2000);
+    let deadline: NodeJS.Timeout | undefined;
+    const limit = new Promise<void>(resolve => {
+      deadline = setTimeout(() => { proc.stdout.destroy(); resolve(); }, 3000);
+    });
+    try { await Promise.race([stopped, limit]); }
+    finally { clearTimeout(timer); clearTimeout(deadline); }
   }
 }
 
