@@ -20,3 +20,6 @@ obj/
 *.pfx
 *.pem
 .expo/
+
+.mcp.json
+.pnpm-store/
