@@ -93,3 +93,7 @@ Graph built with 423 total nodes across 40 directories (`maxNodes: 400`, `collap
 - **End-to-end latency is dominated by the 150 ms flush timer:** p50 (~76–80 ms) and p95 (~151–153 ms) match the expected uniform wait of `[0, 150]` ms; processing overhead (SQLite batch transaction + `Timeline.add`) adds ~6 ms p50 at 200 ev/s and ~17 ms p50 at 1,000 ev/s.
 - **Headroom:** Single-threaded ingest+validate+redact throughput (3,060 ev/s) comfortably clears the 1,000 ev/s burst target with 0 dropped events.
 - **Bottleneck worth knowing:** `Timeline` loading 50k events took 11.18 s even though `applyEvent` over the same 50k events took 135.69 ms, because `cloneState()` copies the full growing `seen` `Set` (and maps) at every checkpoint (`checkpointEvery = 400`). Random seeks themselves stay sub-millisecond (p50 0.83 ms).
+
+## Update 2026-12-21 (incremental out-of-order rebuild)
+
+After `Timeline.add` was changed to rebuild only from the last checkpoint before the earliest newly inserted event (instead of from scratch), the same `node scripts/bench.mjs --json` run on the same machine measured: **Timeline load (50k events) 1,835 ms** (was 7,790 ms on main immediately before), `stateAt` p50 0.52 ms / p95 1.29 ms, reducer 2.41 µs/event.

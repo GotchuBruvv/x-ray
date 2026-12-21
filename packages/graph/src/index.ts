@@ -483,9 +483,11 @@ export class Timeline {
   add(batch: XEvent[]): number {
     let added = 0;
     let outOfOrder = false;
+    const fresh = new Set<string>();
     for (const e of batch) {
       if (this.ids.has(e.source_event_id)) continue;
       this.ids.add(e.source_event_id);
+      fresh.add(e.source_event_id);
       const prev = this.events[this.events.length - 1];
       if (prev && compareEvents(e, prev) < 0) outOfOrder = true;
       this.events.push(e);
@@ -493,17 +495,21 @@ export class Timeline {
     }
     if (outOfOrder) {
       this.events.sort(compareEvents);
-      this.rebuild();
+      // Rebuild only from the last checkpoint before the earliest newly inserted event (not from scratch).
+      let first = this.events.findIndex((e) => fresh.has(e.source_event_id));
+      if (first < 0) first = 0;
+      this.rebuildFrom(first);
     } else {
       for (let i = this.events.length - added; i < this.events.length; i++) this.step(i);
     }
     return added;
   }
 
-  private rebuild() {
-    this.checkpoints = [];
-    this.live = emptyState();
-    for (let i = 0; i < this.events.length; i++) this.step(i);
+  private rebuildFrom(firstChanged: number) {
+    this.checkpoints = this.checkpoints.filter((c) => c.index < firstChanged);
+    const base = this.checkpoints[this.checkpoints.length - 1];
+    this.live = base ? cloneState(base.state) : emptyState();
+    for (let i = base ? base.index + 1 : 0; i < this.events.length; i++) this.step(i);
   }
 
   private step(i: number) {
