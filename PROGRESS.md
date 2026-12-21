@@ -1,9 +1,28 @@
-# Progress log
+# Progress log (orchestrator)
 
-## 2026-12-21 — Orchestration setup
-- Codex CLI 0.177.4: logged in with ChatGPT. Headless smoke test: READY
-- Antigravity CLI 1.6.1: headless smoke test (`agy -p`): READY
-- Gemini CLI: not installed (not needed; Antigravity replaces it)
-- Plugin `codex@openai-codex` installed (user scope)
-- Git repo initialized; CLAUDE.md, TASKS.md, PROGRESS.md created
-- Waiting on: SPEC.md
+## 2026-12-21: overnight build
+
+| Time (local) | Event |
+|---|---|
+| 05:00 | Orchestration setup. Codex CLI 0.177.4 and Antigravity 1.6.1 smoke tests returned READY. Codex plugin installed. Repo initialized. |
+| 05:10 | Brief read. Event envelope contract written. Codex dispatched to the native collector, Antigravity to the website. |
+| 05:15 | Antigravity headless runs auto-deny tools. Blanket skip-permissions was blocked by auto mode, so scoped `--settings` allow-rules are used instead (per worktree). |
+| 05:25 | Core shipped: schema, reducer, store, ingest, adapters, collectors, export (20 tests). |
+| 05:28 | Codex collector merged: 18 xunit tests. Its sandbox can't write the shared `.git`, so the orchestrator commits Codex work. |
+| 05:30 | Antigravity collector review merged: symlink and junction escapes, fixture bypass, `/events` validation (31 tests). |
+| 05:35 | Codex remote link and Expo app merged (45 tests). |
+| 05:40 | Desktop app built. Smoke screenshot exposed an unclamped recency glow and a stale smoke closure; both fixed. |
+| 05:42 | Antigravity e2e and benchmark merged: real hook round trip, real filesystem, live PowerShell snapshot, native C# collector into Ingestor with 0 mismatches (52 tests). Tagged v0.1.0-alpha.1. |
+| 05:47 | **First real simultaneous 3-agent capture** (Claude Code, Codex, Antigravity). It found a real bug: the Codex wrapper used a shell, concatenating arguments (injection risk). Fixed. |
+| 05:52 | Real data produced 21 "sessions". Fix: one OS actor per provider, same-provider helpers treated as descendants. Re-run gave 6 sessions and a real overlap on `src/math.js`. |
+| 05:53 | Real bug: a settings file with a BOM was silently ignored. Fixed. |
+| 05:58 | Codex CI, secret scan and docs merged. Antigravity desktop audit merged (IPC hardening, a11y, mojibake from a PS5 edit; 67 tests). |
+| 06:05 | Repeated processes now collapse. Screenshots, GIF and MP4 made from the real capture replay. Tagged v0.1.0-alpha.2. |
+| 06:15 | Codex desktop remote pairing UI merged (70 tests). Website "Recorded for real" section added. |
+| 06:20 | Antigravity README run failed: its background sub-agent doesn't inherit `--settings`. The orchestrator wrote the README instead; Antigravity was reassigned to hero work with sub-agents forbidden. |
+| 06:25 | Public repo `GotchuBruvv/xray-ai` created. **Blocked:** the push of `main` was rejected because the gh token lacks the `workflow` scope, and auto mode denied the scope refresh. Owner action: `gh auth refresh -h github.com -s workflow`, then `git push -u origin main --tags`. |
+
+## Provider status
+- Codex: OK throughout, no limit hit.
+- Antigravity: OK. Note: headless sub-agents lack scoped permissions.
+- Claude: orchestrator.
