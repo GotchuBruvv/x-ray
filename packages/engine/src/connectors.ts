@@ -115,6 +115,31 @@ export function projectUses(folder: string): ProjectUse[] {
   return uses;
 }
 
+/** One service during automatic setup. */
+export interface SetupLine { service: Service; state: "waiting" | "looking" | "browser" | "mail" | "you" | "checking" | "done" | "failed"; note: string }
+export interface SetupState { running: boolean; lines: SetupLine[]; note: string; at: number }
+
+const TOKEN_NAMES: Record<Service, string[]> = { github: ["GITHUB_TOKEN", "GH_TOKEN", "GITHUB_PAT"], vercel: ["VERCEL_TOKEN"], cloudflare: ["CLOUDFLARE_API_TOKEN", "CF_API_TOKEN"], supabase: ["SUPABASE_ACCESS_TOKEN"], hostinger: ["HOSTINGER_API_TOKEN"] };
+export interface FoundToken { service: Service; name: string; token: string }
+/** Tokens that are on this computer already: in the environment and in the .env files of watched folders. Only the names above are looked at. */
+export function findTokens(folders: string[], env: Record<string, string | undefined>): FoundToken[] {
+  const found: FoundToken[] = [];
+  const take = (name: string, get: (key: string) => string | undefined) => {
+    for (const service of SERVICES) for (const key of TOKEN_NAMES[service]) {
+      const token = get(key)?.trim() ?? "";
+      if (/^[\x21-\x7e]{16,4096}$/.test(token) && !found.some(f => f.service === service && f.token === token)) found.push({ service, name: name.slice(0, 40), token });
+    }
+  };
+  take("This computer", key => env[key]);
+  for (const folder of folders) for (const file of [".env", ".env.local", ".env.development", ".env.development.local", ".env.production", ".env.production.local"]) {
+    const text = small(join(folder, file));
+    if (!text) continue;
+    const values = new Map([...text.matchAll(/^[ \t]*(?:export[ \t]+)?([A-Z_]+)[ \t]*=[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s#]*))/gm)].map(m => [m[1], m[2] ?? m[3] ?? m[4]]));
+    take(`${folder.split(/[\\/]/).filter(Boolean).at(-1)} (${file})`, key => values.get(key));
+  }
+  return found;
+}
+
 type Choice = { profile: Profile | null; why: "picked" | "matched" | "only" | "ambiguous" | "none" };
 export function choose(uses: ProjectUse[], profiles: Profile[], accounts: Record<string, ConnectorAccount>, picked: Partial<Record<Service, string>>) {
   const result: Partial<Record<Service, Choice>> = {};

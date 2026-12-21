@@ -89,6 +89,16 @@ export class Connectors {
     this.saved.profiles.push(p); this.saved.tokens[p.id] = this.safe.lock(token); this.save();
     return p.id;
   }
+  /** Asks the service about a token before it is kept. Nothing is saved when the service refuses it, or when the account is here already. */
+  async adopt(service: Service, name: string, token: string, keepUnchecked = false): Promise<{ ok: boolean; who: string; known: boolean }> {
+    const a = await checkAccount({ id: "new", service, name, kind: "token" }, { run: this.run, fetch, token, dir: this.dir });
+    if (a.signedIn === false || (a.signedIn === null && !keepUnchecked)) return { ok: false, who: "", known: false };
+    const known = !!a.who && this.all().some((p) => p.service === service && this.accounts[p.id]?.signedIn && this.accounts[p.id].who === a.who);
+    if (!known || keepUnchecked) { const id = this.addToken(service, name, token); this.accounts[id] = a; }
+    return { ok: true, who: a.who, known };
+  }
+  /** Who is signed in at a service, from the last check. */
+  who(service: Service): string | null { const p = this.all().find((x) => x.service === service && this.accounts[x.id]?.signedIn); return p ? this.accounts[p.id].who || p.name : null; }
   /** A second Vercel sign-in with its own folder. Returns the program that asks the person to sign in. */
   addVercel(name: string): { file: string; args: string[] } {
     const [p] = cleanProfiles([{ id: `vercel-${randomBytes(4).toString("hex")}`, service: "vercel", name, kind: "folder" }]), cli = findProgram("vercel");

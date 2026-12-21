@@ -1,144 +1,130 @@
-﻿import { useEffect, useRef, useState } from "react";
-import type { Service } from "@xray/engine";
+import { useEffect, useState } from "react";
+import type { Service, SetupLine, SetupState } from "@xray/engine";
 import { api, type Account, type Connectors } from "../lib/api";
+import { getHub, plainErr, type BrowserProfile } from "../lib/hub";
+import { SERVICE_ICON } from "../lib/serviceIcons";
 import { HutchSetupStep } from "./hub/HubSetupSteps";
 import "./guide.css";
 
-const labels: Record<Service, string> = { github: "GitHub", vercel: "Vercel", cloudflare: "Cloudflare", supabase: "Supabase", hostinger: "Hostinger" };
-const services = Object.keys(labels) as Service[];
+const NAMES: Record<Service, string> = { github: "GitHub", vercel: "Vercel", cloudflare: "Cloudflare", supabase: "Supabase", hostinger: "Hostinger" };
+const ALL = Object.keys(NAMES) as Service[];
+const SAYS: Record<SetupLine["state"], string> = { waiting: "Waiting", looking: "Looking", browser: "Working", mail: "Reading mail", you: "Needs you", checking: "Checking", done: "Connected", failed: "Not connected" };
+const PREF = "setup.choices.v2";
+interface Choices { agent: string; model: string; session: string; find: boolean; mail: boolean; skip: Service[] }
+function saved(): Choices {
+  const c = { agent: "", model: "", session: "x-ray", find: true, mail: false, skip: [] as Service[] };
+  try {
+    const o = JSON.parse(localStorage.getItem(PREF) ?? "{}");
+    for (const k of ["agent", "model", "session"] as const) if (typeof o[k] === "string" && o[k].length <= 120) c[k] = o[k];
+    for (const k of ["find", "mail"] as const) if (typeof o[k] === "boolean") c[k] = o[k];
+    if (Array.isArray(o.skip)) c.skip = ALL.filter(s => o.skip.includes(s));
+  } catch { /* start with the usual choices */ }
+  return c;
+}
 
+/** Finds the person's accounts, and makes and stores the tokens that are missing. The work itself happens in the main process and goes on when this page is left. */
 export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: boolean) => void }) {
-  const [agents, setAgents] = useState<Account[]>([]);
-  const [agent, choose] = useState("");
+  const [c, setC] = useState(saved);
+  const [agents, setAgents] = useState<Account[] | null>(null);
   const [models, setModels] = useState<{ id: string; name: string }[]>([]);
-  const [model, setModel] = useState("");
+  const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
   const [view, setView] = useState<Connectors>();
-  const [order, setOrder] = useState(services);
-  const [status, setStatus] = useState("");
+  const [setup, setSetup] = useState<SetupState>();
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [selected, select] = useState<Service[]>([]);
-  const run = useRef(0);
-  const guiding = useRef(false);
-  const ready = (s: Service) => view?.profiles.some(p => p.service === s && p.signedIn);
-  const missing = services.filter(s => !ready(s));
+  const change = (patch: Partial<Choices>) => setC(old => {
+    const next = { ...old, ...patch };
+    try { localStorage.setItem(PREF, JSON.stringify(next)); } catch { /* only this time then */ }
+    return next;
+  });
 
-  const queue = missing.filter(s => selected.includes(s));
-  async function verify(service: Service, id: number) {
-    guiding.current = false;
-    for (const [index, delay] of [0, 1500, 3500].entries()) {
-      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-      if (id !== run.current) return;
-      setStatus("Verifying " + labels[service] + " (" + (index + 1) + "/3)...");
-      const data = await api.connectors(true);
-      if (id !== run.current) return;
-      setView(data);
-      if (data.profiles.some(p => p.service === service && p.signedIn === true)) {
-        select(prev => prev.filter(item => item !== service));
-        return data;
-      }
-    }
-    setError(labels[service] + " access is still unverified. Authorize it in Connectors and recheck.");
-  }
-
-  async function start(action: "check" | "plan" | "open", service?: Service) {
-    const id = ++run.current;
-    setError("");
-    guiding.current = action !== "check";
-    setStatus(action === "plan" ? "Preparing checklist…" : action === "open" ? "Finish sign-in in Hutch, then resume there." : "Checking connections…");
-    let phase = action;
-    try {
-      if (action === "plan") {
-        const next = await api.setupGuide("plan", { agent, model, services: queue });
-        if (id !== run.current) return;
-        setOrder([...next, ...services.filter(s => !next.includes(s))]);
-        let current = view;
-        for (const s of next) {
-          if (current?.profiles.some(p => p.service === s && p.signedIn)) continue;
-          guiding.current = true;
-          phase = "open";
-          setStatus("Finish " + labels[s] + " sign-in in Hutch, then resume there.");
-          await api.setupGuide("open", s);
-          if (id !== run.current) return;
-          phase = "check";
-          current = await verify(s, id);
-          if (!current || id !== run.current) return;
-        }
-      } else {
-        if (action === "open" && service) {
-          await api.setupGuide("open", service);
-          if (id !== run.current) return;
-          phase = "check";
-          await verify(service, id);
-          return;
-        }
-        if (id !== run.current) return;
-        guiding.current = false;
-        setStatus("Checking connections…");
-        const data = await api.connectors(true);
-        if (id === run.current) setView(data);
-      }
-    } catch {
-      if (id === run.current) setError(phase === "open" ? "Hutch could not complete the handoff. Check installation and retry." :
-        phase === "plan" ? "Check your assistant sign-in or pick a service directly." : "Checks unavailable. Retry when connected.");
-    } finally {
-      if (id === run.current) { guiding.current = false; setStatus(""); }
-    }
-  }
-  async function cancel() {
-    const id = ++run.current;
-    setStatus("Stopping...");
-    if (guiding.current) await api.setupGuide("cancel").catch(() => {});
-    if (id !== run.current) return;
-    guiding.current = false;
-    setStatus("");
-  }
+  const accounts = (again = false) => api.connectors(again).then(setView).catch(e => setError(plainErr(e)));
   useEffect(() => {
     let alive = true;
-    void api.buildAgents().then(rows => {
-      if (!alive) return;
-      const available = rows.filter(a => a.found && a.signedIn !== false && ["claude-code", "codex"].includes(a.id));
-      setAgents(available);
-      choose(available[0]?.id ?? "");
-    }).catch(() => {});
-    void start("check");
-    return () => { alive = false; ++run.current; if (guiding.current) void api.setupGuide("cancel").catch(() => {}); };
+    const progress = () => void api.setupGuide("state").then(s => { if (alive) setSetup(s); }).catch(() => {});
+    progress(); void accounts();
+    void api.buildAgents().then(rows => { if (alive) setAgents(rows.filter(a => a.found && a.signedIn !== false && ["claude-code", "codex"].includes(a.id))); }).catch(() => { if (alive) setAgents([]); });
+    void getHub()?.profiles().then(p => { if (alive) setProfiles(p.profiles.filter(x => x.linked)); }).catch(() => {});
+    const off = getHub()?.onChange(progress);
+    return () => { alive = false; off?.(); };
   }, []);
+  const running = !!setup?.running, count = setup?.lines.filter(l => l.state === "done").length ?? 0;
+  useEffect(() => { if (setup && !running || count) void accounts(); }, [running, count]);
+
+  const agent = agents?.some(a => a.id === c.agent) ? c.agent : agents?.[0]?.id ?? "";
   useEffect(() => {
     let alive = true;
+    setModels([]);
     if (agent) void api.buildModels(agent).then(rows => { if (alive) setModels(rows); }).catch(() => {});
     return () => { alive = false; };
   }, [agent]);
 
-  return <section className="setup-guide" aria-label="Account setup">
-    <div className="guide-line"><strong>Account setup</strong>
-      <span className="muted">{view ? (services.length - missing.length) + " of 5 services ready" : "Optional"}</span>
-    </div>
-    <fieldset disabled={!!status} style={{border:0,margin:0,padding:0,minWidth:0}}><HutchSetupStep interactive on={enabled} onChange={onChange} /></fieldset>
-    {agents.length ? <>
-      <div className="guide-line">
-        <label>Assistant<select className="btn" disabled={!!status} value={agent} onChange={e => { choose(e.target.value); setModels([]); setModel(""); }}>
-          {agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select></label>
-        <label>Model<select className="btn" disabled={!!status} value={model} onChange={e => setModel(e.target.value)}>
-          <option value="">Default model</option>
-          {models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-        </select></label>
-        <button className="btn primary" disabled={!!status || !enabled || !view?.browser || !queue.length} onClick={() => void start("plan")}>Start guided setup</button>
+  const who = (s: Service) => { const p = view?.profiles.find(x => x.service === s && x.signedIn); return p ? p.who || p.name : ""; };
+  const open = ALL.filter(s => !who(s)), chosen = open.filter(s => !c.skip.includes(s));
+  const session = c.session === "x-ray" || profiles.some(p => p.hutchProfile === c.session) ? c.session : "x-ray";
+  const start = async (services: Service[]) => {
+    setBusy(true); setError("");
+    try { setSetup(await api.setupGuide("start", { agent, model: models.some(m => m.id === c.model) ? c.model : "", services, session, find: c.find, mail: c.mail })); }
+    catch (e) { setError(plainErr(e)); }
+    finally { setBusy(false); }
+  };
+  const stop = async () => { setBusy(true); try { setSetup(await api.setupGuide("cancel")); } catch (e) { setError(plainErr(e)); } finally { setBusy(false); } };
+
+  const why = running ? "" : !view ? "Checking your accounts." : !open.length ? "Everything is connected." : !agents ? "Looking for your assistants." : !agent ? "Sign in to Claude Code or Codex first. Until then you can add tokens under Accounts." : !chosen.length ? "Choose at least one service." : "";
+  const needsYou = setup?.lines.find(l => l.state === "you");
+  return <section className="setup-guide" aria-label="Automatic account setup">
+    <header className="guide-head">
+      <div><b>Connect your accounts automatically</b>
+        <p className="muted">X-RAY looks for accounts on this computer first. For the rest, your assistant finds its way through each website in a separate Chrome and makes a token. X-RAY checks it and stores it encrypted. The assistant never sees a token or a code.</p></div>
+      <span className={"badge " + (view && !open.length ? "ok" : "")}>{view ? `${ALL.length - open.length} of ${ALL.length} connected` : "Checking"}</span>
+    </header>
+
+    <ul className="guide-list">
+      {ALL.map(s => {
+        const line = setup?.lines.find(l => l.service === s), name = who(s), live = running && line && line.state !== "done", on = !c.skip.includes(s);
+        const state = name ? "done" : live ? line.state : line?.state === "failed" ? "failed" : "none";
+        return <li key={s} data-state={state}>
+          <label className="guide-pick">
+            <input type="checkbox" className="sr-only" aria-label={`Set up ${NAMES[s]}`} checked={!!name || on} disabled={!!name || running} onChange={() => change({ skip: on ? [...c.skip, s] : c.skip.filter(x => x !== s) })} />
+            <span className={"check " + (name || on ? "on" : "")} aria-hidden="true" />
+            <svg width={18} height={18} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={SERVICE_ICON[s]} /></svg>
+            <b>{NAMES[s]}</b>
+          </label>
+          <span className="guide-note">{name ? (line?.state === "done" && line.note) || `Connected as ${name}.` : live || line?.state === "failed" ? line!.note : !view ? "" : on ? "Will be set up." : "Left out."}</span>
+          <span className={"badge " + (state === "done" ? "ok" : state === "you" ? "limited" : "")}>{state === "none" ? "Not connected" : SAYS[state as SetupLine["state"]]}</span>
+        </li>;
+      })}
+    </ul>
+
+    <fieldset className="guide-options" disabled={running || busy}>
+      <legend className="sr-only">How setup works</legend>
+      <div className="guide-fields">
+        <label className="field"><span>Assistant</span><select className="btn" value={agent} onChange={e => change({ agent: e.target.value, model: "" })}>
+          {!agents?.length && <option value="">{agents ? "None signed in" : "Looking..."}</option>}
+          {agents?.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+        <label className="field"><span>Model</span><select className="btn" value={models.some(m => m.id === c.model) ? c.model : ""} onChange={e => change({ model: e.target.value })}>
+          <option value="">Its usual model</option>{models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+        <label className="field"><span>Browser profile</span><select className="btn" value={session} onChange={e => change({ session: e.target.value })}>
+          <option value="x-ray">X-RAY (shared)</option>{profiles.map(p => <option key={p.id} value={p.hutchProfile}>{p.name}{p.account ? ` (${p.account})` : ""}</option>)}</select></label>
       </div>
-      <small className="muted">Select services below. Your assistant orders the selected names using your model allowance. Hutch opens each in turn.</small>
-    </> : <small className="muted">Manual setup available. Sign in to Claude Code or Codex and reopen setup for guided setup.</small>}
-    <p className="muted">Hutch opens a separate browser. Complete passwords and codes yourself. Browser sign-in alone does not grant X-RAY access. Use Connectors to authorize any remaining services.</p>
-    {order.map(s => <div className="guide-service" key={s}>
-      {agents.length > 0 && !ready(s) && <input type="checkbox" aria-label={"Include " + labels[s]} disabled={!!status} checked={selected.includes(s)} onChange={e => select(e.target.checked ? [...selected, s] : selected.filter(item => item !== s))} />}
-      <b>{labels[s]}</b>
-      <span className="muted">{ready(s) ? "Connected" : !view ? "Unchecked" : view.profiles.some(p => p.service === s && p.signedIn === false) ? "Sign in again" : "No verified access"}</span>
-      {!ready(s) && <button className="btn small" aria-label={"Open " + labels[s] + " in Hutch"} disabled={!!status || !enabled || !view?.browser} onClick={() => void start("open", s)}>Open in Hutch</button>}
-    </div>)}
-    <div className="guide-line">
-      {status ? <button className="btn small" disabled={status === "Stopping..."} onClick={cancel}>{guiding.current ? "Cancel" : "Stop waiting"}</button> :
-        <button className="btn small" onClick={() => void start("check")}>Recheck connections</button>}
-      <span role="status">{status || (enabled && view && !view.browser ? "Recheck after Hutch is ready." : "")}</span>
+      <Switch on={c.find} set={find => change({ find })} name="Use tokens that are on this computer" text="Looks in the environment and in the .env files of your watched folders, only for the names these five services use. A token goes only to its own service, to check it." />
+      <Switch on={c.mail} set={mail => change({ mail })} name="Read sign-in codes from my Gmail" text="When a service sends a code by mail, X-RAY opens Gmail in the same Chrome, reads the newest mail from that service and types the code. Sign in to Gmail there once." />
+    </fieldset>
+
+    <HutchSetupStep interactive on={enabled} onChange={onChange} />
+
+    <p className="muted guide-small">Passwords, passkeys, CAPTCHAs and codes from an app or by text message always stay with you. X-RAY waits in the open Chrome window and goes on by itself. Tokens are made for 90 days where the service allows it.</p>
+    {needsYou && <div className="callout warn" role="status"><b>Your turn.</b> {needsYou.note}</div>}
+    {(error || (!running && setup?.note)) && <div className="callout err" role="alert">{error || setup!.note}</div>}
+    <div className="actions guide-actions">
+      {running ? <button type="button" className="btn" disabled={busy} onClick={() => void stop()}>{busy ? "Stopping..." : "Stop"}</button>
+        : <button type="button" className="btn primary" disabled={busy || !!why} onClick={() => void start(chosen)}>{chosen.length && chosen.length < open.length ? `Connect ${chosen.length} automatically` : "Connect automatically"}</button>}
+      <button type="button" className="btn ghost" disabled={running || busy} onClick={() => { setBusy(true); void accounts(true).finally(() => setBusy(false)); }}>Check again</button>
+      <span className="muted" role="status">{running ? "Working in the background. You can leave this page." : why}</span>
     </div>
-    {error && <div className="callout err" role="alert">{error}</div>}
   </section>;
+}
+
+function Switch({ on, set, name, text }: { on: boolean; set: (on: boolean) => void; name: string; text: string }) {
+  return <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={on} aria-label={name} onClick={() => set(!on)}><i /></button><div><b>{name}</b><p className="muted">{text}</p></div></div>;
 }

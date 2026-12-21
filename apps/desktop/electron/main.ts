@@ -1,5 +1,6 @@
-import { setupGuide } from "./setupGuide.ts";
+import { setupGuide, type SetupHost } from "./setupGuide.ts";
 import { createHub } from "./hub.ts";
+import { RECIPES } from "./setupSteps.ts";
 import type { Safe } from "./connectors.ts";
 import { desktopCapturer, screen, powerMonitor } from "electron";
 import { app, Notification, safeStorage, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, session } from "electron";
@@ -700,7 +701,11 @@ function registerIpc() {
   };
   const hub = createHub(service.dataDir, safe, connectors, () => toWin("xray:hubChanged"), handle, planIn,
     plan => alone(plan.folder, () => launch(plan, !plan.fullPermissions)), service.settings.firstRunDone);
-  handle("xray:setupGuide", setupGuide(service.dataDir, hub.command));
+  const guide = setupGuide({ dir: service.dataDir, command: hub.command, sessions: () => hub.parts().profiles, roots, vault: connectors, change: () => toWin("xray:hubChanged"),
+    // Development only: a file with other addresses, so that the whole way can be tried without a real account.
+    ...(!app.isPackaged && process.env.XRAY_SETUP_FIXTURE ? setupFixture(process.env.XRAY_SETUP_FIXTURE) : {}) });
+  handle("xray:setupGuide", guide);
+  app.once("before-quit", () => { void guide("cancel", null); });
   const leaveLimits = (folder: string) => { try { leaveNote(folder, "limits.json", JSON.stringify({ checked: new Date(limits!.now.at).toISOString(), limits: limits!.now.list.map((x) => ({ ai: NAMES[x.agent], window: x.name, usedPercent: Math.round(x.used), startsAgain: x.resetsAt ? new Date(x.resetsAt).toISOString() : null })) }, null, 2)); } catch { /* the build works without it */ } };
   handle("xray:buildStart", (raw: unknown) => { const plan = planIn(raw); return alone(plan.folder, () => launch(plan)); });
   handle("xray:buildLast", (folder: unknown) => {
@@ -1169,6 +1174,11 @@ app.on("before-quit", (event) => {
     app.quit();
   });
 });
+
+function setupFixture(file: string): Pick<SetupHost, "recipes" | "mailUrl"> {
+  const o = JSON.parse(readFileSync(file, "utf8"));
+  return { recipes: { ...RECIPES, ...o.recipes }, mailUrl: () => o.mailUrl };
+}
 
 // --smoke: headless self-test used by scripts/smoke.mjs — loads UI, takes a screenshot, exits
 function runSmoke() {
