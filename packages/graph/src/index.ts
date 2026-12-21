@@ -66,6 +66,8 @@ export interface GraphState {
   seen: Set<string>;
   /** process_key -> agent node id (for descendant attribution of OS events) */
   procOwner: Map<string, string>;
+  /** edge id touched by the most recently applied event (for event-driven animation) */
+  lastEdge?: string | null;
 }
 
 export const CONFLICT_WINDOW_MS = 5 * 60_000;
@@ -134,6 +136,7 @@ function upsertNode(s: GraphState, id: string, init: () => Omit<GNode, "count" |
 
 function upsertEdge(s: GraphState, from: string, to: string, verb: Verb, e: XEvent, t: number) {
   const id = `${from}|${verb}|${to}`;
+  s.lastEdge = id;
   let ed = s.edges.get(id);
   if (!ed) {
     ed = { id, from, to, verb, count: 0, firstAt: t, lastAt: t, lastStatus: e.operation.status, confidence: e.evidence.confidence, classification: e.evidence.classification, evidence: [] };
@@ -176,6 +179,7 @@ export function providerLabel(p: Provider | null): string {
 
 /** Apply one event. Pure w.r.t. inputs other than the mutated state. Returns false if deduplicated. */
 export function applyEvent(s: GraphState, e: XEvent): boolean {
+  s.lastEdge = null;
   if (s.seen.has(e.source_event_id)) return false;
   s.seen.add(e.source_event_id);
   const t = ts(e);

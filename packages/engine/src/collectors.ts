@@ -125,7 +125,8 @@ $ErrorActionPreference='SilentlyContinue'
 while ($true) {
   $p = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CreationDate | ForEach-Object { [pscustomobject]@{ ProcessId=$_.ProcessId; ParentProcessId=$_.ParentProcessId; Name=$_.Name; t=[int64]([datetimeoffset]$_.CreationDate).ToUnixTimeMilliseconds() } }
   $n = Get-NetTCPConnection -State Established | ForEach-Object { [pscustomobject]@{ p=$_.OwningProcess; ra=$_.RemoteAddress; rp=$_.RemotePort; lp=$_.LocalPort } }
-  $line = [pscustomobject]@{ procs=@($p); tcp=@($n) } | ConvertTo-Json -Compress -Depth 4
+  $f = Get-Process -Name claude,codex,agy,Antigravity,Cursor,ollama,opencode,gemini,'LM Studio' | ForEach-Object { [pscustomobject]@{ Id=$_.Id; CPU=$_.CPU; WS=$_.WorkingSet64 } }
+  $line = [pscustomobject]@{ procs=@($p); tcp=@($n); perf=@($f) } | ConvertTo-Json -Compress -Depth 4
   [Console]::Out.WriteLine($line)
   [Console]::Out.Flush()
   $null = [Console]::In.ReadLine()
@@ -175,7 +176,7 @@ export class ProcessSampler {
 
   /** Exposed for tests. */
   onSnapshot(line: string) {
-    let snap: { procs: ProcRow[]; tcp: TcpRow[] };
+    let snap: { procs: ProcRow[]; tcp: TcpRow[]; perf?: PerfRow[] };
     try { snap = JSON.parse(line); } catch { return; }
     const procs = (snap.procs ?? []).filter((p) => p && typeof p.ProcessId === "number");
     const byPid = new Map(procs.map((p) => [p.ProcessId, p]));
@@ -257,6 +258,26 @@ export class ProcessSampler {
       if (p) this.emitE(makeEvent({ kind: "network.close", source: "fallback.net", source_version: "tcp-table-poll", device_id: this.device, source_event_id: `net:${id}:close:${Date.now()}`, actor: { provider: p.provider, process_key: key, session_id: `os:${p.rootKey}` }, resource: { type: "host", id: remote, display: remote }, operation: { status: "observed" }, evidence: { classification: "os-observed", confidence: "exact", reason: "connection absent from TCP table sample" } }));
     }
     this.conns = conns;
+    // per-process resource samples for AI root processes (CPU% from CPU-seconds delta / wall delta / cores)
+    const nowMs = Date.now();
+    const cores = Math.max(1, (globalThis as any).navigator?.hardwareConcurrency ?? Number(process.env.NUMBER_OF_PROCESSORS ?? 1));
+    for (const f of snap.perf ?? []) {
+      const key = pidKey.get(f.Id);
+      if (!key) continue;
+      const p = current.get(key)!;
+      if (!p.root) continue;
+      const prev = this.lastCpu.get(f.Id);
+      this.lastCpu.set(f.Id, { cpu: f.CPU ?? 0, at: nowMs });
+      if (!prev || f.CPU == null) continue;
+      const pct = Math.max(0, ((f.CPU - prev.cpu) / Math.max(0.001, (nowMs - prev.at) / 1000)) * 100 / cores);
+      this.emitE(makeEvent({
+        kind: "resource.sample", source: "resource", source_version: "get-process", device_id: this.device,
+        actor: { provider: p.provider, process_key: key, session_id: `os:${p.rootKey}` },
+        resource: { type: "metric", id: key, display: p.name },
+        operation: { status: "observed", cpu_pct: Math.round(pct * 10) / 10, working_set: f.WS },
+        evidence: { classification: "os-observed", confidence: "exact", reason: "Get-Process CPU time delta and working set for this process (children not included)" },
+      }));
+    }
     this.first = false;
   }
 
