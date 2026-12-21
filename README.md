@@ -14,7 +14,7 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3DFFA8?style=flat-square&labelColor=0D0F14">
   <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-7AA2FF?style=flat-square&labelColor=0D0F14">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F5A35C?style=flat-square&labelColor=0D0F14">
-  <img alt="Tests: 113 passing" src="https://img.shields.io/badge/tests-113%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
+  <img alt="Tests: 131 passing" src="https://img.shields.io/badge/tests-131%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-9B7BFF?style=flat-square&labelColor=0D0F14">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3DD6F5?style=flat-square&labelColor=0D0F14">
 </p>
@@ -91,7 +91,7 @@ A heatmap by writes, reads or changed lines, with writer and reader swatches per
 See what each agent looked up: its searches, the pages that came back, which ones it opened and what it asked them, each with a title and short description. Connections say who runs the network at the other end. Searches and pages appear **only** when an agent reports them; X-RAY never infers a query from a connection.
 
 </td>
-<td width="50%"><img src="docs/screenshots/real-network.png" alt="Network and tools" /></td>
+<td width="50%"><img src="docs/screenshots/real-network.png" alt="Connections and web references from a real Claude Code and Codex session" /><br/><img src="docs/screenshots/real-web.png" alt="Zoomed-in graph describing each connection and page" /></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/real-compare.png" alt="Compare" /></td>

@@ -28,6 +28,7 @@
 | 09:55 | Timeline incremental rebuild: 50k-event load 7.8 s → 1.8 s. Packaged app launch verified in an isolated profile. |
 | 09:58 | Dispatched: Codex diff viewer, Antigravity MCP server. |
 | later | Merged Codex's diff viewer and Antigravity's MCP server after review by Claude. The MCP review exposed a real product bug: shared files credited every agent with all changed lines (Compare, HTML report). Fixed, and the Compare screenshot was regenerated. |
+| 10:30 | Logos and icons, web references, connection owners, OpenCode adapter and review round 2 merged. Product and repo renamed to X-RAY / `x-ray`. Antigravity review runs work when diffs are saved inside its worktree (it cannot read command output stored elsewhere). |
 
 ## Provider status
 - Codex: OK throughout, no limit hit.

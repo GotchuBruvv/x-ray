@@ -31,7 +31,13 @@ export default function App() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [fitSignal, setFitSignal] = useState(0);
   const [focusOn, setFocusOn] = useState<{ id: string; n: number } | null>(null);
-  const zoomTo = (id: string) => setFocusOn((f) => ({ id, n: (f?.n ?? 0) + 1 }));
+  const zoomTo = (id: string) => {
+    // an unopened search result is folded into its search: unfold it first
+    const folded = [...fp.state.edges.values()].filter((e) => e.to === id && e.verb === "RETURNED").map((e) => `results:${e.from}`);
+    if (folded.length) setExpanded((x) => new Set([...x, ...folded]));
+    setTimeout(() => focusNode(id), folded.length ? 80 : 0);
+  };
+  const focusNode = (id: string) => setFocusOn((f) => ({ id, n: (f?.n ?? 0) + 1 }));
   const [showSetup, setShowSetup] = useState(false);
   const [, bump] = useState(0);
   const [reduced, setReduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);

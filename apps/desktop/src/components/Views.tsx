@@ -87,9 +87,11 @@ export function FilesView({ state, setSel, sel }: { state: GraphState; setSel: (
 
 // ===================================================================== Network / tool observatory
 
+const ROLE_ORDER = ["opened", "search", "result"]; // what the agent did first, what merely came back last
+
 export function NetworkView({ state, setSel }: { state: GraphState; setSel: (s: Selection) => void }) {
   const hosts = [...state.nodes.values()].filter((n) => n.type === "host");
-  const pages = [...state.nodes.values()].filter((n) => n.type === "web").sort((a, b) => b.lastAt - a.lastAt);
+  const pages = [...state.nodes.values()].filter((n) => n.type === "web").sort((a, b) => ROLE_ORDER.indexOf(String(a.meta.role)) - ROLE_ORDER.indexOf(String(b.meta.role)) || b.lastAt - a.lastAt);
   const via = (id: string) => [...state.edges.values()].filter((e) => e.to === id && e.verb === "RETURNED").map((e) => state.nodes.get(e.from)?.label).filter(Boolean);
   const visitors = (id: string): GNode[] => { const direct = [...state.edges.values()].filter((e) => e.to === id).map((e) => state.nodes.get(e.from)!).filter(Boolean); return [...new Map(direct.flatMap((n) => (n.type === "web" ? visitors(n.id) : [n])).map((n) => [n.id, n])).values()]; };
   const tools = [...state.nodes.values()].filter((n) => n.type === "tool" || n.type === "process");
