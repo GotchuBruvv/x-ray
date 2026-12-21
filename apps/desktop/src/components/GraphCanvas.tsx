@@ -3,7 +3,7 @@ import type { Projection, LaidNode, GEdge } from "@xray/graph";
 import { nodeColor, agentColor, withAlpha } from "../lib/colors";
 import { fitCamera } from "../lib/playback";
 import { nodeIcon } from "../lib/iconKey";
-import { iconBitmap } from "../lib/icons";
+import { iconBitmap, onIconsChanged } from "../lib/icons";
 
 export interface Pulse { edgeId: string; born: number; kind: "read" | "write" | "exec" | "net" | "error" | "other" }
 
@@ -24,12 +24,9 @@ interface Props {
 
 interface Anim { x: number; y: number; a: number; tx: number; ty: number }
 
-/** Half the drawn size of process, tool, file and host icons in graph units. Grows when zoomed out so icons stay
- *  readable, but never past the row spacing. */
 const iconHalf = (k: number) => Math.min(15, Math.max(12, 8.5 / k));
-
-/** zoom level at which destinations and pages show their description */
 const ABOUT_ZOOM = 0.95;
+
 function wrapText(text: string, width: number, max: number): string[] {
   const lines: string[] = [];
   let line = "";
@@ -60,20 +57,36 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
   const anim = useRef(new Map<string, Anim>());
   const cam = useRef({ x: 0, y: 0, k: 1, userMoved: false });
   const hover = useRef<string | null>(null);
+  const sizeRef = useRef({ width: 0, height: 0 });
   const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [tip, setTip] = useState<{ x: number; y: number; text: string; sub: string } | null>(null);
   const propsRef = useRef({ projection, pulses, selected, conflictFiles, reducedMotion, now });
   propsRef.current = { projection, pulses, selected, conflictFiles, reducedMotion, now };
 
+  // Cached lookup maps rebuilt only when projection changes (not on every animation frame).
+  const cacheRef = useRef<{
+    proj: Projection | null;
+    byId: Map<string, LaidNode>;
+    edgeById: Map<string, GEdge>;
+    focusKey: string;
+    neighbors: Set<string>;
+    light: boolean;
+  }>({ proj: null, byId: new Map(), edgeById: new Map(), focusKey: "", neighbors: new Set(), light: false });
+
+  const wakeRef = useRef<() => void>(() => {});
+  const wake = useCallback(() => wakeRef.current(), []);
+
   const fit = useCallback(() => {
     const c = ref.current;
     if (!c) return;
-    const { width, height } = c.getBoundingClientRect();
+    const { width, height } = sizeRef.current.width ? sizeRef.current : c.getBoundingClientRect();
+    sizeRef.current = { width, height };
     const next = fitCamera(propsRef.current.projection.nodes, width, height);
     if (!next) return;
     cam.current = { ...next, userMoved: false };
-  }, []);
+    wake();
+  }, [wake]);
 
   useEffect(() => { fit(); }, [fitSignal, fit]);
 
@@ -81,21 +94,38 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
     const c = ref.current;
     const target = focusOn && propsRef.current.projection.nodes.find((n) => n.id === focusOn.id);
     if (!c || !target) return;
-    const { width, height } = c.getBoundingClientRect();
+    const { width, height } = sizeRef.current.width ? sizeRef.current : c.getBoundingClientRect();
+    sizeRef.current = { width, height };
     const k = 1.35;
     cam.current = { k, x: width * 0.45 - target.x * k, y: height / 2 - target.y * k, userMoved: true };
-  }, [focusOn]);
+    wake();
+  }, [focusOn, wake]);
 
-  // keep the graph fitted when the window or pane is resized, unless the user has panned or zoomed
+  // Keep canvas size cached and react to theme/icon changes without polling layout every frame.
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
-    const ro = new ResizeObserver(() => { if (!cam.current.userMoved) fit(); });
+    const measure = () => {
+      const r = c.getBoundingClientRect();
+      sizeRef.current = { width: r.width, height: r.height };
+      if (!cam.current.userMoved) fit();
+      wake();
+    };
+    measure();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ro = new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(measure, 40);
+    });
     ro.observe(c);
-    return () => ro.disconnect();
-  }, [fit]);
+    const mo = new MutationObserver(() => { cacheRef.current.light = document.documentElement.dataset.theme === "light"; wake(); });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-contrast"] });
+    const offIcons = onIconsChanged(() => wake());
+    cacheRef.current.light = document.documentElement.dataset.theme === "light";
+    return () => { clearTimeout(timer); ro.disconnect(); mo.disconnect(); offIcons(); };
+  }, [fit, wake]);
 
-  // update animation targets when projection changes
+  // Update animation targets when projection changes.
   useEffect(() => {
     const m = anim.current;
     const ids = new Set(projection.nodes.map((n) => n.id));
@@ -106,16 +136,47 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
     }
     for (const k of [...m.keys()]) if (!ids.has(k)) m.delete(k);
     if (!cam.current.userMoved) fit();
-  }, [projection, reducedMotion, fit]);
+    wake();
+  }, [projection, reducedMotion, fit, wake]);
+
+  useEffect(() => { wake(); }, [pulses, selected, conflictFiles, reducedMotion, now, wake]);
 
   useEffect(() => {
     const c = ref.current!;
     const ctx = c.getContext("2d")!;
     let raf = 0;
+    let alive = true;
+
     const draw = () => {
-      raf = requestAnimationFrame(draw);
+      raf = 0;
+      if (!alive) return;
       const { projection: p, pulses: ps, selected: sel, conflictFiles: cf, reducedMotion: rm, now: tNow } = propsRef.current;
-      const light = document.documentElement.dataset.theme === "light";
+      const cache = cacheRef.current;
+      if (cache.proj !== p) {
+        cache.proj = p;
+        cache.byId = new Map(p.nodes.map((n) => [n.id, n]));
+        cache.edgeById = new Map(p.edges.map((e) => [e.id, e]));
+        cache.focusKey = "";
+      }
+      const { byId, edgeById, light } = cache;
+      const focus = sel ?? hover.current;
+      const focusKey = `${focus ?? ""}|${p.edges.length}`;
+      if (cache.focusKey !== focusKey) {
+        cache.focusKey = focusKey;
+        const neighbors = new Set<string>();
+        if (focus) {
+          neighbors.add(focus);
+          for (const e of p.edges) {
+            if (e.from === focus || e.to === focus || e.id === focus) {
+              neighbors.add(e.from);
+              neighbors.add(e.to);
+            }
+          }
+        }
+        cache.neighbors = neighbors;
+      }
+      const neighbors = cache.neighbors;
+
       const labelPrimary = light ? "#050505" : "#F2F2EE";
       const labelNode = light ? "#050505" : "#C9C9C5";
       const labelSub = light ? "#32322F" : "#9B9B96";
@@ -123,36 +184,61 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
       const selStroke = light ? "#050505" : "#F2F2EE";
       const dotStroke = light ? "#F2F2EE" : "#050505";
       const labelErr = light ? "#B3261E" : "#FF9A8B";
-      const dpr = window.devicePixelRatio || 1;
-      const { width, height } = c.getBoundingClientRect();
-      if (c.width !== Math.round(width * dpr) || c.height !== Math.round(height * dpr)) { c.width = Math.round(width * dpr); c.height = Math.round(height * dpr); }
+
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const { width, height } = sizeRef.current;
+      if (width <= 0 || height <= 0) return;
+      const pw = Math.round(width * dpr), ph = Math.round(height * dpr);
+      if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
       const { x: cx, y: cy, k } = cam.current;
       ctx.translate(cx, cy);
       ctx.scale(k, k);
-      const ICON_HALF = iconHalf(k);
-      ctx.imageSmoothingQuality = "high";
-      const m = anim.current;
-      const lerp = rm ? 1 : 0.16;
-      for (const a of m.values()) { a.x += (a.tx - a.x) * lerp; a.y += (a.ty - a.y) * lerp; a.a = Math.min(1, a.a + (rm ? 1 : 0.06)); }
-      const byId = new Map(p.nodes.map((n) => [n.id, n]));
-      const focus = sel ?? hover.current;
-      const neighbors = new Set<string>();
-      if (focus) {
-        neighbors.add(focus);
-        for (const e of p.edges) { if (e.from === focus || e.to === focus || e.id === focus) { neighbors.add(e.from); neighbors.add(e.to); } }
-      }
-      const wall = performance.now();
 
-      // edges
-      const isEdgeFocused = (e: GEdge) => !focus || e.id === focus || e.from === focus || e.to === focus;
+      // Visible world-space bounds for viewport culling (wide horizontal margin so long labels never pop out at high zoom).
+      const padX = Math.max(460, 260 / Math.max(k, 0.2));
+      const padY = Math.max(120, 120 / Math.max(k, 0.2));
+      const minX = -cx / k - padX;
+      const maxX = (width - cx) / k + padX;
+      const minY = -cy / k - padY;
+      const maxY = (height - cy) / k + padY;
+
+      const ICON_HALF = iconHalf(k);
+      ctx.imageSmoothingQuality = k < 0.65 ? "low" : "medium";
+
+      const m = anim.current;
+      const lerp = rm ? 1 : 0.18;
+      let moving = false;
+      for (const a of m.values()) {
+        const dx = a.tx - a.x, dy = a.ty - a.y;
+        if (Math.abs(dx) > 0.25 || Math.abs(dy) > 0.25) {
+          a.x += dx * lerp;
+          a.y += dy * lerp;
+          moving = true;
+        } else {
+          a.x = a.tx;
+          a.y = a.ty;
+        }
+        if (a.a < 1) {
+          a.a = Math.min(1, a.a + (rm ? 1 : 0.08));
+          if (a.a < 1) moving = true;
+        }
+      }
+
+      const wall = performance.now();
+      let livePulse = false;
+
+      // Edges (viewport-culled)
       for (const e of p.edges) {
         const A = m.get(e.from), B = m.get(e.to);
         const fn = byId.get(e.from);
         if (!A || !B || !fn) continue;
+        if (Math.max(A.x, B.x) < minX || Math.min(A.x, B.x) > maxX || Math.max(A.y, B.y) < minY || Math.min(A.y, B.y) > maxY) continue;
+        const focusedEdge = !focus || e.id === focus || e.from === focus || e.to === focus;
         const col = fn.type === "agent" ? agentColor(fn.id, fn.provider) : "#9B9B96";
-        const dim = isEdgeFocused(e) ? 1 : 0.08;
+        const dim = focusedEdge ? 1 : 0.08;
         const recent = e.lastAt > tNow ? 0 : Math.min(1, Math.max(0, 1 - (tNow - e.lastAt) / 15000));
         const alpha = Math.min(A.a, B.a) * dim * ((light ? 0.5 : 0.22) + 0.5 * recent + (e.id === sel ? 0.4 : 0));
         const mx = (A.x + B.x) / 2;
@@ -161,11 +247,10 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         ctx.bezierCurveTo(mx, A.y, mx, B.y, B.x, B.y);
         ctx.setLineDash(VERB_DASH[e.confidence] ?? []);
         ctx.strokeStyle = e.lastStatus === "error" ? withAlpha("#FF6B57", alpha + 0.2) : withAlpha(col, alpha);
-        ctx.lineWidth = (Math.min(3.2, 0.8 + Math.log2(1 + e.count) * 0.55)) / Math.sqrt(k);
+        ctx.lineWidth = Math.min(3.2, 0.8 + Math.log2(1 + e.count) * 0.55) / Math.sqrt(k);
         ctx.stroke();
         ctx.setLineDash([]);
-        // edge verb label on focus
-        if (focus && dim === 1 && k > 0.55) {
+        if (focus && focusedEdge && k > 0.55) {
           ctx.font = `600 ${9 / Math.sqrt(k)}px Geist Mono Variable, Consolas, monospace`;
           ctx.fillStyle = withAlpha(col, 0.85);
           const label = `${e.verb}${e.count > 1 ? " ×" + e.count : ""}`;
@@ -173,12 +258,12 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         }
       }
 
-      // pulses: only for recorded events (provided by parent), travel along edge
+      // Pulses (only active while < 900ms old)
       if (!rm && ps.length > 0) {
-        const edgeById = new Map(p.edges.map((e) => [e.id, e]));
         for (const pu of ps) {
           const age = (wall - pu.born) / 900;
           if (age < 0 || age > 1) continue;
+          livePulse = true;
           const e = edgeById.get(pu.edgeId);
           if (!e) continue;
           const A = m.get(e.from), B = m.get(e.to);
@@ -189,11 +274,11 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           const bx = (u: number) => (1 - u) ** 3 * A.x + 3 * (1 - u) ** 2 * u * mx + 3 * (1 - u) * u * u * mx + u ** 3 * B.x;
           const by = (u: number) => (1 - u) ** 3 * A.y + 3 * (1 - u) ** 2 * u * A.y + 3 * (1 - u) * u * u * B.y + u ** 3 * B.y;
           const col = pu.kind === "error" ? "#FF6B57" : agentColor(fn.id, fn.provider);
-          for (let j = 0; j < 6; j++) {
-            const u = Math.max(0, t - j * 0.025);
+          for (let j = 0; j < 4; j++) {
+            const u = Math.max(0, t - j * 0.03);
             ctx.beginPath();
-            ctx.arc(bx(u), by(u), (3.2 - j * 0.45) / Math.sqrt(k), 0, Math.PI * 2);
-            ctx.fillStyle = withAlpha(col, (1 - age) * (1 - j / 6));
+            ctx.arc(bx(u), by(u), (3.0 - j * 0.55) / Math.sqrt(k), 0, Math.PI * 2);
+            ctx.fillStyle = withAlpha(col, (1 - age) * (1 - j / 4));
             ctx.fill();
           }
           if (age > 0.85) {
@@ -206,10 +291,11 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         }
       }
 
-      // nodes
+      // Nodes (viewport-culled)
       for (const n of p.nodes) {
         const a = m.get(n.id);
         if (!a) continue;
+        if (a.x < minX || a.x > maxX || a.y < minY || a.y > maxY) continue;
         const col = nodeColor(n);
         const dim = focus && !neighbors.has(n.id) ? 0.18 : 1;
         const alpha = a.a * dim;
@@ -217,7 +303,8 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         const isAgent = n.type === "agent" || n.type === "unattributed";
         if (isAgent) {
           const live = n.status === "running" && recent > 0;
-          const h = n.r * 0.94; // agents are framed squares, like every other box in X-RAY
+          if (live && !rm) livePulse = true;
+          const h = n.r * 0.94;
           ctx.beginPath(); ctx.rect(a.x - h, a.y - h, h * 2, h * 2);
           ctx.fillStyle = withAlpha("#0B0B0B", alpha);
           ctx.fill();
@@ -250,13 +337,12 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           ctx.fillText(sub, a.x - n.r - 8 - ctx.measureText(sub).width, a.y + 12);
         } else {
           if (recent > 0.05 && !rm) {
-            const o = iconHalf(k) + 3 + 5 * recent; ctx.beginPath(); ctx.rect(a.x - o, a.y - o, o * 2, o * 2);
+            const o = ICON_HALF + 3 + 5 * recent; ctx.beginPath(); ctx.rect(a.x - o, a.y - o, o * 2, o * 2);
             ctx.strokeStyle = withAlpha(col, 0.7 * recent * alpha); ctx.lineWidth = 1; ctx.stroke();
           }
           const icon = iconBitmap(nodeIcon(n));
           const s = icon ? ICON_HALF : n.r;
           if (icon) {
-            // opaque tile hides edges behind the icon; outlined for failures and selection
             ctx.beginPath(); ctx.rect(a.x - s - 2, a.y - s - 2, s * 2 + 4, s * 2 + 4);
             ctx.fillStyle = withAlpha("#0B0B0B", alpha); ctx.fill();
             if (n.id === sel || n.status === "error") { ctx.lineWidth = n.id === sel ? 2 : 1.4; ctx.strokeStyle = withAlpha(n.id === sel ? selStroke : col, alpha); ctx.stroke(); }
@@ -273,7 +359,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           if (cf.has(n.id)) {
             ctx.beginPath(); ctx.rect(a.x - s - 6, a.y - s - 6, s * 2 + 12, s * 2 + 12);
             ctx.setLineDash([3, 3]); ctx.strokeStyle = withAlpha("#FFB84D", alpha); ctx.lineWidth = 1.4; ctx.stroke(); ctx.setLineDash([]);
-            ctx.fillStyle = withAlpha("#FFB84D", alpha); ctx.font = "700 10px Geist Variable, sans-serif"; ctx.fillText("⚠", a.x + s + 2, a.y - s - 1);
+            ctx.fillStyle = withAlpha("#FFB84D", alpha); ctx.font = "700 10px Geist Variable, sans-serif"; ctx.fillText("!", a.x + s + 3, a.y - s - 1);
           }
           if (k > 0.42 || neighbors.has(n.id)) {
             ctx.font = `${n.type === "directory" ? 600 : 500} 11.5px Geist Variable, Segoe UI, sans-serif`;
@@ -290,7 +376,6 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
               ctx.fillStyle = withAlpha(labelFaint, alpha);
               ctx.fillText(n.sublabel.length > 40 ? "…" + n.sublabel.slice(-38) : n.sublabel, a.x + s + 9, a.y + 15);
             }
-            // zoomed in: say what this destination or page is
             const about = n.type === "host" || n.type === "web" ? String(n.meta.about ?? "") : "";
             if (about && k > ABOUT_ZOOM) {
               const text = n.type === "host" ? about : n.meta.owner ? `${n.meta.owner}: ${about}` : about;
@@ -301,9 +386,16 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           }
         }
       }
+
+      // Only continue scheduling frames while something is animating.
+      if (moving || livePulse) raf = requestAnimationFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+
+    wakeRef.current = () => {
+      if (alive && !raf) raf = requestAnimationFrame(draw);
+    };
+    wakeRef.current();
+    return () => { alive = false; if (raf) cancelAnimationFrame(raf); };
   }, []);
 
   const hit = (clientX: number, clientY: number): { id: string; kind: "node" | "edge" } | null => {
@@ -324,14 +416,13 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
       if (d < rr && (!best || d < best.d)) best = { id: n.id, d };
     }
     if (best) return { id: best.id, kind: "node" };
-    // edges: sample bezier
     let be: { e: GEdge; d: number } | null = null;
     for (const e of propsRef.current.projection.edges) {
       const A = anim.current.get(e.from), B = anim.current.get(e.to);
       if (!A || !B) continue;
       const mx = (A.x + B.x) / 2;
-      for (let i = 1; i < 20; i++) {
-        const u = i / 20;
+      for (let i = 1; i < 16; i++) {
+        const u = i / 16;
         const x = (1 - u) ** 3 * A.x + 3 * (1 - u) ** 2 * u * mx + 3 * (1 - u) * u * u * mx + u ** 3 * B.x;
         const y = (1 - u) ** 3 * A.y + 3 * (1 - u) ** 2 * u * A.y + 3 * (1 - u) * u * u * B.y + u ** 3 * B.y;
         const d = Math.hypot(x - wx, y - wy);
@@ -345,6 +436,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
     const h = hit(e.clientX, e.clientY), r = ref.current!.getBoundingClientRect();
     setTip(null);
     onSelect(h?.id ?? null, h?.kind ?? null, { x: e.clientX - r.left, y: e.clientY - r.top });
+    wake();
   };
 
   return (
@@ -364,6 +456,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           cm.x = mx - ((mx - cm.x) / cm.k) * nk;
           cm.y = my - ((my - cm.y) / cm.k) * nk;
           cm.k = nk; cm.userMoved = true;
+          wake();
         }}
         onPointerDown={(e) => {
           if (e.button !== 0 || !e.isPrimary) return;
@@ -374,14 +467,15 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           if (drag.current) {
             const dx = e.clientX - drag.current.x, dy = e.clientY - drag.current.y;
             if (Math.abs(dx) + Math.abs(dy) > 3) { drag.current.moved = true; setDragging(true); }
-            if (drag.current.moved) { cam.current.x = drag.current.cx + dx; cam.current.y = drag.current.cy + dy; cam.current.userMoved = true; }
+            if (drag.current.moved) { cam.current.x = drag.current.cx + dx; cam.current.y = drag.current.cy + dy; cam.current.userMoved = true; wake(); }
             return;
           }
           const h = hit(e.clientX, e.clientY);
-          hover.current = h ? h.id : null;
+          const nextHover = h ? h.id : null;
+          if (hover.current !== nextHover) { hover.current = nextHover; wake(); }
           if (h && ref.current) {
-            const n = propsRef.current.projection.nodes.find((x) => x.id === h.id);
-            const ed = propsRef.current.projection.edges.find((x) => x.id === h.id);
+            const n = cacheRef.current.byId.get(h.id);
+            const ed = cacheRef.current.edgeById.get(h.id);
             const r = ref.current.getBoundingClientRect();
             const rawX = e.clientX - r.left + 14;
             const rawY = e.clientY - r.top + 14;
@@ -401,7 +495,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           if (d && !d.moved && e.button === 0) pick(e);
         }}
         onPointerCancel={() => { drag.current = null; setDragging(false); }}
-        onPointerLeave={() => { hover.current = null; setTip(null); }}
+        onPointerLeave={() => { hover.current = null; setTip(null); wake(); }}
         onDoubleClick={(e) => { const h = hit(e.clientX, e.clientY); if (h && (h.id.startsWith("dir:") || h.id.startsWith("procs:") || h.id.startsWith("results:"))) onExpand?.(h.id); }}
       />
       {tip && (
@@ -413,4 +507,3 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
     </>
   );
 }
-

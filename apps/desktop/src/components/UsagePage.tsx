@@ -14,7 +14,24 @@ export function UsagePage({ say }: { say: (m: string) => void }) {
   const [days, setDays] = useState(7);
   const [u, setU] = useState<UsageReport | null>(null);
   const [run, setRun] = useState<RunningAgent[] | null>(null);
-  useEffect(() => { let on = true; setU(null); const load = () => api.usage(midnight(days)).then((r) => { if (on) setU(r); }).catch(() => say("Could not read usage.")); void load(); const t = setInterval(load, 30_000); return () => { on = false; clearInterval(t); }; }, [days]);
+  useEffect(() => {
+    let on = true, inflight = false, failed = false;
+    setU(null);
+    const load = () => {
+      if (inflight) return;
+      inflight = true;
+      void api.usage(midnight(days)).then((r) => {
+        if (!on) return;
+        failed = false;
+        setU(r);
+      }).catch(() => {
+        if (on && !failed) { failed = true; say("Could not read usage."); }
+      }).finally(() => { inflight = false; });
+    };
+    load();
+    const t = setInterval(load, 5_000);
+    return () => { on = false; clearInterval(t); };
+  }, [days]);
   const look = () => api.runningAgents().then(setRun).catch(() => setRun([]));
   useEffect(() => { void look(); const t = setInterval(look, 4000); return () => clearInterval(t); }, []);
   const total = (m: UsageReport["models"][number]) => m.input + m.cachedInput + m.cacheWrite + m.output;

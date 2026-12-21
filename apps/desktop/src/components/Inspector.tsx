@@ -77,9 +77,10 @@ interface Props {
   rec: Recording | null;
   playhead: number;
   onJump: (t: number) => void;
+  onError?: (m: string) => void;
 }
 
-export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) {
+export function Inspector({ sel, setSel, state, rec, playhead, onJump, onError }: Props) {
   const upTo = rec?.tl.upTo(playhead) ?? [];
   const pickEvent = (id: string) => setSel({ kind: "event", id });
 
@@ -141,10 +142,10 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
           <h5>Privacy</h5>
           <div className="muted" style={{ fontSize: 12 }}>Redacted before storage · content retained: <b>{String(e.privacy.content_retained)}</b>. Prompts, file contents, model output and reasoning are never recorded.</div>
         </div>
-        <div className="insp-sec">
-          <h5>Raw envelope</h5>
+        <details className="insp-sec insp-fold">
+          <summary>Raw envelope</summary>
           <pre className="code">{JSON.stringify(e, null, 2)}</pre>
-        </div>
+        </details>
       </div>
     );
   }
@@ -211,7 +212,7 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
               <div className="callout">
                 <span className={"badge " + (n.meta.role === "opened" ? "ok" : "")}>{n.meta.role === "opened" ? "opened by the agent" : "in search results, not opened"}</span>
                 {n.meta.about && <div style={{ marginTop: 6 }}>{String(n.meta.about)}</div>}
-                {/^https:\/\//.test(String(n.meta.url)) && <button className="btn small" style={{ marginTop: 8 }} onClick={() => void api.openExternal(String(n.meta.url))}>Open in browser</button>}
+                {/^https:\/\//.test(String(n.meta.url)) && <button className="btn small" style={{ marginTop: 8 }} onClick={() => void api.openExternal(String(n.meta.url)).catch((e) => onError?.(String((e as Error)?.message ?? e)))}>Open in browser</button>}
               </div>
             )}
           </div>
@@ -220,9 +221,10 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
           <div className="insp-sec"><div className="callout warn"><b>Overlapping writes.</b> {conflicts.map((c) => c.agents.map((a) => state.nodes.get(a)?.label ?? a).join(" and ")).join("; ")} wrote this file within {conflicts[0].windowMs / 60000} minutes of each other. This is a time overlap with uncertain ownership — not a confirmed merge conflict.</div></div>
         )}
         {n.type === "agent" && <AgentDetails n={n} />}
-        <div className="insp-sec">
+        <details className="insp-sec insp-fold" open>
+          <summary>Summary</summary>
           <dl className="kv">
-            <dt>Status</dt><dd>{n.status ?? "—"}</dd>
+            <dt>Status</dt><dd>{n.status ?? "-"}</dd>
             <dt>Events</dt><dd>{n.count}</dd>
             <dt>First seen</dt><dd>{t(n.firstAt)}</dd>
             <dt>Last seen</dt><dd>{t(n.lastAt)}</dd>
@@ -230,10 +232,10 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
               <Frag key={k} k={k} v={k === "working_set" || k === "bytes" ? bytes(Number(v)) : String(v)} />
             ))}
           </dl>
-        </div>
+        </details>
         {(outE.length > 0 || inE.length > 0) && (
-          <div className="insp-sec">
-            <h5>Connected to</h5>
+          <details className="insp-sec insp-fold">
+            <summary>Connected to ({outE.length + inE.length})</summary>
             <div className="ev-list">
               {[...outE, ...inE].sort((a, b) => b.lastAt - a.lastAt).slice(0, 40).map((e) => {
                 const other = state.nodes.get(e.from === n.id ? e.to : e.from);
@@ -245,9 +247,12 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
                 );
               })}
             </div>
-          </div>
+          </details>
         )}
-        <div className="insp-sec"><h5>What happened</h5><EventList events={evs} onPick={pickEvent} /></div>
+        <details className="insp-sec insp-fold">
+          <summary>What happened ({evs.length})</summary>
+          <EventList events={evs} onPick={pickEvent} />
+        </details>
       </div>
     );
   }

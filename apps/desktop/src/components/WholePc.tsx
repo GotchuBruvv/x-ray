@@ -57,13 +57,13 @@ export function WholePc({ say }: { say: (m: string) => void }) {
           {!MAC && <section>
             <h3>Everything</h3>
             <ul><li>Bytes each program sends and receives, per site</li><li>Site names, such as github.com</li><li>Files being read and written</li><li>Every program that starts or closes</li></ul>
-            <button className="btn primary" disabled={busy} onClick={() => void api.pcStart(true)}>{now?.state === "asking" ? "Waiting for Windows…" : "Turn on as administrator"}</button>
+            <button className="btn primary" disabled={busy} onClick={() => void api.pcStart(true).catch((e) => say(String((e as Error)?.message ?? e)))}>{now?.state === "asking" ? "Waiting for Windows..." : "Turn on as administrator"}</button>
             <p className="muted">Windows asks for your permission each time.</p>
           </section>}
           <section>
             <h3>Basics</h3>
             <ul><li>Programs, services and connections</li><li>Processor, memory and disk use</li><li>Who owns each address</li></ul>
-            <button className="btn" disabled={busy} onClick={() => void api.pcStart(false)}>{now?.state === "starting" ? "Starting…" : MAC ? "Turn on" : "Turn on without"}</button>
+            <button className="btn" disabled={busy} onClick={() => void api.pcStart(false).catch((e) => say(String((e as Error)?.message ?? e)))}>{now?.state === "starting" ? "Starting..." : MAC ? "Turn on" : "Turn on without"}</button>
             <p className="muted">No permission needed.</p>
           </section>
         </div>
@@ -89,8 +89,8 @@ export function WholePc({ say }: { say: (m: string) => void }) {
         {!MAC && <span className="badge">{now.admin ? "Everything" : "Basics"}</span>}
         <span className="spacer" />
         <button className="btn small" aria-pressed={!!held} onClick={() => setHeld(held ? null : structuredClone(v))}>{held ? "Continue" : "Hold still"}</button>
-        {!now.admin && !MAC && <button className="btn small" onClick={() => void api.pcStart(true)}>See everything</button>}
-        <button className="btn small" onClick={() => { setHeld(null); void api.pcStop(); }}>Turn off</button>
+        {!now.admin && !MAC && <button className="btn small" onClick={() => void api.pcStart(true).catch((e) => say(String((e as Error)?.message ?? e)))}>See everything</button>}
+        <button className="btn small" onClick={() => { setHeld(null); void api.pcStop().catch((e) => say(String((e as Error)?.message ?? e))); }}>Turn off</button>
       </div>
       {now.problem && <p className="callout warn">{now.problem}</p>}
       <div className="stat-grid">
