@@ -24,7 +24,7 @@ describe("what the browser extension may report", () => {
     "https://adult.example.org/", "https://dropbox.com/s/a-b-c", "https://example.org/share/short",
     "https://example.org/8f14e45f-ceea-467a-b36d-edd4bea2543a", "https://google.com.example/search?q=test",
     "https://google.com/search?q=me%40example.org", "https://google.com/search?q=token%3Ddemo",
-    "https://google.com/search?q=123456", "https://google.com/search?q=sk-test123456789",
+    "https://google.com/search?q=123456", "https://google.com/search?q=sk-test123456789", // fake example values
   ])("skips sensitive or ambiguous addresses %s", (url) => expect(filterVisit(url, "")).toBeNull());
   it("drops titles that carry personal details or keys, but keeps the page", () => {
     const title = (t: string) => filterVisit("https://example.org/page", t)?.title;

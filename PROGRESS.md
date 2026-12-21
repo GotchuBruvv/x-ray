@@ -29,11 +29,11 @@
 | 09:58 | Dispatched: Codex diff viewer, Antigravity MCP server. |
 | later | Merged Codex's diff viewer and Antigravity's MCP server after review by Claude. The MCP review exposed a real product bug: shared files credited every agent with all changed lines (Compare, HTML report). Fixed, and the Compare screenshot was regenerated. |
 | 10:30 | Logos and icons, web references, connection owners, OpenCode adapter and review round 2 merged. Product and repo renamed to X-RAY / `x-ray`. Antigravity review runs work when diffs are saved inside its worktree (it cannot read command output stored elsewhere). |
-| 10:45 | Clean clone verified on Windows. Four known gaps closed (session colours, dialog focus, per-pane Fit, hook path safety). Roadmap rewritten: what is left mostly waits on the owner. |
-| 11:00 | Appearance settings now survive a restart; light theme checked visually for the first time and fixed. |
-| 11:35 | Measured the app window on 50k events: replay ran at about 14 fps. Fixed; now 6 ms median frames. |
-| 12:00 | Browser extension built with the owner's go-ahead. Real-browser test exposed a privacy leak (Chrome links hand-opened tabs to the active tab); fixed before release. |
-| 12:40 | Codex security review of the extension merged: stop-while-sending race, reused group IDs, stricter site lists. Claude restored safe titles and narrowed over-blocking. |
+| 10:37 | Clean clone verified on Windows. Four known gaps closed (session colours, dialog focus, per-pane Fit, hook path safety). Roadmap rewritten: what is left mostly waits on the owner. |
+| 11:02 | Appearance settings now survive a restart; light theme checked visually for the first time and fixed. |
+| 11:34 | Measured the app window on 50k events: replay ran at about 14 fps. Fixed; now 6 ms median frames. |
+| 11:46 | Browser extension built with the owner's go-ahead. Real-browser test exposed a privacy leak (Chrome links hand-opened tabs to the active tab); fixed before release. |
+| 11:56 | Codex security review of the extension merged: stop-while-sending race, reused group IDs, stricter site lists. Claude restored safe titles and narrowed over-blocking. |
 
 ## Provider status
 - Codex: OK throughout, no limit hit.
