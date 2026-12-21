@@ -1,0 +1,169 @@
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { lstat, readdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+export interface ModelUsage {
+  provider: "claude-code" | "codex";
+  model: string;
+  input: number;
+  cachedInput: number;
+  cacheWrite: number;
+  output: number;
+  requests: number;
+}
+export interface UsageLimit { usedPercent: number; windowMinutes: number; resetsAt: number; seenAt: number }
+export interface UsageReport {
+  since: number;
+  at: number;
+  models: ModelUsage[];
+  days: { day: string; provider: string; tokens: number }[];
+  codexLimits: UsageLimit[];
+  notes: string[];
+}
+
+type Provider = ModelUsage["provider"];
+type Counts = Omit<ModelUsage, "provider" | "model" | "requests">;
+type Entry = Counts & { model: string; at: number };
+type FileUsage = { entries: Map<string, Entry>; limits: UsageLimit[] };
+const cache = new Map<string, FileUsage>();
+const hash = (...parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+const total = (c: Counts) => c.input + c.cachedInput + c.cacheWrite + c.output;
+const count = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : 0;
+const modelName = (m: unknown) => typeof m === "string" && m ? m : "unknown";
+const increase = (n: number, prev: number) => n < prev ? n : n - prev;
+
+function localDay(at: number) {
+  const d = new Date(at);
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+}
+
+// Bound buffering even if a record never terminates.
+async function scan(path: string, consume: (line: string) => void) {
+  const max = 32 * 1024 * 1024;
+  let parts: Buffer[] = [], size = 0;
+  for await (const chunk of createReadStream(path)) {
+    let start = 0;
+    while (start < chunk.length) {
+      const end = chunk.indexOf(10, start);
+      const part = chunk.subarray(start, end < 0 ? chunk.length : end);
+      size += part.length;
+      if (size <= max) parts.push(part);
+      else parts = [];
+      if (end < 0) break;
+      if (parts.length) consume(parts.length === 1 ? part.toString() : Buffer.concat(parts).toString());
+      parts = [];
+      size = 0;
+      start = end + 1;
+    }
+  }
+  if (parts.length) consume(Buffer.concat(parts).toString());
+}
+
+async function parseFile(path: string, provider: Provider, since: number): Promise<FileUsage> {
+  const entries = new Map<string, Entry>();
+  let limits: UsageLimit[] = [], model = "unknown";
+  let prev: Counts = { input: 0, cachedInput: 0, cacheWrite: 0, output: 0 };
+  await scan(path, line => {
+    let row;
+    try { row = JSON.parse(line); } catch { return; }
+    const p = row?.payload;
+    if (provider === "codex" && row?.type === "turn_context") {
+      if (typeof p?.model === "string") model = modelName(p.model);
+      return;
+    }
+    const at = typeof row?.timestamp === "string" ? Date.parse(row.timestamp) : NaN;
+    if (!Number.isFinite(at)) return;
+    if (provider === "claude-code") {
+      const m = row.message, u = m?.usage;
+      if (at < since || row.type !== "assistant" || !u || typeof u !== "object" || m.model === "<synthetic>") return;
+      const key = typeof m.id === "string" && m.id ? hash(m.id, typeof row.requestId === "string" ? row.requestId : "") : hash(path, entries.size, null);
+      const output = count(u.output_tokens);
+      if ((entries.get(key)?.output ?? -1) < output) entries.set(key, {
+        at, model: modelName(m.model), input: count(u.input_tokens), cachedInput: count(u.cache_read_input_tokens),
+        cacheWrite: count(u.cache_creation_input_tokens), output,
+      });
+      return;
+    }
+    if (row.type !== "event_msg" || p?.type !== "token_count") return;
+    const rates = p.rate_limits;
+    if (rates && at >= (limits[0]?.seenAt ?? -Infinity)) {
+      const next: UsageLimit[] = [];
+      for (const r of [rates.primary, rates.secondary]) {
+        if (Number.isFinite(r?.used_percent) && Number.isFinite(r.window_minutes) && Number.isFinite(r.resets_at))
+          next.push({ usedPercent: r.used_percent, windowMinutes: r.window_minutes, resetsAt: r.resets_at * 1000, seenAt: at });
+      }
+      if (next.length) limits = next;
+    }
+    const u = p.info?.total_token_usage;
+    if (!u || !Number.isSafeInteger(u.input_tokens) && !Number.isSafeInteger(u.output_tokens)) return;
+    const curr = { input: count(u.input_tokens), cachedInput: count(u.cached_input_tokens),
+      cacheWrite: count(u.cache_write_input_tokens), output: count(u.output_tokens) };
+    const cachedInput = increase(curr.cachedInput, prev.cachedInput);
+    const entry = { at, model, input: Math.max(0, increase(curr.input, prev.input) - cachedInput), cachedInput,
+      cacheWrite: increase(curr.cacheWrite, prev.cacheWrite), output: increase(curr.output, prev.output) };
+    prev = curr;
+    if (at >= since && total(entry)) entries.set(String(entries.size), entry);
+  });
+  return { entries, limits };
+}
+
+export async function readUsage(opts: { since: number; claudeDir?: string; codexDir?: string; now?: number }): Promise<UsageReport> {
+  const { since, now = Date.now() } = opts;
+  const notes: string[] = [], models = new Map<string, ModelUsage>(), days = new Map<string, UsageReport["days"][number]>();
+  const claude = new Map<string, Entry>();
+  let codexLimits: UsageLimit[] = [], unreadable = 0;
+
+  function add(provider: Provider, e: Entry) {
+    const key = provider + "/" + e.model;
+    const m = models.get(key) ?? { provider, model: e.model, input: 0, cachedInput: 0, cacheWrite: 0, output: 0, requests: 0 };
+    m.input += e.input;
+    m.cachedInput += e.cachedInput;
+    m.cacheWrite += e.cacheWrite;
+    m.output += e.output;
+    m.requests++;
+    models.set(key, m);
+    const day = localDay(e.at), id = provider + day;
+    const d = days.get(id) ?? { day, provider, tokens: 0 };
+    d.tokens += total(e);
+    days.set(id, d);
+  }
+
+  async function visit(path: string, provider: Provider, root = false): Promise<void> {
+    try {
+      const stat = await lstat(path);
+      if (stat.isDirectory()) {
+        for (const f of await readdir(path, { withFileTypes: true })) {
+          if (f.isDirectory() || f.isFile() && f.name.endsWith(".jsonl")) await visit(join(path, f.name), provider);
+        }
+        return;
+      }
+      if (!stat.isFile() || stat.mtimeMs < since) return;
+      const key = hash(provider, path, stat.size, stat.mtimeMs, since);
+      let file = cache.get(key);
+      if (!file) {
+        file = await parseFile(path, provider, since);
+        if (cache.size >= 512) cache.delete(cache.keys().next().value!);
+        cache.set(key, file);
+      }
+      if (file.limits.length && file.limits[0].seenAt >= (codexLimits[0]?.seenAt ?? -Infinity))
+        codexLimits = file.limits.map(l => ({ ...l }));
+      for (const [id, e] of file.entries) {
+        if (provider === "codex") add(provider, e);
+        else if ((claude.get(id)?.output ?? -1) < e.output) claude.set(id, e);
+      }
+    } catch (err) {
+      if (root && (err as NodeJS.ErrnoException).code === "ENOENT")
+        notes.push(provider === "codex" ? "No Codex logs found" : "No Claude Code logs found");
+      else unreadable++;
+    }
+  }
+
+  await visit(opts.claudeDir ?? join(homedir(), ".claude", "projects"), "claude-code", true);
+  await visit(opts.codexDir ?? join(homedir(), ".codex", "sessions"), "codex", true);
+  for (const e of claude.values()) add("claude-code", e);
+  if (unreadable) notes.push("Unreadable log files: " + unreadable);
+  return { since, at: now, models: [...models.values()].sort((a, b) => total(b) - total(a)),
+    days: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)), codexLimits, notes };
+}
