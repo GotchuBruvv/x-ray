@@ -1,14 +1,53 @@
 import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, session } from "electron";
-import { join, resolve, isAbsolute } from "node:path";
-import { existsSync, writeFileSync, statSync } from "node:fs";
-import { XRayService } from "./service.ts";
+import { join, resolve, isAbsolute, extname, sep, dirname } from "node:path";
+import { existsSync, writeFileSync, statSync, lstatSync, realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
-import type { XEvent } from "@xray/schema";
+import { parseEvent, type XEvent } from "@xray/schema";
+
+function isLocalDevUrl(u: string | undefined): u is string {
+  if (!u) return false;
+  try {
+    const parsed = new URL(u);
+    return parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
+function isSafeHttpsUrl(u: unknown): u is string {
+  if (typeof u !== "string" || u.length === 0 || u.length > 4096) return false;
+  try {
+    const parsed = new URL(u);
+    return parsed.protocol === "https:" && parsed.hostname.length > 0 && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
+const normPath = (p: string) => (process.platform === "win32" ? p.toLowerCase() : p);
+
+function canonicalizePath(p: string): string {
+  try {
+    return realpathSync.native ? realpathSync.native(p) : realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+}
+
+function isSubPath(child: string, root: string): boolean {
+  const c = normPath(child);
+  const r = normPath(root);
+  if (c === r) return true;
+  return c.startsWith(r.endsWith(sep) ? r : r + sep);
+}
 
 app.setName("X-RAY");
-if (process.env.XRAY_USER_DATA) app.setPath("userData", process.env.XRAY_USER_DATA);
-const isDev = !!process.env.XRAY_DEV_URL;
-const SMOKE = process.argv.includes("--smoke");
+if (!app.isPackaged && process.env.XRAY_USER_DATA) app.setPath("userData", process.env.XRAY_USER_DATA);
+const isDev = !app.isPackaged && isLocalDevUrl(process.env.XRAY_DEV_URL);
+const devUrl = isDev ? process.env.XRAY_DEV_URL! : null;
+const SMOKE = !app.isPackaged && process.argv.includes("--smoke");
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -20,6 +59,9 @@ let tray: Tray | null = null;
 let service: XRayService;
 let quitting = false;
 let pendingBatch: XEvent[] = [];
+let batchTimer: ReturnType<typeof setInterval> | null = null;
+const approvedRoots = new Set<string>();
+const recentExports = new Map<string, string>(); // sha256(format + "\0" + content) -> format
 
 const appRoot = app.isPackaged ? process.resourcesPath : resolve(__dirname, "..");
 const hookScript = resolve(appRoot, app.isPackaged ? "adapters/claude-code/xray-hook.mjs" : "../../adapters/claude-code/xray-hook.mjs");
@@ -37,22 +79,30 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      nodeIntegrationInWorker: false,
+      nodeIntegrationInSubFrames: false,
       webSecurity: true,
+      allowRunningInsecureContent: false,
+      navigateOnDragDrop: false,
+      webviewTag: false,
       spellcheck: false,
     },
   });
   win.once("ready-to-show", () => win?.show());
-  // No navigation away from the app; external links only via explicit shell.openExternal for https
+  // No navigation, redirects, or webviews; external links only via explicit shell.openExternal for https
   win.webContents.on("will-navigate", (e) => e.preventDefault());
+  win.webContents.on("will-redirect", (e) => e.preventDefault());
+  win.webContents.on("will-attach-webview", (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//.test(url)) void shell.openExternal(url);
+    if (isSafeHttpsUrl(url)) void shell.openExternal(new URL(url).toString());
     return { action: "deny" };
   });
-  if (isDev) void win.loadURL(process.env.XRAY_DEV_URL!);
+  if (devUrl) void win.loadURL(devUrl);
   else void win.loadFile(join(__dirname, "../dist/index.html"));
   win.on("close", (e) => {
     if (!quitting && tray && service.state !== "stopped") { e.preventDefault(); win?.hide(); }
   });
+  win.on("closed", () => { win = null; });
 }
 
 function trayIcon() {
@@ -77,15 +127,29 @@ function refreshTray() {
   tray.setToolTip(`X-RAY — capture ${on ? "ON (" + service.state + ")" : "off"}`);
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: on ? "● Capture is ON" : "○ Capture is off", enabled: false },
-    { label: on ? "Stop capture" : "Start capture", enabled: service.settings.firstRunDone, click: async () => { on ? service.stop() : await service.start(); refreshTray(); pushStatus(); } },
-    { label: "Show window", click: () => { win ? win.show() : createWindow(); } },
+    {
+      label: on ? "Stop capture" : "Start capture",
+      enabled: service.settings.firstRunDone,
+      click: async () => {
+        try {
+          if (on) service.stop();
+          else await service.start();
+        } catch (err) {
+          console.error("tray capture toggle failed", err);
+        }
+        refreshTray();
+        pushStatus();
+      },
+    },
+    { label: "Show window", click: () => { win && !win.isDestroyed() ? win.show() : createWindow(); } },
     { type: "separator" },
     { label: "Exit X-RAY", click: () => { quitting = true; app.quit(); } },
   ]));
 }
 
 function pushStatus() {
-  win?.webContents.send("xray:status", snapshotState());
+  if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
+  win.webContents.send("xray:status", snapshotState());
 }
 
 function snapshotState() {
@@ -107,33 +171,106 @@ function snapshotState() {
 
 const isStr = (x: unknown, max = 4096): x is string => typeof x === "string" && x.length > 0 && x.length <= max;
 const isBool = (x: unknown): x is boolean => typeof x === "boolean";
+const isCaptureId = (x: unknown): x is string => isStr(x, 64) && /^[a-zA-Z0-9_-]+$/.test(x);
+const isValidRetentionDays = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 1 && x <= 90;
+const ALLOWED_PROVIDER_SET = new Set<string>(ALLOWED_PROVIDERS);
+const MAX_EXPORT_CONTENT = 64 * 1024 * 1024;
+const MAX_RECENT_EXPORTS = 10;
+
+function exportDigest(format: string, content: string): string {
+  return createHash("sha256").update(format).update("\0").update(content).digest("hex");
+}
+
+function rememberExport(format: string, content: string) {
+  const key = exportDigest(format, content);
+  recentExports.delete(key);
+  recentExports.set(key, format);
+  while (recentExports.size > MAX_RECENT_EXPORTS) {
+    const oldest = recentExports.keys().next().value;
+    if (oldest !== undefined) recentExports.delete(oldest);
+    else break;
+  }
+}
 
 function handle(channel: string, fn: (...args: any[]) => unknown) {
   ipcMain.handle(channel, async (event, ...args) => {
-    if (!win || event.sender.id !== win.webContents.id) throw new Error("unauthorized sender");
+    if (!win || win.isDestroyed() || event.sender.id !== win.webContents.id) throw new Error("unauthorized sender");
+    if (event.senderFrame && event.senderFrame !== win.webContents.mainFrame) throw new Error("unauthorized frame");
     return fn(...args);
   });
 }
 
+function isRealDirectory(p: string): boolean {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 function authorizedRoot(p: unknown): string {
   if (!isStr(p) || !isAbsolute(p)) throw new Error("invalid path");
-  const r = resolve(p);
-  if (!service.settings.roots.map((x) => resolve(x).toLowerCase()).includes(r.toLowerCase())) throw new Error("path is not an authorized root");
+  const r = canonicalizePath(p);
+  if (!isRealDirectory(r)) throw new Error("authorized root does not exist");
+  const authorized = service.settings.roots.map((x) => normPath(canonicalizePath(x)));
+  if (!authorized.includes(normPath(r))) throw new Error("path is not an authorized root");
   return r;
+}
+
+function safeHookTarget(root: unknown): { root: string; settingsFile: string } {
+  if (/["$`\r\n\0]/.test(hookScript)) throw new Error("hook script path contains unsupported shell characters");
+  const r = authorizedRoot(root);
+  const claudeDir = join(r, ".claude");
+  const settingsFile = join(claudeDir, "settings.local.json");
+  if (existsSync(claudeDir)) {
+    const st = lstatSync(claudeDir);
+    if (st.isSymbolicLink()) throw new Error("refusing to follow symlinked .claude directory");
+    if (!st.isDirectory()) throw new Error(".claude is not a directory");
+    if (!isSubPath(canonicalizePath(claudeDir), r)) throw new Error(".claude directory escapes authorized root");
+  }
+  if (existsSync(settingsFile)) {
+    const st = lstatSync(settingsFile);
+    if (st.isSymbolicLink()) throw new Error("refusing to follow symlinked settings.local.json");
+    if (!st.isFile()) throw new Error("settings.local.json is not a regular file");
+    if (!isSubPath(canonicalizePath(settingsFile), r)) throw new Error("settings.local.json escapes authorized root");
+  } else {
+    const parent = canonicalizePath(dirname(settingsFile));
+    if (!isSubPath(parent, r)) throw new Error("hook target directory escapes authorized root");
+  }
+  return { root: r, settingsFile };
 }
 
 function registerIpc() {
   handle("xray:getState", () => snapshotState());
   handle("xray:pickRoot", async () => {
     const r = await dialog.showOpenDialog(win!, { properties: ["openDirectory"], title: "Authorize a project folder for X-RAY" });
-    return r.canceled ? null : r.filePaths[0];
+    if (r.canceled || !r.filePaths[0]) return null;
+    const picked = canonicalizePath(r.filePaths[0]);
+    if (!isRealDirectory(picked)) return null;
+    approvedRoots.add(normPath(picked));
+    return picked;
   });
   handle("xray:saveSetup", async (s: unknown) => {
+    if (!s || typeof s !== "object" || Array.isArray(s)) throw new Error("invalid setup");
     const o = s as { roots?: unknown; providers?: unknown; retentionDays?: unknown; captureOnLaunch?: unknown };
-    const roots = Array.isArray(o?.roots) ? o.roots.filter((r): r is string => isStr(r) && isAbsolute(r) && existsSync(r) && statSync(r).isDirectory()).slice(0, 20) : [];
-    const providers = Array.isArray(o?.providers) ? o.providers.filter((p): p is string => isStr(p, 40)).slice(0, 20) : service.settings.providers;
-    const retentionDays = typeof o?.retentionDays === "number" && o.retentionDays >= 1 && o.retentionDays <= 90 ? o.retentionDays : 7;
-    service.saveSettings({ roots, providers, retentionDays, firstRunDone: true, captureOnLaunch: isBool(o?.captureOnLaunch) ? o.captureOnLaunch : false });
+    const seen = new Set<string>();
+    const roots: string[] = [];
+    if (Array.isArray(o.roots)) {
+      for (const raw of o.roots) {
+        if (roots.length >= 20) break;
+        if (!isStr(raw) || !isAbsolute(raw)) continue;
+        const canon = canonicalizePath(raw);
+        const key = normPath(canon);
+        if (!approvedRoots.has(key) || seen.has(key) || !isRealDirectory(canon)) continue;
+        seen.add(key);
+        roots.push(canon);
+      }
+    }
+    const providers = Array.isArray(o.providers)
+      ? Array.from(new Set(o.providers.filter((p): p is string => isStr(p, 40) && ALLOWED_PROVIDER_SET.has(p)))).slice(0, 20)
+      : service.settings.providers;
+    const retentionDays = isValidRetentionDays(o.retentionDays) ? o.retentionDays : 7;
+    service.saveSettings({ roots, providers, retentionDays, firstRunDone: true, captureOnLaunch: isBool(o.captureOnLaunch) ? o.captureOnLaunch : false });
     refreshTray();
     return snapshotState();
   });
@@ -143,9 +280,10 @@ function registerIpc() {
   });
   handle("xray:stopCapture", () => { service.stop(); refreshTray(); return snapshotState(); });
   handle("xray:captures", () => service.store.captures());
-  handle("xray:loadCapture", (id: unknown) => { if (!isStr(id, 64)) throw new Error("bad id"); return service.store.eventsForCapture(id); });
+  handle("xray:loadCapture", (id: unknown) => { if (!isCaptureId(id)) throw new Error("bad id"); return service.store.eventsForCapture(id); });
   handle("xray:deleteCapture", async (id: unknown) => {
-    if (!isStr(id, 64)) throw new Error("bad id");
+    if (!isCaptureId(id)) throw new Error("bad id");
+    if (service.captureId && id === service.captureId) throw new Error("stop capture before deleting the active recording");
     const r = await dialog.showMessageBox(win!, { type: "warning", buttons: ["Delete", "Cancel"], defaultId: 1, cancelId: 1, message: "Delete this recorded capture?", detail: "Its events are removed from the local database. This cannot be undone." });
     if (r.response !== 0) return false;
     service.store.deleteCapture(id); return true;
@@ -153,42 +291,57 @@ function registerIpc() {
   handle("xray:purge", async () => {
     const r = await dialog.showMessageBox(win!, { type: "warning", buttons: ["Purge everything", "Cancel"], defaultId: 1, cancelId: 1, message: "Purge all recorded X-RAY data?", detail: "All captures and events stored on this computer will be deleted." });
     if (r.response !== 0) return false;
+    if (service.state !== "stopped") { service.stop(); refreshTray(); pushStatus(); }
     service.store.purgeAll(); return true;
   });
   handle("xray:demo", () => generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }));
   handle("xray:integrations", () => service.refreshIntegrations());
   handle("xray:hookPreview", (root: unknown) => {
-    const r = authorizedRoot(root);
-    const f = join(r, ".claude", "settings.local.json");
-    return { path: f, ...previewClaudeHook(f, hookScript) };
+    const { settingsFile } = safeHookTarget(root);
+    return { path: settingsFile, ...previewClaudeHook(settingsFile, hookScript) };
   });
   handle("xray:hookInstall", (root: unknown) => {
-    const r = authorizedRoot(root);
-    const f = join(r, ".claude", "settings.local.json");
-    const res = installClaudeHook(f, hookScript);
-    service.saveSettings({ hookProjects: Array.from(new Set([...service.settings.hookProjects, r])) });
-    return { ...res, installed: isClaudeHookInstalled(f) };
+    const { root: r, settingsFile } = safeHookTarget(root);
+    const res = installClaudeHook(settingsFile, hookScript);
+    const existing = service.settings.hookProjects.filter((p) => normPath(canonicalizePath(p)) !== normPath(r));
+    service.saveSettings({ hookProjects: [...existing, r] });
+    return { ...res, installed: isClaudeHookInstalled(settingsFile) };
   });
   handle("xray:hookRemove", (root: unknown) => {
-    const r = authorizedRoot(root);
-    const removed = removeClaudeHook(join(r, ".claude", "settings.local.json"));
-    service.saveSettings({ hookProjects: service.settings.hookProjects.filter((p) => p !== r) });
+    const { root: r, settingsFile } = safeHookTarget(root);
+    const removed = removeClaudeHook(settingsFile);
+    service.saveSettings({ hookProjects: service.settings.hookProjects.filter((p) => normPath(canonicalizePath(p)) !== normPath(r)) });
     return removed;
   });
   handle("xray:exportPreview", (req: unknown) => {
+    if (!req || typeof req !== "object") throw new Error("bad request");
     const o = req as { events?: unknown; publicDemo?: unknown; format?: unknown };
-    if (!Array.isArray(o?.events) || o.events.length > 200_000) throw new Error("bad events");
-    const fmt = o.format === "html" ? "html" : "json";
-    const txt = fmt === "html" ? exportHtml(o.events as XEvent[], { publicDemo: o.publicDemo === true }) : exportJson(o.events as XEvent[], { publicDemo: o.publicDemo === true });
+    if (o.format !== "html" && o.format !== "json") throw new Error("bad format");
+    if (!Array.isArray(o.events) || o.events.length > 200_000) throw new Error("bad events");
+    const validated: XEvent[] = [];
+    for (let i = 0; i < o.events.length; i++) {
+      const parsed = parseEvent(o.events[i]);
+      if (!parsed.ok) throw new Error(`invalid event at index ${i}: ${parsed.error}`);
+      validated.push(parsed.event);
+    }
+    const fmt = o.format;
+    const txt = fmt === "html" ? exportHtml(validated, { publicDemo: o.publicDemo === true }) : exportJson(validated, { publicDemo: o.publicDemo === true });
+    rememberExport(fmt, txt);
     return { format: fmt, content: txt };
   });
   handle("xray:exportSave", async (req: unknown) => {
+    if (!req || typeof req !== "object") throw new Error("bad request");
     const o = req as { content?: unknown; format?: unknown };
-    if (!isStr(o?.content, 200 * 1024 * 1024)) throw new Error("bad content");
-    const ext = o.format === "html" ? "html" : "json";
+    if (o.format !== "html" && o.format !== "json") throw new Error("bad format");
+    if (!isStr(o.content, MAX_EXPORT_CONTENT)) throw new Error("bad content");
+    const key = exportDigest(o.format, o.content);
+    if (recentExports.get(key) !== o.format) throw new Error("export content must come from a recent preview");
+    const ext = o.format;
     const r = await dialog.showSaveDialog(win!, { title: "Save X-RAY export", defaultPath: `xray-export-${Date.now()}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
     if (r.canceled || !r.filePath) return null;
-    writeFileSync(r.filePath, o.content);
+    if (extname(r.filePath).toLowerCase() !== `.${ext}`) throw new Error(`export file must end with .${ext}`);
+    if (existsSync(r.filePath) && lstatSync(r.filePath).isSymbolicLink()) throw new Error("refusing to overwrite a symlink");
+    writeFileSync(r.filePath, o.content, "utf8");
     return r.filePath;
   });
   handle("xray:setStartup", (on: unknown) => {
@@ -199,25 +352,42 @@ function registerIpc() {
     return { requested: on, verified: app.getLoginItemSettings().openAtLogin, note: app.isPackaged ? "" : "Development build: startup entry is only registered for packaged builds." };
   });
   handle("xray:setRetention", (days: unknown) => {
-    if (typeof days !== "number" || days < 1 || days > 90) throw new Error("bad days");
+    if (!isValidRetentionDays(days)) throw new Error("bad days");
     service.saveSettings({ retentionDays: days });
     return service.store.applyRetention(days, service.settings.retentionMB * 1024 * 1024);
   });
-  handle("xray:openExternal", (url: unknown) => { if (isStr(url) && /^https:\/\//.test(url)) void shell.openExternal(url); });
+  handle("xray:openExternal", (url: unknown) => {
+    if (!isSafeHttpsUrl(url)) throw new Error("only https URLs are allowed");
+    void shell.openExternal(new URL(url).toString());
+  });
 }
 
 app.whenReady().then(async () => {
   // Strict CSP for the renderer
+  const prodCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
+  const devCsp = "default-src 'self' http://localhost:* http://127.0.0.1:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:* http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'none'";
   session.defaultSession.webRequest.onHeadersReceived((d, cb) => {
-    cb({ responseHeaders: { ...d.responseHeaders, "Content-Security-Policy": [isDev ? "default-src 'self' 'unsafe-inline' 'unsafe-eval' ws: http://localhost:*; img-src 'self' data:" : "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'"] } });
+    const headers: Record<string, string | string[]> = {};
+    for (const [k, v] of Object.entries(d.responseHeaders ?? {})) {
+      if (k.toLowerCase() !== "content-security-policy") headers[k] = v;
+    }
+    headers["Content-Security-Policy"] = [isDev ? devCsp : prodCsp];
+    cb({ responseHeaders: headers });
   });
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   service = new XRayService(join(app.getPath("userData"), "data"), hookScript);
+  for (const r of service.settings.roots) approvedRoots.add(normPath(canonicalizePath(r)));
   await service.startBridge();
-  service.onBatch((b) => { pendingBatch.push(...b); });
+  service.onBatch((b) => {
+    if (!win || win.isDestroyed()) return; // already stored in SQLite; avoid unbounded queue when headless
+    pendingBatch.push(...b);
+    if (pendingBatch.length > 10_000) pendingBatch = pendingBatch.slice(-10_000);
+  });
   // batch renderer updates at a controlled cadence (not one IPC message per disk event)
-  setInterval(() => {
-    if (!pendingBatch.length || !win) return;
+  batchTimer = setInterval(() => {
+    if (!pendingBatch.length) return;
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) { pendingBatch = []; return; }
     const b = pendingBatch; pendingBatch = [];
     win.webContents.send("xray:events", b);
   }, 200);
@@ -225,16 +395,20 @@ app.whenReady().then(async () => {
   registerIpc();
   if (!process.argv.includes("--hidden") || !service.settings.firstRunDone) createWindow();
   tray = new Tray(trayIcon());
-  tray.on("double-click", () => (win ? win.show() : createWindow()));
+  tray.on("double-click", () => (win && !win.isDestroyed() ? win.show() : createWindow()));
   refreshTray();
   if (service.settings.firstRunDone && service.settings.captureOnLaunch) { await service.start(); refreshTray(); }
   void service.refreshIntegrations();
   if (SMOKE) runSmoke();
 });
 
-app.on("second-instance", () => { if (win) { win.show(); win.focus(); } else createWindow(); });
-app.on("window-all-closed", () => { if (service.state === "stopped") { quitting = true; app.quit(); } });
-app.on("before-quit", () => { quitting = true; service?.shutdown(); });
+app.on("second-instance", () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } else createWindow(); });
+app.on("window-all-closed", () => { if (!service || service.state === "stopped") { quitting = true; app.quit(); } });
+app.on("before-quit", () => {
+  quitting = true;
+  if (batchTimer) { clearInterval(batchTimer); batchTimer = null; }
+  service?.shutdown();
+});
 
 // --smoke: headless self-test used by scripts/smoke.mjs — loads UI, takes a screenshot, exits
 function runSmoke() {

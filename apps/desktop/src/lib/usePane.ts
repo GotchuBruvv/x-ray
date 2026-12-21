@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { XEvent } from "@xray/schema";
-import { Timeline, emptyState, applyEvent, cloneState, ts, buildLanes, type GraphState, type Lane } from "@xray/graph";
+import { Timeline, compareEvents, buildLanes, type GraphState, type Lane } from "@xray/graph";
 import type { Pulse } from "../components/GraphCanvas";
+import { createCursor, advanceCursor, stepEventTime, clampPlayhead, nextPlaybackTime, type PlaybackCursor } from "./playback";
 
 export type SourceKind = "live" | "demo" | "capture";
 
@@ -9,12 +10,25 @@ export type SourceKind = "live" | "demo" | "capture";
 export class Recording {
   tl = new Timeline(300);
   byId = new Map<string, XEvent>();
+  private seenSourceIds = new Set<string>();
   version = 0;
+  orderVersion = 0;
   constructor(public kind: SourceKind, public label: string, public id: string) {}
   add(events: XEvent[]) {
+    let prevTail = this.tl.events.length ? this.tl.events[this.tl.events.length - 1] : null;
+    let outOfOrder = false;
+    for (const e of events) {
+      if (this.seenSourceIds.has(e.source_event_id)) continue;
+      this.seenSourceIds.add(e.source_event_id);
+      if (prevTail && compareEvents(e, prevTail) < 0) outOfOrder = true;
+      else prevTail = e;
+    }
     const n = this.tl.add(events);
     for (const e of events) this.byId.set(e.event_id, e);
-    if (n) this.version++;
+    if (n) {
+      this.version++;
+      if (outOfOrder) this.orderVersion++;
+    }
     return n;
   }
   get isDemo() { return this.kind === "demo"; }
@@ -51,16 +65,39 @@ export function usePane(rec: Recording | null, opts: { startLive: boolean; autop
   const [playing, setPlaying] = useState(!!opts.autoplay);
   const [speed, setSpeed] = useState(1);
   const [, force] = useState(0);
-  const cur = useRef<{ state: GraphState; idx: number; recId: string | null }>({ state: emptyState(), idx: -1, recId: null });
+  const cur = useRef<PlaybackCursor>(createCursor(null));
   const pulses = useRef<Pulse[]>([]);
   const ph = useRef(0);
 
+  const advanceTo = (t: number, animate: boolean) => {
+    if (!rec) return;
+    const born = performance.now();
+    let emitted = 0;
+    const pendingPulses: Pulse[] = [];
+    const res = advanceCursor(cur.current, rec, t, animate ? (e, edgeId) => {
+      if (edgeId && emitted < 60 && e.kind !== "resource.sample") {
+        pendingPulses.push({ edgeId, born: born + emitted * 25, kind: pulseKind(e) });
+        emitted++;
+      }
+    } : undefined);
+    cur.current = res.cursor;
+    if (res.rebuilt) {
+      pulses.current = [];
+      return;
+    }
+    if (pendingPulses.length) pulses.current.push(...pendingPulses);
+    const now = performance.now();
+    pulses.current = pulses.current.filter((p) => now - p.born < 1200);
+    if (pulses.current.length > 300) pulses.current = pulses.current.slice(-300);
+  };
+
   // reset when the recording changes
   useEffect(() => {
-    cur.current = { state: emptyState(), idx: -1, recId: rec?.id ?? null };
+    cur.current = createCursor(rec?.id ?? null, rec?.orderVersion ?? 0);
     pulses.current = [];
     const t0 = rec ? (opts.startLive ? rec.tl.end : rec.tl.start) : 0;
     ph.current = t0;
+    if (rec && rec.tl.events.length > 0) advanceTo(t0, false);
     setPlayheadState(t0);
     setLive(opts.startLive);
     setPlaying(!!opts.autoplay);
@@ -68,44 +105,13 @@ export function usePane(rec: Recording | null, opts: { startLive: boolean; autop
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rec?.id]);
 
-  const advanceTo = (t: number, animate: boolean) => {
-    if (!rec) return;
-    const evs = rec.tl.events;
-    const c = cur.current;
-    // if the log was re-sorted (out-of-order arrival) or we moved backwards, rebuild from checkpoint
-    const lastApplied = c.idx >= 0 ? evs[c.idx] : null;
-    if (t < (lastApplied ? ts(lastApplied) : -Infinity) || (lastApplied && !c.state.seen.has(lastApplied.source_event_id))) {
-      const s = rec.tl.stateAt(t);
-      const st = s === rec.tl.current ? cloneState(s) : s;
-      let idx = -1;
-      for (let i = evs.length - 1; i >= 0; i--) if (ts(evs[i]) <= t) { idx = i; break; }
-      cur.current = { state: st, idx, recId: rec.id };
-      return;
-    }
-    const born = performance.now();
-    let i = c.idx + 1;
-    let emitted = 0;
-    while (i < evs.length && ts(evs[i]) <= t) {
-      const e = evs[i];
-      applyEvent(c.state, e);
-      if (animate && c.state.lastEdge && emitted < 60 && e.kind !== "resource.sample") {
-        pulses.current.push({ edgeId: c.state.lastEdge, born: born + emitted * 25, kind: pulseKind(e) });
-        emitted++;
-      }
-      i++;
-    }
-    c.idx = i - 1;
-    const now = performance.now();
-    if (pulses.current.length > 300) pulses.current = pulses.current.slice(-300);
-    pulses.current = pulses.current.filter((p) => now - p.born < 1200);
-  };
-
   // live follow: when new events arrive, move playhead to the end
   useEffect(() => {
     if (!rec || !live) return;
     const t = rec.tl.end;
+    const delta = t - ph.current;
     ph.current = t;
-    advanceTo(t, true);
+    advanceTo(t, delta >= 0 && delta < 2000);
     setPlayheadState(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rec?.version, live]);
@@ -116,12 +122,12 @@ export function usePane(rec: Recording | null, opts: { startLive: boolean; autop
     let raf = 0, last = performance.now();
     const tick = (now: number) => {
       const dt = now - last; last = now;
-      let t = Math.max(ph.current, rec.tl.start) + dt * speed;
-      if (t >= rec.tl.end) { t = rec.tl.end; setPlaying(false); }
+      const { time: t, done } = nextPlaybackTime(ph.current, rec.tl.start, rec.tl.end, dt, speed);
+      if (done) setPlaying(false);
       ph.current = t;
       advanceTo(t, true);
       setPlayheadState(t);
-      if (t < rec.tl.end) raf = requestAnimationFrame(tick);
+      if (!done) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
@@ -131,7 +137,7 @@ export function usePane(rec: Recording | null, opts: { startLive: boolean; autop
   const setPlayhead = (t: number) => {
     if (!rec) return;
     setLive(false);
-    const clamped = Math.min(rec.tl.end, Math.max(rec.tl.start, t));
+    const clamped = clampPlayhead(t, rec.tl.start, rec.tl.end);
     const delta = clamped - ph.current;
     ph.current = clamped;
     advanceTo(clamped, delta >= 0 && delta < 2000);
@@ -140,15 +146,19 @@ export function usePane(rec: Recording | null, opts: { startLive: boolean; autop
 
   const step = (dir: -1 | 1) => {
     if (!rec) return;
-    const evs = rec.tl.events.filter((e) => e.kind !== "resource.sample");
-    const t = ph.current;
-    const next = dir > 0 ? evs.find((e) => ts(e) > t) : [...evs].reverse().find((e) => ts(e) < t);
-    if (next) { setPlaying(false); setLive(false); ph.current = ts(next); advanceTo(ts(next), dir > 0); setPlayheadState(ts(next)); }
+    const nextT = stepEventTime(rec.tl.events, ph.current, dir);
+    if (nextT !== null) {
+      setPlaying(false);
+      setLive(false);
+      ph.current = nextT;
+      advanceTo(nextT, dir > 0);
+      setPlayheadState(nextT);
+    }
   };
 
   const lanes = useMemo(() => (rec ? buildLanes(rec.tl.events, live ? Infinity : rec.tl.end) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rec?.id, rec?.version]);
+    [rec?.id, rec?.version, live]);
 
   return {
     state: cur.current.state,
@@ -162,7 +172,17 @@ export function usePane(rec: Recording | null, opts: { startLive: boolean; autop
     end: rec?.tl.end ?? 0,
     setPlayhead,
     setLive: (b) => { setLive(b); if (b) setPlaying(false); },
-    setPlaying: (b) => { if (b && rec && ph.current >= rec.tl.end) { ph.current = rec.tl.start; cur.current = { state: emptyState(), idx: -1, recId: rec.id }; } setLive(false); setPlaying(b); },
+    setPlaying: (b) => {
+      if (b && rec && ph.current >= rec.tl.end) {
+        cur.current = createCursor(rec.id, rec.orderVersion);
+        pulses.current = [];
+        ph.current = rec.tl.start;
+        if (rec.tl.events.length > 0) advanceTo(rec.tl.start, false);
+        setPlayheadState(rec.tl.start);
+      }
+      setLive(false);
+      setPlaying(b);
+    },
     setSpeed,
     step,
   };

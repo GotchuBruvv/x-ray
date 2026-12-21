@@ -51,7 +51,10 @@ export function FilesView({ state, setSel, sel }: { state: GraphState; setSel: (
       {files.length === 0 ? <div className="callout">No file activity recorded in this view yet.</div> : (
         <div className="treemap" role="list" aria-label="File heatmap">
           {cells.map(({ f, x, y, w, h }) => (
-            <div key={f.id} role="listitem" className="cell" title={`${f.sublabel}/${f.label} — ${metric}: ${val(f)}`} onClick={() => setSel({ kind: "node", id: f.id })}
+            <div key={f.id} role="listitem" tabIndex={0} className="cell" title={`${f.sublabel}/${f.label} — ${metric}: ${val(f)}`}
+              aria-label={`${f.sublabel}/${f.label}, ${val(f)} ${metric}${conflictIds.has(f.id) ? ", overlapping writes" : ""}`}
+              onClick={() => setSel({ kind: "node", id: f.id })}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel({ kind: "node", id: f.id }); } }}
               style={{ left: x + "%", top: y + "%", width: w + "%", height: h + "%", background: heat(val(f)), outline: conflictIds.has(f.id) ? "1.5px dashed #FFC857" : undefined, outlineOffset: -3 }}>
               {w > 6 && h > 8 && <><b>{f.label}</b><span>{val(f)} {metric === "lines" ? "lines" : metric}</span></>}
             </div>
@@ -62,14 +65,14 @@ export function FilesView({ state, setSel, sel }: { state: GraphState; setSel: (
         <thead><tr><th>File</th><th>Directory</th><th>Writes</th><th>Reads</th><th>+/−</th><th>Writers</th><th>Readers</th><th>Last</th></tr></thead>
         <tbody>
           {files.sort((a, b) => b.lastAt - a.lastAt).map((f) => (
-            <tr key={f.id} className={sel?.id === f.id ? "sel" : ""} onClick={() => setSel({ kind: "node", id: f.id })}>
+            <tr key={f.id} tabIndex={0} className={sel?.id === f.id ? "sel" : ""} onClick={() => setSel({ kind: "node", id: f.id })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel({ kind: "node", id: f.id }); } }}>
               <td><b style={{ color: "var(--text)" }}>{f.label}</b> {conflictIds.has(f.id) && <span className="badge limited" title="Two agents wrote within the overlap window">overlap</span>}</td>
               <td className="mono faint">{f.sublabel}</td>
               <td>{Number(f.meta.writes ?? 0)}</td>
               <td>{Number(f.meta.reads ?? 0)}</td>
               <td className="mono">{f.meta.lines_added != null || f.meta.lines_removed != null ? <><span style={{ color: "var(--live)" }}>+{Number(f.meta.lines_added ?? 0)}</span> <span style={{ color: "var(--error)" }}>−{Number(f.meta.lines_removed ?? 0)}</span></> : <span className="faint">no diff</span>}</td>
-              <td>{writersOf(f.id).map((a) => <span key={a.id} className="swatch" title={a.label} style={{ display: "inline-block", marginRight: 4, background: agentColor(a.id, a.provider) }} />)}</td>
-              <td>{readersOf(f.id).map((a) => <span key={a.id} className="swatch" title={a.label} style={{ display: "inline-block", marginRight: 4, background: agentColor(a.id, a.provider), opacity: 0.6 }} />)}</td>
+              <td>{writersOf(f.id).map((a) => <span key={a.id} className="swatch" role="img" aria-label={a.label} title={a.label} style={{ display: "inline-block", marginRight: 4, background: agentColor(a.id, a.provider) }} />)}</td>
+              <td>{readersOf(f.id).map((a) => <span key={a.id} className="swatch" role="img" aria-label={a.label} title={a.label} style={{ display: "inline-block", marginRight: 4, background: agentColor(a.id, a.provider), opacity: 0.6 }} />)}</td>
               <td className="mono faint">{hms(f.lastAt)}</td>
             </tr>
           ))}
@@ -98,9 +101,9 @@ export function NetworkView({ state, events, setSel }: { state: GraphState; even
             <tbody>{hosts.map((h) => {
               const edge = [...state.edges.values()].find((e) => e.to === h.id);
               return (
-                <tr key={h.id} onClick={() => setSel({ kind: "node", id: h.id })}>
+                <tr key={h.id} tabIndex={0} onClick={() => setSel({ kind: "node", id: h.id })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel({ kind: "node", id: h.id }); } }}>
                   <td className="mono" style={{ color: "var(--text)" }}>{h.label}{h.sublabel ?? ""}</td>
-                  <td>{actorsOf(h.id).map((a) => <span key={a.id} className="swatch" title={a.label} style={{ display: "inline-block", marginRight: 4, background: agentColor(a.id, a.provider) }} />)}</td>
+                  <td>{actorsOf(h.id).map((a) => <span key={a.id} className="swatch" role="img" aria-label={a.label} title={a.label} style={{ display: "inline-block", marginRight: 4, background: agentColor(a.id, a.provider) }} />)}</td>
                   <td>{edge?.count ?? h.count}</td>
                   <td>{h.meta.bytes ? bytes(Number(h.meta.bytes)) : <span className="faint">not measured</span>}</td>
                   <td><span className="badge">{edge?.classification ?? "—"}</span></td>
@@ -114,7 +117,7 @@ export function NetworkView({ state, events, setSel }: { state: GraphState; even
           <h3>Reported searches & page visits <span className="badge">{searches.length}</span></h3>
           <div className="ev-list" style={{ marginTop: 8 }}>
             {searches.map((e) => (
-              <div key={e.event_id} className="ev-item" onClick={() => setSel({ kind: "event", id: e.event_id })}>
+              <div key={e.event_id} className="ev-item" role="button" tabIndex={0} onClick={() => setSel({ kind: "event", id: e.event_id })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "event", id: e.event_id }); } }}>
                 <span className="t">{hms(ts(e))}</span>
                 <span><span className="k">{e.kind === "search.reported" ? "SEARCH" : "VISIT"}</span> <span className="d">{e.resource.display}</span></span>
               </div>
@@ -128,10 +131,10 @@ export function NetworkView({ state, events, setSel }: { state: GraphState; even
         <table className="data" style={{ marginTop: 8 }}>
           <thead><tr><th>Name</th><th>Type</th><th>By</th><th>Status</th><th>Detail</th><th>Last</th></tr></thead>
           <tbody>{tools.sort((a, b) => b.lastAt - a.lastAt).map((t) => (
-            <tr key={t.id} onClick={() => setSel({ kind: "node", id: t.id })}>
+            <tr key={t.id} tabIndex={0} onClick={() => setSel({ kind: "node", id: t.id })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel({ kind: "node", id: t.id }); } }}>
               <td style={{ color: "var(--text)" }}>{t.label}</td>
               <td className="mono faint">{t.type}</td>
-              <td>{actorsOf(t.id).map((a) => <span key={a.id} className="swatch" title={a.label} style={{ display: "inline-block", marginRight: 4, background: agentColor(a.id, a.provider) }} />)}</td>
+              <td>{actorsOf(t.id).map((a) => <span key={a.id} className="swatch" role="img" aria-label={a.label} title={a.label} style={{ display: "inline-block", marginRight: 4, background: agentColor(a.id, a.provider) }} />)}</td>
               <td><span className={"badge " + (t.status === "error" ? "err" : t.status === "running" ? "live" : "")}>{t.status ?? "—"}{t.meta.exit_code != null ? ` (${t.meta.exit_code})` : ""}</span></td>
               <td className="mono faint" style={{ maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{String(t.meta.last_detail ?? t.meta.command ?? "")}</td>
               <td className="mono faint">{hms(t.lastAt)}</td>
@@ -183,9 +186,9 @@ export function CompareView({ state, rec, recordings }: { state: GraphState; rec
       {mode === "sessions" && (
         <div className="card">
           <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
-            <select value={a} onChange={(e) => setA(e.target.value)} className="btn">{stats.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
+            <select value={a} onChange={(e) => setA(e.target.value)} className="btn" aria-label="First session">{stats.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
             <span className="muted" style={{ alignSelf: "center" }}>vs</span>
-            <select value={b} onChange={(e) => setB(e.target.value)} className="btn">{stats.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
+            <select value={b} onChange={(e) => setB(e.target.value)} className="btn" aria-label="Second session">{stats.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
           </div>
           {A && B ? (
             <table className="data">
@@ -214,7 +217,7 @@ export function CompareView({ state, rec, recordings }: { state: GraphState; rec
       )}
       {mode === "recordings" && (
         <div className="card">
-          <select className="btn" value={otherRec} onChange={(e) => setOtherRec(e.target.value)}>
+          <select className="btn" value={otherRec} onChange={(e) => setOtherRec(e.target.value)} aria-label="Baseline recording">
             <option value="">Choose a recording to compare with the current view…</option>
             {recordings.filter((r) => r.id !== rec?.id).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
           </select>
@@ -253,6 +256,12 @@ export function IntegrationsView({ app, refresh }: { app: AppState | null; refre
   const [preview, setPreview] = useState<{ root: string; path: string; before: string; after: string; alreadyInstalled: boolean } | null>(null);
   const [msg, setMsg] = useState("");
   useEffect(() => { api.integrations().then(setCards).catch(() => setCards([])); }, []);
+  useEffect(() => {
+    if (!preview) return;
+    const h = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); setPreview(null); } };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [preview]);
   const roots = app?.settings.roots ?? [];
   const stateCls = (s: string) => s === "connected" || s === "running" ? "ok" : s === "limited" || s === "detected" ? "limited" : s === "error" ? "err" : s === "permission_required" ? "limited" : "";
   return (
@@ -296,16 +305,16 @@ export function IntegrationsView({ app, refresh }: { app: AppState | null; refre
       </div>
       {msg && <div className="callout err" style={{ marginTop: 12 }}>{msg}</div>}
       {preview && (
-        <div className="overlay" onClick={() => setPreview(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="overlay" onClick={() => setPreview(null)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setPreview(null); } }}>
+          <div className="modal" role="dialog" aria-modal="true" aria-label="Claude Code hook setup preview" onClick={(e) => e.stopPropagation()}>
             <h2>Claude Code hook — setup preview</h2>
             <p className="muted">X-RAY will append observer-only hook entries to <span className="mono">{preview.path}</span> (project-local, not committed by default). Existing hooks are kept. The hook fails open: it never blocks, approves or denies a tool call, makes no remote calls and times out in under 1.5 s. A backup of the current file is written first.</p>
             {preview.alreadyInstalled ? <div className="callout">Already installed for this project.</div> : <pre className="code">{preview.after}</pre>}
             <div style={{ display: "flex", gap: 8, marginTop: 14, justifyContent: "flex-end" }}>
               <button className="btn ghost" onClick={() => setPreview(null)}>Cancel</button>
               {preview.alreadyInstalled
-                ? <button className="btn danger" onClick={async () => { await api.hookRemove(preview.root); setPreview(null); setMsg("Hook removed."); refresh(); }}>Remove integration</button>
-                : <button className="btn primary" onClick={async () => { const r = await api.hookInstall(preview.root); setPreview(null); setMsg(r.installed ? `Installed. Backup: ${r.backup ?? "none (new file)"}. Start a new Claude Code session in that project to see events.` : "Install could not be verified."); refresh(); }}>Install for this project</button>}
+                ? <button className="btn danger" onClick={async () => { try { await api.hookRemove(preview.root); setPreview(null); setMsg("Hook removed."); refresh(); } catch (e) { setMsg(String(e)); } }}>Remove integration</button>
+                : <button className="btn primary" onClick={async () => { try { const r = await api.hookInstall(preview.root); setPreview(null); setMsg(r.installed ? `Installed. Backup: ${r.backup ?? "none (new file)"}. Start a new Claude Code session in that project to see events.` : "Install could not be verified."); refresh(); } catch (e) { setMsg(String(e)); } }}>Install for this project</button>}
             </div>
           </div>
         </div>
@@ -333,7 +342,7 @@ export function HardwareView({ app, events, state }: { app: AppState | null; eve
     if (pts.length < 2) return <div className="faint" style={{ height: 64, display: "grid", placeItems: "center" }}>collecting…</div>;
     const w = 400, h = 64;
     const d = pts.map((v, i) => `${(i / (pts.length - 1)) * w},${h - (Math.min(max, v) / max) * (h - 6) - 3}`).join(" ");
-    return <svg className="spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none"><polyline points={`0,${h} ${d} ${w},${h}`} fill={color} opacity=".12" /><polyline points={d} fill="none" stroke={color} strokeWidth="1.6" vectorEffect="non-scaling-stroke" /></svg>;
+    return <svg className="spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true"><polyline points={`0,${h} ${d} ${w},${h}`} fill={color} opacity=".12" /><polyline points={d} fill="none" stroke={color} strokeWidth="1.6" vectorEffect="non-scaling-stroke" /></svg>;
   };
   const gpu = app?.gpu;
   return (
@@ -371,6 +380,21 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
   const [exp, setExp] = useState<{ format: string; content: string } | null>(null);
   const [publicDemo, setPublicDemo] = useState(true);
   const [note, setNote] = useState("");
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || "dark");
+  const [contrast, setContrast] = useState(() => document.documentElement.dataset.contrast || "normal");
+  const [motion, setMotion] = useState(() => document.documentElement.dataset.motion || "full");
+  const setOpt = (k: "theme" | "contrast" | "motion", v: string) => {
+    if (k === "theme") setTheme(v);
+    if (k === "contrast") setContrast(v);
+    if (k === "motion") setMotion(v);
+    onTheme(k, v);
+  };
+  useEffect(() => {
+    if (!exp) return;
+    const h = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); setExp(null); } };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [exp]);
   return (
     <div className="view">
       <h2>Settings & privacy</h2>
@@ -396,7 +420,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
           <h3>Retention</h3>
           <div className="note">Default 7 days or 500 MB of metadata, whichever comes first.</div>
           <div className="row" style={{ marginTop: 8 }}>
-            <select className="btn small" value={app?.settings.retentionDays ?? 7} onChange={async (e) => { await api.setRetention(Number(e.target.value)); refresh(); }}>
+            <select className="btn small" aria-label="Retention period" value={app?.settings.retentionDays ?? 7} onChange={async (e) => { await api.setRetention(Number(e.target.value)); refresh(); }}>
               {[1, 3, 7, 14, 30].map((d) => <option key={d} value={d}>{d} days</option>)}
             </select>
             <span className="mono muted">{app?.stats.stored ?? 0} events stored</span>
@@ -405,30 +429,33 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
         </div>
         <div className="card">
           <h3>Appearance & accessibility</h3>
-          <div className="row" style={{ marginTop: 8 }}><span className="muted">Theme</span><div className="seg"><button onClick={() => onTheme("theme", "dark")}>Dark</button><button onClick={() => onTheme("theme", "light")}>Light</button></div></div>
-          <div className="row" style={{ marginTop: 8 }}><span className="muted">Contrast</span><div className="seg"><button onClick={() => onTheme("contrast", "normal")}>Normal</button><button onClick={() => onTheme("contrast", "high")}>High</button></div></div>
-          <div className="row" style={{ marginTop: 8 }}><span className="muted">Motion</span><div className="seg"><button onClick={() => onTheme("motion", "full")}>Full</button><button onClick={() => onTheme("motion", "reduced")}>Reduced</button></div></div>
+          <div className="row" style={{ marginTop: 8 }}><span className="muted">Theme</span><div className="seg" role="group" aria-label="Theme"><button aria-pressed={theme === "dark"} onClick={() => setOpt("theme", "dark")}>Dark</button><button aria-pressed={theme === "light"} onClick={() => setOpt("theme", "light")}>Light</button></div></div>
+          <div className="row" style={{ marginTop: 8 }}><span className="muted">Contrast</span><div className="seg" role="group" aria-label="Contrast"><button aria-pressed={contrast === "normal"} onClick={() => setOpt("contrast", "normal")}>Normal</button><button aria-pressed={contrast === "high"} onClick={() => setOpt("contrast", "high")}>High</button></div></div>
+          <div className="row" style={{ marginTop: 8 }}><span className="muted">Motion</span><div className="seg" role="group" aria-label="Motion"><button aria-pressed={motion === "full"} onClick={() => setOpt("motion", "full")}>Full</button><button aria-pressed={motion === "reduced"} onClick={() => setOpt("motion", "reduced")}>Reduced</button></div></div>
         </div>
         <div className="card">
           <h3>Export</h3>
           <div className="note">Versioned JSON or a standalone HTML report of the current view. Preview before anything is saved. Public-demo mode strips usernames, full paths, identifiers, hostnames, prompts and free text.</div>
-          <label className="row" style={{ marginTop: 8, justifyContent: "flex-start", gap: 8, cursor: "pointer" }} onClick={() => setPublicDemo(!publicDemo)}><span className={"check " + (publicDemo ? "on" : "")} /> Public-demo sanitization</label>
+          <label className="row" style={{ marginTop: 8, justifyContent: "flex-start", gap: 8, cursor: "pointer" }}>
+            <input type="checkbox" className="sr-only" checked={publicDemo} onChange={(e) => setPublicDemo(e.target.checked)} />
+            <span className={"check " + (publicDemo ? "on" : "")} aria-hidden="true" /> Public-demo sanitization
+          </label>
           <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
-            <button className="btn small" disabled={!events.length} onClick={async () => setExp(await api.exportPreview({ events, publicDemo, format: "json" }))}>Preview JSON</button>
-            <button className="btn small" disabled={!events.length} onClick={async () => setExp(await api.exportPreview({ events, publicDemo, format: "html" }))}>Preview HTML report</button>
+            <button className="btn small" disabled={!events.length} onClick={async () => { try { setExp(await api.exportPreview({ events, publicDemo, format: "json" })); } catch (e) { setNote(String(e)); } }}>Preview JSON</button>
+            <button className="btn small" disabled={!events.length} onClick={async () => { try { setExp(await api.exportPreview({ events, publicDemo, format: "html" })); } catch (e) { setNote(String(e)); } }}>Preview HTML report</button>
           </div>
           {isDemo && <div className="note">Current view is DEMO data; exports are labelled as such.</div>}
         </div>
       </div>
       {exp && (
-        <div className="overlay" onClick={() => setExp(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="overlay" onClick={() => setExp(null)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setExp(null); } }}>
+          <div className="modal" role="dialog" aria-modal="true" aria-label="Export preview" onClick={(e) => e.stopPropagation()}>
             <h2>Export preview</h2>
             <p className="muted">This is exactly what will be written. Nothing leaves your computer unless you share the file.</p>
             <pre className="code">{exp.content.slice(0, 60_000)}{exp.content.length > 60_000 ? "\n…" : ""}</pre>
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
               <button className="btn ghost" onClick={() => setExp(null)}>Cancel</button>
-              <button className="btn primary" onClick={async () => { const p = await api.exportSave(exp); setExp(null); if (p) setNote("Saved " + p); }}>Save…</button>
+              <button className="btn primary" onClick={async () => { try { const p = await api.exportSave(exp); setExp(null); if (p) setNote("Saved " + p); } catch (e) { setNote(String(e)); } }}>Save…</button>
             </div>
           </div>
         </div>

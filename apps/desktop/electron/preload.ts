@@ -24,11 +24,13 @@ contextBridge.exposeInMainWorld("xray", {
   setRetention: (d: number) => invoke("xray:setRetention", d),
   openExternal: (u: string) => invoke("xray:openExternal", u),
   onEvents: (fn: (b: unknown[]) => void) => {
+    if (typeof fn !== "function") throw new TypeError("listener must be a function");
     const h = (_: unknown, b: unknown[]) => fn(b);
     ipcRenderer.on("xray:events", h);
     return () => ipcRenderer.removeListener("xray:events", h);
   },
   onStatus: (fn: (s: unknown) => void) => {
+    if (typeof fn !== "function") throw new TypeError("listener must be a function");
     const h = (_: unknown, s: unknown) => fn(s);
     ipcRenderer.on("xray:status", h);
     return () => ipcRenderer.removeListener("xray:status", h);

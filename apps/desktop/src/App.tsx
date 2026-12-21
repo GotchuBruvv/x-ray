@@ -46,14 +46,18 @@ export default function App() {
   const fp = focus === "b" && split && secondary ? paneB : paneA;
   const frec = focus === "b" && split && secondary ? secondary : primary;
 
-  const notify = (m: string) => { setToast((t) => [...t, m]); setTimeout(() => setToast((t) => t.slice(1)), 4200); };
+  const notify = (m: string) => { setToast((t) => [...t.slice(-4), m]); setTimeout(() => setToast((t) => t.slice(1)), 4200); };
 
   const refresh = useCallback(async () => {
     if (!hasBridge) return;
-    const s = await api.getState();
-    setApp(s);
-    setCaptures(await api.captures());
-    if (!s.settings.firstRunDone) setShowSetup(true);
+    try {
+      const s = await api.getState();
+      setApp(s);
+      setCaptures(await api.captures());
+      if (!s.settings.firstRunDone) setShowSetup(true);
+    } catch (e) {
+      notify(String((e as Error).message ?? e));
+    }
   }, []);
 
   useEffect(() => {
@@ -97,7 +101,7 @@ export default function App() {
       providers: hiddenAgents.size ? new Set(allAgents.filter((a) => !hiddenAgents.has(a))) : undefined,
       hiddenTypes, minConfidence: minConf || undefined, search, expanded, maxNodes: 450, collapseThreshold: 14,
     };
-  }, [hiddenAgents, hiddenTypes, minConf, search, expanded, paneA.state.eventCount, paneB.state.eventCount]);
+  }, [hiddenAgents, hiddenTypes, minConf, search, expanded, paneA.state, paneA.state.eventCount, paneB.state, paneB.state.eventCount]);
 
   const projA = useMemo(() => project(paneA.state, filters), [paneA.state, paneA.state.eventCount, filters, primary.version]);
   const projB = useMemo(() => project(paneB.state, filters), [paneB.state, paneB.state.eventCount, filters, secondary?.version]);
@@ -113,18 +117,23 @@ export default function App() {
   // keyboard
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement)?.tagName === "INPUT";
+      if (e.defaultPrevented) return;
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName ?? "";
+      const role = el?.getAttribute?.("role") ?? "";
+      const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || !!el?.isContentEditable;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette(true); return; }
       if (typing) return;
-      if (e.key === " ") { e.preventDefault(); fp.setPlaying(!fp.playing); }
-      if (e.key === "Escape") setSel(null);
-      if (e.key === "ArrowLeft") fp.step(-1);
-      if (e.key === "ArrowRight") fp.step(1);
-      if (e.key.toLowerCase() === "l" && frec.kind === "live") fp.setLive(true);
-      if (e.key.toLowerCase() === "f") setFitSignal((x) => x + 1);
+      const interactive = tag === "BUTTON" || tag === "A" || role === "button" || role === "checkbox" || role === "tab" || role === "option";
+      if (e.key === " " && !interactive) { e.preventDefault(); fp.setPlaying(!fp.playing); }
+      if (e.key === "Escape" && !palette && !showSetup) setSel(null);
+      if (e.key === "ArrowLeft" && role !== "slider") fp.step(-1);
+      if (e.key === "ArrowRight" && role !== "slider") fp.step(1);
+      if (e.key.toLowerCase() === "l" && !e.ctrlKey && !e.metaKey && !e.altKey && frec.kind === "live") fp.setLive(true);
+      if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) setFitSignal((x) => x + 1);
       if ((e.ctrlKey || e.metaKey) && e.key === "\\") setSplit((s) => !s);
       const n = Number(e.key);
-      if (!e.ctrlKey && n >= 1 && n <= TABS.length) setTab(TABS[n - 1][0]);
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && n >= 1 && n <= TABS.length) setTab(TABS[n - 1][0]);
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
@@ -156,11 +165,11 @@ export default function App() {
     ];
     for (const n of s.nodes.values()) cmds.push({ id: "n-" + n.id, label: n.label, hint: `${n.type}${n.sublabel ? " · " + n.sublabel : ""}`, icon: n.type === "agent" ? "◉" : n.type === "file" ? "▤" : n.type === "host" ? "⬡" : "·", run: () => { setTab("graph"); setSel({ kind: "node", id: n.id }); } });
     return cmds;
-  }, [fp.state.eventCount, captures, split, capturing]);
+  }, [fp.state, fp.state.eventCount, frec.id, captures, split, capturing]);
 
   const agents = [...fp.state.nodes.values()].filter((n) => n.type === "agent" || n.type === "unattributed").sort((a, b) => (a.type === "unattributed" ? 1 : b.type === "unattributed" ? -1 : a.label.localeCompare(b.label)));
   const projects = new Set(frec.tl.events.map((e) => e.project_id).filter(Boolean) as string[]);
-  const eventsUpTo = useMemo(() => frec.tl.events.filter((e) => ts(e) <= fp.playhead), [frec.version, Math.floor(fp.playhead / 250), frec.id]);
+  const eventsUpTo = useMemo(() => frec.tl.events.filter((e) => ts(e) <= fp.playhead), [frec.version, fp.playhead, frec.id]);
 
   const onTheme = (k: string, v: string) => {
     document.documentElement.dataset[k] = v;
@@ -171,7 +180,7 @@ export default function App() {
     <div className="app">
       <header className="titlebar">
         <div className="brand"><Logo /> X-RAY <span className="by">by Pixel One</span></div>
-        <SourcePicker value={primaryId} captures={captures} hasDemo={recs.current.has("demo")} onPick={(id) => (id === "demo" ? void loadDemo() : id === "live" ? setPrimaryId("live") : void loadCapture(id, "a"))} />
+        <SourcePicker value={primaryId} captures={captures} onPick={(id) => (id === "demo" ? void loadDemo() : id === "live" ? setPrimaryId("live") : void loadCapture(id, "a"))} />
         <div className="seg" role="group" aria-label="Mode">
           <button aria-pressed={paneA.live && primary.kind === "live"} onClick={() => { setPrimaryId("live"); paneA.setLive(true); }} disabled={!hasBridge}>Live</button>
           <button aria-pressed={!paneA.live || primary.kind !== "live"} onClick={() => paneA.setLive(false)}>Replay</button>
@@ -195,7 +204,7 @@ export default function App() {
             const off = hiddenAgents.has(a.id);
             const recent = fp.playhead - a.lastAt < 10_000 && a.status !== "ended";
             return (
-              <div key={a.id} className={"agent-row " + (off ? "off " : "") + (sel?.id === a.id ? "sel" : "")} onClick={() => setSel({ kind: "node", id: a.id })} role="button" tabIndex={0}>
+              <div key={a.id} className={"agent-row " + (off ? "off " : "") + (sel?.id === a.id ? "sel" : "")} onClick={() => setSel({ kind: "node", id: a.id })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel({ kind: "node", id: a.id }); } }} role="button" tabIndex={0}>
                 <span className={"swatch " + (recent ? "live" : "")} style={{ background: col, color: col }} />
                 <div style={{ minWidth: 0 }}>
                   <div className="name">{a.label}</div>
@@ -205,22 +214,30 @@ export default function App() {
               </div>
             );
           })}
-          {projects.size > 0 && <><h4>Projects</h4>{[...projects].map((p) => <div key={p} className="filter-row" onClick={() => setSearch(p === search ? "" : p)}><span className="mono">{p}</span></div>)}</>}
+          {projects.size > 0 && <><h4>Projects</h4>{[...projects].map((p) => (
+            <div key={p} className="filter-row" role="button" tabIndex={0} aria-pressed={search === p} onClick={() => setSearch(p === search ? "" : p)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSearch(p === search ? "" : p); } }}>
+              <span className="mono">{p}</span>
+            </div>
+          ))}</>}
           <h4>Show</h4>
           {TYPE_FILTERS.map(([t, l]) => (
-            <div key={t} className="filter-row" role="checkbox" aria-checked={!hiddenTypes.has(t)} tabIndex={0} onClick={() => { const s = new Set(hiddenTypes); s.has(t) ? s.delete(t) : s.add(t); setHiddenTypes(s); }}>
-              {l} <span className={"check " + (hiddenTypes.has(t) ? "" : "on")} />
+            <div key={t} className="filter-row" role="checkbox" aria-checked={!hiddenTypes.has(t)} tabIndex={0}
+              onClick={() => { const s = new Set(hiddenTypes); s.has(t) ? s.delete(t) : s.add(t); setHiddenTypes(s); }}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); const s = new Set(hiddenTypes); s.has(t) ? s.delete(t) : s.add(t); setHiddenTypes(s); } }}>
+              {l} <span className={"check " + (hiddenTypes.has(t) ? "" : "on")} aria-hidden="true" />
             </div>
           ))}
           <h4>Evidence</h4>
-          <div className="seg" style={{ margin: "0 8px", display: "flex" }}>
-            {(["", "ambiguous", "probable", "exact"] as const).map((c) => <button key={c || "all"} style={{ flex: 1, padding: "4px 2px", fontSize: 11 }} aria-pressed={minConf === c} onClick={() => setMinConf(c)} title={c ? `show ${c} or stronger` : "show all"}>{c ? c.slice(0, 5) : "all"}</button>)}
+          <div className="seg" style={{ margin: "0 8px", display: "flex" }} role="group" aria-label="Minimum evidence confidence">
+            {(["", "ambiguous", "probable", "exact"] as const).map((c) => <button key={c || "all"} style={{ flex: 1, padding: "4px 2px", fontSize: 11 }} aria-pressed={minConf === c} aria-label={c ? `Show ${c} confidence or stronger` : "Show all confidence levels"} onClick={() => setMinConf(c)} title={c ? `show ${c} or stronger` : "show all"}>{c ? c.slice(0, 5) : "all"}</button>)}
           </div>
           <div className="faint" style={{ fontSize: 11, padding: "6px 8px" }}>Minimum attribution confidence shown. Filtering hides; it never deletes.</div>
           {hasBridge && <>
             <h4>Recordings <span className="mono">{captures.length}</span></h4>
             {captures.slice(0, 12).map((c) => (
-              <div key={c.id} className="filter-row" title="Click: open · Shift+click: open in split pane" onClick={(e) => void loadCapture(c.id, e.shiftKey ? "b" : "a")}>
+              <div key={c.id} className="filter-row" role="button" tabIndex={0} title="Click: open · Shift+click: open in split pane"
+                onClick={(e) => void loadCapture(c.id, e.shiftKey ? "b" : "a")}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void loadCapture(c.id, e.shiftKey ? "b" : "a"); } }}>
                 <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{new Date(c.started_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
                 <span className="mono faint">{c.event_count}</span>
               </div>
@@ -232,7 +249,7 @@ export default function App() {
         </aside>
 
         <section className="center">
-          <nav className="tabs" role="tablist">
+          <nav className="tabs" role="tablist" aria-label="Views">
             {TABS.map(([t, l]) => <button key={t} role="tab" className="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{l}</button>)}
             <div className="spacer" />
             {frec.isDemo && <span className="badge demo" title="Synthetic fixture data — not real telemetry">DEMO DATA · synthetic</span>}
@@ -252,7 +269,18 @@ export default function App() {
                   <h3>History pane</h3><p>Pick a recording to replay here while the other pane keeps following live activity.</p>
                   <div style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
                     {captures.slice(0, 6).map((c) => <button key={c.id} className="btn small" onClick={() => void loadCapture(c.id, "b")}>{new Date(c.started_at).toLocaleTimeString()} · {c.event_count}</button>)}
-                    <button className="btn small" onClick={async () => { const r = recs.current.get("demo") ?? (await (async () => { const rr = new Recording("demo", "Demo · synthetic", "demo"); rr.add(hasBridge ? await api.demo() : []); recs.current.set("demo", rr); return rr; })()); setSecondaryId(r.id); setFocus("b"); }}>Demo recording</button>
+                    <button className="btn small" onClick={async () => {
+                      let r = recs.current.get("demo");
+                      if (!r) {
+                        let evs: XEvent[];
+                        if (hasBridge) evs = await api.demo();
+                        else { const { generateFixture } = await import("../../../packages/engine/src/fixture.ts"); evs = generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }); }
+                        r = new Recording("demo", "Demo · synthetic", "demo");
+                        r.add(evs);
+                        recs.current.set("demo", r);
+                      }
+                      setSecondaryId(r.id); setFocus("b");
+                    }}>Demo recording</button>
                   </div>
                 </div></div></div></div>
               ))}
@@ -283,11 +311,11 @@ export default function App() {
   );
 }
 
-function SourcePicker({ value, captures, hasDemo, onPick }: { value: string; captures: CaptureRow[]; hasDemo: boolean; onPick: (id: string) => void }) {
+function SourcePicker({ value, captures, onPick }: { value: string; captures: CaptureRow[]; onPick: (id: string) => void }) {
   return (
     <select className="btn small" value={value} onChange={(e) => onPick(e.target.value)} aria-label="Data source" style={{ maxWidth: 230 }}>
       {hasBridge && <option value="live">● Live capture</option>}
-      <option value="demo">◇ Demo (synthetic){hasDemo ? "" : ""}</option>
+      <option value="demo">◇ Demo (synthetic)</option>
       {captures.map((c) => <option key={c.id} value={c.id}>⏺ {new Date(c.started_at).toLocaleString()} · {c.event_count} ev</option>)}
     </select>
   );

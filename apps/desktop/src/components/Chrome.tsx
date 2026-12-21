@@ -23,8 +23,9 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
   const [days, setDays] = useState(app.settings.retentionDays);
   const [onLaunch, setOnLaunch] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
   return (
-    <div className="setup">
+    <div className="setup" role="dialog" aria-modal="true" aria-label="X-RAY setup">
       <div className="setup-card">
         <Logo size={34} />
         <h1>See what your AI is actually doing.</h1>
@@ -47,7 +48,7 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
               {PROVS.map(([id, label]) => (
                 <div key={id} className={"prov " + (provs.includes(id) ? "on" : "")} role="checkbox" aria-checked={provs.includes(id)} tabIndex={0}
                   onClick={() => setProvs(provs.includes(id) ? provs.filter((p) => p !== id) : [...provs, id])}
-                  onKeyDown={(e) => e.key === " " && setProvs(provs.includes(id) ? provs.filter((p) => p !== id) : [...provs, id])}>
+                  onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); setProvs(provs.includes(id) ? provs.filter((p) => p !== id) : [...provs, id]); } }}>
                   <span className="swatch" style={{ background: PROVIDER_COLOR[id] }} /> {label}
                 </div>
               ))}
@@ -62,13 +63,20 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
               <div className="seg">{[1, 3, 7, 14, 30].map((d) => <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>{d}d</button>)}</div>
               <span className="muted">or 500 MB of metadata, whichever first</span>
             </div>
-            <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, cursor: "pointer" }} onClick={() => setOnLaunch(!onLaunch)}>
-              <span className={"check " + (onLaunch ? "on" : "")} /> Start capturing automatically when X-RAY launches
+            <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, cursor: "pointer" }}>
+              <input type="checkbox" className="sr-only" checked={onLaunch} onChange={(e) => setOnLaunch(e.target.checked)} />
+              <span className={"check " + (onLaunch ? "on" : "")} aria-hidden="true" /> Start capturing automatically when X-RAY launches
             </label>
           </div>
         </div>
+        {err && <div className="callout err" style={{ marginTop: 12 }}>{err}</div>}
         <div style={{ display: "flex", gap: 8, marginTop: 18, alignItems: "center" }}>
-          <button className="btn primary" disabled={busy || !roots.length} onClick={async () => { setBusy(true); await api.saveSetup({ roots, providers: provs, retentionDays: days, captureOnLaunch: onLaunch }); setBusy(false); onDone(); }}>Save & continue</button>
+          <button className="btn primary" disabled={busy || !roots.length} onClick={async () => {
+            setBusy(true); setErr("");
+            try { await api.saveSetup({ roots, providers: provs, retentionDays: days, captureOnLaunch: onLaunch }); onDone(); }
+            catch (e) { setErr(String((e as Error).message ?? e)); }
+            finally { setBusy(false); }
+          }}>Save & continue</button>
           <button className="btn ghost" onClick={onDemo}>Explore the demo first</button>
           <span className="spacer" />
           <span className="faint" style={{ fontSize: 11.5 }}>Metadata only · no prompts, file contents or reasoning</span>
@@ -91,11 +99,11 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
   }, [q, commands]);
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="palette" role="dialog" aria-label="Command palette" onClick={(e) => e.stopPropagation()}>
+      <div className="palette" role="dialog" aria-modal="true" aria-label="Command palette" onClick={(e) => e.stopPropagation()}>
         <input ref={inp} value={q} placeholder="Search files, agents, hosts, commands…" onChange={(e) => { setQ(e.target.value); setI(0); }}
           onKeyDown={(e) => {
-            if (e.key === "Escape") onClose();
-            if (e.key === "ArrowDown") { e.preventDefault(); setI(Math.min(list.length - 1, i + 1)); }
+            if (e.key === "Escape") { e.stopPropagation(); onClose(); }
+            if (e.key === "ArrowDown") { e.preventDefault(); if (list.length) setI(Math.min(list.length - 1, i + 1)); }
             if (e.key === "ArrowUp") { e.preventDefault(); setI(Math.max(0, i - 1)); }
             if (e.key === "Enter" && list[i]) { list[i].run(); onClose(); }
           }} aria-activedescendant={list[i]?.id} />

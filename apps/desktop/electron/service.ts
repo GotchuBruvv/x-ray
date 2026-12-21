@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { makeEvent, type XEvent } from "@xray/schema";
@@ -20,10 +20,40 @@ export interface Settings {
   remoteEnabled: boolean;
 }
 
+export const ALLOWED_PROVIDERS = ["claude-code", "codex", "antigravity", "gemini-cli", "opencode", "cursor", "ollama", "lmstudio"] as const;
+
 const DEFAULTS: Settings = {
-  firstRunDone: false, roots: [], providers: ["claude-code", "codex", "antigravity", "gemini-cli", "opencode", "cursor", "ollama", "lmstudio"],
+  firstRunDone: false, roots: [], providers: [...ALLOWED_PROVIDERS],
   retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false,
 };
+
+function sanitizeSettings(raw: unknown): Settings {
+  if (!raw || typeof raw !== "object") return { ...DEFAULTS };
+  const o = raw as Record<string, unknown>;
+  const strArr = (v: unknown, fallback: string[]) => Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 4096) : fallback;
+  const num = (v: unknown, fallback: number, min: number, max: number) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? v : fallback;
+  const bool = (v: unknown, fallback: boolean) => typeof v === "boolean" ? v : fallback;
+  const allowed = new Set<string>(ALLOWED_PROVIDERS);
+  return {
+    firstRunDone: bool(o.firstRunDone, DEFAULTS.firstRunDone),
+    roots: strArr(o.roots, DEFAULTS.roots).slice(0, 20),
+    providers: strArr(o.providers, DEFAULTS.providers).filter((p) => allowed.has(p)).slice(0, 20),
+    retentionDays: Math.round(num(o.retentionDays, DEFAULTS.retentionDays, 1, 90)),
+    retentionMB: Math.round(num(o.retentionMB, DEFAULTS.retentionMB, 10, 10_000)),
+    launchAtLogin: bool(o.launchAtLogin, DEFAULTS.launchAtLogin),
+    captureOnLaunch: bool(o.captureOnLaunch, DEFAULTS.captureOnLaunch),
+    hookProjects: strArr(o.hookProjects, DEFAULTS.hookProjects).slice(0, 20),
+    remoteEnabled: bool(o.remoteEnabled, DEFAULTS.remoteEnabled),
+  };
+}
+
+function isWithinRoot(filePath: string, root: string): boolean {
+  const f = process.platform === "win32" ? filePath.toLowerCase() : filePath;
+  const r = process.platform === "win32" ? root.toLowerCase() : root;
+  if (f === r) return true;
+  const prefix = r.endsWith(sep) ? r : r + sep;
+  return f.startsWith(prefix);
+}
 
 export type CaptureState = "stopped" | "running" | "limited" | "error";
 
@@ -41,6 +71,8 @@ export class XRayService {
   private listeners: ((b: XEvent[]) => void)[] = [];
   private gitTimer: ReturnType<typeof setInterval> | null = null;
   private sysTimer: ReturnType<typeof setInterval> | null = null;
+  private gpuTimer: ReturnType<typeof setInterval> | null = null;
+  private starting = false;
   private lastCpu = os.cpus();
   integrations: IntegrationCard[] = [];
   gpu: { name: string; util: number; memUsed: number; memTotal: number; temp: number | null } | null = null;
@@ -54,12 +86,12 @@ export class XRayService {
     // crash/shutdown recovery: close dangling captures and record the gap honestly
     this.recoveredGaps = this.store.recoverUnclosed();
     this.store.applyRetention(this.settings.retentionDays, this.settings.retentionMB * 1024 * 1024);
-    this.bridge = new HookBridge(dataDir, (e) => this.ingest?.push(e), this.correlator, os.hostname().length ? "local" : "local");
+    this.bridge = new HookBridge(dataDir, (e) => this.ingest?.push(e), this.correlator, "local");
   }
 
   private settingsPath() { return join(this.dataDir, "settings.json"); }
   loadSettings(): Settings {
-    try { return { ...DEFAULTS, ...JSON.parse(readFileSync(this.settingsPath(), "utf8")) }; } catch { return { ...DEFAULTS }; }
+    try { return sanitizeSettings(JSON.parse(readFileSync(this.settingsPath(), "utf8"))); } catch { return { ...DEFAULTS }; }
   }
   saveSettings(patch: Partial<Settings>) {
     this.settings = { ...this.settings, ...patch };
@@ -73,41 +105,46 @@ export class XRayService {
   }
 
   async start(): Promise<void> {
-    if (this.state !== "stopped") return;
-    const roots = this.settings.roots.filter((r) => existsSync(r)).map((r) => resolve(r));
-    this.ingest = new Ingestor({ roots, excludeProviders: DEFAULTS.providers.filter((p) => !this.settings.providers.includes(p)) }, { flushMs: 150, maxQueue: 20_000 });
-    this.ingest.onBatch((batch) => {
-      if (!this.captureId) return;
-      try { this.store.append(batch, this.captureId); } catch (err) { console.error("store append failed", err); }
-      for (const l of this.listeners) l(batch);
-    });
-    this.captureId = this.store.startCapture(`Capture ${new Date().toLocaleString()}`, "live");
-    this.ingest.start();
-    await this.startBridge();
-    this.fs = new FsWatchCollector(roots, (e) => this.ingest?.push(e), this.correlator, (p) => roots.find((r) => p.toLowerCase().startsWith(r.toLowerCase()))?.split(/[\\/]/).pop() ?? null);
-    this.fs.start();
-    this.sampler = new ProcessSampler((e) => this.ingest?.push(e), "local", 2000);
-    this.sampler.start();
-    const status = (src: string, state: string, detail: string) => this.ingest?.push(makeEvent({ kind: "adapter.status", source: src, resource: { type: "none", id: src, display: src }, operation: { status: state === "error" ? "error" : "observed", detail }, evidence: { classification: "os-observed", confidence: "exact", reason: "X-RAY collector status" } }));
-    status("fallback.fs", this.fs.status.state, this.fs.status.detail);
-    status("fallback.process", this.sampler.status.state, this.sampler.status.detail);
-    status("bridge", this.bridge.status.state, this.bridge.status.detail);
-    for (const g of this.recoveredGaps) {
-      this.ingest.push(makeEvent({ kind: "capture.gap", source: "xray", resource: { type: "none", id: g, display: "previous capture" }, operation: { status: "error", detail: `previous capture ${g} ended without a clean stop (app closed or crashed); activity after its last event was not recorded` }, evidence: { classification: "os-observed", confidence: "exact", reason: "capture recovery on startup" } }));
+    if (this.state !== "stopped" || this.starting) return;
+    this.starting = true;
+    try {
+      const roots = this.settings.roots.filter((r) => existsSync(r)).map((r) => resolve(r));
+      this.ingest = new Ingestor({ roots, excludeProviders: DEFAULTS.providers.filter((p) => !this.settings.providers.includes(p)) }, { flushMs: 150, maxQueue: 20_000 });
+      this.ingest.onBatch((batch) => {
+        if (!this.captureId) return;
+        try { this.store.append(batch, this.captureId); } catch (err) { console.error("store append failed", err); }
+        for (const l of this.listeners) l(batch);
+      });
+      this.captureId = this.store.startCapture(`Capture ${new Date().toLocaleString()}`, "live");
+      this.ingest.start();
+      await this.startBridge();
+      this.fs = new FsWatchCollector(roots, (e) => this.ingest?.push(e), this.correlator, (p) => roots.find((r) => isWithinRoot(p, r))?.split(/[\\/]/).pop() ?? null);
+      this.fs.start();
+      this.sampler = new ProcessSampler((e) => this.ingest?.push(e), "local", 2000);
+      this.sampler.start();
+      const status = (src: string, state: string, detail: string) => this.ingest?.push(makeEvent({ kind: "adapter.status", source: src, resource: { type: "none", id: src, display: src }, operation: { status: state === "error" ? "error" : "observed", detail }, evidence: { classification: "os-observed", confidence: "exact", reason: "X-RAY collector status" } }));
+      status("fallback.fs", this.fs.status.state, this.fs.status.detail);
+      status("fallback.process", this.sampler.status.state, this.sampler.status.detail);
+      status("bridge", this.bridge.status.state, this.bridge.status.detail);
+      for (const g of this.recoveredGaps) {
+        this.ingest.push(makeEvent({ kind: "capture.gap", source: "xray", resource: { type: "none", id: g, display: "previous capture" }, operation: { status: "error", detail: `previous capture ${g} ended without a clean stop (app closed or crashed); activity after its last event was not recorded` }, evidence: { classification: "os-observed", confidence: "exact", reason: "capture recovery on startup" } }));
+      }
+      this.recoveredGaps = [];
+      // read-only git summaries for authorized roots
+      const gitTick = async () => { for (const r of roots) { const e = await gitDiffSummary(r); if (e) this.ingest?.push(e); } };
+      void gitTick();
+      this.gitTimer = setInterval(gitTick, 15_000);
+      this.state = this.fs.status.state === "error" && this.sampler.status.state === "error" ? "error" : "limited";
+    } finally {
+      this.starting = false;
     }
-    this.recoveredGaps = [];
-    // read-only git summaries for authorized roots
-    const gitTick = async () => { for (const r of roots) { const e = await gitDiffSummary(r); if (e) this.ingest?.push(e); } };
-    void gitTick();
-    this.gitTimer = setInterval(gitTick, 15_000);
-    this.state = this.fs.status.state === "error" && this.sampler.status.state === "error" ? "error" : "limited";
   }
 
   stop() {
     if (this.state === "stopped") return;
     this.fs?.stop();
     this.sampler?.stop();
-    if (this.gitTimer) clearInterval(this.gitTimer);
+    if (this.gitTimer) { clearInterval(this.gitTimer); this.gitTimer = null; }
     this.ingest?.push(makeEvent({ kind: "adapter.status", source: "xray", resource: { type: "none", id: "capture", display: "capture" }, operation: { status: "observed", detail: "capture stopped by user" }, evidence: { classification: "os-observed", confidence: "exact", reason: "user action" } }));
     this.ingest?.stop();
     this.store.endCapture();
@@ -158,11 +195,16 @@ export class XRayService {
     // NVIDIA GPU via documented nvidia-smi CLI when present; otherwise unavailable (never guessed)
     const gpuTick = () => execFile("nvidia-smi", ["--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu", "--format=csv,noheader,nounits"], { timeout: 3000, windowsHide: true }, (err, out) => {
       if (err) { this.gpu = null; return; }
-      const [name, util, used, totalMem, temp] = String(out).split(/\r?\n/)[0].split(",").map((s) => s.trim());
-      this.gpu = { name, util: Number(util), memUsed: Number(used), memTotal: Number(totalMem), temp: temp && temp !== "[N/A]" ? Number(temp) : null };
+      const parts = String(out).split(/\r?\n/)[0]?.split(",").map((s) => s.trim()) ?? [];
+      if (parts.length < 4) { this.gpu = null; return; }
+      const [name, utilStr, usedStr, totalStr, tempStr] = parts;
+      const util = Number(utilStr), memUsed = Number(usedStr), memTotal = Number(totalStr);
+      if (!name || !Number.isFinite(util) || !Number.isFinite(memUsed) || !Number.isFinite(memTotal)) { this.gpu = null; return; }
+      const tempNum = tempStr && tempStr !== "[N/A]" ? Number(tempStr) : NaN;
+      this.gpu = { name, util, memUsed, memTotal, temp: Number.isFinite(tempNum) ? tempNum : null };
     });
     gpuTick();
-    setInterval(gpuTick, 4000);
+    this.gpuTimer = setInterval(gpuTick, 4000);
   }
 
   stats() {
@@ -172,7 +214,8 @@ export class XRayService {
   shutdown() {
     this.stop();
     this.bridge.stop();
-    if (this.sysTimer) clearInterval(this.sysTimer);
+    if (this.sysTimer) { clearInterval(this.sysTimer); this.sysTimer = null; }
+    if (this.gpuTimer) { clearInterval(this.gpuTimer); this.gpuTimer = null; }
     this.store.close();
   }
 }
