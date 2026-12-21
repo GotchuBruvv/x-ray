@@ -824,12 +824,12 @@ body[data-resizing="horizontal"], body[data-resizing="horizontal"] * { cursor: r
 .settings-card-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
 .settings-rows { display: grid; gap: 2px; border-top: 1px solid var(--line); }
 .settings-row {
-  display: grid; grid-template-columns: minmax(110px, .7fr) minmax(0, 1.3fr);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line);
 }
 .settings-row-label { color: var(--muted); font-size: 12.5px; }
 .settings-row-ctrl { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.settings-row-ctrl .seg { flex-wrap: wrap; }
+.settings-row-ctrl .seg { flex-wrap: nowrap; }
 .settings-roots { display: flex; flex-wrap: wrap; gap: 6px; }
 .settings-roots .root-chip { margin: 0; max-width: 100%; }
 .root-path { overflow-wrap: anywhere; min-width: 0; }
