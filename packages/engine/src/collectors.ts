@@ -195,14 +195,23 @@ export class ProcessSampler {
     const now = new Date().toISOString();
     // Determine AI trees: roots by image, descendants inherit (with start-time sanity: child must start after parent)
     const owner = new Map<number, { provider: Provider; rootKey: string; root: boolean; rootPid: number }>();
+    const noOwner = new Set<number>();
     const resolveOwner = (p: ProcRow, depth = 0): { provider: Provider; rootKey: string; root: boolean; rootPid: number } | null => {
       if (owner.has(p.ProcessId)) return owner.get(p.ProcessId)!;
+      if (noOwner.has(p.ProcessId)) return null;
+      noOwner.add(p.ProcessId); // also breaks parent cycles; removed below if an owner is found
       const prov = providerForImage(p.Name);
-      if (prov) { const o = { provider: prov, rootKey: `${this.device}:${p.ProcessId}:${p.t}`, root: true, rootPid: p.ProcessId }; owner.set(p.ProcessId, o); return o; }
-      if (depth > 32) return null;
-      const parent = byPid.get(p.ParentProcessId);
-      if (!parent || parent.t > p.t || parent.ProcessId === p.ProcessId) return null;
-      const po = resolveOwner(parent, depth + 1);
+      const parent = depth > 32 ? undefined : byPid.get(p.ParentProcessId);
+      const validParent = parent && parent.t <= p.t && parent.ProcessId !== p.ProcessId ? parent : undefined;
+      const po = validParent ? resolveOwner(validParent, depth + 1) : null;
+      if (prov || po) noOwner.delete(p.ProcessId);
+      if (prov) {
+        // a same-provider helper spawned inside an existing tree is a descendant, not a new root
+        if (po && po.provider === prov) { const o = { ...po, root: false }; owner.set(p.ProcessId, o); return o; }
+        const o = { provider: prov, rootKey: `${this.device}:${p.ProcessId}:${p.t}`, root: true, rootPid: p.ProcessId };
+        owner.set(p.ProcessId, o);
+        return o;
+      }
       if (!po) return null;
       const o = { ...po, root: false };
       owner.set(p.ProcessId, o);
@@ -222,7 +231,7 @@ export class ProcessSampler {
         kind: "process.start", source: "fallback.process", source_version: "cim-poll", device_id: this.device,
         source_event_id: `proc:${key}:start`,
         occurred_at: this.first ? now : new Date(Number(key.split(":").pop())).toISOString(),
-        actor: { provider: p.provider, process_key: key, session_id: `os:${p.rootKey}` },
+        actor: { provider: p.provider, process_key: key, session_id: `os:${p.provider}`, agent_id: p.rootKey },
         resource: { type: "process", id: key, display: p.name },
         operation: { status: "observed" },
         evidence: p.root
@@ -235,7 +244,7 @@ export class ProcessSampler {
       if (current.has(key)) continue;
       this.emitE(makeEvent({
         kind: "process.exit", source: "fallback.process", source_version: "cim-poll", device_id: this.device, source_event_id: `proc:${key}:exit`,
-        actor: { provider: p.provider, process_key: key, session_id: `os:${p.rootKey}` },
+        actor: { provider: p.provider, process_key: key, session_id: `os:${p.provider}`, agent_id: p.rootKey },
         resource: { type: "process", id: key, display: p.name }, operation: { status: "observed" },
         evidence: { classification: "os-observed", confidence: "exact", reason: "process no longer present in snapshot (exit time accurate to sampling interval)" },
         links: { pid: p.pid, image: p.name },
@@ -257,7 +266,7 @@ export class ProcessSampler {
       const loop = c.ra === "127.0.0.1" || c.ra === "::1";
       this.emitE(makeEvent({
         kind: "network.connect", source: "fallback.net", source_version: "tcp-table-poll", device_id: this.device, source_event_id: `net:${id}`,
-        actor: { provider: p.provider, process_key: key, session_id: `os:${p.rootKey}` },
+        actor: { provider: p.provider, process_key: key, session_id: `os:${p.provider}`, agent_id: p.rootKey },
         resource: { type: "host", id: `${c.ra}:${c.rp}`, display: `${c.ra}:${c.rp}${loop ? " (loopback)" : ""}` },
         operation: { status: "observed" },
         evidence: { classification: "os-observed", confidence: p.root ? "exact" : "probable", reason: `established TCP connection owned by pid ${p.pid} (${p.name}); sampled, hostname not resolved` },
@@ -267,7 +276,7 @@ export class ProcessSampler {
     for (const id of this.conns) if (!conns.has(id)) {
       const [key, remote] = id.split("|");
       const p = current.get(key) ?? prevKnown.get(key);
-      if (p) this.emitE(makeEvent({ kind: "network.close", source: "fallback.net", source_version: "tcp-table-poll", device_id: this.device, source_event_id: `net:${id}:close:${Date.now()}`, actor: { provider: p.provider, process_key: key, session_id: `os:${p.rootKey}` }, resource: { type: "host", id: remote, display: remote }, operation: { status: "observed" }, evidence: { classification: "os-observed", confidence: "exact", reason: "connection absent from TCP table sample" } }));
+      if (p) this.emitE(makeEvent({ kind: "network.close", source: "fallback.net", source_version: "tcp-table-poll", device_id: this.device, source_event_id: `net:${id}:close:${Date.now()}`, actor: { provider: p.provider, process_key: key, session_id: `os:${p.provider}`, agent_id: p.rootKey }, resource: { type: "host", id: remote, display: remote }, operation: { status: "observed" }, evidence: { classification: "os-observed", confidence: "exact", reason: "connection absent from TCP table sample" } }));
     }
     this.conns = conns;
     // per-process resource samples for AI root processes (CPU% from CPU-seconds delta / wall delta / cores)
@@ -284,7 +293,7 @@ export class ProcessSampler {
       const pct = Math.max(0, ((f.CPU - prev.cpu) / Math.max(0.001, (nowMs - prev.at) / 1000)) * 100 / cores);
       this.emitE(makeEvent({
         kind: "resource.sample", source: "resource", source_version: "get-process", device_id: this.device,
-        actor: { provider: p.provider, process_key: key, session_id: `os:${p.rootKey}` },
+        actor: { provider: p.provider, process_key: key, session_id: `os:${p.provider}`, agent_id: p.rootKey },
         resource: { type: "metric", id: key, display: p.name },
         operation: { status: "observed", cpu_pct: Math.round(pct * 10) / 10, working_set: f.WS },
         evidence: { classification: "os-observed", confidence: "exact", reason: "Get-Process CPU time delta and working set for this process (children not included)" },

@@ -169,7 +169,7 @@ function ensureActor(s: GraphState, e: XEvent, t: number): GNode {
   const n = upsertNode(s, id, () => ({
     id, type: "agent", label: providerLabel(e.actor.provider ?? owner?.provider ?? null), provider: e.actor.provider ?? owner?.provider ?? null,
     sessionId: e.actor.session_id, model: e.actor.model, status: "running",
-    sublabel: e.actor.session_id ? `session ${e.actor.session_id.slice(0, 8)}` : e.actor.process_key ? "process-attributed" : undefined,
+    sublabel: e.actor.session_id?.startsWith("os:") ? "OS-observed process trees" : e.actor.session_id ? `session ${e.actor.session_id.slice(0, 8)}` : e.actor.process_key ? "process-attributed" : undefined,
   }), t);
   if (e.actor.model) n.model = e.actor.model;
   if (n.status !== "ended") n.status = "running";
@@ -533,7 +533,8 @@ export function buildLanes(events: XEvent[], upTo = Infinity): Lane[] {
     if (e.kind === "capture.gap") id = "__gaps";
     let lane = lanes.get(id);
     if (!lane) {
-      lane = { id, label: id === "unattributed" ? "Unattributed" : id === "__gaps" ? "Capture gaps" : `${providerLabel(e.actor.provider)}${e.actor.session_id ? " · " + e.actor.session_id.slice(0, 6) : ""}`, provider: e.actor.provider, segments: [] };
+      const sid = e.actor.session_id;
+      lane = { id, label: id === "unattributed" ? "Unattributed" : id === "__gaps" ? "Capture gaps" : `${providerLabel(e.actor.provider)}${sid?.startsWith("os:") ? " · OS" : sid ? " · " + sid.slice(0, 6) : ""}`, provider: e.actor.provider, segments: [] };
       lanes.set(id, lane);
     }
     lane.segments.push({ start: t, end: t + (e.operation.duration_ms ?? 0), kind: e.kind, eventId: e.event_id, status: e.operation.status });

@@ -292,7 +292,7 @@ function Overview({ state, events, setSel }: { state: GraphState; events: XEvent
         <div className="insp-sec" key={a.id} onClick={() => setSel({ kind: "node", id: a.id })} style={{ cursor: "pointer" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
             <span className={"swatch " + (a.status === "running" ? "live" : "")} style={{ background: agentColor(a.id, a.provider), color: agentColor(a.id, a.provider) }} />
-            <b>{a.label}</b> <span className="mono faint">{a.sessionId?.slice(0, 8)}</span>
+            <b>{a.label}</b> <span className="mono faint">{a.sessionId?.startsWith("os:") ? "OS-observed" : a.sessionId?.slice(0, 8)}</span>
             <span className="spacer" style={{ flex: 1 }} />
             <span className="state-chip">{a.meta.current_tool ? `running ${a.meta.current_tool}` : a.status === "ended" ? "ended" : "no tool running"}</span>
           </div>

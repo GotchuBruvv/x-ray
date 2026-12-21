@@ -124,6 +124,7 @@ export function Timeline(p: Props) {
           </button>
         )}
       </div>
+      <div className="lanes-scroll">
       <canvas
         ref={ref}
         className="lanes-canvas"
@@ -150,6 +151,7 @@ export function Timeline(p: Props) {
           if (seg) p.onSelectEvent(seg.eventId);
         }}
       />
+      </div>
     </div>
   );
 }

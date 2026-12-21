@@ -1,4 +1,4 @@
-﻿/* X-RAY design tokens â€” graphite, restrained accents, luminous only when live */
+/* X-RAY design tokens â€” graphite, restrained accents, luminous only when live */
 :root {
   --bg: #07080b;
   --bg-2: #0a0c10;
@@ -158,6 +158,7 @@ input, select { font: inherit; color: inherit; }
 
 /* ---------------------------------------------------------------- timeline */
 .timeline { border-top: 1px solid var(--line); background: var(--bg-2); display: grid; grid-template-rows: 40px auto; }
+.lanes-scroll { max-height: 210px; overflow-y: auto; overflow-x: hidden; }
 .transport { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); }
 .transport .time { font-family: var(--mono); font-size: 11.5px; color: var(--text-2); min-width: 168px; }
 .speeds { display: inline-flex; gap: 1px; background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 2px; }
