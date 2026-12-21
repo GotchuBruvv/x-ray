@@ -37,15 +37,21 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
         let current = view;
         for (const s of next) {
           if (current?.profiles.some(p => p.service === s && p.signedIn)) continue;
+          guiding.current = true;
           phase = "open";
           setStatus("Finish " + labels[s] + " sign-in in Hutch, then resume there.");
           await api.setupGuide("open", s);
           if (id !== run.current) return;
+          guiding.current = false;
           phase = "check";
           setStatus("Checking connections?");
           current = await api.connectors(true);
           if (id !== run.current) return;
           setView(current);
+          if (!current.profiles.some(p => p.service === s && p.signedIn)) {
+            setError(labels[s] + " access is still unverified. Authorize it in Connectors, or deselect it to continue.");
+            return;
+          }
           select(prev => prev.filter(item => item !== s));
         }
       } else {
@@ -63,9 +69,11 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
       if (id === run.current) { guiding.current = false; setStatus(""); }
     }
   }
-  function cancel() {
-    ++run.current;
-    if (guiding.current) void api.setupGuide("cancel").catch(() => {});
+  async function cancel() {
+    const id = ++run.current;
+    setStatus("Stopping?");
+    if (guiding.current) await api.setupGuide("cancel").catch(() => {});
+    if (id !== run.current) return;
     guiding.current = false;
     setStatus("");
   }
@@ -90,7 +98,7 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
     <div className="guide-line"><strong>Account setup</strong>
       <span className="muted">{view ? (services.length - missing.length) + " of 5 services ready" : "Optional"}</span>
     </div>
-    <HutchSetupStep interactive on={enabled} onChange={onChange} />
+    <fieldset disabled={!!status} style={{border:0,margin:0,padding:0,minWidth:0}}><HutchSetupStep interactive on={enabled} onChange={onChange} /></fieldset>
     {agents.length ? <>
       <div className="guide-line">
         <label>Assistant<select className="btn" disabled={!!status} value={agent} onChange={e => { choose(e.target.value); setModels([]); setModel(""); }}>
@@ -112,7 +120,7 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
       {!ready(s) && <button className="btn small" aria-label={"Open " + labels[s] + " in Hutch"} disabled={!!status || !enabled || !view?.browser} onClick={() => void start("open", s)}>Open in Hutch</button>}
     </div>)}
     <div className="guide-line">
-      {status ? <button className="btn small" onClick={cancel}>{guiding.current ? "Cancel" : "Stop waiting"}</button> :
+      {status ? <button className="btn small" disabled={status === "Stopping?"} onClick={cancel}>{guiding.current ? "Cancel" : "Stop waiting"}</button> :
         <button className="btn small" onClick={() => void start("check")}>Recheck connections</button>}
       <span role="status">{status || (enabled && view && !view.browser ? "Recheck after Hutch is ready." : "")}</span>
     </div>

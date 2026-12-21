@@ -51,7 +51,7 @@ async function plan(input: unknown, dir: string, signal: AbortSignal) {
     const fail = () => reject(new Error("Guide unavailable. Check sign-in or choose a service directly."));
     let reply = "";
     child.stdout.setEncoding("utf8").on("data", chunk => {
-      if (reply.length < 1024) reply += chunk;
+      if (reply.length <= 1024) reply += chunk;
       if (reply.length > 1024) child.kill();
     });
     child.on("error", fail);
@@ -86,7 +86,7 @@ async function open(command: string, dir: string, service: unknown, signal: Abor
     const timer = setTimeout(() => { pending = undefined; reject(new Error("Hutch timed out.")); }, ms);
     pending = ok => { clearTimeout(timer); pending = undefined; resolve(ok); };
     if (closed || signal.aborted) return pending(false);
-    send({ id: ++id, method, params });
+    try { send({ id: ++id, method, params }); } catch { pending?.(false); }
   });
   const call = (name: string, args: object, timeout?: number) => request("tools/call", { name, arguments: args }, timeout);
   try {
@@ -99,21 +99,24 @@ async function open(command: string, dir: string, service: unknown, signal: Abor
   } finally {
     lines.close();
     proc.stdin.end();
-    if (!closed) setTimeout(() => proc.kill(), 2000).unref();
+    if (proc.exitCode === null) setTimeout(() => proc.kill(), 2000).unref();
   }
 }
 
 export function setupGuide(dir: string, command: () => string) {
+  let finished = Promise.resolve();
   let active: AbortController | undefined;
   return async (action: unknown, input: unknown) => {
-    if (action === "cancel") { active?.abort(); return []; }
+    if (action === "cancel") { active?.abort(); await finished; return []; }
     if (active) throw new Error("A setup task is already running.");
     active = new AbortController();
+    let finish!: () => void;
+    finished = new Promise<void>(resolve => { finish = resolve; });
     try {
       if (action === "plan") return await plan(input, dir, active.signal);
       if (action !== "open") throw new Error("Unknown setup action.");
       await open(command(), dir, input, active.signal);
       return [];
-    } finally { active = undefined; }
+    } finally { active = undefined; finish(); }
   };
 }
