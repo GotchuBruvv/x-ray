@@ -4,7 +4,9 @@ import { Replay } from './components/Replay';
 import { BrandMark } from './components/marks';
 import { useReducedMotion } from './hooks/useReducedMotion';
 import { logo } from './lib/logos';
-import { APK, DOWNLOAD_URL, EXTENSION, RELEASE_PAGE, REPO, SHA256, SIZE, VERSION } from './release';
+import { Get } from './components/Get';
+import { Relay } from './components/Relay';
+import { REPO } from './release';
 
 const NAV = [['replay', 'Replay'], ['build', 'Build'], ['app', 'The app'], ['privacy', 'Privacy']] as const;
 
@@ -15,34 +17,31 @@ const SHOTS = [
   { id: 'web', title: 'What it looked up', body: 'The searches an agent made, the pages it opened and what it asked them.', alt: 'X-RAY listing the searches and web pages used by an agent' },
 ];
 
-const PLAN = [
-  ['done', 'Write clock.js', 'Claude Code'], ['done', 'Write its test', 'Codex'], ['doing', 'Review both files', 'Antigravity'], ['todo', 'Read the changes, merge, run all tests', 'Claude Code'],
-] as const;
 const BUILD = [
-  ['Pick who leads', 'X-RAY finds the AI apps you’re signed in to. One plans and hands out the work. The others build, test and check.'],
-  ['Watch it happen', 'Goals, tasks and progress update as it works, beside the map and a real terminal.'],
-  ['Change your mind', 'Add a goal or a small task at any time.'],
-  ['Never lose the thread', 'When one AI reaches its limit, another carries on from the same task list. So can you, tomorrow.'],
+  ['Open a project', 'X-RAY finds what Claude Code, Codex, Antigravity or Gemini CLI already did there, even halfway through. Pick the sessions to carry on from.'],
+  ['Agree on the plan', 'One AI leads. It shows you its goals and tasks and waits. Start it, add something, or ask for another plan.'],
+  ['Let them work side by side', 'The lead gives each task to the AI that suits it. Another one checks the result. You can add tasks at any time.'],
+  ['Pass it on at 98%', 'When one reaches its limit, the next takes over with the same list, notes and context. It only stops when all of them are used up, and goes on when the first limit starts again.'],
 ];
 const MORE = [
-  ['Whole PC', 'Every program, service and connection on your computer, on one map. Live, never saved.'],
-  ['Usage', 'Tokens per model, what’s left of your limits, and a button to pause or stop any agent.'],
+  ['Whole PC', 'Every program, service and connection on your computer, and what each one uses. Uninstall what you don’t need.'],
+  ['Live limits', 'How much is left of every AI’s limit, checked each minute, and how many tokens each model used.'],
   ['Steps', 'Everything an agent did, in order and in plain words.'],
   ['Your phone', 'Scan a code and watch from anywhere. Encrypted all the way, and it can only look.'],
   ['Your browser', 'An extension shows which pages your AI opens, only in the tabs you choose.'],
-  ['Show in Explorer', 'Click a file on the map to find it on your computer.'],
+  ['Find the file', 'Click a file on the map to see what changed or to find it on your computer.'],
 ];
 
 const LEVELS = [
-  ['Exact', 'The agent reported it, or Windows tied it to one program.', 1],
+  ['Exact', 'The agent reported it, or your computer tied it to one program.', 1],
   ['Probable', 'The timing or the parent program fits.', 0.55],
   ['Ambiguous', 'More than one agent could have done it.', 0.25],
   ['Unknown', 'It happened. X-RAY can’t say who did it, and says so.', 0.06],
 ] as const;
 
 const AGENTS = [
-  ['claude-code', 'Claude Code', 'Hooks'], ['codex', 'Codex', 'Event stream'], ['antigravity', 'Antigravity', 'Windows + imports'], ['gemini-cli', 'Gemini CLI', 'Windows'],
-  ['cursor', 'Cursor', 'Windows'], ['opencode', 'OpenCode', 'Windows'], ['ollama', 'Ollama', 'Windows'], ['lmstudio', 'LM Studio', 'Windows'],
+  ['claude-code', 'Claude Code', 'Hooks'], ['codex', 'Codex', 'Event stream'], ['antigravity', 'Antigravity', 'Watched + imports'], ['gemini-cli', 'Gemini CLI', 'Watched'],
+  ['cursor', 'Cursor', 'Watched'], ['opencode', 'OpenCode', 'Watched'], ['ollama', 'Ollama', 'Watched'], ['lmstudio', 'LM Studio', 'Watched'],
 ];
 
 const KEPT = ['Files read and changed', 'Programs and commands run', 'Addresses connected to', 'Searches and pages opened', 'Plans an agent shares'];
@@ -89,16 +88,11 @@ function Build() {
   return (
     <section id="build" className="sec">
       <Tag n={2}>Build</Tag>
-      <h2>One leads, <span className="outline">the rest build</span></h2>
-      <p className="lead">Say what you want. X-RAY puts Claude Code, Codex and Antigravity to work on it together, on the accounts you already have.</p>
-      <div className="build">
-        <ol className="steps">{BUILD.map(([t, d]) => <li key={t}><strong>{t}</strong><p>{d}</p></li>)}</ol>
-        <figure className="frame plan">
-          <figcaption><span>Example</span><span>Tasks 2 of 4</span></figcaption>
-          <div className="plan-top"><b>50%</b><div><i /><p>Antigravity is reviewing clock.js and its test</p></div></div>
-          <ul>{PLAN.map(([state, text, who]) => <li key={text} data-state={state}><i aria-hidden="true" /><span>{text}</span><small>{who}</small></li>)}</ul>
-        </figure>
-      </div>
+      <h2>Work that <span className="outline">doesn’t stop</span></h2>
+      <p className="lead">A visual workspace where several AIs build one project together. You set the goal and see everything. They pass the work on to each other until it is done.</p>
+      <Relay />
+      <ol className="steps four">{BUILD.map(([t, d]) => <li key={t}><strong>{t}</strong><p>{d}</p></li>)}</ol>
+      <p className="fine">It uses the AI apps and accounts you already have, and never goes around a limit. The lead can be Claude Code, Codex or Antigravity. X-RAY has to stay open while they work.</p>
     </section>
   );
 }
@@ -166,7 +160,7 @@ export function App() {
         <section id="agents" className="sec">
           <Tag n={5}>Agents</Tag>
           <h2>Who it watches</h2>
-          <p className="lead">Some agents tell X-RAY what they do. For the rest, it watches what they do to Windows.</p>
+          <p className="lead">Some agents tell X-RAY what they do. For the rest, it watches what they do on your computer.</p>
           <ul className="cells">
             {AGENTS.map(([id, name, how], i) => (
               <li key={id}><small>{String(i + 1).padStart(2, '0')}</small><img src={logo(id)} width="44" height="44" alt="" /><strong>{name}</strong><span>{how}</span></li>
@@ -188,23 +182,9 @@ export function App() {
 
         <section id="download" className="sec last">
           <Tag n={7}>Download</Tag>
-          <h2>Open the box</h2>
-          <div className="get">
-            <a className="get-link" href={DOWNLOAD_URL}>Download for Windows<i aria-hidden="true">↓</i></a>
-            <dl className="frame spec">
-              <div><dt>Version</dt><dd>{VERSION}</dd></div>
-              <div><dt>For</dt><dd>Windows, 64-bit</dd></div>
-              <div><dt>Size</dt><dd>{SIZE}</dd></div>
-              <div><dt>Status</dt><dd>Early test release</dd></div>
-              <div><dt>SHA-256</dt><dd title={SHA256}>{SHA256.slice(0, 12)}…{SHA256.slice(-6)}</dd></div>
-              <div className="row"><a className="btn" href={RELEASE_PAGE}>Zip and release notes</a><a className="btn" href={REPO}>Source code</a></div>
-            </dl>
-          </div>
-          <ul className="others">
-            <li><strong>On your phone</strong><p>Turn on Your phone in X-RAY’s settings and scan the code. It opens in the browser, with nothing to install. “Add to Home Screen” keeps it there.</p>{APK && <a className="btn" href={APK}>Android app (APK)</a>}</li>
-            <li><strong>In your browser</strong><p>The Chrome and Edge extension comes with the app, and setup shows you how to add it. You can also get it on its own.</p><a className="btn" href={EXTENSION}>Browser extension (zip)</a></li>
-          </ul>
-          <p className="fine">The installer isn’t signed yet, so Windows will warn you. Choose <b>More info</b>, then <b>Run anyway</b>.</p>
+          <h2>Get it on <span className="outline">everything</span></h2>
+          <p className="lead">The app runs on your computer. Your phone and your browser connect to it.</p>
+          <Get />
         </section>
       </main>
       <footer>

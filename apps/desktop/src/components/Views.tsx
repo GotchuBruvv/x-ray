@@ -472,6 +472,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
           </div>
           <label className="filter-row" style={{ position: "relative", padding: "10px 0 0", justifyContent: "flex-start", gap: 10 }}><input type="checkbox" className="sr-only" checked={app?.settings.autoUpdate ?? true} onChange={(e) => void api.updateAuto(e.target.checked)} /><span className={"check " + (app?.settings.autoUpdate ?? true ? "on" : "")} aria-hidden="true" />Check by itself every few hours</label>
           <div className="note">It asks GitHub for the newest version number and sends nothing about you.</div>
+          <button className="btn small" style={{ marginTop: 10 }} onClick={() => window.dispatchEvent(new Event("xray:tour"))}>Show the tour again</button>
         </div>
         <div className="card">
           <h3>Start with {MAC ? "your Mac" : "Windows"}</h3>

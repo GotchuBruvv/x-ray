@@ -179,6 +179,8 @@ export function agentsIn(list: [number, number, string, number, number, 0 | 1][]
   return out.sort((a, b) => b.start - a.start);
 }
 
+/** `id` stands for one exact registration and command. */
+export interface Installed { id: string; name: string; publisher: string; version: string; date: string; bytes: number }
 export type ProcessAction = "stop" | "pause" | "resume" | "slow" | "normal";
 
 /** Runs the helper and listens to it. With administrator rights, Windows asks the user first, every time. */
@@ -300,13 +302,17 @@ export class PcMonitor {
     return new Promise((done) => execFile(this.exe, ["who", String(pid), String(started)], { windowsHide: true, timeout: 15_000 }, (err, out) => { try { done(err ? null : JSON.parse(out)); } catch { done(null); } }));
   }
 
+  /** Everything that Windows lists as installed and removable. */
+  apps(): Promise<Installed[]> {
+    return new Promise((done) => execFile(this.exe, ["apps"], { windowsHide: true, timeout: 20_000, maxBuffer: 8 << 20 }, (err, out) => { try { done(err ? [] : JSON.parse(out)); } catch { done([]); } }));
+  }
   /** The installed program a file belongs to. Null when X-RAY is not certain. */
-  installed(path: string): Promise<{ name: string; publisher: string } | null> {
+  installed(path: string): Promise<Installed | null> {
     return new Promise((done) => execFile(this.exe, ["installed", path], { windowsHide: true, timeout: 15_000 }, (err, out) => { try { done(err ? null : JSON.parse(out)); } catch { done(null); } }));
   }
   /** Starts the program's own uninstaller, which asks its own questions. */
-  uninstall(path: string): Promise<"ok" | "unknown" | "cancelled" | "failed"> {
-    return new Promise((done) => execFile(this.exe, ["uninstall", path], { windowsHide: true, timeout: 120_000 }, (err, out) => { const r = String(out).trim(); done(!err && /^(ok|unknown|cancelled)$/.test(r) ? r as "ok" : "failed"); }));
+  uninstall(id: string): Promise<"ok" | "unknown" | "cancelled" | "failed"> {
+    return new Promise((done) => execFile(this.exe, ["uninstall", id], { windowsHide: true, timeout: 120_000 }, (err, out) => { const r = String(out).trim(); done(!err && /^(ok|unknown|cancelled)$/.test(r) ? r as "ok" : "failed"); }));
   }
   /** Changes one Windows service. Windows asks for administrator rights first. */
   service(what: "stop" | "disable" | "enable" | "delete", name: string): Promise<"ok" | "refused" | "gone" | "denied" | "cancelled" | "failed"> {

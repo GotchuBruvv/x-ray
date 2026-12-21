@@ -12,6 +12,8 @@ import { UsagePage } from "./components/UsagePage";
 import { WholePc } from "./components/WholePc";
 import { Steps } from "./components/Steps";
 import { MAC } from "./lib/os";
+import { Tour } from "./components/Tour";
+import type { Page } from "./lib/news";
 import { Home } from "./components/Home";
 import { MapFilter, type Certainty } from "./components/MapFilter";
 import { NodeMenu } from "./components/NodeMenu";
@@ -132,7 +134,18 @@ export default function App() {
   const projB = useMemo(() => project(paneB.state, filters), [paneB.state, paneB.state.eventCount, filters, secondary?.version]);
 
   const capturing = app?.capture.state && app.capture.state !== "stopped";
-  const openBuild = () => { setTab("graph"); setSide("build"); };
+  const [buildIn, setBuildIn] = useState<string>(), fresh = useRef(false);
+  const openBuild = (folder?: string) => { if (typeof folder === "string") setBuildIn(folder); setTab("graph"); setSide("build"); };
+  const [tour, setTour] = useState<null | "news" | "all">(null);
+  const version = app?.version, setUp = app?.settings.firstRunDone;
+  useEffect(() => { // once after the first setup, and once after every update
+    if (!version || !setUp || !hasBridge) return;
+    let seen: string | null = null; try { seen = localStorage.getItem("seen.version"); } catch { /* not kept */ }
+    if (seen !== version) setTour(fresh.current ? "all" : "news");
+  }, [version, setUp]);
+  useEffect(() => { const h = () => setTour("all"); window.addEventListener("xray:tour", h); return () => window.removeEventListener("xray:tour", h); }, []);
+  const endTour = () => { setTour(null); try { localStorage.setItem("seen.version", version ?? ""); } catch { /* shown again next time */ } setTab("home"); if (primaryId === "demo") setPrimaryId("live"); };
+  const tourTo = (p: Page) => { if (p === "build") return openBuild(); if (p === "graph") { setSide("details"); return void loadDemo(); } setTab(p); };
   const showLive = () => { setPrimaryId("live"); setSel(null); paneA.setLive(true); setTab("graph"); };
   const toggleCapture = async () => {
     try {
@@ -228,12 +241,13 @@ export default function App() {
   const row = frec.kind === "capture" ? captures.find((c) => c.id === frec.id) : undefined;
   const place = frec.isDemo ? "Demo" : frec.kind === "live" ? (capturing ? "Live" : "Not recording") : row ? new Date(row.started_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : frec.label;
   const closeRecording = () => { setPrimaryId("live"); setSel(null); paneA.setLive(true); setTab(capturing ? "graph" : "home"); };
-  const link = ([t, l]: [Tab, string]) => <button key={t} className="nav-item" aria-current={tab === t ? "page" : undefined} onClick={() => setTab(t)}>{l}<kbd aria-hidden="true">{TABS.findIndex(([x]) => x === t) + 1}</kbd></button>;
+  const link = ([t, l]: [Tab, string]) => <button key={t} className="nav-item" aria-current={tab === t && !(t === "graph" && side === "build") ? "page" : undefined} onClick={() => { setTab(t); if (t === "graph") setSide("details"); }}>{l}<kbd aria-hidden="true">{TABS.findIndex(([x]) => x === t) + 1}</kbd></button>;
 
   return (
     <div className="app">
       <header className="titlebar">
         <div className="brand"><Logo /> X-RAY</div>
+        {hasBridge && <Version app={app} onOpen={() => setTab("settings")} />}
         <div className="place">
           {frec.kind === "live" && <span className={"dot " + (capturing ? "live" : "")} />}<span>{place}</span>
           {frec.isDemo && <span className="badge demo">Made-up data</span>}
@@ -252,7 +266,7 @@ export default function App() {
       <div className={"main " + (!PANEL.has(tab) ? "no-inspector" : side === "build" ? "building" : "")}>
         <nav className="side" aria-label="Pages">
           {link(TABS[0])}
-          {hasBridge && <button className="nav-item" onClick={openBuild}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button>}
+          {hasBridge && <button className="nav-item" aria-current={tab === "graph" && side === "build" ? "page" : undefined} onClick={() => openBuild()}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button>}
           <h4>{frec.kind === "live" ? "Live" : frec.isDemo ? "Demo" : "This recording"}</h4>
           {HERE.map(link)}
           <h4>X-RAY</h4>
@@ -309,13 +323,14 @@ export default function App() {
         {(PANEL.has(tab)) && (
           <aside className={"inspector " + side} aria-label={side === "build" ? "Build" : "Details"}>
             {hasBridge && <div className="side-tabs" role="group" aria-label="What to show here"><button aria-pressed={side === "details"} onClick={() => setSide("details")}>Details</button><button aria-pressed={side === "build"} onClick={() => setSide("build")}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button></div>}
-            {side === "build" && <BuildPane app={app} terms={terms} say={notify} onStarted={() => { showLive(); void refresh(); }} />}
+            {side === "build" && <BuildPane folder={buildIn} app={app} terms={terms} say={notify} onStarted={() => { showLive(); void refresh(); }} />}
             {side === "details" && <Inspector sel={sel} setSel={setSel} state={fp.state as GraphState} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} />}
           </aside>
         )}
       </div>
 
-      {showSetup && app && <Setup app={app} onDone={() => { setShowSetup(false); setTab("home"); void refresh(); }} onDemo={() => void loadDemo()} />}
+      {showSetup && app && <Setup app={app} onDone={() => { fresh.current = !app.settings.firstRunDone; setShowSetup(false); setTab("home"); void refresh(); }} onDemo={() => void loadDemo()} />}
+      {tour && !showSetup && <Tour news={tour === "news"} go={tourTo} onDone={endTour} />}
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
       <div className="toast-stack" aria-live="polite">{toast.map((t, i) => <div key={i} className="toast">{t}</div>)}</div>
     </div>
@@ -380,6 +395,13 @@ function GraphPane(p: PaneProps) {
         onJumpLive={() => p.pane.setLive(true)} onStep={p.pane.step} onSelectEvent={(id) => p.setSel({ kind: "event", id })} gaps={gaps} />
     </div>
   );
+}
+
+/** The version beside the name, and whether it is the newest. */
+function Version({ app, onOpen }: { app: AppState | null; onOpen: () => void }) {
+  if (!app) return null;
+  const u = app.update, says = { current: "Up to date", available: `${u?.version} is out`, downloading: `Updating ${u?.percent}%`, ready: "Ready to update", checking: "Checking", error: "", idle: "" }[u?.state ?? "idle"];
+  return <button className="version" onClick={onOpen} title={u?.checkedAt ? `Checked ${new Date(u.checkedAt).toLocaleString()}` : "Updates"}><span>{app.version}</span>{says && <span data-new={u?.state === "available" || u?.state === "ready" || undefined}>{says}</span>}</button>;
 }
 
 /** Shown only when there is something to do. */

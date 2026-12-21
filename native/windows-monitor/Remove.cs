@@ -1,21 +1,33 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Management;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.ServiceProcess;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 /// <summary>Removing a program always runs its own uninstaller, as Windows Settings does. X-RAY deletes no files itself.</summary>
 static class Programs
 {
-    public class Entry { public string Name = "", Publisher = "", Command = ""; }
+    public class Entry
+    {
+        /// <summary>Stands for this exact registration and command: a changed one gets another Id and is no longer accepted.</summary>
+        public string Id = "", Name = "", Publisher = "", Version = "", Command = "", Date = "", Place = "", Icon = "";
+        public long Bytes;
+        public string ToJson() => $"{{\"id\":{Json.Str(Id)},\"name\":{Json.Str(Name)},\"publisher\":{Json.Str(Publisher)},\"version\":{Json.Str(Version)},\"date\":{Json.Str(Date)},\"bytes\":{Bytes}}}";
+    }
 
-    static IEnumerable<(string name, string publisher, string place, string icon, string command)> All()
+    public static List<Entry> All()
     {
         const string at = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+        var list = new List<Entry>();
         foreach (var (hive, view) in new[] { (RegistryHive.LocalMachine, RegistryView.Registry64), (RegistryHive.LocalMachine, RegistryView.Registry32), (RegistryHive.CurrentUser, RegistryView.Registry64) })
         {
             using var root = RegistryKey.OpenBaseKey(hive, view).OpenSubKey(at);
@@ -23,11 +35,18 @@ static class Programs
             foreach (var id in root.GetSubKeyNames())
             {
                 using var k = root.OpenSubKey(id);
-                string Get(string n) => (k?.GetValue(n) as string ?? "").Trim();
-                if (k == null || Convert.ToInt32(k.GetValue("SystemComponent") ?? 0) == 1 || Convert.ToInt32(k.GetValue("NoRemove") ?? 0) == 1 || Get("DisplayName") == "" || Get("UninstallString") == "") continue;
-                yield return (Get("DisplayName"), Get("Publisher"), Get("InstallLocation").Trim('"').TrimEnd('\\'), Get("DisplayIcon").Trim('"').Split(',')[0].Trim('"'), Get("UninstallString"));
+                if (k == null) continue;
+                string Get(string n) => (k.GetValue(n) as string ?? "").Trim();
+                long Num(string n) => k.GetValue(n) is int i ? i : 0;
+                // the same things that Windows Settings leaves out: parts of Windows, updates, and what cannot be removed
+                if (Num("SystemComponent") == 1 || Num("NoRemove") == 1 || Get("ParentKeyName") != "" || Get("ReleaseType") != "" || Get("DisplayName") == "" || Get("UninstallString") == "") continue;
+                var e = new Entry { Name = Get("DisplayName"), Publisher = Get("Publisher"), Version = Get("DisplayVersion"), Command = Get("UninstallString"), Date = Get("InstallDate"), Bytes = Num("EstimatedSize") * 1024, Place = Get("InstallLocation").Trim('"').TrimEnd('\\'), Icon = Get("DisplayIcon").Trim('"').Split(',')[0].Trim('"') };
+                using var sha = SHA256.Create();
+                e.Id = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes($"{hive}|{view}|{id}|{e.Name}|{e.Command}")), 0, 16).Replace("-", "").ToLowerInvariant();
+                list.Add(e);
             }
         }
+        return list.GroupBy(e => e.Name + "|" + e.Command).Select(g => g.First()).OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
     /// <summary>The installed program that a file belongs to, or null when that is not certain.</summary>
@@ -35,35 +54,37 @@ static class Programs
     {
         var win = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\";
         if (file.StartsWith(win, StringComparison.OrdinalIgnoreCase)) return null;
-        var shared = new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.UserProfile, Environment.SpecialFolder.CommonProgramFiles }.Select(Environment.GetFolderPath).ToList();
+        var shared = new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.UserProfile, Environment.SpecialFolder.CommonProgramFiles, Environment.SpecialFolder.CommonProgramFilesX86, Environment.SpecialFolder.CommonApplicationData }.Select(Environment.GetFolderPath).ToList();
         bool Own(string dir) => dir.Length > 3 && !shared.Any(s => s.Equals(dir, StringComparison.OrdinalIgnoreCase)) && !dir.EndsWith(@"\Programs", StringComparison.OrdinalIgnoreCase);
-        var hits = All().Select(e =>
-        {
-            var place = Own(e.place) ? e.place : "";
-            var score = e.icon.Equals(file, StringComparison.OrdinalIgnoreCase) ? 1000 : place != "" && file.StartsWith(place + "\\", StringComparison.OrdinalIgnoreCase) ? place.Length : 0;
-            return (e, score);
-        }).Where(x => x.score > 0).OrderByDescending(x => x.score).ToList();
-        if (hits.Count == 0 || hits.Count > 1 && hits[0].score == hits[1].score && hits[0].e.name != hits[1].e.name) return null;
-        var h = hits[0].e;
-        return new Entry { Name = h.name, Publisher = h.publisher, Command = h.command };
+        // The folder it was installed in decides. The registered icon only counts for a program that names no folder.
+        var hits = All().Select(e => (e, score: Own(e.Place) ? file.StartsWith(e.Place + "\\", StringComparison.OrdinalIgnoreCase) ? e.Place.Length : 0 : e.Icon.Equals(file, StringComparison.OrdinalIgnoreCase) ? 1 : 0))
+            .Where(x => x.score > 0).OrderByDescending(x => x.score).ToList();
+        return hits.Count == 0 || hits.Count > 1 && hits[0].score == hits[1].score ? null : hits[0].e;
     }
 
-    public static string Uninstall(string file)
+    /// <summary>Splits a command line from the registry into a program that exists and the rest. Null when that is not certain.</summary>
+    static (string exe, string args)? Split(string command)
     {
-        var e = Find(file);
-        if (e == null) return "unknown";
         string exe, args;
-        var msi = Regex.Match(e.Command, @"^""?(?:.*\\)?msiexec(?:\.exe)?""?\s+/[IX]\s*(\{[0-9A-F-]{36}\})\s*$", RegexOptions.IgnoreCase);
-        if (msi.Success) { exe = Path.Combine(Environment.SystemDirectory, "msiexec.exe"); args = "/x" + msi.Groups[1].Value; }
-        else if (e.Command.StartsWith("\"")) { var end = e.Command.IndexOf('"', 1); if (end < 0) return "unknown"; exe = e.Command.Substring(1, end - 1); args = e.Command.Substring(end + 1).Trim(); }
+        if (command.StartsWith("\"")) { var end = command.IndexOf('"', 1); if (end < 0) return null; exe = command.Substring(1, end - 1); args = command.Substring(end + 1).Trim(); }
         else
         {
             // Without quotes the path ends at the first ".exe" that is really a file.
-            var m = Regex.Matches(e.Command, @"\.exe(?=\s|$)", RegexOptions.IgnoreCase).Cast<Match>().FirstOrDefault(x => File.Exists(e.Command.Substring(0, x.Index + 4)));
-            if (m == null) return "unknown";
-            exe = e.Command.Substring(0, m.Index + 4); args = e.Command.Substring(m.Index + 4).Trim();
+            var m = Regex.Matches(command, @"\.exe(?=\s|$)", RegexOptions.IgnoreCase).Cast<Match>().FirstOrDefault(x => File.Exists(command.Substring(0, x.Index + 4)));
+            if (m == null) return null;
+            exe = command.Substring(0, m.Index + 4); args = command.Substring(m.Index + 4).Trim();
         }
-        if (!Path.IsPathRooted(exe) || !File.Exists(exe)) return "unknown";
+        return exe.IndexOfAny(Path.GetInvalidPathChars()) < 0 && Path.IsPathRooted(exe) && File.Exists(exe) ? (exe, args) : null;
+    }
+
+    public static string Uninstall(string id)
+    {
+        var e = All().FirstOrDefault(x => x.Id == id);
+        if (e == null) return "unknown";
+        var msi = Regex.Match(e.Command, @"^""?(?:[^""]*\\)?msiexec(?:\.exe)?""?\s+/[IX]\s*(\{[0-9A-F-]{36}\})\s*$", RegexOptions.IgnoreCase);
+        var run = msi.Success ? (Path.Combine(Environment.SystemDirectory, "msiexec.exe"), "/x" + msi.Groups[1].Value) : Split(Environment.ExpandEnvironmentVariables(e.Command));
+        if (run == null) return "unknown";
+        var (exe, args) = run.Value;
         try { Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) })?.Dispose(); return "ok"; }
         catch (Win32Exception x) when (x.NativeErrorCode == 1223) { return "cancelled"; }
     }
@@ -72,15 +93,44 @@ static class Programs
 /// <summary>Changes to one Windows service. Needs administrator rights, and never touches what belongs to Windows.</summary>
 static class ServiceActions
 {
-    /// <summary>True for services that did not come with Windows: only those may be changed.</summary>
+    static readonly ConcurrentDictionary<string, bool> Known = new ConcurrentDictionary<string, bool>();
+
+    /// <summary>True for services that did not come with Windows: only those may be changed. When in doubt it is false.</summary>
     public static bool Added(string? pathName, string? type)
     {
-        var p = Environment.ExpandEnvironmentVariables(pathName ?? "").Trim().Trim('"');
-        if (p == "" || (type ?? "").IndexOf("Driver", StringComparison.OrdinalIgnoreCase) >= 0) return false;
-        if (p.StartsWith(@"\??\")) p = p.Substring(4);
+        if (string.IsNullOrWhiteSpace(pathName) || (type ?? "").IndexOf("Driver", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+        return Known.GetOrAdd(pathName!, p => { try { return Look(p); } catch { return false; } });
+    }
+
+    static bool Look(string command)
+    {
+        var c = Environment.ExpandEnvironmentVariables(command).Trim();
+        if (c.StartsWith(@"\??\")) c = c.Substring(4);
+        string exe;
+        if (c.StartsWith("\"")) { var end = c.IndexOf('"', 1); if (end < 0) return false; exe = c.Substring(1, end - 1); }
+        else { var m = Regex.Match(c, @"^.*?\.exe(?=\s|$)", RegexOptions.IgnoreCase); exe = m.Success ? m.Value : c; }
+        if (!Regex.IsMatch(exe, @"^[A-Za-z]:\\")) return false;
+        exe = Path.GetFullPath(exe);
+        if (File.Exists(exe))
+        {
+            exe = Final(exe) ?? throw new IOException(); // where it really is, behind any link
+            var v = FileVersionInfo.GetVersionInfo(exe);
+            if (Regex.IsMatch(v.ProductName ?? "", @"Windows\W{0,3}\s*Operating System", RegexOptions.IgnoreCase)) return false;
+        }
         var win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        if (!Path.IsPathRooted(p) || p.StartsWith(win, StringComparison.OrdinalIgnoreCase) || p.StartsWith(@"\")) return false;
-        return p.IndexOf(@"\Windows Defender", StringComparison.OrdinalIgnoreCase) < 0 && p.IndexOf(@"\Microsoft\EdgeUpdate", StringComparison.OrdinalIgnoreCase) < 0;
+        return !exe.StartsWith(win, StringComparison.OrdinalIgnoreCase)
+            // parts of Windows that live elsewhere: Defender, Media Player, Edge and its updates
+            && !Regex.IsMatch(exe, @"^[A-Z]:\\(Program Files( \(x86\))?|ProgramData)\\(Windows |WindowsPowerShell|Microsoft\\(Edge|Windows|Temp))", RegexOptions.IgnoreCase);
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle file, StringBuilder path, uint size, uint flags);
+    static string? Final(string path)
+    {
+        using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var b = new StringBuilder(1024);
+        var n = GetFinalPathNameByHandleW(f.SafeFileHandle, b, 1024, 0);
+        return n == 0 || n >= 1024 ? null : b.ToString().Replace(@"\\?\", "");
     }
 
     /// <returns>0 done, 10 refused, 11 not found, 12 Windows said no, 13 bad request</returns>
@@ -91,16 +141,22 @@ static class ServiceActions
         using var s = q.Get().Cast<ManagementObject>().FirstOrDefault();
         if (s == null) return 11;
         if (!Added(s["PathName"] as string, s["ServiceType"] as string)) return 10;
-        uint Call(string method, params object[] a) => Convert.ToUInt32(s.InvokeMethod(method, a));
-        uint r;
+        bool Call(string method, params object[] a) => Convert.ToUInt32(s.InvokeMethod(method, a)) == 0;
+        // Done only when Windows says it has really stopped.
+        bool Stop()
+        {
+            using var c = new ServiceController(name);
+            if (c.Status == ServiceControllerStatus.Stopped) return true;
+            try { if (c.Status != ServiceControllerStatus.StopPending) c.Stop(); c.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20)); return true; }
+            catch (Exception e) when (e is InvalidOperationException || e is System.ServiceProcess.TimeoutException) { return false; }
+        }
         switch (what)
         {
-            case "stop": r = Call("StopService"); break;
-            case "disable": r = Call("ChangeStartMode", "Disabled"); break;
-            case "enable": r = Call("ChangeStartMode", "Manual"); break;
-            case "delete": if ((s["State"] as string) == "Running") { r = Call("StopService"); if (r != 0 && r != 5) break; } r = Call("Delete"); break;
+            case "stop": return Stop() ? 0 : 12;
+            case "disable": return Call("ChangeStartMode", "Disabled") ? 0 : 12;
+            case "enable": return Call("ChangeStartMode", "Manual") ? 0 : 12;
+            case "delete": return Stop() && Call("Delete") ? 0 : 12;
             default: return 13;
         }
-        return r == 0 || what == "stop" && r is 5 or 6 ? 0 : 12;
     }
 }

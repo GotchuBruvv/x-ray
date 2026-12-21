@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, session } from "electron";
-import { join, resolve, isAbsolute, extname, sep, dirname , basename } from "node:path";
-import { existsSync, writeFileSync, statSync, lstatSync, realpathSync } from "node:fs";
+import { join, resolve, isAbsolute, extname, sep, dirname, basename } from "node:path";
+import { existsSync, writeFileSync, statSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { open, lstat } from "node:fs/promises";
 import { importArtifacts, IMPORT_EXTENSIONS, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, type ArtifactFile } from "@xray/engine";
 import QRCode from "qrcode";
@@ -9,13 +9,13 @@ import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
 import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { revealTarget } from "./fileReveal.ts";
 import { macPath, accounts, plainText, findProgram, listModels, Terminals } from "./terminals.ts";
-import { agentsIn, BUILDERS, brief, checkPlan, lastPlan, leaveTerminal, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, readUsage, type BuildParts } from "@xray/engine";
+import { earlierTasks, earlierText, findSessions, leaveNote, type Installed, agentsIn, BUILDERS, brief, checkPlan, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Updates } from "./updates.ts";
-import { FULL, LimitWatch, nextLead, worst } from "./limits.ts";
+import { freeAgain, FULL, LimitWatch, nextLead, usedUp, worst } from "./limits.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
-import { parseEvent, type XEvent } from "@xray/schema";
+import { parseEvent, redactString, type XEvent } from "@xray/schema";
 
 function isLocalDevUrl(u: string | undefined): u is string {
   if (!u) return false;
@@ -424,90 +424,147 @@ function registerIpc() {
   handle("xray:buildAgents", () => accounts());
   handle("xray:buildModels", (a: unknown) => { if (!BUILDERS.includes(a as never)) throw new Error("Invalid agent"); return listModels(a as string, homedir()); });
   handle("xray:buildPreview", (raw: unknown) => brief(planIn(raw), parts()));
-  const launch = async (plan: BuildPlan, agreed = false) => {
+  /** Folders where a build is just being started or handed over, so that two can never begin side by side. */
+  const starting = new Set<string>();
+  const alone = async <T>(folder: string, work: () => Promise<T>): Promise<T> => {
+    const key = normPath(folder);
+    if (starting.has(key)) throw new Error("A build is already starting in that folder.");
+    starting.add(key);
+    try { return await work(); } finally { starting.delete(key); }
+  };
+  const NAMES: Record<Builder, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" };
+  /** Throws, before anything is changed, when one of the apps in a plan is not there. */
+  const ready = (plan: BuildPlan) => {
     const { program, args } = leadCommand(plan, parts()), found = findProgram(program);
-    if (!found) throw new Error("X-RAY could not find that agent on this computer. Install it, sign in once, then try again.");
-    for (const w of plan.workers) if (!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy" }[w.agent])) throw new Error("One of the workers is not installed. Take it off the list.");
+    if (!found) throw new Error(`X-RAY could not find ${NAMES[plan.lead.agent]} on this computer. Install it, sign in once, then try again.`);
+    for (const w of plan.workers) if (!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy" }[w.agent])) throw new Error(`${NAMES[w.agent]} is not installed. Take it off the list.`);
+    return { found, args };
+  };
+  const earlierOf = (plan: BuildPlan) => { const want = new Set(plan.sessions); return want.size ? findSessions(plan.folder, homedir()).filter((s) => want.has(s.id)) : []; };
+  const launch = async (plan: BuildPlan, agreed = false, first = true) => {
+    const { found, args } = ready(plan);
     terms.room();
     if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
-    if (plan.freedom === "edits" && win && !agreed) {
-      const names = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" };
-      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Start building", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${names[plan.lead.agent]} change files here without asking?`, detail: `${plan.folder}\n\n${plan.workers.length ? `It may also start ${plan.workers.map((w) => names[w.agent]).join(" and ")}.` : "It works alone."}${plan.autoSwitch && plan.workers.length ? " When its limit is used up, one of them takes over by itself with the same permission." : ""}` });
+    const earlier = first ? earlierOf(plan) : []; // on a hand-over they are in the folder already
+    const inside = plan.workers.map((w) => NAMES[w.agent]).join(" and ");
+    if ((plan.freedom === "edits" || earlier.length) && win && !agreed) {
+      const free = plan.freedom === "edits";
+      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: [plan.planFirst ? "Make the plan" : "Start building", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: free ? `Let ${NAMES[plan.lead.agent]} change files here without asking?` : `Let ${NAMES[plan.lead.agent]} read ${earlier.length} earlier ${earlier.length === 1 ? "session" : "sessions"}?`,
+        detail: [plan.folder, free ? `${plan.workers.length ? `It may also start ${inside}.` : "It works alone."}${plan.autoSwitch && plan.workers.length ? " When its limit is used up, one of them takes over by itself with the same permission." : ""}` : "", earlier.length ? `${plan.workers.length ? `It and ${inside}` : "It"} can read what you asked in ${earlier.length === 1 ? "that session" : "those sessions"} and what the AI answered. Passwords and keys that X-RAY recognises are blanked out first.` : ""].filter(Boolean).join("\n\n") });
       if (response !== 0) return null;
     }
     if (service.state === "stopped") { await service.start(); refreshTray(); pushStatus(); }
-    startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, plan.resume);
-    const title = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" }[plan.lead.agent];
-    return terms.open({ title, agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]) } });
+    startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, plan.resume, earlierTasks(earlier));
+    if (earlier.length) leaveNote(plan.folder, "earlier.md", earlierText(earlier).slice(0, 400_000));
+    if (plan.autoSwitch) { limits!.want(); leaveLimits(plan.folder); }
+    return terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]) } });
   };
-  handle("xray:buildStart", (raw: unknown) => launch(planIn(raw)));
+  const leaveLimits = (folder: string) => { try { leaveNote(folder, "limits.json", JSON.stringify({ checked: new Date(limits!.now.at).toISOString(), limits: limits!.now.list.map((x) => ({ ai: NAMES[x.agent], window: x.name, usedPercent: Math.round(x.used), startsAgain: x.resetsAt ? new Date(x.resetsAt).toISOString() : null })) }, null, 2)); } catch { /* the build works without it */ } };
+  handle("xray:buildStart", (raw: unknown) => { const plan = planIn(raw); return alone(plan.folder, () => launch(plan)); });
   handle("xray:buildLast", (folder: unknown) => {
     if (!isStr(folder)) return null;
     const root = authorizedRoot(folder), progress = readProgress(root);
     // The plan lies in the project, so it is checked like any other, and it never decides how freely the next one may work.
-    try { return progress ? { progress, plan: { ...checkPlan({ ...(lastPlan(root) as object), folder: root }), resume: true, freedom: "ask" } } : null; } catch { return null; }
+    try { return progress ? { progress, plan: { ...checkPlan({ ...(lastPlan(root) as object), folder: root }), resume: true, planFirst: true, sessions: [], freedom: "ask" } } : null; } catch { return null; }
+  });
+  /** Earlier work of any AI app in a folder the user chose. Only titles and counts go to the window. */
+  handle("xray:sessions", (folder: unknown) => {
+    if (!isStr(folder) || !isAbsolute(folder)) return [];
+    const root = canonicalizePath(folder);
+    if (!approvedRoots.has(normPath(root)) && !service.settings.roots.some((r) => normPath(canonicalizePath(r)) === normPath(root))) return [];
+    return findSessions(root, homedir()).slice(0, 60).map(({ id, agent, title, at, asked, done, total, files, open }) => ({ id, agent, title, at, asked, done, total, files, open }));
+  });
+  /** The person's answer to a finished plan: go, or what should be different. */
+  handle("xray:buildAnswer", async (o: unknown) => {
+    const { id, text } = (o ?? {}) as { id?: unknown; text?: unknown }, t = terms.get(termId(id));
+    if (!t?.plan || (text !== null && !isStr(text, 4000))) throw new Error("That build has ended.");
+    const r = await terms.say(t.id, text === null ? "Go. The plan is fine, start with it." : `Change the plan before you start: ${text} Then show it to me again and wait.`);
+    if (text === null) terms.set(t.id, { plan: { ...t.plan, planFirst: false } });
+    return r;
   });
   /** Another AI, or the same one again, carries on from the progress file. */
   handle("xray:buildHandOver", async (o: unknown) => {
     const { id, agent } = (o ?? {}) as { id?: unknown; agent?: unknown }, t = terms.get(termId(id));
     if (!t?.plan || !win || !BUILDERS.includes(agent as Builder)) throw new Error("That build cannot be continued.");
-    const names = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" }, next = agent as Builder, old = t.plan.lead.agent;
+    const next = agent as Builder, old = t.plan.lead.agent;
     if (t.exit === null) {
-      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Hand over", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${names[next]} carry on?`, detail: `${names[old]} stops now, with every worker it started. ${names[next]} reads the goals and tasks and continues with what is left.` });
+      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Hand over", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${NAMES[next]} carry on?`, detail: `${NAMES[old]} stops now, with every worker it started. ${NAMES[next]} gets the goals, the tasks, the notes and the end of this terminal, and continues with what is left.` });
       if (response !== 0) return null;
     }
     return handOver(t.id, next);
   });
-  /** Ends a build's lead if it still runs, leaves its last words for the next one, and starts that one. */
-  const handOver = async (id: string, next: Builder, agreed = false) => {
+  /** Ends a build's lead with everything it started, leaves its last words for the next one, and starts that one. */
+  const handOver = (id: string, next: Builder, agreed = false) => {
     const t = terms.get(id);
     if (!t?.plan) throw new Error("That build cannot be continued.");
-    if (t.exit === null) {
-      const me = (await service.pc.list()).find((p) => p[0] === t.pid);
-      if (me) await service.pc.act("stop", t.pid, me[3]);
-      terms.kill(t.id);
-      for (let i = 0; i < 50 && terms.get(t.id)?.exit === null; i++) await new Promise((r) => setTimeout(r, 100));
-      if (terms.get(t.id)?.exit === null) throw new Error("It did not stop. Try again in a moment.");
-    }
-    try { leaveTerminal(t.folder, plainText(terms.text(t.id).text).slice(-20_000)); } catch { /* the progress file is enough */ }
-    const same = next === t.plan.lead.agent, old = t.plan.lead.agent, helpers = t.plan.workers.filter((w) => w.agent !== next);
+    const old = t.plan.lead.agent, same = next === old, helpers = t.plan.workers.filter((w) => w.agent !== next);
     // the old lead can still help later, once its limit starts again
     if (!same && !helpers.some((w) => w.agent === old)) helpers.push({ agent: old, model: t.plan.lead.model, job: "any" });
-    return launch(checkPlan({ ...t.plan, resume: true, lead: same ? t.plan.lead : { agent: next, model: t.plan.workers.find((w) => w.agent === next)?.model ?? "", effort: t.plan.lead.effort }, workers: helpers }), agreed);
+    const plan = checkPlan({ ...t.plan, resume: true, lead: same ? t.plan.lead : { agent: next, model: t.plan.workers.find((w) => w.agent === next)?.model ?? "", effort: t.plan.lead.effort }, workers: helpers });
+    return alone(t.folder, async () => {
+      ready(plan); // nothing is stopped before the next one is known to be there
+      if (t.exit === null) {
+        const all = await service.pc.list(), me = all.find((p) => p[0] === t.pid), tree = me ? [me] : [];
+        for (let i = 0; i < tree.length; i++) for (const p of all) if (p[1] === tree[i][0] && p[3] >= tree[i][3] && !tree.includes(p)) tree.push(p);
+        if (me) await service.pc.act("stop", t.pid, me[3]);
+        terms.kill(t.id);
+        for (let i = 0; i < 50 && terms.get(t.id)?.exit === null; i++) await new Promise((r) => setTimeout(r, 100));
+        const left = async () => (await service.pc.list()).some((p) => tree.some((q) => q[0] === p[0] && q[3] === p[3]));
+        for (let i = 0; i < 8 && await left(); i++) await new Promise((r) => setTimeout(r, 500));
+        if (terms.get(t.id)?.exit === null || await left()) throw new Error("Something the old lead started is still running, so nobody else was started. Stop it, then continue.");
+      }
+      terms.set(t.id, { waitUntil: null });
+      try { leaveNote(t.folder, "last-terminal.txt", redactString(plainText(terms.text(t.id).text)).slice(-20_000)); } catch { /* the progress file is enough */ }
+      return launch(plan, agreed, false);
+    });
   };
-  const moving = new Set<string>(), stuck = new Set<string>();
-  /** Switches the lead of a build whose user asked for it, when its limit is used up. */
+  const failed = new Map<string, number>();
+  let watching = false;
+  /** Goes on with a build whose lead has used up its limit: with a helper that has some left, or later with whoever is first to get a new limit. */
   const watchLeads = async () => {
-    for (const t of terms.list()) {
-      if (t.exit !== null || !t.plan?.autoSwitch || moving.has(t.id)) continue;
-      const lead = t.plan.lead.agent, used = worst(limits!.now, lead);
-      if (!(used !== null && used >= FULL) && !t.spent) continue;
-      const left = t.progress && [...t.progress.goals, ...t.progress.tasks].some((x) => x.state !== "done");
-      if (!left && t.progress?.tasks.length) continue; // nothing to hand over
-      const next = nextLead(limits!.now, lead, t.plan.workers.map((w) => w.agent));
-      if (!next) { if (!stuck.has(t.id)) { stuck.add(t.id); toWin("xray:switched", { from: t.title, to: null, id: null }); } continue; }
-      moving.add(t.id);
-      try { const id = await handOver(t.id, next, true); toWin("xray:switched", { from: t.title, to: terms.get(id ?? "")?.title ?? null, id }); }
-      catch { moving.delete(t.id); }
-    }
+    if (watching) return;
+    watching = true;
+    try {
+      for (const t of terms.list()) {
+        const plan = t.plan;
+        if (!plan?.autoSwitch || (t.exit !== null && t.waitUntil === null) || (failed.get(t.id) ?? 0) > Date.now()) continue;
+        const now = limits!.now, all = [plan.lead, ...plan.workers];
+        if (t.waitUntil === null && !usedUp(now, plan.lead, t.startedAt)) continue;
+        const items = t.progress ? [...t.progress.goals, ...t.progress.tasks] : [];
+        if (items.length && items.every((x) => x.state === "done")) continue; // nothing is left to do
+        const next = nextLead(now, plan.lead.agent, plan.workers) ?? (t.waitUntil !== null && (worst(now, plan.lead.agent, plan.lead.model) ?? 100) < FULL - 3 ? plan.lead.agent : null);
+        if (!next) { const at = freeAgain(now, all); if (t.waitUntil === null) toWin("xray:switched", { from: t.title, to: null, id: null, at }); terms.set(t.id, { waitUntil: at }); continue; }
+        try { const id = await handOver(t.id, next, true); toWin("xray:switched", { from: t.title, to: terms.get(id ?? "")?.title ?? null, id, at: 0 }); }
+        catch (e) { failed.set(t.id, Date.now() + 5 * 60_000); toWin("xray:switched", { from: t.title, to: null, id: null, at: 0, problem: (e as Error).message }); }
+      }
+    } finally { watching = false; }
   };
-  limits = new LimitWatch((l) => { toWin("xray:limitsNow", l); if (!l.checking) void watchLeads(); }, () => terms.list().some((t) => t.exit === null && t.plan?.autoSwitch));
-  const spentCheck = setInterval(() => void watchLeads(), 5_000);
-  spentCheck.unref();
-  handle("xray:pcInstalled", (path: unknown) => {
-    if (!isStr(path, 1024) || !isAbsolute(path)) return null;
-    if (process.platform === "darwin") return /^(\/Applications|\/Users\/[^/]+\/Applications)\/[^/]+\.app$/.test(path) ? { name: basename(path, ".app"), publisher: "" } : null;
-    return service.pc.installed(path);
-  });
-  handle("xray:pcUninstall", async (path: unknown) => {
-    if (!isStr(path, 1024) || !isAbsolute(path) || !win) throw new Error("Invalid request");
-    const mac = process.platform === "darwin";
-    const found = mac ? (/^(\/Applications|\/Users\/[^/]+\/Applications)\/[^/]+\.app$/.test(path) && !app.getPath("exe").startsWith(`${path}/`) ? { name: basename(path, ".app"), publisher: "" } : null) : await service.pc.installed(path);
+  const builds = () => terms.list().filter((t) => t.plan?.autoSwitch && (t.exit === null || t.waitUntil !== null));
+  limits = new LimitWatch((l) => { toWin("xray:limitsNow", l); if (l.checking) return; for (const t of builds()) leaveLimits(t.folder); void watchLeads(); }, () => builds().length > 0,
+    // for trying out hand-overs in a development copy: "codex 99 60" means 99% used, and a new limit in 60 seconds
+    !app.isPackaged && process.env.XRAY_FAKE_LIMITS ? () => readFileSync(process.env.XRAY_FAKE_LIMITS!, "utf8").trim().split("\n").map((l) => l.split(" ")).map(([agent, used, reset]) => ({ agent: agent as Builder, name: "5 hours", used: Number(used), resetsAt: Number(reset) * 1000, seenAt: Date.now() })) : undefined);
+  const resetCheck = setInterval(() => void watchLeads(), 15_000);
+  resetCheck.unref();
+  /** Apps on a Mac are folders. Only a real one, directly in an Applications folder and not X-RAY itself, may go to the Trash. */
+  const macApp = (path: string): Installed | null => {
+    try {
+      if (!/^(\/Applications|\/Users\/[^/]+\/Applications)\/[^/]+\.app$/.test(path) || realpathSync(path) !== path || !lstatSync(path).isDirectory() || !statSync(join(path, "Contents", "Info.plist")).isFile()) return null;
+      if (`${realpathSync(app.getPath("exe"))}/`.toLowerCase().startsWith(`${path}/`.toLowerCase())) return null;
+      return { id: path, name: basename(path, ".app"), publisher: "", version: "", date: "", bytes: 0 };
+    } catch { return null; }
+  };
+  const mac = process.platform === "darwin";
+  handle("xray:pcApps", async () => mac ? ["/Applications", join(homedir(), "Applications")].flatMap((d) => { try { return readdirSync(d).flatMap((f) => macApp(join(d, f)) ?? []); } catch { return []; } }) : service.pc.apps());
+  handle("xray:pcInstalled", (path: unknown) => !isStr(path, 1024) || !isAbsolute(path) ? null : mac ? macApp(path) : service.pc.installed(path));
+  handle("xray:pcUninstall", async (id: unknown) => {
+    if (!isStr(id, 1024) || !win) throw new Error("Invalid request");
+    // The id stands for one exact registration. If that changes after the question, the helper no longer accepts it.
+    const found = mac ? macApp(id) : (await service.pc.apps()).find((x) => x.id === id);
     if (!found) return "unknown";
-    const { response } = await dialog.showMessageBox(win, { type: "warning", title: "X-RAY", buttons: [mac ? "Move to Trash" : "Open its uninstaller", "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: `Remove ${found.name}?`, detail: mac ? `It goes to the Trash, and you can put it back from there.\n\n${path}` : `X-RAY opens the program's own uninstaller, which asks you again before it removes anything.${found.publisher ? `\n\nMade by ${found.publisher}` : ""}\n${path}` });
+    const { response } = await dialog.showMessageBox(win, { type: "warning", title: "X-RAY", buttons: [mac ? "Move to Trash" : "Open its uninstaller", "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: `Remove ${found.name}?`, detail: mac ? `It goes to the Trash, and you can put it back from there.\n\n${id}` : `X-RAY opens the program's own uninstaller. Most ask you again before they remove anything, but some start at once.${found.publisher ? `\n\nMade by ${found.publisher}` : ""}` });
     if (response !== 0) return "cancelled";
-    if (mac) return shell.trashItem(path).then(() => "ok", () => "failed");
-    return service.pc.uninstall(path);
+    if (mac) return macApp(id) ? shell.trashItem(id).then(() => "ok", () => "failed") : "unknown";
+    return service.pc.uninstall(id);
   });
   handle("xray:pcService", async (o: unknown) => {
     const { what, name } = (o ?? {}) as { what?: unknown; name?: unknown }, s = service.pc.current().services.find((x) => x.name === name);
@@ -553,7 +610,7 @@ function registerIpc() {
     }
     const me = (await service.pc.list()).find((p) => p[0] === t.pid);
     const r = me ? await service.pc.act(what, t.pid, me[3]) : "gone";
-    if (what === "stop") terms.kill(t.id);
+    if (what === "stop") { terms.kill(t.id); terms.set(t.id, { waitUntil: null }); }
     return what === "stop" ? "ok" : r;
   });
   handle("xray:usage", (since: unknown) => { if (typeof since !== "number" || !(since > Date.now() - 40 * 864e5)) throw new Error("Invalid period"); return readUsage({ since }); });

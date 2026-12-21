@@ -8,7 +8,13 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, app: mac-arm64 }
+          - { os: macos-15-intel, app: mac }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -28,18 +34,18 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - name: Open the finished app
         run: |
-          codesign --verify --deep --strict "$(ls -d apps/desktop/release/mac-arm64/X-RAY.app)" && echo "seal is intact"
+          codesign --verify --deep --strict apps/desktop/release/${{ matrix.app }}/X-RAY.app && echo "seal is intact"
           mkdir -p shots
-          node apps/desktop/scripts/check-packed.mjs apps/desktop/release/mac-arm64/X-RAY.app/Contents/MacOS/X-RAY shots
+          node apps/desktop/scripts/check-packed.mjs apps/desktop/release/${{ matrix.app }}/X-RAY.app/Contents/MacOS/X-RAY shots
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shots
+          name: shots-${{ matrix.app }}
           path: shots
       - run: cd apps/desktop/release && ls -la && shasum -a 256 *.dmg *.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: X-RAY-mac
+          name: X-RAY-${{ matrix.app }}
           path: |
             apps/desktop/release/*.dmg
             apps/desktop/release/*.zip

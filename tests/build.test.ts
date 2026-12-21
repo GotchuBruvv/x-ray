@@ -10,7 +10,7 @@ import { layPc } from "../apps/desktop/src/components/PcMap";
 
 const top = mkdtempSync(join(tmpdir(), "xray-build-"));
 afterAll(() => rmSync(top, { recursive: true, force: true }));
-const plan = (x: Partial<BuildPlan> = {}): BuildPlan => ({ folder: "C:/p", goal: "Make a clock", goals: ["It ticks"], tasks: ["Pick a font"], resume: false, autoSwitch: true, lead: { agent: "claude-code", model: "opus", effort: "high" }, workers: [{ agent: "codex", model: "gpt-6.3-astra", job: "build" }, { agent: "antigravity", model: "", job: "check" }], atOnce: 2, crossCheck: true, branch: true, freedom: "edits", ...x });
+const plan = (x: Partial<BuildPlan> = {}): BuildPlan => ({ folder: "C:/p", goal: "Make a clock", goals: ["It ticks"], tasks: ["Pick a font"], resume: false, autoSwitch: true, planFirst: false, sessions: [], lead: { agent: "claude-code", model: "opus", effort: "high" }, workers: [{ agent: "codex", model: "gpt-6.3-astra", job: "build" }, { agent: "antigravity", model: "", job: "check" }], atOnce: 2, crossCheck: true, branch: true, freedom: "edits", ...x });
 const none = { claudeSettings: null, codexWrapper: null, programs: {} };
 
 describe("build plan", () => {

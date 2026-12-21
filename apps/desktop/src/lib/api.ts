@@ -23,12 +23,16 @@ export type { RunningAgent } from "@xray/engine";
 export interface Limit { agent: import("@xray/engine").Builder; name: string; used: number; resetsAt: number; seenAt: number }
 export interface Limits { list: Limit[]; at: number; checking: boolean; silent: import("@xray/engine").Builder[] }
 export interface Account { id: string; name: string; found: boolean; signedIn: boolean | null; plan: string; canLead: boolean }
-export interface TermInfo { plan: import("@xray/engine").BuildPlan | null; spent: boolean; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
+export interface TermInfo { plan: import("@xray/engine").BuildPlan | null; spent: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
 
 interface Bridge {
   buildAgents(): Promise<Account[]>;
   /** the build last started in a folder, when it can be continued */
   buildLast(folder: string): Promise<{ plan: import("@xray/engine").BuildPlan; progress: import("@xray/engine").Progress } | null>;
+  /** earlier work of any AI app in a folder */
+  sessions(folder: string): Promise<import("@xray/engine").EarlierSession[]>;
+  /** answers a finished plan: null means go. "typed": the lead is asking something else, so the person has to press Enter. */
+  buildAnswer(id: string, text: string | null): Promise<"sent" | "typed">;
   buildHandOver(id: string, agent: import("@xray/engine").Builder): Promise<string | null>;
   buildModels(agent: string): Promise<{ id: string; name: string }[]>;
   buildPreview(plan: import("@xray/engine").BuildPlan): Promise<string>;
@@ -54,9 +58,10 @@ interface Bridge {
   limits(): Promise<Limits>;
   onLimits(fn: (l: Limits) => void): () => void;
   /** a build changed its lead by itself; `to` is null when nobody was left to take over */
-  onSwitched(fn: (s: { from: string; to: string | null; id: string | null }) => void): () => void;
-  pcInstalled(path: string): Promise<{ name: string; publisher: string } | null>;
-  pcUninstall(path: string): Promise<"ok" | "unknown" | "cancelled" | "failed">;
+  onSwitched(fn: (s: { from: string; to: string | null; id: string | null; /** when it goes on by itself, 0 when not known */ at: number; problem?: string }) => void): () => void;
+  pcInstalled(path: string): Promise<import("@xray/engine").Installed | null>;
+  pcApps(): Promise<import("@xray/engine").Installed[]>;
+  pcUninstall(id: string): Promise<"ok" | "unknown" | "cancelled" | "failed">;
   pcService(what: "stop" | "disable" | "enable" | "delete", name: string): Promise<"ok" | "refused" | "gone" | "denied" | "cancelled" | "failed">;
   runningAgents(): Promise<import("@xray/engine").RunningAgent[]>;
   programIcon(name: string): Promise<string | null>;

@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, constants, rmSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
@@ -6,7 +6,7 @@ import { join } from "node:path";
 export const STATES = ["todo", "doing", "done", "blocked"] as const;
 export type ItemState = (typeof STATES)[number];
 export interface Item { id: string; text: string; state: ItemState; who: string; note: string }
-export interface Progress { now: string; /** what the next lead has to know */ notes: string; goals: Item[]; tasks: Item[]; at: number }
+export interface Progress { now: string; /** "plan": the lead has a plan and waits for the person */ ask: "plan" | ""; /** what the next lead has to know */ notes: string; goals: Item[]; tasks: Item[]; at: number }
 
 const DIR = ".xray", FILE = "progress.json", MAX = 256 * 1024;
 export const progressPath = (folder: string) => join(folder, DIR, FILE);
@@ -29,7 +29,7 @@ export function parseProgress(raw: string, at = 0): Progress | null {
       return [{ id, text, state: STATES.includes(x?.state) ? x.state : "todo", who: line(x?.who, 60), note: line(x?.note, 400) }];
     });
   };
-  return { now: line(o.now, 300), notes: line(o.notes, 4000), goals: items(o.goals, "G"), tasks: items(o.tasks, "T"), at };
+  return { now: line(o.now, 300), ask: o.ask === "plan" ? "plan" : "", notes: line(o.notes, 4000), goals: items(o.goals, "G"), tasks: items(o.tasks, "T"), at };
 }
 
 /** Always makes a new file and moves it into place, so a link that a project left here is replaced and never written through. */
@@ -40,19 +40,22 @@ function place(dir: string, name: string, text: string) {
 }
 
 /** Starts the file with the user's goals. The folder ignores itself, so none of this ends up in a commit. */
-export function startProgress(folder: string, goals: string[], tasks: string[] = [], plan?: unknown, resume = false): Progress {
+export function startProgress(folder: string, goals: string[], tasks: string[] = [], plan?: unknown, resume = false, earlier: Item[] = []): Progress {
   const dir = join(folder, DIR);
   mkdirSync(dir, { recursive: true });
   if (lstatSync(dir).isSymbolicLink()) throw new Error("The .xray folder in this project is a link. Remove it first.");
   place(dir, ".gitignore", "*\n");
   if (plan) place(dir, "build.json", JSON.stringify(plan, null, 2));
+  if (!resume) rmSync(join(dir, "last-terminal.txt"), { force: true }); // from another build
   const before = resume ? readProgress(folder) : null;
+  const save = (p: Progress) => place(dir, FILE, JSON.stringify({ now: p.now, ask: "", notes: p.notes, goals: p.goals, tasks: p.tasks }, null, 2));
   if (before) {
-    place(dir, FILE, JSON.stringify({ now: "Picking up where it stopped", notes: before.notes, goals: before.goals, tasks: before.tasks }, null, 2));
-    return { ...before, now: "Picking up where it stopped" };
+    const p: Progress = { ...before, now: "Picking up where it stopped", ask: "", tasks: [...before.tasks, ...earlier.filter((e) => !before.tasks.some((t) => t.text === e.text))] };
+    save(p);
+    return p;
   }
-  const p: Progress = { now: "Starting", notes: "", goals: goals.map((text, i) => ({ id: `G${i + 1}`, text, state: "todo", who: "", note: "" })), tasks: tasks.map((text, i) => ({ id: `T${i + 1}`, text, state: "todo", who: "", note: "" })), at: Date.now() };
-  place(dir, FILE, JSON.stringify({ now: p.now, notes: p.notes, goals: p.goals, tasks: p.tasks }, null, 2));
+  const p: Progress = { now: "Starting", ask: "", notes: "", goals: goals.map((text, i) => ({ id: `G${i + 1}`, text, state: "todo", who: "", note: "" })), tasks: [...tasks.map((text, i): Item => ({ id: `T${i + 1}`, text, state: "todo", who: "", note: "" })), ...earlier], at: Date.now() };
+  save(p);
   return p;
 }
 
@@ -67,10 +70,14 @@ export function readProgress(folder: string): Progress | null {
   } catch { return null; } finally { if (fd !== undefined) closeSync(fd); }
 }
 
-/** Leaves the end of a lead's terminal for whoever carries on. */
-export function leaveTerminal(folder: string, text: string) {
+/** Leaves something for the agents beside the progress file: the end of the last terminal, earlier sessions, what is left of each limit. */
+export function leaveNote(folder: string, name: "last-terminal.txt" | "earlier.md" | "limits.json", text: string) {
   const dir = join(folder, DIR);
-  if (!lstatSync(dir).isSymbolicLink()) place(dir, "last-terminal.txt", text);
+  mkdirSync(dir, { recursive: true });
+  if (lstatSync(dir).isSymbolicLink()) throw new Error("The .xray folder in this project is a link. Remove it first.");
+  place(dir, ".gitignore", "*\n");
+  rmSync(join(dir, name), { force: true }); // an old one must not stay when writing fails
+  place(dir, name, text);
 }
 
 /** The plan of the last build in a folder, as it was written. The caller checks it like any other plan. */
@@ -87,7 +94,7 @@ export function watchProgress(folder: string, onChange: (p: Progress) => void): 
   const look = () => {
     const p = readProgress(folder);
     if (!p) return;
-    const now = JSON.stringify([p.now, p.goals, p.tasks]);
+    const now = JSON.stringify([p.now, p.ask, p.goals, p.tasks]);
     if (now !== last) { last = now; onChange(p); }
   };
   look();
@@ -99,6 +106,7 @@ export const PROGRESS_RULES = [
   "PROGRESS",
   `Keep ${DIR}/${FILE} true to what is really happening. The person watches it, so update it when you finish planning, when a task starts, and when it ends. Write the whole file each time, as plain JSON:`,
   '{"now": "one short sentence about what is happening", "notes": "what another AI must know to carry on without you", "goals": [{"id": "G1", "text": "...", "state": "todo", "note": ""}], "tasks": [{"id": "T1", "text": "...", "state": "doing", "who": "Codex", "note": ""}]}',
+  '- "ask" is "plan" only while you wait for the person to agree to your plan. Leave it out otherwise.',
   '- "state" is todo, doing, done or blocked. Use done only after you checked it. For blocked, say why in "note".',
   "- Keep \"notes\" ready for a sudden handover, because your limit can run out at any moment: decisions and why, branches and worktrees, what is half done and the next step. No passwords or keys.",
   "- Keep the goals the person wrote, with their ids and words. You may split the work into as many tasks as you need.",

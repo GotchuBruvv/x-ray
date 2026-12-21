@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { DOWNLOAD_URL } from '../release';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { createRecorder } from '../lib/recorder';
 import { Wordmark } from './marks';
@@ -56,27 +55,27 @@ export function Hero() {
   return (
     <section className="hero dots" ref={root} id="top">
       <dl className="strip">
-        <div><dt>X-RAY</dt><dd>Desktop flight recorder</dd></div>
-        <div><dt>Watches</dt><dd>Claude Code · Codex · Antigravity</dd></div>
-        <div><dt>Runs on</dt><dd>Windows · your computer only</dd></div>
+        <div><dt>X-RAY</dt><dd>Visual workspace for AI agents</dd></div>
+        <div><dt>Works with</dt><dd>Claude Code · Codex · Antigravity</dd></div>
+        <div><dt>Runs on</dt><dd>Windows · Mac · your phone</dd></div>
         <div><dt>Price</dt><dd>Free · open source</dd></div>
       </dl>
       <canvas ref={canvas} className="recorder" aria-hidden="true" />
       <div className="beam" ref={beam} aria-hidden="true"><span>X-RAY</span></div>
       <h1 className="hero-title">
-        <span>See what</span>
-        <span className="outline">your AI</span>
-        <span>really did</span>
+        <span>Every AI</span>
+        <span className="outline">one goal</span>
+        <span>one screen</span>
       </h1>
       <div className="card hero-card">
-        <p>X-RAY maps every file, command and connection your AI agents touch, and puts them to work together.</p>
+        <p>Claude Code, Codex and Antigravity build your project together. When one runs out, the next carries on. X-RAY shows you everything they touch.</p>
         <div className="row">
-          <a className="btn solid" href={DOWNLOAD_URL}>Download for Windows<i aria-hidden="true">↓</i></a>
-          <a className="btn" href="#replay">See a replay</a>
+          <a className="btn solid" href="#download">Download<i aria-hidden="true">↓</i></a>
+          <a className="btn" href="#build">See how it works</a>
         </div>
       </div>
       <Wordmark scanRef={word} />
-      <div className="hero-foot"><span>A black box for AI agents</span><span>Scroll ↓</span></div>
+      <div className="hero-foot"><span>Plan, build, check, hand over</span><span>Scroll ↓</span></div>
     </section>
   );
 }

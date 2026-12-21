@@ -1,3 +1,4 @@
+import type { EarlierSession } from "@xray/engine";
 import { BrowserCard } from "./BrowserCard";
 import { useModalFocus } from "../lib/useModalFocus";
 import { Icon, ProviderIcon } from "./Icon";
@@ -38,6 +39,7 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
             <div className="muted" style={{ margin: "2px 0 8px" }}>X-RAY records file activity only inside these folders. It hides password and key files such as .env.</div>
             {roots.map((r) => <span key={r} className="root-chip">{r}<button className="btn ghost small" aria-label={`Remove ${r}`} onClick={() => setRoots(roots.filter((x) => x !== r))}>×</button></span>)}
             <div><button className="btn small" onClick={async () => { const p = await api.pickRoot(); if (p && !roots.includes(p)) setRoots([...roots, p]); }}>+ Add folder</button></div>
+            <Found roots={roots} />
           </div>
         </div>
         <div className="step">
@@ -89,6 +91,20 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
       </div>
     </div>
   );
+}
+
+const WHO: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity", "gemini-cli": "Gemini CLI" };
+/** Says which AI apps already worked in the chosen folders. */
+function Found({ roots }: { roots: string[] }) {
+  const [by, setBy] = useState<Record<string, EarlierSession[]>>({});
+  useEffect(() => { for (const r of roots) if (!by[r]) void api.sessions(r).then((l) => setBy((x) => ({ ...x, [r]: l }))).catch(() => {}); }, [roots]);
+  const list = roots.flatMap((r) => by[r] ?? []);
+  if (!list.length) return null;
+  const count = new Map<string, number>(); for (const s of list) count.set(s.agent, (count.get(s.agent) ?? 0) + 1);
+  const tasks = list.reduce((n, s) => n + s.total, 0), done = list.reduce((n, s) => n + s.done, 0), open = list.filter((s) => s.open).length;
+  return <div className="found" role="status"><b>Earlier work found</b>
+    <div>{[...count].map(([a, n]) => <span key={a}><ProviderIcon provider={a} size={18} /> {WHO[a]} <small>{n} {n === 1 ? "session" : "sessions"}</small></span>)}</div>
+    <p className="muted">{tasks ? `${done} of ${tasks} tasks done. ` : ""}{open ? `${open === 1 ? "One is" : `${open} are`} active now. ` : ""}You can carry on from these in Build.</p></div>;
 }
 
 export interface Command { id: string; label: string; hint?: string; icon?: string; iconName?: string | null; run: () => void }

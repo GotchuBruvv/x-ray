@@ -5,11 +5,13 @@ import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:pat
 import type { IPty } from "node-pty";
 import { watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
 
-export interface TermInfo { id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean }
+export interface TermInfo { id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** nobody has any limit left: when it goes on, 0 when not known */ waitUntil: number | null }
 interface Term extends TermInfo { pty: IPty; text: string; end: number; pending: string; timer?: ReturnType<typeof setTimeout>; unwatch?: () => void }
 
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
 export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )?(reached|hit|exceeded)|(hit|reached) (your|the) [\w -]{0,24}limit|quota (exceeded|exhausted)|out of (usage|quota|credits)/i;
+/** An app that waits for a yes or no in the terminal. X-RAY never presses Enter then: only the person may answer. */
+export const ASKING = /(do you want to|would you like to|allow (this|command|access)|requires? (approval|permission)|do you trust|trust (this|the|and) (folder|files|contents|continue)|enter (confirm|continue)|❯\s*1\.|›\s*1\.|\(y\/n\)|\[y\/n\]|press enter to (confirm|continue)|yes, (proceed|and don|allow))/i;
 export const plainText = (s: string) => s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g, " ").replace(/\s+/g, " ");
 
 const KEEP = 400_000; // characters kept per terminal, so it can be shown again after switching pages
@@ -54,7 +56,7 @@ export class Terminals {
   private asks = 0;
   constructor(private send: (id: string, data: string, end: number) => void, private changed: () => void) {}
 
-  list(): TermInfo[] { return [...this.all.values()].map(({ id, title, agent, folder, pid, startedAt, exit, progress, asked, plan, spent }) => ({ plan, spent, id, title, agent, folder, pid, startedAt, exit, progress, asked: asked.filter((a) => ![...(progress?.goals ?? []), ...(progress?.tasks ?? [])].some((x) => x.id === a.id)) })); }
+  list(): TermInfo[] { return [...this.all.values()].map(({ id, title, agent, folder, pid, startedAt, exit, progress, asked, plan, spent, waitUntil }) => ({ plan, spent, waitUntil, id, title, agent, folder, pid, startedAt, exit, progress, asked: asked.filter((a) => ![...(progress?.goals ?? []), ...(progress?.tasks ?? [])].some((x) => x.id === a.id)) })); }
   get running() { return [...this.all.values()].filter((t) => t.exit === null).length; }
   /** What the terminal has shown, and how many characters that was since it opened, so later pieces join up exactly. */
   text(id: string) { const t = this.all.get(id); return { text: t?.text ?? "", end: t?.end ?? 0 }; }
@@ -69,7 +71,7 @@ export class Terminals {
     // What X-RAY itself was started with must not change how the agents behave.
     const env = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v !== undefined && !/^(ELECTRON_|XRAY_|CLAUDE_CODE|CLAUDECODE|NODE_OPTIONS)/i.test(k))) as Record<string, string>;
     const pty = spawn(o.file, o.args, { name: "xterm-256color", cols: o.cols ?? 100, rows: o.rows ?? 30, cwd: o.folder, env: { ...env, ...o.env }, useConpty: true });
-    const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], plan: o.plan ?? null, spent: false, pty, text: "", end: 0, pending: "" };
+    const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], plan: o.plan ?? null, spent: false, waitUntil: null, pty, text: "", end: 0, pending: "" };
     this.all.set(t.id, t);
     pty.onData((d) => {
       t.text = (t.text + d).slice(-KEEP);
@@ -93,6 +95,18 @@ export class Terminals {
     if (!t || !t.agent || t.exit !== null || !text) throw new Error("That build has ended.");
     t.pty.write(`\x1b[200~${text} \x1b[201~`);
   }
+  /** Sends a message the person chose with a button. When the app is asking something, it is only typed, and "typed" comes back. */
+  async say(id: string, message: string): Promise<"sent" | "typed"> {
+    this.tell(id, message);
+    await new Promise((r) => setTimeout(r, 500));
+    const t = this.all.get(id);
+    if (!t || t.exit !== null) throw new Error("That build has ended.");
+    if (ASKING.test(plainText(t.text.slice(-2500)))) return "typed";
+    t.pty.write("\r");
+    return "sent";
+  }
+  /** Changes what X-RAY remembers about a build. */
+  set(id: string, x: { plan?: BuildPlan; waitUntil?: number | null }) { const t = this.all.get(id); if (!t) return; if (x.waitUntil !== undefined && x.waitUntil === t.waitUntil && !x.plan) return; Object.assign(t, x); this.changed(); }
   add(id: string, kind: "goal" | "task", text: string) {
     const t = this.all.get(id);
     if (!t) throw new Error("That build has ended.");
@@ -150,15 +164,16 @@ export async function antigravityLimits(): Promise<{ name: string; left: number;
   });
 }
 
-function output(p: { file: string; before: string[] }, args: string[], timeout: number): Promise<string> {
-  return new Promise((done) => execFile(p.file, [...p.before, ...args], { windowsHide: true, timeout, cwd: homedir(), maxBuffer: 1 << 20 }, (_e, out, err) => done(`${out ?? ""}${err ?? ""}`)));
+/** What a program prints. Its input is closed at once: some wait for it and then add a warning to their errors. */
+function output(p: { file: string; before: string[] }, args: string[], timeout: number, errors = true): Promise<string> {
+  return new Promise((done) => { const c = execFile(p.file, [...p.before, ...args], { windowsHide: true, timeout, cwd: homedir(), maxBuffer: 1 << 20 }, (_e, out, err) => done(`${out ?? ""}${errors ? err ?? "" : ""}`)); c.stdin?.on("error", () => {}); c.stdin?.end(); });
 }
 
 /** Claude Code's own answer to /usage. It uses no tokens, and settings, hooks and extensions of the user are left out. */
 export async function askClaude(): Promise<string> {
   const p = findProgram("claude");
   if (!p) return "";
-  try { return String(JSON.parse(await output(p, ["-p", "/usage", "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--output-format", "json"], 40_000)).result ?? ""); } catch { return ""; }
+  try { return String(JSON.parse(await output(p, ["-p", "/usage", "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--output-format", "json"], 40_000, false)).result ?? ""); } catch { return ""; }
 }
 
 async function agy(args: string[]): Promise<string[]> {

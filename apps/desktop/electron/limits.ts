@@ -29,17 +29,35 @@ export function parseClaudeUsage(text: string, now = Date.now()): Limit[] {
   }));
 }
 
+/** A limit for one model, such as "This week, Opus", only counts when that model was chosen. */
+const counts = (x: Limit, model: string) => { const only = /^(?:This week, |(?!Gemini)(.+) Models: )(.*)/i.exec(x.name); return !only || (!!model && (only[1] ?? only[2]).toLowerCase().split(/\W+/).some((w) => w.length > 2 && model.toLowerCase().includes(w))); };
+/** What counts for this agent and model right now. */
+const windows = (l: Limits, agent: Builder, model: string, now: number) => l.list.filter((x) => x.agent === agent && counts(x, model) && (!x.resetsAt || x.resetsAt > now));
+
 /** The highest use that would stop this agent. Null when it is not known. */
-export function worst(l: Limits, agent: Builder, now = Date.now()): number | null {
-  const mine = l.list.filter((x) => x.agent === agent && (!x.resetsAt || x.resetsAt > now));
+export function worst(l: Limits, agent: Builder, model = "", now = Date.now()): number | null {
+  const mine = windows(l, agent, model, now);
   return mine.length ? Math.max(...mine.map((x) => x.used)) : null;
 }
 
-export const FULL = 99;
-/** Who carries on when the lead has used up its limit: the helper with the most left. Unknown counts as half used. */
-export function nextLead(l: Limits, lead: Builder, helpers: Builder[]): Builder | null {
-  const free = helpers.filter((a) => a !== lead).map((a) => ({ a, used: worst(l, a) ?? 50 })).filter((x) => x.used < 95).sort((x, y) => x.used - y.used);
+export const FULL = 98;
+export interface Who { agent: Builder; model: string }
+/**
+ * True when a lead must stop. Only a number that its own app gave after the build began counts, and for apps that can be
+ * asked at any time only a recent one: an old number must never end a healthy build.
+ */
+export function usedUp(l: Limits, who: Who, since: number, now = Date.now()): boolean {
+  return windows(l, who.agent, who.model, now).some((x) => x.used >= FULL && x.seenAt >= since && (who.agent === "codex" || now - x.seenAt < 180_000));
+}
+/** Who carries on: the helper with the most left. Unknown counts as half used. Null when nobody has enough. */
+export function nextLead(l: Limits, lead: Builder, helpers: Who[], now = Date.now()): Builder | null {
+  const free = helpers.filter((w) => w.agent !== lead).map((w) => ({ a: w.agent, used: worst(l, w.agent, w.model, now) ?? 50 })).filter((x) => x.used < FULL - 3).sort((x, y) => x.used - y.used);
   return free[0]?.a ?? null;
+}
+/** When the first of them can work again. 0 when that is not known. */
+export function freeAgain(l: Limits, all: Who[], now = Date.now()): number {
+  const at = all.map((w) => Math.max(0, ...windows(l, w.agent, w.model, now).filter((x) => x.used >= FULL - 3).map((x) => x.resetsAt))).filter(Boolean);
+  return at.length ? Math.min(...at) : 0;
 }
 
 /** Asks each app what is left: at most once a minute, and only while somebody looks at it or a build needs it. */
@@ -48,7 +66,7 @@ export class LimitWatch {
   private wantedUntil = 0;
   private timer: ReturnType<typeof setInterval>;
 
-  constructor(private changed: (l: Limits) => void, private needed: () => boolean) {
+  constructor(private changed: (l: Limits) => void, private needed: () => boolean, private fake?: () => Limit[]) {
     this.timer = setInterval(() => { if (Date.now() < this.wantedUntil || this.needed()) void this.look(); }, 5_000);
   }
   stop() { clearInterval(this.timer); }
@@ -56,6 +74,7 @@ export class LimitWatch {
   want() { this.wantedUntil = Date.now() + 90_000; void this.look(); return this.now; }
 
   private async look() {
+    if (this.fake) { this.now = { list: this.fake(), at: Date.now(), checking: false, silent: [] }; return this.changed(this.now); }
     if (this.now.checking || Date.now() - this.now.at < 58_000) return;
     this.now = { ...this.now, checking: true };
     this.changed(this.now);

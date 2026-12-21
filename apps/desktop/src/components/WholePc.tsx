@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { PcApp, PcSite, PcView, ProcessAction } from "@xray/engine";
+import type { Installed, PcApp, PcSite, PcView, ProcessAction } from "@xray/engine";
 import { api } from "../lib/api";
 import { programIcon } from "../lib/iconKey";
 import { MAC, SYSTEM } from "../lib/os";
@@ -25,8 +25,8 @@ const siteLabel = (s: PcSite) => {
   return <>{at} <span className="muted">({s.owner ?? "owner unknown"})</span></>;
 };
 
-type Tab = "map" | "programs" | "internet" | "services" | "files" | "log";
-const TABS: [Tab, string][] = [["map", "Map"], ["programs", "Programs"], ["internet", "Internet"], ["services", "Services"], ["files", "Files"], ["log", "Started and closed"]];
+type Tab = "map" | "programs" | "internet" | "services" | "installed" | "files" | "log";
+const TABS: [Tab, string][] = [["map", "Map"], ["programs", "Programs"], ["internet", "Internet"], ["services", "Services"], ["installed", "Installed"], ["files", "Files"], ["log", "Started and closed"]];
 type Sort = "cpu" | "mem" | "disk" | "net" | "total";
 
 export function WholePc({ say }: { say: (m: string) => void }) {
@@ -141,6 +141,8 @@ export function WholePc({ say }: { say: (m: string) => void }) {
       )}
       {tab === "services" && !MAC && <p className="muted">Services without buttons came with Windows. X-RAY leaves those alone.</p>}
 
+      {tab === "installed" && <InstalledList find={find} say={say} />}
+
       {tab === "files" && (
         <table className="data pc">
           <thead><tr><th>Program</th><th>File</th><th>Read</th><th>Written</th><th>Last</th></tr></thead>
@@ -173,6 +175,24 @@ function merge(sites: PcSite[]): PcSite[] {
   return [...out.values()].sort((a, b) => Number(b.open) - Number(a.open) || b.in + b.out - a.in - a.out || b.lastAt - a.lastAt);
 }
 
+/** Everything that is installed, whether it runs or not. */
+function InstalledList({ find, say }: { find: string; say: (m: string) => void }) {
+  const [list, setList] = useState<Installed[] | null>(null), [by, setBy] = useState<"name" | "bytes">("name");
+  const load = () => void api.pcApps().then(setList).catch(() => setList([]));
+  useEffect(() => { load(); window.addEventListener("focus", load); return () => window.removeEventListener("focus", load); }, []); // back from an uninstaller: look again
+  if (!list) return <p className="muted">Looking…</p>;
+  const f = find.toLowerCase(), shown = list.filter((x) => !f || `${x.name} ${x.publisher}`.toLowerCase().includes(f)).sort((a, b) => by === "bytes" ? b.bytes - a.bytes : a.name.localeCompare(b.name));
+  const head = (key: "name" | "bytes", label: string) => <th aria-sort={by === key ? (key === "name" ? "ascending" : "descending") : undefined}><button onClick={() => setBy(key)}>{label}{by === key ? " ↓" : ""}</button></th>;
+  return <>
+    <table className="data pc">
+      <thead><tr>{head("name", "Program")}<th>Made by</th><th>Version</th>{!MAC && head("bytes", "Size")}<th /></tr></thead>
+      <tbody>{shown.map((x) => <tr key={x.id}><td><b>{x.name}</b></td><td>{x.publisher}</td><td className="mono">{x.version}</td>{!MAC && <td className="mono">{x.bytes ? size(x.bytes) : ""}</td>}<td><div className="actions end"><button className="btn small danger" onClick={() => void uninstall(x.id, say).then(load)}>{MAC ? "Move to Trash" : "Uninstall"}</button></div></td></tr>)}</tbody>
+    </table>
+    <p className="muted">{MAC ? "Apps from your Applications folders." : "X-RAY opens the program's own uninstaller. Sizes are what each program told Windows. Apps from the Microsoft Store are not listed here."}</p>
+  </>;
+}
+const uninstall = async (id: string, say: (m: string) => void) => { const r = await api.pcUninstall(id).catch(() => "failed"); if (r === "ok") say(MAC ? "Moved to the Trash." : "Its uninstaller is open."); else if (r !== "cancelled") say("X-RAY could not find a safe way to remove it. Use the system settings instead."); };
+
 const SERVICE: Record<string, string> = { ok: "Done. The list updates in a few seconds.", refused: "That service belongs to Windows, so X-RAY leaves it alone.", gone: "It is not there any more.", denied: "Windows did not allow that.", failed: "That did not work." };
 function ServiceButtons({ s, say }: { s: PcView["services"][number]; say: (m: string) => void }) {
   if (!s.added) return null;
@@ -186,9 +206,8 @@ function AppMore({ a, sites, say }: { a: PcApp; sites: PcSite[]; say: (m: string
   const own = new Set(a.processes.map((p) => p.pid)), tops = a.processes.filter((p) => !own.has(p.parent));
   const paused = a.processes.every((p) => p.paused);
   const all = async (what: ProcessAction) => { for (const p of tops) await act(what, p.pid, p.start, say); };
-  const [installed, setInstalled] = useState<{ name: string } | null>(null);
+  const [installed, setInstalled] = useState<Installed | null>(null);
   useEffect(() => { let on = true; setInstalled(null); if (a.path) void api.pcInstalled(a.path).then((x) => { if (on) setInstalled(x); }).catch(() => {}); return () => { on = false; }; }, [a.path]);
-  const remove = async () => { const r = await api.pcUninstall(a.path).catch(() => "failed"); if (r === "ok") say(MAC ? "Moved to the Trash." : "Its uninstaller is open."); else if (r !== "cancelled") say("X-RAY could not find a safe way to remove it. Use the system settings instead."); };
   const near = merge(sites.filter((s) => !s.local)).slice(0, 12);
   return (
     <div className="pc-app">
@@ -199,7 +218,7 @@ function AppMore({ a, sites, say }: { a: PcApp; sites: PcSite[]; say: (m: string
           <button className="btn small" onClick={() => void all("slow")}>Give it less processor</button>
           <button className="btn small" onClick={() => void all("normal")}>Back to normal</button>
         </> : <span className="muted">It runs as {tops.length} separate copies. Choose one below.</span>}
-        {installed && <button className="btn small danger" onClick={() => void remove()}>{MAC ? "Move to Trash" : "Uninstall"} {installed.name}</button>}
+        {installed && <button className="btn small danger" onClick={() => void uninstall(installed.id, say)}>{MAC ? "Move to Trash" : "Uninstall"} {installed.name}</button>}
       </div>
       {a.path && <div className="mono muted pc-path">{a.path}</div>}
       <div className="pc-cols">
