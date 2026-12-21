@@ -80,6 +80,13 @@ export function emptyState(): GraphState {
   };
 }
 
+/** Checkpoint clone: the Timeline already dedups by source_event_id, so the per-state `seen` set is not copied. */
+function checkpointClone(s: GraphState): GraphState {
+  const seen = s.seen;
+  s.seen = new Set();
+  try { return cloneState(s); } finally { s.seen = seen; }
+}
+
 export function cloneState(s: GraphState): GraphState {
   return {
     nodes: new Map([...s.nodes].map(([k, v]) => [k, { ...v, meta: { ...v.meta } }])),
@@ -349,7 +356,7 @@ export class Timeline {
 
   private step(i: number) {
     applyEvent(this.live, this.events[i]);
-    if ((i + 1) % this.checkpointEvery === 0) this.checkpoints.push({ index: i, state: cloneState(this.live) });
+    if ((i + 1) % this.checkpointEvery === 0) this.checkpoints.push({ index: i, state: checkpointClone(this.live) });
   }
 
   get current(): GraphState { return this.live; }

@@ -1,0 +1,10 @@
+import { createServer } from "vite";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+const root = fileURLToPath(new URL("..", import.meta.url));
+const server = await createServer({ root, configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)) });
+await server.listen(5199);
+await import("./build-main.mjs");
+const electron = (await import("electron")).default;
+const p = spawn(electron, ["."], { cwd: root, stdio: "inherit", env: { ...process.env, XRAY_DEV_URL: "http://localhost:5199" } });
+p.on("exit", (c) => { server.close(); process.exit(c ?? 0); });

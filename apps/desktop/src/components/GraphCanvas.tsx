@@ -1,0 +1,313 @@
+﻿import { useEffect, useRef, useState, useCallback } from "react";
+import type { Projection, LaidNode, GEdge } from "@xray/graph";
+import { nodeColor, agentColor, withAlpha } from "../lib/colors";
+
+export interface Pulse { edgeId: string; born: number; kind: "read" | "write" | "exec" | "net" | "error" | "other" }
+
+interface Props {
+  projection: Projection;
+  pulses: Pulse[];
+  selected: string | null;
+  onSelect: (id: string | null, kind: "node" | "edge" | null) => void;
+  onExpand?: (id: string) => void;
+  conflictFiles: Set<string>;
+  reducedMotion: boolean;
+  now: number; // current playhead time (ms epoch) for recency glow
+  fitSignal: number;
+}
+
+interface Anim { x: number; y: number; a: number; tx: number; ty: number }
+
+const VERB_DASH: Record<string, number[]> = { probable: [5, 4], ambiguous: [2, 4], unknown: [1, 5], exact: [] };
+
+function drawShape(ctx: CanvasRenderingContext2D, n: LaidNode, x: number, y: number, r: number) {
+  ctx.beginPath();
+  switch (n.type) {
+    case "process": { const s = r * 1.1; ctx.roundRect(x - s, y - s, s * 2, s * 2, 3); break; }
+    case "tool": ctx.moveTo(x, y - r * 1.3); ctx.lineTo(x + r * 1.3, y); ctx.lineTo(x, y + r * 1.3); ctx.lineTo(x - r * 1.3, y); ctx.closePath(); break;
+    case "host": case "web": for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i + Math.PI / 6; const px = x + Math.cos(a) * r * 1.2, py = y + Math.sin(a) * r * 1.2; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.closePath(); break;
+    case "artifact": ctx.roundRect(x - r, y - r * 1.25, r * 2, r * 2.5, 2); break;
+    case "repo": ctx.moveTo(x, y - r * 1.2); ctx.lineTo(x + r * 1.1, y + r); ctx.lineTo(x - r * 1.1, y + r); ctx.closePath(); break;
+    default: ctx.arc(x, y, r, 0, Math.PI * 2);
+  }
+}
+
+export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, conflictFiles, reducedMotion, now, fitSignal }: Props) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const anim = useRef(new Map<string, Anim>());
+  const cam = useRef({ x: 0, y: 0, k: 1, userMoved: false });
+  const hover = useRef<string | null>(null);
+  const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [tip, setTip] = useState<{ x: number; y: number; text: string; sub: string } | null>(null);
+  const propsRef = useRef({ projection, pulses, selected, conflictFiles, reducedMotion, now });
+  propsRef.current = { projection, pulses, selected, conflictFiles, reducedMotion, now };
+
+  const fit = useCallback(() => {
+    const c = ref.current;
+    if (!c) return;
+    const { width, height } = c.getBoundingClientRect();
+    const p = propsRef.current.projection;
+    if (!p.nodes.length) return;
+    const xs = p.nodes.map((n) => n.x), ys = p.nodes.map((n) => n.y);
+    const minX = Math.min(...xs) - 230, maxX = Math.max(...xs) + 220, minY = Math.min(...ys) - 60, maxY = Math.max(...ys) + 60;
+    const k = Math.min(1.6, Math.max(0.25, Math.min(width / (maxX - minX), (height - 40) / (maxY - minY))));
+    cam.current = { k, x: width / 2 - ((minX + maxX) / 2) * k, y: height / 2 - ((minY + maxY) / 2) * k + 10, userMoved: false };
+  }, []);
+
+  useEffect(() => { fit(); }, [fitSignal, fit]);
+
+  // update animation targets when projection changes
+  useEffect(() => {
+    const m = anim.current;
+    const ids = new Set(projection.nodes.map((n) => n.id));
+    for (const n of projection.nodes) {
+      const a = m.get(n.id);
+      if (a) { a.tx = n.x; a.ty = n.y; }
+      else m.set(n.id, { x: n.x, y: n.y, a: reducedMotion ? 1 : 0, tx: n.x, ty: n.y });
+    }
+    for (const k of [...m.keys()]) if (!ids.has(k)) m.delete(k);
+    if (!cam.current.userMoved) fit();
+  }, [projection, reducedMotion, fit]);
+
+  useEffect(() => {
+    const c = ref.current!;
+    const ctx = c.getContext("2d")!;
+    let raf = 0;
+    const draw = () => {
+      raf = requestAnimationFrame(draw);
+      const { projection: p, pulses: ps, selected: sel, conflictFiles: cf, reducedMotion: rm, now: tNow } = propsRef.current;
+      const dpr = window.devicePixelRatio || 1;
+      const { width, height } = c.getBoundingClientRect();
+      if (c.width !== Math.round(width * dpr) || c.height !== Math.round(height * dpr)) { c.width = Math.round(width * dpr); c.height = Math.round(height * dpr); }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      const { x: cx, y: cy, k } = cam.current;
+      ctx.translate(cx, cy);
+      ctx.scale(k, k);
+      const m = anim.current;
+      const lerp = rm ? 1 : 0.16;
+      for (const a of m.values()) { a.x += (a.tx - a.x) * lerp; a.y += (a.ty - a.y) * lerp; a.a = Math.min(1, a.a + (rm ? 1 : 0.06)); }
+      const byId = new Map(p.nodes.map((n) => [n.id, n]));
+      const focus = sel ?? hover.current;
+      const neighbors = new Set<string>();
+      if (focus) {
+        neighbors.add(focus);
+        for (const e of p.edges) { if (e.from === focus || e.to === focus || e.id === focus) { neighbors.add(e.from); neighbors.add(e.to); } }
+      }
+      const wall = performance.now();
+
+      // edges
+      for (const e of p.edges) {
+        const A = m.get(e.from), B = m.get(e.to);
+        const fn = byId.get(e.from);
+        if (!A || !B || !fn) continue;
+        const col = fn.type === "agent" ? agentColor(fn.id, fn.provider) : "#8A90A2";
+        const dim = focus && !(neighbors.has(e.from) && neighbors.has(e.to)) ? 0.08 : 1;
+        const recent = e.lastAt > tNow ? 0 : Math.min(1, Math.max(0, 1 - (tNow - e.lastAt) / 15000));
+        const alpha = Math.min(A.a, B.a) * dim * (0.22 + 0.5 * recent + (e.id === sel ? 0.4 : 0));
+        const mx = (A.x + B.x) / 2;
+        ctx.beginPath();
+        ctx.moveTo(A.x, A.y);
+        ctx.bezierCurveTo(mx, A.y, mx, B.y, B.x, B.y);
+        ctx.setLineDash(VERB_DASH[e.confidence] ?? []);
+        ctx.strokeStyle = e.lastStatus === "error" ? withAlpha("#FF5C7A", alpha + 0.2) : withAlpha(col, alpha);
+        ctx.lineWidth = (Math.min(3.2, 0.8 + Math.log2(1 + e.count) * 0.55)) / Math.sqrt(k);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // edge verb label on focus
+        if (focus && dim === 1 && k > 0.55) {
+          ctx.font = `600 ${9 / Math.sqrt(k)}px JetBrains Mono, Consolas, monospace`;
+          ctx.fillStyle = withAlpha(col, 0.85);
+          const label = `${e.verb}${e.count > 1 ? " Ã—" + e.count : ""}`;
+          ctx.fillText(label, mx - ctx.measureText(label).width / 2, (A.y + B.y) / 2 - 4);
+        }
+      }
+
+      // pulses: only for recorded events (provided by parent), travel along edge
+      if (!rm) for (const pu of ps) {
+        const age = (wall - pu.born) / 900;
+        if (age < 0 || age > 1) continue;
+        const e = p.edges.find((x) => x.id === pu.edgeId);
+        if (!e) continue;
+        const A = m.get(e.from), B = m.get(e.to);
+        const fn = byId.get(e.from);
+        if (!A || !B || !fn) continue;
+        const t = 1 - Math.pow(1 - age, 3);
+        const mx = (A.x + B.x) / 2;
+        const bx = (u: number) => (1 - u) ** 3 * A.x + 3 * (1 - u) ** 2 * u * mx + 3 * (1 - u) * u * u * mx + u ** 3 * B.x;
+        const by = (u: number) => (1 - u) ** 3 * A.y + 3 * (1 - u) ** 2 * u * A.y + 3 * (1 - u) * u * u * B.y + u ** 3 * B.y;
+        const col = pu.kind === "error" ? "#FF5C7A" : agentColor(fn.id, fn.provider);
+        for (let j = 0; j < 6; j++) {
+          const u = Math.max(0, t - j * 0.025);
+          ctx.beginPath();
+          ctx.arc(bx(u), by(u), (3.2 - j * 0.45) / Math.sqrt(k), 0, Math.PI * 2);
+          ctx.fillStyle = withAlpha(col, (1 - age) * (1 - j / 6));
+          ctx.fill();
+        }
+        if (age > 0.85) {
+          ctx.beginPath();
+          ctx.arc(B.x, B.y, 6 + (age - 0.85) * 120, 0, Math.PI * 2);
+          ctx.strokeStyle = withAlpha(col, (1 - age) * 3);
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+
+      // nodes
+      for (const n of p.nodes) {
+        const a = m.get(n.id);
+        if (!a) continue;
+        const col = nodeColor(n);
+        const dim = focus && !neighbors.has(n.id) ? 0.18 : 1;
+        const alpha = a.a * dim;
+        const recent = n.lastAt > tNow ? 0 : Math.min(1, Math.max(0, 1 - (tNow - n.lastAt) / 8000));
+        const isAgent = n.type === "agent" || n.type === "unattributed";
+        if (isAgent) {
+          const live = n.status === "running" && recent > 0;
+          const g = ctx.createRadialGradient(a.x, a.y, n.r * 0.4, a.x, a.y, n.r * (live ? 2.6 : 1.8));
+          g.addColorStop(0, withAlpha(col, 0.28 * alpha));
+          g.addColorStop(1, withAlpha(col, 0));
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(a.x, a.y, n.r * 2.6, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(a.x, a.y, n.r, 0, Math.PI * 2);
+          ctx.fillStyle = withAlpha("#0D0F14", alpha);
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = withAlpha(col, alpha);
+          if (n.type === "unattributed") ctx.setLineDash([4, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (live && !rm) {
+            const ph = (wall % 1600) / 1600;
+            ctx.beginPath(); ctx.arc(a.x, a.y, n.r + 4 + ph * 10, 0, Math.PI * 2);
+            ctx.strokeStyle = withAlpha(col, (1 - ph) * 0.5 * alpha); ctx.lineWidth = 1.2; ctx.stroke();
+          }
+          ctx.fillStyle = withAlpha(col, alpha);
+          ctx.font = "700 11px Inter, Segoe UI, sans-serif";
+          const initials = n.type === "unattributed" ? "?" : n.label.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+          ctx.fillText(initials, a.x - ctx.measureText(initials).width / 2, a.y + 4);
+          ctx.font = "600 12.5px Inter, Segoe UI, sans-serif";
+          ctx.fillStyle = withAlpha("#E8EAF0", alpha);
+          ctx.fillText(n.label, a.x - n.r - 8 - ctx.measureText(n.label).width, a.y - 2);
+          ctx.font = "500 10.5px JetBrains Mono, Consolas, monospace";
+          ctx.fillStyle = withAlpha("#8A90A2", alpha);
+          const sub = n.sublabel ?? (n.model ? n.model : "model unknown");
+          ctx.fillText(sub, a.x - n.r - 8 - ctx.measureText(sub).width, a.y + 12);
+        } else {
+          if (recent > 0.05 && !rm) {
+            ctx.beginPath(); ctx.arc(a.x, a.y, n.r + 6 * recent + 2, 0, Math.PI * 2);
+            ctx.fillStyle = withAlpha(col, 0.18 * recent * alpha); ctx.fill();
+          }
+          drawShape(ctx, n, a.x, a.y, n.r);
+          ctx.fillStyle = withAlpha(n.type === "file" && Number(n.meta.writes ?? 0) > 0 ? col : "#0D0F14", alpha);
+          ctx.fill();
+          ctx.lineWidth = n.id === sel ? 2.2 : 1.3;
+          ctx.strokeStyle = withAlpha(n.id === sel ? "#FFFFFF" : col, alpha);
+          ctx.stroke();
+          if (cf.has(n.id)) {
+            ctx.beginPath(); ctx.arc(a.x, a.y, n.r + 5, 0, Math.PI * 2);
+            ctx.setLineDash([3, 3]); ctx.strokeStyle = withAlpha("#FFC857", alpha); ctx.lineWidth = 1.4; ctx.stroke(); ctx.setLineDash([]);
+            ctx.fillStyle = withAlpha("#FFC857", alpha); ctx.font = "700 10px Inter, sans-serif"; ctx.fillText("âš ", a.x + n.r + 3, a.y - n.r - 2);
+          }
+          if (k > 0.42 || neighbors.has(n.id)) {
+            ctx.font = `${n.type === "directory" ? 600 : 500} 11.5px Inter, Segoe UI, sans-serif`;
+            ctx.fillStyle = withAlpha(n.status === "error" ? "#FF8DA1" : "#D5D9E3", alpha * (n.type === "file" ? 0.92 : 1));
+            const lab = n.type === "directory" ? `${n.label}  ${n.children}` : n.label;
+            ctx.fillText(lab.length > 34 ? lab.slice(0, 32) + "â€¦" : lab, a.x + n.r + 8, a.y + 4);
+            if (n.sublabel && k > 0.9 && n.type !== "directory") {
+              ctx.font = "500 9.5px JetBrains Mono, Consolas, monospace";
+              ctx.fillStyle = withAlpha("#5B6173", alpha);
+              ctx.fillText(n.sublabel.length > 40 ? "â€¦" + n.sublabel.slice(-38) : n.sublabel, a.x + n.r + 8, a.y + 15);
+            }
+          }
+        }
+      }
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const hit = (clientX: number, clientY: number): { id: string; kind: "node" | "edge" } | null => {
+    const c = ref.current!;
+    const r = c.getBoundingClientRect();
+    const { x: cx, y: cy, k } = cam.current;
+    const wx = (clientX - r.left - cx) / k, wy = (clientY - r.top - cy) / k;
+    let best: { id: string; d: number } | null = null;
+    for (const n of propsRef.current.projection.nodes) {
+      const a = anim.current.get(n.id);
+      if (!a) continue;
+      const d = Math.hypot(a.x - wx, a.y - wy);
+      const rr = n.r + 6 / k;
+      if (d < rr && (!best || d < best.d)) best = { id: n.id, d };
+    }
+    if (best) return { id: best.id, kind: "node" };
+    // edges: sample bezier
+    let be: { e: GEdge; d: number } | null = null;
+    for (const e of propsRef.current.projection.edges) {
+      const A = anim.current.get(e.from), B = anim.current.get(e.to);
+      if (!A || !B) continue;
+      const mx = (A.x + B.x) / 2;
+      for (let i = 1; i < 20; i++) {
+        const u = i / 20;
+        const x = (1 - u) ** 3 * A.x + 3 * (1 - u) ** 2 * u * mx + 3 * (1 - u) * u * u * mx + u ** 3 * B.x;
+        const y = (1 - u) ** 3 * A.y + 3 * (1 - u) ** 2 * u * A.y + 3 * (1 - u) * u * u * B.y + u ** 3 * B.y;
+        const d = Math.hypot(x - wx, y - wy);
+        if (d < 5 / k && (!be || d < be.d)) be = { e, d };
+      }
+    }
+    return be ? { id: be.e.id, kind: "edge" } : null;
+  };
+
+  return (
+    <>
+      <canvas
+        ref={ref}
+        className={dragging ? "dragging" : ""}
+        role="img"
+        aria-label={`Activity graph with ${projection.nodes.length} nodes and ${projection.edges.length} relations. Use the Files, Network and Inspector views for an accessible list.`}
+        onWheel={(e) => {
+          const c = ref.current!.getBoundingClientRect();
+          const mx = e.clientX - c.left, my = e.clientY - c.top;
+          const f = Math.exp(-e.deltaY * 0.0012);
+          const cm = cam.current;
+          const nk = Math.min(3, Math.max(0.15, cm.k * f));
+          cm.x = mx - ((mx - cm.x) / cm.k) * nk;
+          cm.y = my - ((my - cm.y) / cm.k) * nk;
+          cm.k = nk; cm.userMoved = true;
+        }}
+        onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, cx: cam.current.x, cy: cam.current.y, moved: false }; (e.target as Element).setPointerCapture(e.pointerId); }}
+        onPointerMove={(e) => {
+          if (drag.current) {
+            const dx = e.clientX - drag.current.x, dy = e.clientY - drag.current.y;
+            if (Math.abs(dx) + Math.abs(dy) > 3) { drag.current.moved = true; setDragging(true); }
+            if (drag.current.moved) { cam.current.x = drag.current.cx + dx; cam.current.y = drag.current.cy + dy; cam.current.userMoved = true; }
+            return;
+          }
+          const h = hit(e.clientX, e.clientY);
+          hover.current = h?.kind === "node" ? h.id : null;
+          if (h) {
+            const n = propsRef.current.projection.nodes.find((x) => x.id === h.id);
+            const ed = propsRef.current.projection.edges.find((x) => x.id === h.id);
+            const r = ref.current!.getBoundingClientRect();
+            setTip({ x: e.clientX - r.left + 14, y: e.clientY - r.top + 14, text: n ? n.label : ed ? `${ed.verb} Ã—${ed.count}` : "", sub: n ? `${n.type}${n.sublabel ? " Â· " + n.sublabel : ""} Â· ${n.count} events` : ed ? `${ed.confidence} Â· ${ed.classification}` : "" });
+          } else setTip(null);
+        }}
+        onPointerUp={(e) => {
+          const d = drag.current;
+          drag.current = null; setDragging(false);
+          if (d && !d.moved) { const h = hit(e.clientX, e.clientY); onSelect(h?.id ?? null, h?.kind ?? null); }
+        }}
+        onPointerLeave={() => { hover.current = null; setTip(null); }}
+        onDoubleClick={(e) => { const h = hit(e.clientX, e.clientY); if (h && h.id.startsWith("dir:")) onExpand?.(h.id); }}
+      />
+      {tip && (
+        <div style={{ position: "absolute", left: tip.x, top: tip.y, zIndex: 5, pointerEvents: "none", background: "var(--surface-2)", border: "1px solid var(--line-2)", borderRadius: 8, padding: "6px 9px", boxShadow: "0 8px 30px rgba(0,0,0,.4)", maxWidth: 360 }}>
+          <div style={{ fontWeight: 600, fontSize: 12 }}>{tip.text}</div>
+          <div className="mono muted" style={{ fontSize: 10.5 }}>{tip.sub}</div>
+        </div>
+      )}
+    </>
+  );
+}
+

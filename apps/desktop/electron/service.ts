@@ -1,0 +1,178 @@
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import os from "node:os";
+import { execFile } from "node:child_process";
+import { makeEvent, type XEvent } from "@xray/schema";
+import {
+  EventStore, Ingestor, FsWatchCollector, ProcessSampler, HookBridge, FileCorrelator, gitDiffSummary, discoverIntegrations,
+  isClaudeHookInstalled, type CollectorStatus, type IntegrationCard,
+} from "@xray/engine";
+
+export interface Settings {
+  firstRunDone: boolean;
+  roots: string[];
+  providers: string[]; // providers enabled for capture
+  retentionDays: number;
+  retentionMB: number;
+  launchAtLogin: boolean;
+  captureOnLaunch: boolean;
+  hookProjects: string[];
+  remoteEnabled: boolean;
+}
+
+const DEFAULTS: Settings = {
+  firstRunDone: false, roots: [], providers: ["claude-code", "codex", "antigravity", "gemini-cli", "opencode", "cursor", "ollama", "lmstudio"],
+  retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false,
+};
+
+export type CaptureState = "stopped" | "running" | "limited" | "error";
+
+/** Owns collection, storage and batching. Runs in the Electron main process (never in the renderer). */
+export class XRayService {
+  store: EventStore;
+  settings: Settings;
+  ingest: Ingestor | null = null;
+  fs: FsWatchCollector | null = null;
+  sampler: ProcessSampler | null = null;
+  bridge: HookBridge;
+  correlator = new FileCorrelator();
+  captureId: string | null = null;
+  state: CaptureState = "stopped";
+  private listeners: ((b: XEvent[]) => void)[] = [];
+  private gitTimer: ReturnType<typeof setInterval> | null = null;
+  private sysTimer: ReturnType<typeof setInterval> | null = null;
+  private lastCpu = os.cpus();
+  integrations: IntegrationCard[] = [];
+  gpu: { name: string; util: number; memUsed: number; memTotal: number; temp: number | null } | null = null;
+  sys = { cpuPct: 0, memUsed: 0, memTotal: os.totalmem(), at: 0 };
+  recoveredGaps: string[] = [];
+
+  constructor(public dataDir: string, public hookScript: string) {
+    mkdirSync(dataDir, { recursive: true });
+    this.settings = this.loadSettings();
+    this.store = new EventStore(join(dataDir, "xray.sqlite"));
+    // crash/shutdown recovery: close dangling captures and record the gap honestly
+    this.recoveredGaps = this.store.recoverUnclosed();
+    this.store.applyRetention(this.settings.retentionDays, this.settings.retentionMB * 1024 * 1024);
+    this.bridge = new HookBridge(dataDir, (e) => this.ingest?.push(e), this.correlator, os.hostname().length ? "local" : "local");
+  }
+
+  private settingsPath() { return join(this.dataDir, "settings.json"); }
+  loadSettings(): Settings {
+    try { return { ...DEFAULTS, ...JSON.parse(readFileSync(this.settingsPath(), "utf8")) }; } catch { return { ...DEFAULTS }; }
+  }
+  saveSettings(patch: Partial<Settings>) {
+    this.settings = { ...this.settings, ...patch };
+    writeFileSync(this.settingsPath(), JSON.stringify(this.settings, null, 2), { mode: 0o600 });
+  }
+
+  onBatch(fn: (b: XEvent[]) => void) { this.listeners.push(fn); }
+
+  async startBridge() {
+    if (this.bridge.status.state !== "running") await this.bridge.start();
+  }
+
+  async start(): Promise<void> {
+    if (this.state !== "stopped") return;
+    const roots = this.settings.roots.filter((r) => existsSync(r)).map((r) => resolve(r));
+    this.ingest = new Ingestor({ roots, excludeProviders: DEFAULTS.providers.filter((p) => !this.settings.providers.includes(p)) }, { flushMs: 150, maxQueue: 20_000 });
+    this.ingest.onBatch((batch) => {
+      if (!this.captureId) return;
+      try { this.store.append(batch, this.captureId); } catch (err) { console.error("store append failed", err); }
+      for (const l of this.listeners) l(batch);
+    });
+    this.captureId = this.store.startCapture(`Capture ${new Date().toLocaleString()}`, "live");
+    this.ingest.start();
+    await this.startBridge();
+    this.fs = new FsWatchCollector(roots, (e) => this.ingest?.push(e), this.correlator, (p) => roots.find((r) => p.toLowerCase().startsWith(r.toLowerCase()))?.split(/[\\/]/).pop() ?? null);
+    this.fs.start();
+    this.sampler = new ProcessSampler((e) => this.ingest?.push(e), "local", 2000);
+    this.sampler.start();
+    const status = (src: string, state: string, detail: string) => this.ingest?.push(makeEvent({ kind: "adapter.status", source: src, resource: { type: "none", id: src, display: src }, operation: { status: state === "error" ? "error" : "observed", detail }, evidence: { classification: "os-observed", confidence: "exact", reason: "X-RAY collector status" } }));
+    status("fallback.fs", this.fs.status.state, this.fs.status.detail);
+    status("fallback.process", this.sampler.status.state, this.sampler.status.detail);
+    status("bridge", this.bridge.status.state, this.bridge.status.detail);
+    for (const g of this.recoveredGaps) {
+      this.ingest.push(makeEvent({ kind: "capture.gap", source: "xray", resource: { type: "none", id: g, display: "previous capture" }, operation: { status: "error", detail: `previous capture ${g} ended without a clean stop (app closed or crashed); activity after its last event was not recorded` }, evidence: { classification: "os-observed", confidence: "exact", reason: "capture recovery on startup" } }));
+    }
+    this.recoveredGaps = [];
+    // read-only git summaries for authorized roots
+    const gitTick = async () => { for (const r of roots) { const e = await gitDiffSummary(r); if (e) this.ingest?.push(e); } };
+    void gitTick();
+    this.gitTimer = setInterval(gitTick, 15_000);
+    this.state = this.fs.status.state === "error" && this.sampler.status.state === "error" ? "error" : "limited";
+  }
+
+  stop() {
+    if (this.state === "stopped") return;
+    this.fs?.stop();
+    this.sampler?.stop();
+    if (this.gitTimer) clearInterval(this.gitTimer);
+    this.ingest?.push(makeEvent({ kind: "adapter.status", source: "xray", resource: { type: "none", id: "capture", display: "capture" }, operation: { status: "observed", detail: "capture stopped by user" }, evidence: { classification: "os-observed", confidence: "exact", reason: "user action" } }));
+    this.ingest?.stop();
+    this.store.endCapture();
+    this.captureId = null;
+    this.ingest = null;
+    this.state = "stopped";
+  }
+
+  collectors(): CollectorStatus[] {
+    const base: CollectorStatus[] = [];
+    const etw: CollectorStatus = {
+      id: "etw", label: "Native ETW collector (kernel)", state: "permission_required", events: 0, lastEventAt: null,
+      detail: "Requires an elevated, explicitly approved setup. Not started.",
+      capabilities: ["process", "file I/O incl. reads", "TCP/IP per process"], limitations: ["Needs administrator rights", "Elevated capture not yet verified"],
+    };
+    base.push(etw);
+    if (this.fs) base.push(this.fs.status);
+    else base.push({ id: "fallback.fs", label: "Workspace file watcher", state: "stopped", detail: "", events: 0, lastEventAt: null, capabilities: [], limitations: [] });
+    if (this.sampler) base.push(this.sampler.status);
+    else base.push({ id: "fallback.process", label: "AI process & connection sampler", state: "stopped", detail: "", events: 0, lastEventAt: null, capabilities: [], limitations: [] });
+    base.push(this.bridge.status);
+    return base;
+  }
+
+  async refreshIntegrations() {
+    const hook = this.settings.hookProjects.some((p) => isClaudeHookInstalled(join(p, ".claude", "settings.local.json")));
+    this.integrations = await discoverIntegrations({ claudeHookInstalled: hook, bridgeRunning: this.bridge.status.state === "running" });
+    return this.integrations;
+  }
+
+  /** Device-level metrics (not attributed to agents). */
+  startSystemSampling(cb: (s: XRayService["sys"], gpu: XRayService["gpu"]) => void) {
+    const tick = () => {
+      const now = os.cpus();
+      let idle = 0, total = 0;
+      now.forEach((c, i) => {
+        const p = this.lastCpu[i];
+        if (!p) return;
+        const t = (k: keyof typeof c.times) => c.times[k] - p.times[k];
+        const tt = t("user") + t("nice") + t("sys") + t("idle") + t("irq");
+        total += tt; idle += t("idle");
+      });
+      this.lastCpu = now;
+      this.sys = { cpuPct: total ? Math.round((1 - idle / total) * 1000) / 10 : 0, memUsed: os.totalmem() - os.freemem(), memTotal: os.totalmem(), at: Date.now() };
+      cb(this.sys, this.gpu);
+    };
+    this.sysTimer = setInterval(tick, 2000);
+    // NVIDIA GPU via documented nvidia-smi CLI when present; otherwise unavailable (never guessed)
+    const gpuTick = () => execFile("nvidia-smi", ["--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu", "--format=csv,noheader,nounits"], { timeout: 3000, windowsHide: true }, (err, out) => {
+      if (err) { this.gpu = null; return; }
+      const [name, util, used, totalMem, temp] = String(out).split(/\r?\n/)[0].split(",").map((s) => s.trim());
+      this.gpu = { name, util: Number(util), memUsed: Number(used), memTotal: Number(totalMem), temp: temp && temp !== "[N/A]" ? Number(temp) : null };
+    });
+    gpuTick();
+    setInterval(gpuTick, 4000);
+  }
+
+  stats() {
+    return { stored: this.store.count(), ingest: this.ingest?.stats ?? null };
+  }
+
+  shutdown() {
+    this.stop();
+    this.bridge.stop();
+    if (this.sysTimer) clearInterval(this.sysTimer);
+    this.store.close();
+  }
+}

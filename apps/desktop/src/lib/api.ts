@@ -1,0 +1,44 @@
+import type { XEvent } from "@xray/schema";
+
+export interface CollectorStatus { id: string; label: string; state: string; detail: string; capabilities: string[]; limitations: string[]; events: number; lastEventAt: string | null }
+export interface AppState {
+  settings: { firstRunDone: boolean; roots: string[]; providers: string[]; retentionDays: number; retentionMB: number; launchAtLogin: boolean; captureOnLaunch: boolean; hookProjects: string[]; remoteEnabled: boolean };
+  capture: { state: "stopped" | "running" | "limited" | "error"; captureId: string | null };
+  collectors: CollectorStatus[];
+  stats: { stored: number; ingest: { accepted: number; rejectedInvalid: number; rejectedScope: number; dropped: number; duplicates: number; lastError: string | null } | null };
+  sys: { cpuPct: number; memUsed: number; memTotal: number; at: number };
+  gpu: { name: string; util: number; memUsed: number; memTotal: number; temp: number | null } | null;
+  startup: { requested: boolean; verified: boolean };
+  platform: string;
+  version: string;
+}
+export interface CaptureRow { id: string; started_at: string; ended_at: string | null; label: string; mode: string; event_count: number }
+
+interface Bridge {
+  getState(): Promise<AppState>;
+  pickRoot(): Promise<string | null>;
+  saveSetup(s: unknown): Promise<AppState>;
+  startCapture(): Promise<AppState>;
+  stopCapture(): Promise<AppState>;
+  captures(): Promise<CaptureRow[]>;
+  loadCapture(id: string): Promise<XEvent[]>;
+  deleteCapture(id: string): Promise<boolean>;
+  purge(): Promise<boolean>;
+  demo(): Promise<XEvent[]>;
+  integrations(): Promise<any[]>;
+  hookPreview(root: string): Promise<{ path: string; before: string; after: string; alreadyInstalled: boolean }>;
+  hookInstall(root: string): Promise<{ backup: string | null; installed: boolean }>;
+  hookRemove(root: string): Promise<boolean>;
+  exportPreview(req: { events: XEvent[]; publicDemo: boolean; format: "json" | "html" }): Promise<{ format: string; content: string }>;
+  exportSave(req: { format: string; content: string }): Promise<string | null>;
+  setStartup(on: boolean): Promise<{ requested: boolean; verified: boolean; note: string }>;
+  setRetention(d: number): Promise<number>;
+  openExternal(u: string): Promise<void>;
+  onEvents(fn: (b: XEvent[]) => void): () => void;
+  onStatus(fn: (s: AppState) => void): () => void;
+}
+
+declare global { interface Window { xray?: Bridge; __xraySmoke?: () => void } }
+
+export const hasBridge = typeof window !== "undefined" && !!window.xray;
+export const api: Bridge = (typeof window !== "undefined" && window.xray) || (new Proxy({}, { get: () => () => Promise.reject(new Error("desktop bridge unavailable")) }) as Bridge);

@@ -1,0 +1,155 @@
+import { useEffect, useRef } from "react";
+import type { Lane } from "@xray/graph";
+import { agentColor, withAlpha } from "../lib/colors";
+
+export const SPEEDS = [1, 2, 3, 4, 5, 10, 20];
+
+interface Props {
+  lanes: Lane[];
+  start: number;
+  end: number;
+  playhead: number;
+  live: boolean;
+  playing: boolean;
+  speed: number;
+  canLive: boolean;
+  onSeek: (t: number) => void;
+  onPlay: () => void;
+  onSpeed: (s: number) => void;
+  onJumpLive: () => void;
+  onStep: (dir: -1 | 1) => void;
+  onSelectEvent: (eventId: string) => void;
+  gaps: { at: number; dur: number }[];
+}
+
+const fmt = (t: number) => {
+  if (!t) return "--:--:--.---";
+  const d = new Date(t);
+  return d.toLocaleTimeString([], { hour12: false }) + "." + String(d.getMilliseconds()).padStart(3, "0");
+};
+
+const KIND_COLOR = (kind: string, status: string, base: string) =>
+  status === "error" ? "#FF5C7A" : kind.startsWith("file.write") || kind === "file.create" || kind === "file.delete" || kind === "file.rename" ? base : kind.startsWith("network") ? "#4FE3C1" : kind.startsWith("tool") || kind.startsWith("process") ? withAlpha(base, 0.75) : withAlpha(base, 0.42);
+
+export function Timeline(p: Props) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const LANE_H = 22, LABEL_W = 168, TOP = 18;
+  const height = TOP + Math.max(1, p.lanes.length) * LANE_H + 8;
+  const pr = useRef(p);
+  pr.current = p;
+
+  useEffect(() => {
+    const c = ref.current!;
+    const ctx = c.getContext("2d")!;
+    const dpr = window.devicePixelRatio || 1;
+    const { width } = c.getBoundingClientRect();
+    c.width = Math.round(width * dpr); c.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    const { lanes, start, end, playhead, gaps } = p;
+    const span = Math.max(1, end - start);
+    const W = width - LABEL_W - 14;
+    const X = (t: number) => LABEL_W + ((t - start) / span) * W;
+    // ticks
+    ctx.font = "500 9.5px JetBrains Mono, Consolas, monospace";
+    const step = [1e3, 5e3, 1e4, 3e4, 6e4, 3e5, 6e5, 1.8e6, 3.6e6, 2.16e7].find((s) => span / s < 10) ?? 8.64e7;
+    for (let t = Math.ceil(start / step) * step; t <= end; t += step) {
+      const x = X(t);
+      ctx.fillStyle = "rgba(255,255,255,0.05)"; ctx.fillRect(x, TOP - 4, 1, height);
+      ctx.fillStyle = "#5B6173"; ctx.fillText(new Date(t).toLocaleTimeString([], { hour12: false }), x + 3, 11);
+    }
+    // gaps
+    for (const g of gaps) {
+      const x0 = X(g.at - g.dur), x1 = Math.max(x0 + 3, X(g.at));
+      ctx.fillStyle = "rgba(255,200,87,0.10)"; ctx.fillRect(x0, TOP - 4, x1 - x0, height);
+      ctx.fillStyle = "rgba(255,200,87,0.7)"; ctx.fillRect(x0, TOP - 4, 1, height);
+    }
+    lanes.forEach((l, i) => {
+      const y = TOP + i * LANE_H;
+      const base = l.id === "__gaps" ? "#FFC857" : agentColor(l.id, l.provider);
+      ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.012)" : "transparent";
+      ctx.fillRect(0, y, width, LANE_H);
+      ctx.fillStyle = base; ctx.beginPath(); ctx.roundRect(12, y + 7, 8, 8, 2); ctx.fill();
+      ctx.font = "550 11.5px Inter, Segoe UI, sans-serif"; ctx.fillStyle = "#D5D9E3";
+      const label = l.label.length > 22 ? l.label.slice(0, 21) + "…" : l.label;
+      ctx.fillText(label, 28, y + 15);
+      ctx.fillStyle = "rgba(255,255,255,0.06)"; ctx.fillRect(LABEL_W, y + LANE_H / 2, W, 1);
+      for (const s of l.segments) {
+        if (s.start > playhead && !p.live) {
+          // future (not yet replayed): ghosted
+          ctx.fillStyle = "rgba(255,255,255,0.06)";
+        } else ctx.fillStyle = KIND_COLOR(s.kind, s.status, base);
+        const x = X(s.start), w = Math.max(2, X(s.end) - x);
+        ctx.beginPath(); ctx.roundRect(x, y + 5, w, LANE_H - 10, 2); ctx.fill();
+      }
+    });
+    // playhead
+    const px = X(playhead);
+    ctx.fillStyle = p.live ? "#3DFFA8" : "#FFFFFF";
+    ctx.fillRect(px - 0.75, TOP - 6, 1.5, height);
+    ctx.beginPath(); ctx.moveTo(px - 5, TOP - 10); ctx.lineTo(px + 5, TOP - 10); ctx.lineTo(px, TOP - 4); ctx.closePath(); ctx.fill();
+  }, [p, height]);
+
+  const toTime = (clientX: number) => {
+    const r = ref.current!.getBoundingClientRect();
+    const W = r.width - LABEL_W - 14;
+    const f = Math.min(1, Math.max(0, (clientX - r.left - LABEL_W) / W));
+    return p.start + f * (p.end - p.start);
+  };
+  const scrubbing = useRef(false);
+
+  return (
+    <div className="timeline">
+      <div className="transport" role="toolbar" aria-label="Replay controls">
+        <button className="icon-btn" aria-label="Step back one event" onClick={() => p.onStep(-1)} title="Previous event (←)">
+          <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 1v10M11 1L4 6l7 5z" fill="currentColor" stroke="currentColor" strokeWidth="1.2" /></svg>
+        </button>
+        <button className="icon-btn play" aria-label={p.playing ? "Pause replay" : "Play replay"} onClick={p.onPlay} title="Play / pause (Space)">
+          {p.playing ? <svg width="12" height="12" viewBox="0 0 12 12"><rect x="2" y="1" width="3" height="10" rx="1" fill="currentColor" /><rect x="7" y="1" width="3" height="10" rx="1" fill="currentColor" /></svg>
+            : <svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor" /></svg>}
+        </button>
+        <button className="icon-btn" aria-label="Step forward one event" onClick={() => p.onStep(1)} title="Next event (→)">
+          <svg width="12" height="12" viewBox="0 0 12 12"><path d="M10 1v10M1 1l7 5-7 5z" fill="currentColor" stroke="currentColor" strokeWidth="1.2" /></svg>
+        </button>
+        <div className="speeds" role="group" aria-label="Replay speed">
+          {SPEEDS.map((s) => <button key={s} aria-pressed={p.speed === s} onClick={() => p.onSpeed(s)}>{s}x</button>)}
+        </div>
+        <span className="time" aria-live="off">{fmt(p.playhead)}</span>
+        <span className="muted mono" style={{ fontSize: 10.5 }}>{p.end > p.start ? `span ${Math.round((p.end - p.start) / 1000)}s` : ""}</span>
+        <div className="spacer" />
+        {p.gaps.length > 0 && <span className="badge limited" title="Periods where capture was interrupted or events were dropped">{p.gaps.length} recorded gap{p.gaps.length > 1 ? "s" : ""}</span>}
+        {p.canLive && (
+          <button className={"btn small " + (p.live ? "jump-live" : "")} onClick={p.onJumpLive} aria-pressed={p.live}>
+            <span className={"dot " + (p.live ? "live" : "")} /> {p.live ? "Live" : "Jump to live"}
+          </button>
+        )}
+      </div>
+      <canvas
+        ref={ref}
+        className="lanes-canvas"
+        style={{ height }}
+        role="slider"
+        aria-label="Timeline scrubber"
+        aria-valuemin={p.start}
+        aria-valuemax={p.end}
+        aria-valuenow={p.playhead}
+        aria-valuetext={fmt(p.playhead)}
+        tabIndex={0}
+        onKeyDown={(e) => { if (e.key === "ArrowLeft") p.onStep(-1); if (e.key === "ArrowRight") p.onStep(1); }}
+        onPointerDown={(e) => { scrubbing.current = true; (e.target as Element).setPointerCapture(e.pointerId); p.onSeek(toTime(e.clientX)); }}
+        onPointerMove={(e) => { if (scrubbing.current) p.onSeek(toTime(e.clientX)); }}
+        onPointerUp={(e) => {
+          scrubbing.current = false;
+          // click on a segment selects its event
+          const r = ref.current!.getBoundingClientRect();
+          const lane = pr.current.lanes[Math.floor((e.clientY - r.top - TOP) / LANE_H)];
+          if (!lane) return;
+          const t = toTime(e.clientX);
+          const tol = ((p.end - p.start) / (r.width - LABEL_W)) * 4;
+          const seg = lane.segments.find((s) => t >= s.start - tol && t <= s.end + tol);
+          if (seg) p.onSelectEvent(seg.eventId);
+        }}
+      />
+    </div>
+  );
+}

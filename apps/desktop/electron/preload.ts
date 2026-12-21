@@ -1,0 +1,36 @@
+import { contextBridge, ipcRenderer } from "electron";
+
+// Narrow, typed API. The renderer cannot run commands or touch arbitrary files.
+const invoke = (ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a);
+
+contextBridge.exposeInMainWorld("xray", {
+  getState: () => invoke("xray:getState"),
+  pickRoot: () => invoke("xray:pickRoot"),
+  saveSetup: (s: unknown) => invoke("xray:saveSetup", s),
+  startCapture: () => invoke("xray:startCapture"),
+  stopCapture: () => invoke("xray:stopCapture"),
+  captures: () => invoke("xray:captures"),
+  loadCapture: (id: string) => invoke("xray:loadCapture", id),
+  deleteCapture: (id: string) => invoke("xray:deleteCapture", id),
+  purge: () => invoke("xray:purge"),
+  demo: () => invoke("xray:demo"),
+  integrations: () => invoke("xray:integrations"),
+  hookPreview: (root: string) => invoke("xray:hookPreview", root),
+  hookInstall: (root: string) => invoke("xray:hookInstall", root),
+  hookRemove: (root: string) => invoke("xray:hookRemove", root),
+  exportPreview: (req: unknown) => invoke("xray:exportPreview", req),
+  exportSave: (req: unknown) => invoke("xray:exportSave", req),
+  setStartup: (on: boolean) => invoke("xray:setStartup", on),
+  setRetention: (d: number) => invoke("xray:setRetention", d),
+  openExternal: (u: string) => invoke("xray:openExternal", u),
+  onEvents: (fn: (b: unknown[]) => void) => {
+    const h = (_: unknown, b: unknown[]) => fn(b);
+    ipcRenderer.on("xray:events", h);
+    return () => ipcRenderer.removeListener("xray:events", h);
+  },
+  onStatus: (fn: (s: unknown) => void) => {
+    const h = (_: unknown, s: unknown) => fn(s);
+    ipcRenderer.on("xray:status", h);
+    return () => ipcRenderer.removeListener("xray:status", h);
+  },
+});
