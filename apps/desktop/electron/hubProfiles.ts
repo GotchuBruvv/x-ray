@@ -1,0 +1,111 @@
+import { clipboard } from "electron";
+import { spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, readFileSync, lstatSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { profileNames, matchesToken, tokenServices, type BrowserProfile, type TokenWait } from "@xray/engine";
+
+export type Link = Pick<BrowserProfile, "id" | "linkedAt" | "tokens" | "hutchProfile"> & { locked: string };
+const mac = process.platform === "darwin";
+const browsers = [
+  ["chrome", "Google/Chrome", "Google/Chrome", "chrome", "Google Chrome"],
+  ["edge", "Microsoft/Edge", "Microsoft Edge", "msedge", "Microsoft Edge"],
+  ["brave", "BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser", "brave", "Brave Browser"],
+] as const;
+
+function available() {
+  const rows: { browser: BrowserProfile["browser"]; dir: string; name: string; account: string; file: string }[] = [];
+  if (mac) rows.push({ browser: "safari", dir: "Default", name: "Default", account: "", file: "/usr/bin/open" });
+  if (!mac && process.platform !== "win32") return rows;
+  const local = process.env.LOCALAPPDATA || join(homedir(), "AppData/Local");
+  for (const [browser, winDir, macDir, exe, app] of browsers) try {
+    const state = join(mac ? join(homedir(), "Library/Application Support", macDir) : join(local, winDir, "User Data"), "Local State");
+    const info = lstatSync(state);
+    if (!info.isFile() || info.size > 16777216) continue;
+    const paths = mac ? ["/Applications", join(homedir(), "Applications")].map(d => join(d, app + ".app/Contents/MacOS", app)) :
+      [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], local].flatMap(d => d ? [join(d, winDir, "Application", exe + ".exe")] : []);
+    const file = paths.find(p => existsSync(p)) ?? "";
+    for (const p of profileNames(readFileSync(state, "utf8"))) rows.push({ browser, file, ...p });
+  } catch { /* Browser absent or inaccessible. */ }
+  return rows;
+}
+const slug = (browser: string, dir: string) => browser + "-" + dir.toLowerCase().replace(" ", "-");
+const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+
+export function browserHub(links: Link[], lock: (s: string) => string, save: () => void, change: () => void,
+  capture: (service: string, name: string, key: string) => Promise<boolean>, discover = available) {
+  let waiting: TokenWait | null = null, timer: NodeJS.Timeout | undefined;
+  function profiles(): BrowserProfile[] {
+    return discover().map(({ browser, dir, name, account, file }) => {
+      const id = slug(browser, dir), link = links.find(l => l.id === id);
+      return { browser, id, name, account, linked: !!link, linkedAt: link?.linkedAt ?? null, tokens: link?.tokens ?? [], canOpen: !!file, hutchProfile: link?.hutchProfile ?? "" };
+    });
+  }
+  let generation = 0;
+  function stop() {
+    generation++;
+    clearInterval(timer);
+    if (waiting?.state === "waiting") { waiting = { ...waiting, state: "ended", note: "Stopped waiting for a token." }; change(); }
+  }
+  async function make(profile: string, service: string): Promise<TokenWait> {
+    const p = discover().find(x => slug(x.browser, x.dir) === profile), s = tokenServices.find(x => x.id === service), link = links.find(l => l.id === profile);
+    if (!p?.file || !s || !link) throw new Error("Choose a linked profile and a service.");
+    stop();
+    const current = generation, start = digest(await clipboard.readText());
+    if (generation !== current || !links.includes(link)) throw new Error("The request ended.");
+    const child = spawn(p.file, p.browser === "safari" ? ["-a", "Safari", s.url] : ["--profile-directory=" + p.dir, s.url], { shell: false, stdio: "ignore", windowsHide: true });
+    child.unref();
+    const wait: TokenWait = { profile, service, state: "waiting", until: Date.now() + 300000, note: "Copy the new token within five minutes." };
+    waiting = wait;
+    const finish = (state: TokenWait["state"], note: string) => {
+      if (waiting !== wait || waiting.state !== "waiting") return;
+      clearInterval(timer);
+      waiting = { ...wait, state, note }; change();
+    };
+    child.once("error", () => finish("ended", "Could not open the browser."));
+    let busy = false;
+    timer = setInterval(async () => {
+      if (busy || waiting !== wait) return;
+      busy = true;
+      if (Date.now() >= wait.until) return stop();
+      try {
+        const key = await clipboard.readText();
+        if (waiting !== wait) return;
+        if (Date.now() >= wait.until) return stop();
+        if (!matchesToken(service, key) || digest(key) === start) return;
+        clearInterval(timer);
+        const name = link.hutchProfile;
+        const ok = await capture(service, name, key);
+        if (waiting !== wait) return;
+        if (await clipboard.readText() === key && waiting === wait) await clipboard.clear();
+        if (waiting !== wait) return;
+        if (ok) {
+          link.tokens = [...link.tokens.filter(t => t.service !== service), { service, name }];
+          save();
+        }
+        finish(ok ? "saved" : "refused", ok ? "The token was saved." : "The service refused the token.");
+      } catch { finish("refused", "Could not save the token."); } finally { busy = false; }
+    }, 1000);
+    change();
+    return wait;
+  }
+  return {
+    profiles: async () => ({ profiles: profiles(), services: tokenServices, waiting }),
+    profilesLink: async (ids: string[]) => {
+      const rows = profiles();
+      if (!Array.isArray(ids) || ids.length > 100 || ids.some(id => !rows.some(r => r.id === id))) throw new Error("Choose profiles from the list.");
+      const fresh = [...new Set(ids)].filter(id => !links.some(l => l.id === id));
+      links.push(...fresh.map(id => ({ id, locked: lock(randomBytes(32).toString("hex")), linkedAt: new Date().toISOString(), hutchProfile: id, tokens: [] })));
+      save(); return profiles();
+    },
+    profileUnlink: async (id: string) => {
+      const i = links.findIndex(l => l.id === id);
+      if (i < 0) throw new Error("Choose a linked profile.");
+      if (waiting?.profile === id) stop();
+      links.splice(i, 1); save(); return profiles();
+    },
+    tokenMake: async (profile: string, service: string) => make(profile, service),
+    tokenStop: async () => stop(),
+  };
+}

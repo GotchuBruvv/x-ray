@@ -1,3 +1,5 @@
+import { createHub } from "./hub.ts";
+import type { Safe } from "./connectors.ts";
 import { app, Notification, safeStorage, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, session } from "electron";
 import { join, resolve, isAbsolute, extname, sep, dirname, basename } from "node:path";
 import { existsSync, writeFileSync, statSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -455,12 +457,10 @@ function registerIpc() {
   const pointOut = () => { for (const t of terms.list()) { if (!t.asking) told.delete(t.id); else if (!told.has(t.id)) { told.add(t.id); notify(`${t.title} is asking you something in ${basename(t.folder)}.`); } } };
   const termId = (id: unknown) => { if (!isStr(id, 12) || !/^t\d+$/.test(id)) throw new Error("Invalid terminal"); return id; };
   /** Gives the lead and its workers X-RAY's own recorder for this run only. No file in the project or in the user's settings is changed. */
-  const connectors = new Connectors(service.dataDir, { on: () => safeStorage.isEncryptionAvailable(), lock: (t) => safeStorage.encryptString(t).toString("base64"), open: (t) => safeStorage.decryptString(Buffer.from(t, "base64")) });
-  // Hutch is installed for X-RAY alone, in its own folder. One version, checked by its commit.
-  const HUTCH = "6a2f479de92a3a04edd047281c663b4ae5d257b9", hutchDir = join(service.dataDir, "hutch");
-  const browserTools = () => { const own = join(hutchDir, process.platform === "win32" ? "Scripts/hutch-mcp.exe" : "bin/hutch-mcp"); return existsSync(own) ? own : findProgram("hutch-mcp")?.file ?? null; };
+  const safe: Safe = { on: () => safeStorage.isEncryptionAvailable(), lock: (t) => safeStorage.encryptString(t).toString("base64"), open: (t) => safeStorage.decryptString(Buffer.from(t, "base64")) };
+  const connectors = new Connectors(service.dataDir, safe);
   const roots = () => service.settings.roots;
-  handle("xray:connectors", async (again: unknown) => { const v = connectors.view(roots()); if (again === true || !v.at) await connectors.check(); return { ...connectors.view(roots()), browser: !!browserTools() }; });
+  handle("xray:connectors", async (again: unknown) => { const v = connectors.view(roots()); if (again === true || !v.at) await connectors.check(); return { ...connectors.view(roots()), browser: !!hub.command() }; });
   const SERVICES = ["github", "vercel", "cloudflare", "supabase", "hostinger"];
   handle("xray:connectorAdd", async (o: unknown) => {
     const { service: s, name, token } = (o ?? {}) as { service?: unknown; name?: unknown; token?: unknown };
@@ -486,21 +486,12 @@ function registerIpc() {
     if (dir && existsSync(dir)) await shell.trashItem(dir).catch(() => {});
     return true;
   });
-  handle("xray:browserInstall", async () => {
-    const py = findProgram("python") ?? findProgram("python3");
-    if (!win) return null;
-    if (!py) throw new Error("Install Python 3.10 or later first.");
-    const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Install", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: "Install Hutch for X-RAY?", detail: `Hutch is a separate open-source project (AbuCTF/Hutch, MIT license). It drives your installed Chrome with profiles of its own. X-RAY downloads one fixed version of it from GitHub and what it needs from PyPI, into X-RAY's own folder.\n\nVersion ${HUTCH.slice(0, 12)}` });
-    if (response !== 0) return null;
-    const script = join(service.dataDir, "install-hutch.py");
-    writeFileSync(script, `import os, subprocess, sys, venv\nhere = sys.argv[1]\nvenv.create(here, with_pip=True)\npy = os.path.join(here, "Scripts" if os.name == "nt" else "bin", "python")\ncode = subprocess.call([py, "-m", "pip", "install", "--disable-pip-version-check", "hutch[mcp,patchright] @ https://github.com/AbuCTF/Hutch/archive/" + sys.argv[2] + ".zip"])\nprint("\\nDone. You can close this and go back to Connectors." if code == 0 else "\\nThat did not work. The reason is above.")\nsys.exit(code)\n`);
-    return terms.open({ title: "Install Hutch", agent: null, folder: homedir(), file: py.file, args: [...py.before, "-I", script, hutchDir, HUTCH] });
-  });
+  handle("xray:browserInstall", async () => { await hub.install(); return null; });
   const parts = (): BuildParts => {
     const file = join(service.dataDir, "build-hooks.json"), node = findProgram("node"), programs: BuildParts["programs"] = {};
     for (const n of ["claude", "codex", "agy", "node"] as const) { const p = findProgram(n); if (p) programs[n] = [p.file, ...p.before]; }
     if (node) writeFileSync(file, previewClaudeHook(join(service.dataDir, "none.json"), hookScript, `"${node.file.replace(/\\/g, "/")}"`).after);
-    return { claudeSettings: node ? file : null, codexWrapper: node && existsSync(codexWrapper) ? codexWrapper : null, programs, browser: browserTools() };
+    return { claudeSettings: node ? file : null, codexWrapper: node && existsSync(codexWrapper) ? codexWrapper : null, programs, browser: hub.command(), ...hub.parts() };
   };
   const planIn = (raw: unknown) => {
     const p = checkPlan(raw), folder = canonicalizePath(p.folder);
@@ -536,7 +527,7 @@ function registerIpc() {
     if (found.length !== want.size) throw new Error("One of the earlier sessions is not there any more. Choose them again.");
     return found;
   };
-  const launch = async (plan: BuildPlan, agreed = false, first = true) => {
+  const launch = async (plan: BuildPlan, agreed = false, first = true): Promise<string | null> => {
     const mine = plan.outside ? await connectors.envFor(plan.folder) : { env: {}, words: [], secrets: [], clear: [] }, { found, args } = ready(plan, mine.words);
     terms.room();
     if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
@@ -552,18 +543,21 @@ function registerIpc() {
     startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, plan.resume, earlierTasks(earlier));
     if (earlier.length) leaveNote(plan.folder, "earlier.md", earlierText(earlier).slice(0, 400_000));
     if (plan.autoSwitch) { limits!.want(); leaveLimits(plan.folder); }
-    const id = terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]), ...mine.env }, clear: mine.clear, secrets: mine.secrets });
+    const extra = hub.environment(plan);
+    const id = terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]), ...mine.env, ...extra.env }, clear: mine.clear, secrets: [...mine.secrets, ...extra.secrets] });
     // this folder belongs to the new build now, so nothing that waited here may start again
     for (const t of terms.list()) if (t.id !== id && normPath(t.folder) === normPath(plan.folder)) { replaced.add(t.id); terms.set(t.id, { waitUntil: null }); terms.close(t.id); } // its last words are in the project now
     return id;
   };
+  const hub = createHub(service.dataDir, safe, connectors, () => toWin("xray:hubChanged"), handle, planIn,
+    plan => alone(plan.folder, () => launch(plan, true)), service.settings.firstRunDone);
   const leaveLimits = (folder: string) => { try { leaveNote(folder, "limits.json", JSON.stringify({ checked: new Date(limits!.now.at).toISOString(), limits: limits!.now.list.map((x) => ({ ai: NAMES[x.agent], window: x.name, usedPercent: Math.round(x.used), startsAgain: x.resetsAt ? new Date(x.resetsAt).toISOString() : null })) }, null, 2)); } catch { /* the build works without it */ } };
   handle("xray:buildStart", (raw: unknown) => { const plan = planIn(raw); return alone(plan.folder, () => launch(plan)); });
   handle("xray:buildLast", (folder: unknown) => {
     if (!isStr(folder)) return null;
     const root = authorizedRoot(folder), progress = readProgress(root);
     // The plan lies in the project, so it is checked like any other, and it never decides how freely the next one may work.
-    try { return progress ? { progress, plan: { ...checkPlan({ ...(lastPlan(root) as object), folder: root }), resume: true, planFirst: true, sessions: [], freedom: "ask", auto: false, outside: false, browser: false } } : null; } catch { return null; }
+    try { return progress ? { progress, plan: { ...checkPlan({ ...(lastPlan(root) as object), folder: root }), resume: true, planFirst: true, sessions: [], freedom: "ask", auto: false, outside: false } } : null; } catch { return null; }
   });
   /** Earlier work of any AI app in a folder the user chose. Only titles and counts go to the window. */
   handle("xray:sessions", async (folder: unknown) => {

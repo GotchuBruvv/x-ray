@@ -1,9 +1,38 @@
+import type { HubApi } from "@xray/engine";
 import { contextBridge, ipcRenderer } from "electron";
 
 // Narrow, typed API. The renderer cannot run commands or touch arbitrary files.
 const invoke = (ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a);
 
 contextBridge.exposeInMainWorld("xray", {
+  hub: {
+    hutch: (...args) => invoke("xray:hub:hutch", ...args),
+    hutchInstall: (...args) => invoke("xray:hub:hutchInstall", ...args),
+    hutchUse: (...args) => invoke("xray:hub:hutchUse", ...args),
+    mcpList: (...args) => invoke("xray:hub:mcpList", ...args),
+    mcpAdd: (...args) => invoke("xray:hub:mcpAdd", ...args),
+    mcpSet: (...args) => invoke("xray:hub:mcpSet", ...args),
+    mcpRemove: (...args) => invoke("xray:hub:mcpRemove", ...args),
+    providers: (...args) => invoke("xray:hub:providers", ...args),
+    providerSave: (...args) => invoke("xray:hub:providerSave", ...args),
+    providerBuilds: (...args) => invoke("xray:hub:providerBuilds", ...args),
+    providerRemove: (...args) => invoke("xray:hub:providerRemove", ...args),
+    market: (...args) => invoke("xray:hub:market", ...args),
+    profiles: (...args) => invoke("xray:hub:profiles", ...args),
+    profilesLink: (...args) => invoke("xray:hub:profilesLink", ...args),
+    profileUnlink: (...args) => invoke("xray:hub:profileUnlink", ...args),
+    tokenMake: (...args) => invoke("xray:hub:tokenMake", ...args),
+    tokenStop: (...args) => invoke("xray:hub:tokenStop", ...args),
+    schedules: (...args) => invoke("xray:hub:schedules", ...args),
+    scheduleSave: (...args) => invoke("xray:hub:scheduleSave", ...args),
+    scheduleRemove: (...args) => invoke("xray:hub:scheduleRemove", ...args),
+    scheduleRun: (...args) => invoke("xray:hub:scheduleRun", ...args),
+    onChange(cb) {
+      const update = () => cb();
+      ipcRenderer.on("xray:hubChanged", update);
+      return () => { ipcRenderer.removeListener("xray:hubChanged", update); };
+    },
+  } satisfies HubApi,
   remoteEnable: (enabled: boolean) => invoke("xray:remoteEnable", enabled),
   remoteOffer: () => invoke("xray:remoteOffer"),
   remoteDevices: () => invoke("xray:remoteDevices"),
