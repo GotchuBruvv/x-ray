@@ -230,6 +230,13 @@ app.whenReady().then(async () => {
   if (service.settings.firstRunDone && service.settings.captureOnLaunch) { await service.start(); refreshTray(); }
   void service.refreshIntegrations();
   if (SMOKE) runSmoke();
+  // Scripted live screenshots for docs/QA: XRAY_SHOTS="ms:path,ms:path" captures the real live view at those offsets.
+  if (process.env.XRAY_SHOTS) {
+    for (const spec of process.env.XRAY_SHOTS.split(",")) {
+      const [ms, path] = [Number(spec.slice(0, spec.indexOf(":"))), spec.slice(spec.indexOf(":") + 1)];
+      setTimeout(async () => { try { const img = await win!.webContents.capturePage(); writeFileSync(path, img.toPNG()); console.log("SHOT_OK " + path); } catch (e) { console.error("SHOT_FAIL", e); } }, ms);
+    }
+  }
 });
 
 app.on("second-instance", () => { if (win) { win.show(); win.focus(); } else createWindow(); });

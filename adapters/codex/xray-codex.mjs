@@ -50,7 +50,9 @@ const send = (events) => {
   }));
 };
 
-const child = spawn("codex", codexArgs, { stdio: ["inherit", "pipe", "inherit"], shell: process.platform === "win32" });
+// Never use a shell: arguments (including the prompt) are passed verbatim, no concatenation/injection.
+const child = spawn(process.env.XRAY_CODEX_BIN || "codex", codexArgs, { stdio: ["inherit", "pipe", "inherit"], shell: false, windowsHide: true });
+child.on("error", (e) => { console.error(`[xray] could not start codex: ${e.message}`); process.exit(127); });
 let buf = "";
 child.stdout.setEncoding("utf8");
 child.stdout.on("data", (d) => {

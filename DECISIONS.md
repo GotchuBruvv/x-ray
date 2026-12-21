@@ -1,0 +1,43 @@
+# Decision log
+
+Architecture and product decisions for X-RAY, newest last. Each entry: context → decision → consequence.
+
+### D1 — Electron + React + TypeScript + Vite (2026-12-21)
+The brief mandates a pragmatic overnight stack. The renderer gets the mature web visualization ecosystem, and privileged collection stays out of it. Tauri/Rust is deferred until measurements justify a migration.
+
+### D2 — Custom Canvas 2D graph renderer instead of Sigma.js
+The graph needs event-driven pulses, confidence-styled edges (solid/dashed/dotted), overlap markers and pixel-level styling control. At the 300–500 visible-node cap a hand-written canvas renderer measured `project()` p50 0.53 ms (docs/BENCHMARKS.md), with no WebGL dependency. Sigma/Graphology remains an option if visible-node targets rise past ~2k.
+
+### D3 — `node:sqlite` (built into Node 24 / Electron 45) for storage
+It avoids native-module rebuilds against Electron's ABI. Verified inside Electron 45.8.2 (Node 24.24). It provides WAL, prepared statements, append-only events with a UNIQUE `source_event_id` for dedup, and a versioned `meta.db_version` migration.
+
+### D4 — Two-layer observation with explicit capability states
+Provider adapters (Claude Code hooks, `codex exec --json`) are `provider-reported`. The OS collectors are `os-observed`. Watcher changes matched to a provider event become `inferred`/`probable`. Every edge carries the *weakest* confidence ever observed for it, so aggregation never upgrades certainty.
+
+### D5 — Non-admin portable collectors are the default real-data path; ETW is opt-in
+Kernel ETW requires elevation. The brief forbids silent privilege escalation, so the desktop ships with:
+- a workspace `fs.watch` watcher, which reports changes but not reads and has no process identity;
+- a PowerShell CIM/TCP-table sampler, every 2 s, limited to AI process trees.
+
+The .NET collector (Codex-built) supports `etw` (returns `permission_required` unelevated) and an equivalent `poll` mode. Both are covered by real-data tests.
+
+### D6 — Processes keyed by `device:pid:start-time`, never by PID alone
+This handles PID reuse (tested). Descendants of an identified AI executable inherit its provider with `probable` confidence, and only when the child started after the parent.
+
+### D7 — The hook bridge is loopback HTTP with a random token in a user-owned file
+`127.0.0.1` only, with a random port and a 24-byte token stored in `%APPDATA%/X-RAY/data/bridge.json`. Browser origins are rejected (any `Origin` header → 403). Payloads are size- and rate-limited, and every event is validated and redacted. The hook script fails open (exit 0, no stdout, ≤1.5 s) so it can never block or approve an agent action.
+
+### D8 — Graph reconstruction is deterministic from the event log
+`Timeline` keeps events sorted by (occurred_at, captured_at, event_id) with checkpoints every 300–400 events. `stateAt(t)` equals a fresh `reduce(events, t)`, which is tested at random times on 20k events. Replay is never screen recording.
+
+### D9 — No prompt text, model output or reasoning is ever stored
+`UserPromptSubmit` records only the prompt length. Codex `agent_message`/`reasoning` items are dropped. Plans appear only when the provider exposed them to the user (TodoWrite, `todo_list`).
+
+### D10 — Remote link: E2E-encrypted, explicitly paired, read-only (Codex-built, Claude-reviewed)
+The link uses tweetnacl box with a per-socket challenge, both identities bound in every frame and strict counters. Pairing needs a one-time code checked with HMAC, plus approval on the desktop with a 6-digit fingerprint. Clients may only send `subscribe`, `snapshot_request`, `replay_request` and `ping`.
+
+### D11 — Multi-model build orchestration
+Claude Code orchestrated and built the core and desktop. Codex built the native collector, the remote link and mobile app, and CI. Antigravity built the website and did cross-model reviews and end-to-end tests. Every worker branch was reviewed by a different model before merge (see `docs/reviews/`).
+
+### D12 — Repository visibility
+The brief defaults to private. The owner explicitly asked for a public repository in their own instruction, so the repository is created public only after a full secret scan of tracked files passes.
