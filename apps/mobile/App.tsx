@@ -139,7 +139,7 @@ export default function App() {
   const [alerts, notify] = useState<Notice[]>([]),
     [status, setStatus] = useState<Status>();
   const current = useRef<RemoteClient | null>(null);
-  const scanLock = useRef(false);
+  const scanLock = useRef(false), lastScan = useRef(0);
   const again = useRef<{ timer?: ReturnType<typeof setTimeout>; wait: number }>({ wait: 2000 });
 
   const online = connState === "connected";
@@ -388,6 +388,11 @@ export default function App() {
       current.current = null;
     };
   }, []);
+
+  function cameraFailed() {
+    camera(false);
+    setNotice({ tone: "warn", title: "CAMERA UNAVAILABLE", body: "Allow camera access and use HTTPS in a browser, or paste the pairing link below." });
+  }
 
   function pair(raw: string) {
     if (current.current || scanLock.current) return;
@@ -638,9 +643,16 @@ export default function App() {
                         }}
                       >
                         <CameraView
-                          style={{ height: 280 }}
+                          style={{ width: "100%", height: 280 }}
+                          facing="back"
+                          onMountError={cameraFailed}
                           barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-                          onBarcodeScanned={(e) => pair(e.data)}
+                          onBarcodeScanned={(e) => {
+                            const now = Date.now();
+                            if (now - lastScan.current < 1500) return;
+                            lastScan.current = now;
+                            pair(e.data);
+                          }}
                         />
                       </View>
                       <Button
@@ -655,7 +667,8 @@ export default function App() {
                         label="Scan QR code"
                         accessibilityHint="Opens the camera to scan your desktop pairing QR code"
                         action={async () => {
-                          if (permission?.granted || (await ask()).granted) {
+                          if (Platform.OS === "web" && !globalThis.isSecureContext) return cameraFailed();
+                          if (permission?.granted || (await ask().catch(() => null))?.granted) {
                             setNotice(null);
                             camera(true);
                           } else {

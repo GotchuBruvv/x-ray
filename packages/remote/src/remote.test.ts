@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { JsonTrustedDeviceStore } from "./store";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -169,7 +170,7 @@ it("rejects skipped counters and frames from another session", () => {
 });
 
 it("persists trust and revocation across restarts", () => {
-  const dir = mkdtempSync(join(process.cwd(), "node_modules", "remote-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "remote-test-"));
   try {
     const path = join(dir, "trust.json");
     const device = { pk: encode(client.keys.publicKey), deviceName: "Phone" };

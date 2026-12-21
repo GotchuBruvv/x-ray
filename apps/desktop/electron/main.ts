@@ -12,7 +12,7 @@ import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { revealTarget } from "./fileReveal.ts";
 import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
 import { macPath, accounts, plainText, findProgram, listModels, Terminals } from "./terminals.ts";
-import { earlierTasks, earlierText, leaveNote, type EarlierText, type Installed, agentsIn, BUILDERS, brief, checkPlan, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, readUsage, type BuildParts } from "@xray/engine";
+import { earlierTasks, earlierText, leaveNote, type EarlierText, type Installed, agentsIn, BUILDERS, brief, checkPlan, editItem, moveItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import { Updates } from "./updates.ts";
@@ -342,8 +342,10 @@ function registerIpc() {
   handle("xray:remoteAway", async (on: unknown) => { if (!isBool(on) || quitting) throw new Error("Invalid remote setting"); await service.remoteAwayEnable(on); pushStatus(); });
   handle("xray:remoteOffer", async () => {
     const offer = service.remoteOffer();
-    const qrSvg = await QRCode.toString(offer.qrPayload, { type: "svg" });
-    return { ...offer, qrSvg };
+    try {
+      const qrSvg = await QRCode.toString(offer.qrPayload, { type: "svg", margin: 2, errorCorrectionLevel: "M", width: 244 });
+      return { ...offer, qrSvg };
+    } catch { throw new Error("Could not create the pairing QR code. Restart Remote and try again."); }
   });
   handle("xray:remoteDevices", () => service.remoteDevices());
   handle("xray:remoteControl", async (id: unknown, allowed: unknown) => {
@@ -533,10 +535,11 @@ function registerIpc() {
     if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
     const earlier = first ? await earlierOf(plan) : []; // on a hand-over they are in the folder already
     const inside = plan.workers.map((w) => NAMES[w.agent]).join(" and ");
-    if ((plan.freedom === "edits" || earlier.length) && win && !agreed) {
+    if (plan.fullPermissions && !agreed && !win) throw new Error("Open X-RAY to confirm full permissions.");
+    if ((plan.fullPermissions || plan.freedom === "edits" || earlier.length) && win && !agreed) {
       const free = plan.freedom === "edits";
-      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: [plan.planFirst ? "Make the plan" : "Start building", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: plan.auto ? `Let ${NAMES[plan.lead.agent]} work on its own until the goal is reached?` : free ? `Let ${NAMES[plan.lead.agent]} change files here without asking?` : `Let ${NAMES[plan.lead.agent]} read ${earlier.length} earlier ${earlier.length === 1 ? "session" : "sessions"}?`,
-        detail: [plan.folder, plan.auto ? `Nobody is asked anything on the way. It decides, changes files, runs commands and uses the internet, and is started again when it stops early.${plan.workers.length ? ` ${inside} may work for it or take over.` : ""} The safety checks of each AI app stay on${plan.outside ? ". It may also push and deploy this project with the accounts chosen for it" : ", and it does not push or deploy"}. You can stop it at any time.` : free ? `${plan.workers.length ? `It may also start ${inside}.` : "It works alone."}${plan.autoSwitch && plan.workers.length ? " When its limit is used up, one of them takes over by itself with the same permission." : ""}` : "", earlier.length ? `${plan.workers.length ? `It and ${inside}` : "It"} can read what you asked in ${earlier.length === 1 ? "that session" : "those sessions"} and what the AI answered. Passwords and keys that X-RAY recognises are blanked out first.` : ""].filter(Boolean).join("\n\n") });
+      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: [plan.planFirst ? "Make the plan" : "Start building", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: plan.fullPermissions ? "Start this build with all approvals and sandbox protections off?" : plan.auto ? `Let ${NAMES[plan.lead.agent]} work on its own until the goal is reached?` : free ? `Let ${NAMES[plan.lead.agent]} change files here without asking?` : `Let ${NAMES[plan.lead.agent]} read ${earlier.length} earlier ${earlier.length === 1 ? "session" : "sessions"}?`,
+        detail: [plan.folder, plan.fullPermissions ? "Full permissions apply for this build, including handovers. Commands can change files outside this project." : "", plan.auto ? `Nobody is asked anything on the way. It decides, changes files, runs commands and uses the internet, and is started again when it stops early.${plan.workers.length ? ` ${inside} may work for it or take over.` : ""} ${plan.fullPermissions ? "Full permissions stay on" : "The safety checks of each AI app stay on"}${plan.outside ? ". It may also push and deploy this project with the accounts chosen for it" : ", and it does not push or deploy"}. You can stop it at any time.` : free ? `${plan.workers.length ? `It may also start ${inside}.` : "It works alone."}${plan.autoSwitch && plan.workers.length ? " When its limit is used up, one of them takes over by itself with the same permission." : ""}` : "", earlier.length ? `${plan.workers.length ? `It and ${inside}` : "It"} can read what you asked in ${earlier.length === 1 ? "that session" : "those sessions"} and what the AI answered. Passwords and keys that X-RAY recognises are blanked out first.` : ""].filter(Boolean).join("\n\n") });
       if (response !== 0) return null;
     }
     if (service.state === "stopped") { await service.start(); refreshTray(); pushStatus(); }
@@ -550,14 +553,14 @@ function registerIpc() {
     return id;
   };
   const hub = createHub(service.dataDir, safe, connectors, () => toWin("xray:hubChanged"), handle, planIn,
-    plan => alone(plan.folder, () => launch(plan, true)), service.settings.firstRunDone);
+    plan => alone(plan.folder, () => launch(plan, !plan.fullPermissions)), service.settings.firstRunDone);
   const leaveLimits = (folder: string) => { try { leaveNote(folder, "limits.json", JSON.stringify({ checked: new Date(limits!.now.at).toISOString(), limits: limits!.now.list.map((x) => ({ ai: NAMES[x.agent], window: x.name, usedPercent: Math.round(x.used), startsAgain: x.resetsAt ? new Date(x.resetsAt).toISOString() : null })) }, null, 2)); } catch { /* the build works without it */ } };
   handle("xray:buildStart", (raw: unknown) => { const plan = planIn(raw); return alone(plan.folder, () => launch(plan)); });
   handle("xray:buildLast", (folder: unknown) => {
     if (!isStr(folder)) return null;
     const root = authorizedRoot(folder), progress = readProgress(root);
     // The plan lies in the project, so it is checked like any other, and it never decides how freely the next one may work.
-    try { return progress ? { progress, plan: { ...checkPlan({ ...(lastPlan(root) as object), folder: root }), resume: true, planFirst: true, sessions: [], freedom: "ask", auto: false, outside: false } } : null; } catch { return null; }
+    try { return progress ? { progress, plan: { ...checkPlan({ ...(lastPlan(root) as object), folder: root }), resume: true, planFirst: true, sessions: [], freedom: "ask", auto: false, yesMode: false, fullPermissions: false, outside: false } } : null; } catch { return null; }
   });
   /** Earlier work of any AI app in a folder the user chose. Only titles and counts go to the window. */
   handle("xray:sessions", async (folder: unknown) => {
@@ -574,27 +577,28 @@ function registerIpc() {
   });
   /** Another AI, or the same one again, carries on from the progress file. */
   const buildHandOver = async (o: unknown, phone: boolean) => {
-    const { id, agent } = (o ?? {}) as { id?: unknown; agent?: unknown }, t = terms.get(termId(id));
+    const { id, agent, model } = (o ?? {}) as { id?: unknown; agent?: unknown; model?: unknown }, t = terms.get(termId(id));
     if (!t?.plan || (!phone && !win) || !BUILDERS.includes(agent as Builder)) throw new Error("That build cannot be continued.");
+    if (model !== undefined && (phone || !isModel(model))) throw new Error("Choose a valid model.");
     const next = agent as Builder, old = t.plan.lead.agent;
     // a phone may only choose among the helpers that the person approved for this build
     if (phone && (t.exit !== null || next === old || !t.plan.workers.some((w) => w.agent === next))) throw new Error("Cannot hand over this build.");
     if (!phone && win && t.exit === null) {
-      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Hand over", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${NAMES[next]} carry on?`, detail: `${NAMES[old]} stops now, with every worker it started. ${NAMES[next]} gets the goals, the tasks, the notes and the end of this terminal, and continues with what is left${t.plan.freedom === "edits" ? ", with the same permission to change files" : ""}.` });
+      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Hand over", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${NAMES[next]} carry on?`, detail: `${NAMES[old]} stops now, with every worker it started. ${NAMES[next]} gets the goals, the tasks, the notes and the end of this terminal, and continues with what is left${t.plan.fullPermissions ? ", with all approvals and sandbox protections off" : t.plan.freedom === "edits" ? ", with the same permission to change files" : ""}.` });
       if (response !== 0) return null;
     }
-    return handOver(t.id, next, t.exit === null);
+    return handOver(t.id, next, t.exit === null, {}, false, model);
   };
   handle("xray:buildHandOver", (o: unknown) => buildHandOver(o, false));
   /** Ends a build's lead with everything it started, leaves its last words for the next one, and starts that one. */
-  const handOver = (id: string, next: Builder, agreed = false, change: Partial<BuildPlan> = {}, byItself = false) => {
+  const handOver = (id: string, next: Builder, agreed = false, change: Partial<BuildPlan> = {}, byItself = false, model?: string) => {
     const t = terms.get(id);
     if (!t?.plan) throw new Error("That build cannot be continued.");
     const old = t.plan.lead.agent, same = next === old, helpers = t.plan.workers.filter((w) => w.agent !== next);
     // the old lead can still help later, once its limit starts again
-    if (!same && !helpers.some((w) => w.agent === old)) helpers.push({ agent: old, model: t.plan.lead.model, job: "any" });
+    if (!same && helpers.length < 6 && !helpers.some((w) => w.agent === old)) helpers.push({ agent: old, model: t.plan.lead.model, job: "any" });
     const begun = t.progress?.tasks.some((x) => x.state !== "todo" && !/^E\d/.test(x.id)); // work on the agreed plan has started
-    const plan = checkPlan({ ...t.plan, resume: true, planFirst: t.plan.planFirst && !begun, ...change, lead: same ? t.plan.lead : { agent: next, model: t.plan.workers.find((w) => w.agent === next)?.model ?? "", effort: t.plan.lead.effort }, workers: helpers });
+    const plan = checkPlan({ ...t.plan, resume: true, planFirst: t.plan.planFirst && !begun, ...change, lead: { agent: next, model: model ?? (same ? t.plan.lead.model : t.plan.workers.find((w) => w.agent === next)?.model ?? ""), effort: t.plan.lead.effort }, workers: helpers });
     return alone(t.folder, async () => {
       const still = () => { if (byItself && (stopped.has(t.id) || paused.has(t.id))) throw new Error("It was stopped."); };
       still(); ready(plan); // nothing is stopped before the next one is known to be there
@@ -621,7 +625,7 @@ function registerIpc() {
     const { id, on } = (o ?? {}) as { id?: unknown; on?: unknown }, t = terms.get(termId(id));
     if (!t?.plan || !isBool(on) || !win) throw new Error("That build cannot be continued.");
     // asked before anything is stopped, so that "Cancel" leaves the build as it is
-    const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: [on ? "Let it work" : "Ask me again", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: on ? `Let ${NAMES[t.plan.lead.agent]} work on its own until the goal is reached?` : `Should ${NAMES[t.plan.lead.agent]} ask you again?`, detail: `${on ? "Nobody is asked anything on the way. It decides, changes files, runs commands and uses the internet, and is started again when it stops early. The safety checks of each AI app stay on, and you can stop it at any time." : "It asks before commands that need your permission."}\n\nThe lead starts again now and continues with what is left.` });
+    const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: [on ? "Let it work" : "Ask me again", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: on ? `Let ${NAMES[t.plan.lead.agent]} work on its own until the goal is reached?` : `Should ${NAMES[t.plan.lead.agent]} ask you again?`, detail: `${t.plan.fullPermissions ? "All approvals and sandbox protections remain off for this build." : on ? "Nobody is asked anything on the way. It decides, changes files, runs commands and uses the internet, and is started again when it stops early. The safety checks of each AI app stay on, and you can stop it at any time." : "It asks before commands that need your permission."}\n\nThe lead starts again now and continues with what is left.` });
     if (response !== 0) return null;
     return handOver(t.id, t.plan.lead.agent, true, { auto: on, planFirst: false, ...(on ? { autoSwitch: true } : {}) });
   });
@@ -722,6 +726,21 @@ function registerIpc() {
   handle("xray:termWrite", (o: unknown) => { const { id, data } = (o ?? {}) as { id?: unknown; data?: unknown }; if (typeof data !== "string" || data.length > 1_000_000) throw new Error("Invalid input"); terms.write(termId(id), data); });
   handle("xray:termResize", (o: unknown) => { const { id, cols, rows } = (o ?? {}) as { id?: unknown; cols?: unknown; rows?: unknown }; if (!Number.isInteger(cols) || !Number.isInteger(rows) || (cols as number) < 2 || (rows as number) < 1 || (cols as number) > 1000 || (rows as number) > 500) return; terms.resize(termId(id), cols as number, rows as number); });
   const words = (x: unknown) => { if (!isStr(x, 4000) || !x.trim()) throw new Error("Write something first."); return x.trim(); };
+  handle("xray:buildYesMode", (o: unknown) => {
+    const { id, on } = (o ?? {}) as Record<string, unknown>, t = terms.get(termId(id));
+    if (!t?.plan || t.exit !== null || !isBool(on)) throw new Error("Choose a running build.");
+    terms.set(t.id, { plan: { ...t.plan, yesMode: on } });
+  });
+  const changeItem = (o: unknown, move: boolean) => {
+    const { id, kind, from, itemId, text, state } = (o ?? {}) as Record<string, unknown>, t = terms.get(termId(id)), list = move ? from : kind;
+    if (!t?.plan || (list !== "goal" && list !== "task") || !isStr(itemId, 12)) throw new Error("Choose a build item.");
+    const progress = move ? moveItem(t.folder, list, itemId) : editItem(t.folder, list, itemId, { text: text as string | undefined, state: state as ItemState | undefined });
+    if (!progress) throw new Error("Could not update the item. Check the item and the progress file.");
+    terms.set(t.id, { progress });
+    if (t.exit === null) terms.tell(t.id, "I updated the goals or tasks. Read .xray/progress.json again before continuing.");
+  };
+  handle("xray:buildEditItem", (o: unknown) => changeItem(o, false));
+  handle("xray:buildMoveItem", (o: unknown) => changeItem(o, true));
   handle("xray:buildAdd", (o: unknown) => { const { id, kind, text } = (o ?? {}) as { id?: unknown; kind?: unknown; text?: unknown }; if (kind !== "goal" && kind !== "task") throw new Error("Invalid request"); terms.add(termId(id), kind, words(text)); });
   handle("xray:buildDrop", (o: unknown) => {
     const { id, item } = (o ?? {}) as { id?: unknown; item?: unknown }, p = terms.get(termId(id))?.progress, found = [...(p?.goals ?? []), ...(p?.tasks ?? [])].find((x) => x.id === item);
