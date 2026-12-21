@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, useState, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowDown, Download } from 'lucide-react';
 import { GitHubMark } from './BrandMark';
@@ -64,9 +64,38 @@ function LatticeFallback() {
 export function HeroSection() {
   const reducedMotion = useReducedMotion();
   const [contextLost, setContextLost] = useState(false);
+  const [inView, setInView] = useState(true);
+  const [pageVisible, setPageVisible] = useState(() =>
+    typeof document === 'undefined' ? true : !document.hidden,
+  );
+  const sectionRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setInView(entry.isIntersecting);
+      },
+      { threshold: 0.01 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onVisibilityChange = () => setPageVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
+  const sceneActive = !reducedMotion && inView && pageVisible;
 
   return (
     <section
+      ref={sectionRef}
       id="top"
       style={{
         position: 'relative',
@@ -106,7 +135,11 @@ export function HeroSection() {
         ) : (
           <WebGLErrorBoundary fallback={<LatticeFallback />}>
             <Suspense fallback={<LatticeFallback />}>
-              <XRayScene reducedMotion={reducedMotion} onContextLost={() => setContextLost(true)} />
+              <XRayScene
+                reducedMotion={reducedMotion}
+                active={sceneActive}
+                onContextLost={() => setContextLost(true)}
+              />
             </Suspense>
           </WebGLErrorBoundary>
         )}
