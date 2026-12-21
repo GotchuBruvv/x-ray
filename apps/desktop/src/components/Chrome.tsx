@@ -11,7 +11,7 @@ export function Logo({ size = 18 }: { size?: number }) {
         <linearGradient id="xg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#7AA2FF" /><stop offset="1" stopColor="#9B7BFF" /></linearGradient>
       </defs>
       <rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="none" stroke="url(#xg)" strokeWidth="1.6" />
-      <path d="M7 7l10 10M17 7L7 17" stroke="#E8EAF0" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M7 7l10 10M17 7L7 17" stroke="var(--text)" strokeWidth="1.8" strokeLinecap="round" />
       <circle cx="12" cy="12" r="2.2" fill="#3DFFA8" />
     </svg>
   );

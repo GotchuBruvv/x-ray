@@ -1,6 +1,18 @@
+import { restoreAppearance, saveAppearance } from "../apps/desktop/src/lib/appearance";
 import { describe, expect, it } from "vitest";
 import { exportJson, generateFixture, hookCommand } from "@xray/engine";
 import { agentColor, PROVIDER_COLOR } from "../apps/desktop/src/lib/colors";
+
+it("appearance choices survive a restart and ignore invalid values", () => {
+  const saved = new Map<string, string>();
+  const store = { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v) };
+  saveAppearance("contrast", "high", {}, store);
+  saveAppearance("theme", "nonsense", {}, store);
+  saved.set("appearance.motion", "<bad>");
+  const restarted: Record<string, string | undefined> = {};
+  restoreAppearance(restarted, store);
+  expect(restarted).toEqual({ contrast: "high" });
+});
 
 describe("session colours", () => {
   it("depend only on the session, not on what was shown first", () => {

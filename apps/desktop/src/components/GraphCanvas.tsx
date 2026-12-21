@@ -153,7 +153,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         const col = fn.type === "agent" ? agentColor(fn.id, fn.provider) : "#8A90A2";
         const dim = isEdgeFocused(e) ? 1 : 0.08;
         const recent = e.lastAt > tNow ? 0 : Math.min(1, Math.max(0, 1 - (tNow - e.lastAt) / 15000));
-        const alpha = Math.min(A.a, B.a) * dim * (0.22 + 0.5 * recent + (e.id === sel ? 0.4 : 0));
+        const alpha = Math.min(A.a, B.a) * dim * ((light ? 0.5 : 0.22) + 0.5 * recent + (e.id === sel ? 0.4 : 0));
         const mx = (A.x + B.x) / 2;
         ctx.beginPath();
         ctx.moveTo(A.x, A.y);

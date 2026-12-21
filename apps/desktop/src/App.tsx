@@ -1,3 +1,4 @@
+import { saveAppearance } from "./lib/appearance";
 import { nodeIcon } from "./lib/iconKey";
 import { ProviderIcon } from "./components/Icon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -40,7 +41,7 @@ export default function App() {
   const focusNode = (id: string) => setFocusOn((f) => ({ id, n: (f?.n ?? 0) + 1 }));
   const [showSetup, setShowSetup] = useState(false);
   const [, bump] = useState(0);
-  const [reduced, setReduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [reduced, setReduced] = useState(() => { const m = document.documentElement.dataset.motion; return m ? m === "reduced" : window.matchMedia("(prefers-reduced-motion: reduce)").matches; });
 
   // recordings
   const recs = useRef(new Map<string, Recording>());
@@ -202,7 +203,7 @@ export default function App() {
   const eventsUpTo = useMemo(() => frec.tl.events.filter((e) => ts(e) <= fp.playhead), [frec.version, fp.playhead, frec.id]);
 
   const onTheme = (k: string, v: string) => {
-    document.documentElement.dataset[k] = v;
+    saveAppearance(k, v, document.documentElement.dataset, localStorage);
     if (k === "motion") setReduced(v === "reduced");
   };
 

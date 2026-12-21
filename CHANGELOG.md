@@ -19,6 +19,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 ### Changed
 - `Timeline` rebuilds only from the last checkpoint before out-of-order events. 50k-event load: 7.8 s → 1.8 s.
 ### Fixed
+- Theme, contrast and motion settings were forgotten when the app closed. Light theme: graph lines and the logo are clearly visible.
 - Session colours depend only on the session, so they no longer change between restarts.
 - Dialogs keep keyboard focus inside and return it when closed. In split view, each Fit button affects only its own pane.
 - Installing the Claude Code hook refuses script paths that are unsafe in a shell command.
