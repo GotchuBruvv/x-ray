@@ -16,8 +16,9 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 | T10 | CI, secret scan, repo meta, architecture/privacy docs | codex | done | .github, scripts/secret-scan.mjs |
 | T11 | Cross-review desktop app + hardening | agy | done | docs/reviews/desktop-review-antigravity.md |
 | T12 | Real simultaneous 3-agent capture + screenshots | claude | done | scripts/live-demo.ps1, docs/screenshots/real-* |
-| T13 | Flagship README, CHANGELOG, ROADMAP | agy | in-progress | docs/readme |
-| T14 | Desktop ↔ remote link wiring (pairing UI) | codex | in-progress | feat/desktop-remote |
-| T15 | Website: real-capture section + refined hero | agy | todo | — |
-| T16 | Public GitHub repository + tags | claude | todo | after T13 + secret scan |
-| T17 | Overnight report | claude | todo | OVERNIGHT_REPORT.md |
+| T13 | Flagship README, CHANGELOG, ROADMAP | claude | done | README.md (agy run blocked by sub-agent permissions) |
+| T14 | Desktop ↔ remote link wiring (pairing UI) | codex | done | feat/desktop-remote |
+| T15 | Website: real-capture section + refined hero | claude+agy | done | apps/web |
+| T16 | Public GitHub repository + tags | claude | blocked | repo created; main push needs gh `workflow` scope (owner action) |
+| T17 | Overnight report | claude | done | OVERNIGHT_REPORT.md |
+| T18 | Explicit artifact importer | codex | done | feat/artifact-import |

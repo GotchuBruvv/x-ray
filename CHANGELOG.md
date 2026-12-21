@@ -3,10 +3,12 @@
 All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
 
 ## [Unreleased]
+
+## [0.1.0-alpha.3] - 2026-12-21
 ### Added
 - Opt-in end-to-end-encrypted LAN companion in the desktop app, with QR pairing, 6-digit fingerprint approval, trusted devices and revoke (Codex).
 - Explicit, user-selected artifact importer for Antigravity, Claude Code and Codex plans, walkthroughs and diffs.
-- Website section "Recorded for real", showing the actual three-agent capture.
+- Website section "Recorded for real", showing the actual three-agent capture, plus a refined x-ray hero with a scan plane, glass file glyphs, hairline conduits, and rendering that pauses when offscreen (Antigravity).
 - Flagship README, changelog, roadmap and overnight report.
 
 ## [0.1.0-alpha.2] - 2026-12-21
