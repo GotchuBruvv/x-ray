@@ -14,7 +14,7 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3DFFA8?style=flat-square&labelColor=0D0F14">
   <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-7AA2FF?style=flat-square&labelColor=0D0F14">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F5A35C?style=flat-square&labelColor=0D0F14">
-  <img alt="Tests: 75 passing" src="https://img.shields.io/badge/tests-75%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
+  <img alt="Tests: 87 passing" src="https://img.shields.io/badge/tests-87%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-9B7BFF?style=flat-square&labelColor=0D0F14">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3DD6F5?style=flat-square&labelColor=0D0F14">
 </p>
@@ -163,6 +163,8 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 
 **Requires:** Windows 11, Node 24+, pnpm 11. For the native collector, also the .NET 8 SDK.
 
+Or build the Windows installer with `pnpm --filter @xray/desktop dist`, which writes `apps/desktop/release/X-RAY-<version>-win-x64.exe`.
+
 ```powershell
 git clone https://github.com/GotchuBruvv/xray-ai.git
 cd xray-ai
@@ -292,8 +294,8 @@ Every worker branch was reviewed by a *different* model before merging. The revi
 X-RAY is alpha. Known limits:
 - Elevated **ETW** capture is implemented but not yet verified; the default real-data path is the non-admin portable collectors.
 - In portable mode, **file reads** are visible only when a provider reports them, since the watcher sees changes but not reads.
-- OS-observed processes are grouped **per provider**. Linking an OS process tree to a specific hook session is not yet implemented.
-- The **mobile app** passes typecheck and its exports, but hasn't been tested on a physical device. There is no signed installer yet.
+- OS-observed processes are grouped **per provider** and linked to provider sessions by launch time. These links are probable or ambiguous, never exact.
+- The **mobile app** passes typecheck, its exports and a protocol interop test, but hasn't been tested on a physical device. The Windows installer is **unsigned**.
 
 See [ROADMAP.md](ROADMAP.md) for the next steps and [OVERNIGHT_REPORT.md](OVERNIGHT_REPORT.md) for exactly what was verified and how.
 

@@ -22,3 +22,9 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 | T16 | Public GitHub repository + tags | claude | blocked | repo created; main push needs gh `workflow` scope (owner action) |
 | T17 | Overnight report | claude | done | OVERNIGHT_REPORT.md |
 | T18 | Explicit artifact importer | codex | done | feat/artifact-import |
+| T19 | Windows installer + packaged launch check | claude | done | apps/desktop/electron-builder.yml |
+| T20 | Symmetric correlation + session linking | codex | done | feat/correlation (reviewed by claude: agy blocked) |
+| T21 | Mobile interop test + UI polish | agy | done | feat/mobile-polish |
+| T22 | Timeline incremental rebuild (perf) | claude | done | 7.8 s → 1.8 s |
+| T23 | Opt-in read-only diff viewer | codex | in-progress | feat/diff-viewer |
+| T24 | Local read-only MCP server | agy | in-progress | feat/mcp-server |

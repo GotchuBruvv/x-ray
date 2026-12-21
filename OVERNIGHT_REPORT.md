@@ -6,7 +6,7 @@
 ## TL;DR
 - **Runnable desktop app.** A live graph, a 1–20× flight recorder, split live and history panes, an inspector, files, network, compare, integrations, hardware and settings views, tray and startup, export, and an encrypted mobile link.
 - **Real telemetry, verified with real agents.** Claude Code, Codex and Antigravity ran simultaneously on one project. X-RAY recorded 1,072 events from provider hooks, the Codex JSON stream, and OS process, TCP, file and resource sources, and **detected a real write overlap** (Claude Code and Codex both wrote `src/math.js`). The screenshots, GIF and MP4 in `docs/screenshots/real-*` come from that recording. You can reproduce it with `scripts/live-demo.ps1`.
-- **Tests:** 75 passing (vitest, 8 files) plus 18 xunit tests (native collector). The e2e suite runs real processes, a real filesystem, live PowerShell snapshots and the real C# collector.
+- **Tests:** 87 passing (vitest, 11 files) plus 18 xunit tests (native collector). The e2e suite runs real processes, a real filesystem, live PowerShell snapshots and the real C# collector.
 - **GitHub:** public repo `GotchuBruvv/xray-ai` created. Only tag `v0.1.0-alpha.1` is pushed. **The `main` push was rejected** because the gh token lacks the `workflow` scope, and auto mode denied refreshing it. One owner action is needed (see below).
 
 ## Launch
@@ -25,7 +25,7 @@ cd apps/mobile; npx expo start                         # mobile companion
 ## Tests actually executed (last full run)
 | Suite | Result | Notes |
 |---|---|---|
-| `npx vitest run` (root) | **75 / 75 passed** | core, review, e2e (real data), desktop playback, remote, remote-desktop, importer, secret-scan |
+| `npx vitest run` (root) | **87 / 87 passed** | core, review, e2e (real data), desktop playback, remote, remote-desktop, importer, correlation, mobile-protocol, secret-scan |
 | `dotnet test native/windows-collector` | **18 / 18 passed** (Codex run; re-run by Antigravity's e2e via Release build) | poll integration: process, file, loopback IPv4/IPv6; ETW non-elevated → `permission_required` |
 | `tsc --noEmit` (root, all packages + desktop) | pass | |
 | `pnpm --filter @xray/desktop build` | pass | |
@@ -67,10 +67,16 @@ cd apps/mobile; npx expo start                         # mobile companion
 5. ~200 process nodes from the orchestrator's own shells. Fixed by collapsing repeated processes per actor.
 6. PowerShell 5 edits corrupted UTF-8 glyphs (caught by Antigravity's review). Fixed.
 
+## Since the first report (morning)
+- **Windows installer**: `pnpm --filter @xray/desktop dist` produces `release/X-RAY-<ver>-win-x64.exe` (NSIS, per-user, unsigned) and a portable zip. The packaged app was launch-verified in an isolated profile (window, SQLite store, bridge).
+- **Correlation accuracy**: late provider events now re-attribute earlier watcher changes, and OS process trees are linked to provider sessions as probable, or ambiguous when there are several candidates.
+- **Performance**: 50k-event timeline load went from 7.8 s to 1.8 s.
+- **Mobile**: a protocol interop test proves the phone's protocol code pairs with the real desktop server.
+
 ## Known issues / limitations
 - Elevated ETW is not verified. The portable mode cannot see file reads or process identity for file changes.
-- OS process trees are not yet linked to specific hook sessions. Late provider events don't re-attribute earlier watcher events.
-- No signed installer. Start-at-login is unverified in dev builds.
+- OS-tree↔session links are time-based (probable or ambiguous). There is no cwd evidence for processes in portable mode.
+- The installer is unsigned (no certificate), so SmartScreen will warn. Start-at-login has not been enabled or verified on this machine (needs your approval in a packaged install).
 - The mobile app has not been tested on a device.
 - Antigravity headless sub-agents don't inherit the `--settings` permission rules (an orchestration note, not a product issue).
 

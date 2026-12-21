@@ -3,6 +3,14 @@
 All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
 
 ## [Unreleased]
+### Added
+- Windows installer (NSIS, per-user) and portable zip via electron-builder, with a generated app icon. Unsigned. The packaged app was verified to start, create its store and run the bridge in an isolated profile.
+- Symmetric watcher↔provider correlation (`link.inferred`) and probable linking of OS process trees to provider sessions by launch time (Codex; reviewed by Claude).
+- Mobile protocol interop test: the phone's protocol code pairs with the real desktop `RemoteServer`. Mobile UI polish (Antigravity).
+### Changed
+- `Timeline` rebuilds only from the last checkpoint before out-of-order events. 50k-event load: 7.8 s → 1.8 s.
+### Fixed
+- Correlation state (unmatched watcher observations, pending links) is now bounded by event time.
 
 ## [0.1.0-alpha.3] - 2026-12-21
 ### Added

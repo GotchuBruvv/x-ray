@@ -22,7 +22,14 @@
 | 06:20 | Antigravity README run failed: its background sub-agent doesn't inherit `--settings`. The orchestrator wrote the README instead; Antigravity was reassigned to hero work with sub-agents forbidden. |
 | 06:25 | Public repo `GotchuBruvv/xray-ai` created. **Blocked:** the push of `main` was rejected because the gh token lacks the `workflow` scope, and auto mode denied the scope refresh. Owner action: `gh auth refresh -h github.com -s workflow`, then `git push -u origin main --tags`. |
 
+| 09:31 | Machine resumed from sleep; heartbeat restarted the workers. |
+| 09:40 | Windows installer built (116 MB NSIS + zip). Fixed a pnpm build-approval issue with electron-winstaller. |
+| 09:45 | Codex correlation work done (83 tests). Three Antigravity review attempts were denied file reads (even with a global read grant and `--no-server`), so Claude reviewed it per the fallback rule, fixed unbounded correlation state and merged it (87 tests). |
+| 09:50 | Antigravity mobile interop and polish merged (78 tests at merge time). |
+| 09:55 | Timeline incremental rebuild: 50k-event load 7.8 s → 1.8 s. Packaged app launch verified in an isolated profile. |
+| 09:58 | Dispatched: Codex diff viewer, Antigravity MCP server. |
+
 ## Provider status
 - Codex: OK throughout, no limit hit.
-- Antigravity: OK. Note: headless sub-agents lack scoped permissions.
+- Antigravity: mostly OK. Headless runs sometimes auto-deny `read_file` regardless of grants (cause unknown; only `read_file`/`write_file` are valid grant actions, and commands auto-run under the turbo preset). When blocked, the work is reassigned.
 - Claude: orchestrator.
