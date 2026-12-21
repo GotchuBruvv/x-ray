@@ -62,3 +62,9 @@
 Added model-ordered Hutch handoffs and connector rechecks, grouped navigation and responsive settings. Claude Code was at 98% so Antigravity handled dashboard work and reviewed setup. Build, type checks and secret scan passed. Standalone tests passed 308 with 3 skipped. HookBridge exceeded its timing threshold once during a concurrent build. Hutch walkthrough used simulated accounts. Live sign-in and settings persistence remain unverified.
 
 U2 and U3 added connector icons, one-step phone pairing, trusted reconnect, startup connector checks and locally approved desktop viewing. Full input uses an external provider. Tests passed 309 with 3 skipped. Device approval and live capture remain untested.
+
+### Automatic account setup and dashboard, 2026-12-22
+
+The earlier guided setup only opened sign-in pages, and failed on every run after the first because Hutch creates a profile only once. Claude rebuilt it: X-RAY finds tokens on the computer, and makes missing ones in Hutch's Chrome with a model that proposes one checked step at a time. X-RAY takes, checks and stores the token itself. Codes from the owner's Gmail are read only when switched on. Tried from end to end with real Chrome and Claude on a local practice site; on the five real services only the signed-out pages were checked, because making a token needs the owner's sign-in.
+
+The dashboard was measured on every page from 800 to 1700 pixels: menu icons, one page width, no cut-off controls, Home order and menu choices. Antigravity and Codex reviewed the work in four rounds; all findings were fixed. 321 tests pass, 3 skipped.
