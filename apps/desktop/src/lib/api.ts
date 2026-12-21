@@ -116,6 +116,7 @@ interface Bridge {
   pickRoot(): Promise<string | null>;
   saveSetup(s: unknown): Promise<AppState>;
   startCapture(): Promise<AppState>;
+  projectGit(folder: string): Promise<[string, "M" | "U" | "ignored"][]>;
   projectTree(folder: string, sub?: string): Promise<{ name: string; rel: string; dir: boolean }[]>;
   projectFile(folder: string, rel: string): Promise<{ rel: string; content: string; truncated: boolean; size: number }>;
   openInVsCode(folder: string): Promise<boolean>;

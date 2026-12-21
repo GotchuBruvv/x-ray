@@ -14,7 +14,7 @@ it("masks credentials split across a long terminal pause", () => {
   } finally { vi.useRealTimers(); }
 });
 
-const raw = { folder: "/project", goal: "Build a clock", lead: { agent: "codex", model: "", effort: "" }, workers: ["codex", "claude-code"].map(agent => ({ agent, job: "any", model: "" })), atOnce: 2, freedom: "ask" };
+const raw = { folder: "/project", goal: "Build a clock", lead: { agent: "codex", model: "", effort: "" }, workers: (["codex", "claude-code"] as const).map(agent => ({ agent, job: "any" as const, model: "" })), atOnce: 2, freedom: "ask" };
 const parts = { programs: {}, codexWrapper: null, claudeSettings: null, browser: "/path with spaces/hutch-mcp", profiles: ["chrome-profile-9"] };
 it("defaults older plans and workers to Hutch and respects opt-out", () => {
   const plan = checkPlan(raw);
@@ -86,13 +86,13 @@ it("skips stale runs and keeps twenty runs", async () => {
   const launch = vi.fn(async () => "id"), rows: Schedule[] = [];
   const runner = scheduleRunner(rows, () => {}, checkPlan, launch);
   try {
-    await runner.api.scheduleSave({ ...raw, name: "run", lead: "codex", when: { every: "once", at: new Date(Date.now() + 1000).toISOString() }, on: true });
+    await runner.api.scheduleSave({ ...raw, name: "run", lead: "codex", leadModel: "one", shareEqually: true, when: { every: "once", at: new Date(Date.now() + 1000).toISOString() }, on: true });
     vi.setSystemTime(Date.now() + 620000);
     await vi.advanceTimersByTimeAsync(15000);
     expect(rows[0].runs[0].state).toBe("missed");
     expect(launch).not.toHaveBeenCalled();
     for (let i = 0; i < 21; i++) await runner.api.scheduleRun(rows[0].id);
     expect(rows[0].runs).toHaveLength(20);
-    expect(launch).toHaveBeenCalledWith(expect.objectContaining({ auto: true }));
+    expect(launch).toHaveBeenCalledWith(expect.objectContaining({ auto: true, shareEqually: true, atOnce: 2, workers: raw.workers, lead: { agent: "codex", model: "one", effort: "" } }));
   } finally { runner.stop(); vi.useRealTimers(); }
 });

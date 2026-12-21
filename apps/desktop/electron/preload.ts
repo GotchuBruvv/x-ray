@@ -79,6 +79,7 @@ contextBridge.exposeInMainWorld("xray", {
   pickRoot: () => invoke("xray:pickRoot"),
   saveSetup: (s: unknown) => invoke("xray:saveSetup", s),
   startCapture: () => invoke("xray:startCapture"),
+  projectGit: (folder: string) => invoke("xray:projectGit", folder),
   projectTree: (folder: string, sub?: string) => invoke("xray:projectTree", { folder, sub }),
   projectFile: (folder: string, rel: string) => invoke("xray:projectFile", { folder, rel }),
   openInVsCode: (folder: string) => invoke("xray:openInVsCode", folder),

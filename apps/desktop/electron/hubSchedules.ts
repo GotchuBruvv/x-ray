@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { checkWhen, hubText, nextRun, type Schedule, type ScheduleInput, type BuildPlan } from "@xray/engine";
 
 export function scheduleRunner(rows: Schedule[], save: () => void, planIn: (raw: unknown) => BuildPlan, launch: (p: BuildPlan) => Promise<unknown>) {
-  const plan = (s: ScheduleInput) => planIn({ folder: hubText(s.folder, 4096), goal: s.goal, lead: { agent: s.lead, model: "", effort: "" }, workers: [], atOnce: 1, freedom: "edits", auto: true });
+  const plan = ({ folder, goal, lead, leadModel = "", workers = [], atOnce = 1, shareEqually }: ScheduleInput) => planIn({
+    folder: hubText(folder, 4096), goal, lead: { agent: lead, model: leadModel, effort: "" },
+    workers, atOnce, shareEqually, freedom: "edits", auto: true,
+  });
   function get(id: string) {
     const row = rows.find(s => s.id === id);
     if (!row) throw new Error("Choose a schedule.");
@@ -36,10 +39,10 @@ export function scheduleRunner(rows: Schedule[], save: () => void, planIn: (raw:
       scheduleRemove: async (id: string) => { rows.splice(rows.indexOf(get(id)), 1); save(); return rows; },
       scheduleSave: async (s: ScheduleInput) => {
         if (typeof s?.on !== "boolean" || !s.id && rows.length >= 100) throw new Error("Check the schedule or remove an old one.");
-        const old = s.id === undefined ? undefined : get(s.id), p = plan(s), when = checkWhen(s.when);
+        const old = s.id === undefined ? undefined : get(s.id), p = plan({ ...old, ...s }), when = checkWhen(s.when);
         const next = s.on ? nextRun(when) : null;
         if (s.on && !next) throw new Error("Choose a time in the future.");
-        const row = { name: hubText(s.name), folder: p.folder, goal: p.goal, lead: p.lead.agent, when, on: s.on, next };
+        const row = { name: hubText(s.name), folder: p.folder, goal: p.goal, lead: p.lead.agent, leadModel: p.lead.model, workers: p.workers, atOnce: p.atOnce, shareEqually: p.shareEqually, when, on: s.on, next };
         if (old) Object.assign(old, row);
         else rows.push({ ...row, id: randomUUID(), runs: [] });
         save(); return rows;
