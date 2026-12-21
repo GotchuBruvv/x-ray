@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "X-RAY",
+    "slug": "xray-mobile",
+    "version": "1.0.0",
+    "userInterfaceStyle": "dark",
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Scan the pairing code shown by X-RAY Desktop.",
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-secure-store",
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }]
+    ],
+    "ios": {
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Connect to X-RAY Desktop on your local network.",
+        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
+      }
+    }
+  }
+}
