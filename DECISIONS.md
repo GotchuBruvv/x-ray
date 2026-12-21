@@ -41,3 +41,15 @@ Claude Code orchestrated and built the core and desktop. Codex built the native 
 
 ### D12 — Repository visibility
 The brief defaults to private. The owner explicitly asked for a public repository in their own instruction, so the repository is created public only after a full secret scan of tracked files passes.
+
+### D13 — Correlate observations without rewriting history
+Provider reports can arrive after filesystem changes. A matching mutation within
+3 seconds appends a probable `link.inferred` event. Replay moves the watcher
+contribution once, preserving the original observation and the provider report.
+Checkpoints retain pending links so either delivery order works.
+
+Claude Code and Codex session starts can identify a unique unclaimed OS root
+by launch time on the same device. Resolve sessions chronologically and reconsider
+matches as roots arrive through the inclusive −10 to +2 second window. A unique
+match yields a probable `OBSERVED_IN` edge with reason `launch-time proximity`.
+Multiple candidates remain ambiguous. Neither inference establishes process identity.

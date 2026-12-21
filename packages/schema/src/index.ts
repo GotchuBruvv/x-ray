@@ -10,7 +10,7 @@ export const EVENT_KINDS = [
   "session.start", "session.end",
   "plan.reported", "search.reported", "web.visit.reported", "artifact.reported", "context.reported", "usage.reported",
   "git.status", "git.diff_summary",
-  "resource.sample", "capture.gap", "adapter.status",
+  "link.inferred", "resource.sample", "capture.gap", "adapter.status",
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
