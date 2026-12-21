@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld("xray", {
   purge: () => invoke("xray:purge"),
   demo: () => invoke("xray:demo"),
   importArtifacts: (req: unknown) => invoke("xray:importArtifacts", req),
+  canFileDiff: (path: string) => invoke("xray:canFileDiff", path),
+  fileDiff: (path: string) => invoke("xray:fileDiff", path),
   integrations: () => invoke("xray:integrations"),
   hookPreview: (root: string) => invoke("xray:hookPreview", root),
   hookInstall: (root: string) => invoke("xray:hookInstall", root),

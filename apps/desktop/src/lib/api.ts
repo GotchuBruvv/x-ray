@@ -19,6 +19,8 @@ export interface PairRequest extends RemoteDevice { fingerprint: string }
 export interface RemoteOffer { qrPayload: string; expiresAt: number; qrSvg: string }
 
 interface Bridge {
+  canFileDiff(path: string): Promise<boolean>;
+  fileDiff(path: string): Promise<import("./diff").FileDiff | null>;
   remoteEnable(enabled: boolean): Promise<void>;
   remoteOffer(): Promise<RemoteOffer>;
   remoteDevices(): Promise<RemoteDevice[]>;
