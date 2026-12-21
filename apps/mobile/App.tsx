@@ -28,6 +28,7 @@ import {
   keyPair,
   encode,
   decode,
+  type Builds,
   type Target,
   type Status,
   type Notice,
@@ -63,6 +64,7 @@ const storage = "xray.phone.v1",
   native = Platform.OS !== "web";
 const tabs = [
   "Live",
+  "Builds",
   "Graph",
   "Replay",
   "Changes",
@@ -119,6 +121,7 @@ export default function App() {
     [loadingSnapshot, setLoadingSnapshot] = useState(false),
     [fp, compare] = useState(""),
     [confirmUnpair, setConfirmUnpair] = useState(false);
+  const [builds, setBuilds] = useState<Builds | null>(null);
   const [tab, select] = useState<(typeof tabs)[number]>("Live"),
     [events, update] = useState<XEvent[]>([]),
     [frozen, freeze] = useState<XEvent[]>([]);
@@ -139,6 +142,7 @@ export default function App() {
     const c = current.current;
     current.current = null;
     c?.close();
+    setBuilds(null);
     setConnState(nextState);
     setLoadingSnapshot(false);
     compare("");
@@ -156,7 +160,7 @@ export default function App() {
     const reach = ways(data)[way] ?? "local";
     if (reach === "relay" && !data.target.room) {
       stop("error");
-      setNotice({ tone: "error", title: "AWAY FROM HOME IS OFF", body: "In X-RAY on your computer, open Settings, Your phone, turn on Away from home, and pair again." });
+      setNotice({ tone: "error", title: "AWAY FROM HOME IS OFF", body: "In X-RAY on your computer, open Phone, turn on Away from home, and pair again." });
       return;
     }
     stop("connecting");
@@ -210,6 +214,7 @@ export default function App() {
           again.current.timer = setTimeout(() => { if (!current.current) connect(data); }, again.current.wait);
           again.current.wait = Math.min(again.current.wait * 2, 60_000);
         }
+        setBuilds(null);
         setConnState("offline");
         setLoadingSnapshot(false);
         compare("");
@@ -240,6 +245,7 @@ export default function App() {
             );
           }
           save(data);
+          setBuilds(null);
           setDesktopName(m.device || "Desktop");
           setConnState("connected");
           setLoadingSnapshot(true);
@@ -249,6 +255,9 @@ export default function App() {
           select("Live");
           client.send({ t: "subscribe" });
           client.send({ t: "snapshot_request", live: true });
+          break;
+        case "builds":
+          setBuilds(m);
           break;
         case "snapshot":
           pages.push(...m.events);
@@ -597,7 +606,7 @@ export default function App() {
                 <>
                   <Text style={s.kicker}>01 / LOCAL NETWORK PAIRING</Text>
                   <Text style={s.bodyMuted}>
-                    No desktop paired yet. Enable Remote companion in X-RAY
+                    No desktop paired yet. Turn on Phone in X-RAY
                     Desktop on the same trusted Wi-Fi, then scan its QR code or
                     paste the pairing link.
                   </Text>
@@ -694,7 +703,7 @@ export default function App() {
                   action={() => connect(saved)}
                 />
               )}
-              {tab === "Settings" ? (
+              {tab === "Builds" ? <BuildView data={builds} /> : tab === "Settings" ? (
                 <>
                   <View style={s.card}>
                     <Text style={s.kicker}>PAIRED DESKTOP</Text>
@@ -779,4 +788,48 @@ export default function App() {
       </SafeAreaView>
     </SafeAreaProvider>
   );
+}
+
+const when = (time: number) => new Date(time).toLocaleString();
+
+function BuildView({ data }: { data: Builds | null }) {
+  if (!data) return <Text style={s.bodyMuted}>Build status is unavailable.</Text>;
+  return <>
+    {!data.builds.length && <Text style={s.bodyMuted}>No build is open.</Text>}
+    {data.builds.map((b, index) => (
+      <View key={b.id + "-" + index} style={s.card}>
+        <Text accessibilityRole="header" style={s.subtitle}>{b.title} ? {b.project}</Text>
+        <Text style={s.kicker}>{b.running ? "RUNNING" : "STOPPED"}{b.auto ? " ? AUTO" : ""}</Text>
+        <Text style={[s.statVal, { fontSize: 42, lineHeight: 48 }]} accessibilityLabel={b.share + "% done"}>{b.share}%</Text>
+        <View style={{ backgroundColor: faint, height: 6 }}>
+          <View style={{ backgroundColor: white, height: 6, width: `${b.share}%` }} />
+        </View>
+        {b.asking && <Text accessibilityRole="alert" style={s.subtitle}>Asks you: answer on your computer.</Text>}
+        {b.waitUntil !== null && <Text style={s.subtitle}>
+          {b.waitUntil > 0 ? "Waits until " + when(b.waitUntil) : b.waitUntil === 0 ? "Waits until limits reset." : "Waiting to retry."}
+        </Text>}
+        <Text style={s.bodyMuted}>{b.now || (b.running ? "Starting" : "Stopped")}</Text>
+        {(["goals", "tasks"] as const).map(kind => (
+          <View key={kind} style={{ gap: 8 }}>
+            <Text accessibilityRole="header" style={s.kicker}>{kind.toUpperCase()}</Text>
+            {!b[kind].length && <Text style={s.bodyMuted}>None yet</Text>}
+            {b[kind].map((item, i) => (
+              <Text key={i} style={s.bodyMuted}>
+                <Text style={{ color: white }}>{item.state === "todo" ? "To do" : item.state} ? </Text>
+                {item.text}{item.who ? " ? " + item.who : ""}
+              </Text>
+            ))}
+          </View>
+        ))}
+      </View>
+    ))}
+    {!!data.limits.length && <View style={s.card}>
+      <Text accessibilityRole="header" style={s.kicker}>LIMITS</Text>
+      {data.limits.map((l, i) => (
+        <Text key={i} style={s.bodyMuted}>{l.agent} ? {l.name} ? {Math.round(l.used)}% used
+          {l.resetsAt ? " ? Resets " + when(l.resetsAt) : ""}
+        </Text>
+      ))}
+    </View>}
+  </>;
 }

@@ -8,7 +8,7 @@ import {
   PcMonitor, type PcView, type ImportProvider, isClaudeHookInstalled, type CollectorStatus, type IntegrationCard,
 } from "@xray/engine";
 
-import { JsonTrustedDeviceStore, RemoteServer, type PairRequest } from "@xray/remote";
+import { JsonTrustedDeviceStore, RemoteServer, type Builds, type PairRequest } from "@xray/remote";
 import { desktopKeys, desktopRoom, lanAddress, RemoteActivity } from "./remote.ts";
 
 export interface Settings {
@@ -121,6 +121,8 @@ export class XRayService {
   }
 
   private link?: RemoteServer;
+  phoneBuilds: () => Builds = () => ({ builds: [], limits: [] });
+  buildsChanged() { this.link?.publishBuilds(); }
   private trust?: JsonTrustedDeviceStore;
   private activity = new RemoteActivity();
   private transition = Promise.resolve();
@@ -164,6 +166,7 @@ export class XRayService {
       try {
         const host = lanAddress();
         const server = new RemoteServer({
+          builds: () => this.phoneBuilds(),
           host, port: 47616, web: this.phoneDir, ...(this.settings.remoteAway ? { room: desktopRoom(this.dataDir), site: "https://x-ray-steel.vercel.app/phone/" } : {}), device: "X-RAY Desktop", keys: desktopKeys(this.dataDir), store: this.devices(),
         });
         server.on("pairRequest", ({ id, deviceName, fingerprint }) => {

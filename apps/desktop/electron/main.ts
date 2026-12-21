@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
 import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { revealTarget } from "./fileReveal.ts";
+import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
 import { macPath, accounts, plainText, findProgram, listModels, Terminals } from "./terminals.ts";
 import { earlierTasks, earlierText, leaveNote, type EarlierText, type Installed, agentsIn, BUILDERS, brief, checkPlan, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
@@ -424,7 +425,9 @@ function registerIpc() {
   handle("xray:demo", () => generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }));
   handle("xray:programIcon", (name: unknown) => programIcon(name));
   const toWin = (channel: string, ...args: unknown[]) => { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(channel, ...args); };
-  terminals = new Terminals((id, data, end) => toWin("xray:term", { id, data, end }), () => { toWin("xray:terms", terminals!.list()); pointOut(); });
+  service.phoneBuilds = () => phoneBuilds(terminals?.list() ?? [], limits?.now.list ?? []);
+  const buildsChanged = throttleBuilds(() => service.buildsChanged());
+  terminals = new Terminals((id, data, end) => toWin("xray:term", { id, data, end }), () => { toWin("xray:terms", terminals!.list()); pointOut(); buildsChanged(); });
   const terms = terminals;
   /** Tells the person outside the window, only when they are not looking at it. */
   const notify = (body: string) => {
@@ -658,7 +661,7 @@ function registerIpc() {
     } finally { watching = false; }
   };
   const builds = () => terms.list().filter((t) => t.plan?.autoSwitch && (t.exit === null || t.waitUntil !== null));
-  limits = new LimitWatch((l) => { toWin("xray:limitsNow", l); if (l.checking) return; for (const t of builds()) leaveLimits(t.folder); void watchLeads(); }, () => builds().length > 0,
+  limits = new LimitWatch((l) => { toWin("xray:limitsNow", l); buildsChanged(); if (l.checking) return; for (const t of builds()) leaveLimits(t.folder); void watchLeads(); }, () => builds().length > 0,
     // for trying out hand-overs in a development copy: "codex 99 60" means 99% used, and a new limit in 60 seconds
     !app.isPackaged && process.env.XRAY_FAKE_LIMITS ? () => readFileSync(process.env.XRAY_FAKE_LIMITS!, "utf8").trim().split("\n").map((l) => l.split(" ")).map(([agent, used, reset]) => ({ agent: agent as Builder, name: "5 hours", used: Number(used), resetsAt: Number(reset) * 1000, seenAt: Date.now() })) : undefined);
   const resetCheck = setInterval(() => void watchLeads(), 15_000);
