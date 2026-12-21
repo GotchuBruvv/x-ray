@@ -710,7 +710,7 @@ function registerIpc() {
     // Development only: a file with other addresses, so that the whole way can be tried without a real account.
     ...(!app.isPackaged && process.env.XRAY_SETUP_FIXTURE ? setupFixture(process.env.XRAY_SETUP_FIXTURE) : {}) });
   handle("xray:setupGuide", guide);
-  app.once("before-quit", () => { void guide("cancel", null); });
+  stopSetup = () => guide("cancel", null);
   const leaveLimits = (folder: string) => { try { leaveNote(folder, "limits.json", JSON.stringify({ checked: new Date(limits!.now.at).toISOString(), limits: limits!.now.list.map((x) => ({ ai: NAMES[x.agent], window: x.name, usedPercent: Math.round(x.used), startsAgain: x.resetsAt ? new Date(x.resetsAt).toISOString() : null })) }, null, 2)); } catch { /* the build works without it */ } };
   handle("xray:buildStart", (raw: unknown) => { const plan = planIn(raw); return alone(plan.folder, () => launch(plan)); });
   handle("xray:buildLast", (folder: unknown) => {
@@ -1162,6 +1162,8 @@ async function stopTerminals(doing: string): Promise<boolean> {
 }
 let shuttingDown = false;
 let shutdownComplete = false;
+/** Ends account setup and closes its Chrome. */
+let stopSetup: () => Promise<unknown> = async () => {};
 app.on("before-quit", (event) => {
   if (terminals?.running) {
     event.preventDefault();
@@ -1174,7 +1176,8 @@ app.on("before-quit", (event) => {
   shuttingDown = true;
   quitting = true;
   if (batchTimer) { clearInterval(batchTimer); batchTimer = null; }
-  void service.shutdown().finally(() => {
+  const setupEnded = Promise.race([stopSetup().catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
+  void Promise.allSettled([service.shutdown(), setupEnded]).finally(() => {
     shutdownComplete = true;
     app.quit();
   });

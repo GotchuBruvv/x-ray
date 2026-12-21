@@ -993,7 +993,8 @@ body[data-resizing="horizontal"], body[data-resizing="horizontal"] * { cursor: r
 .side[data-rail="collapsed"] .nav-item { padding: 11px 0; }
 .side-toggle { padding: 0 9px; }
 /* tiles that lead somewhere */
-button.stat { display: grid; gap: 2px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.home-metrics .stat { display: grid; gap: 2px; align-content: start; }
+button.stat { text-align: left; color: inherit; font: inherit; cursor: pointer; }
 button.stat:hover { border-color: var(--text); }
 /* choosing and ordering */
 .panel-chooser, .card ul.panel-chooser { list-style: none; margin: 0; padding: 0; display: grid; max-width: 420px; }
