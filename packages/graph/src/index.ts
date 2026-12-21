@@ -624,7 +624,8 @@ export interface Filters {
   search?: string;
   maxNodes?: number;
   collapseThreshold?: number; // files per directory before collapsing
-  expanded?: Set<string>; // directory ids expanded
+  expanded?: Set<string>; // ids of groups that are open
+  simple?: boolean; // one node for each folder, owner of addresses, and kind of thing an agent used
 }
 
 export interface LaidNode extends GNode { x: number; y: number; r: number; column: number; collapsed?: boolean }
@@ -637,9 +638,70 @@ const COLUMN: Record<NodeType, number> = {
 const CONF_RANK: Record<Confidence, number> = { exact: 0, probable: 1, ambiguous: 2, unknown: 3 };
 
 /** Filter, collapse and lay out deterministically: same state + filters -> same positions. */
+/** The group that a node belongs to on the simple map, or null when it stands alone. */
+function simpleGroup(n: GNode, owner: string): string | null {
+  if (n.type === "process" || n.type === "tool") return `many:${n.type}:${owner}`;
+  if (n.type === "host") return `many:host:${String(n.meta.owner ?? "") || "other"}`;
+  if (n.type === "web" && n.meta.role !== "search") return `many:web:${owner}`;
+  if (n.type === "file") return `many:file:${n.sublabel ?? ""}`;
+  return null;
+}
+const MANY: Record<string, [string, string]> = { process: ["program", "programs"], tool: ["tool", "tools"], host: ["address", "addresses"], web: ["page", "pages"], file: ["file", "files"] };
+/** What a line stands for when several are drawn as one: the strongest action wins. */
+const VERB_RANK = ["DELETES", "MODIFIES", "WRITES", "SPAWNS", "CALLS", "CONNECTS_TO", "SEARCHES", "VISITS", "OPENS", "READS"];
+const verbRank = (v: string) => { const i = VERB_RANK.indexOf(v); return i < 0 ? VERB_RANK.length : i; };
+
+/**
+ * The simple map: one node for the files of a folder, for an agent's programs, tools and pages, and for the addresses of
+ * one owner, and one line between two nodes. A group opens when its id is in `expanded`. Runs in one pass over the lists.
+ */
+function simplify(nodes: GNode[], edges: GEdge[], expanded?: Set<string>): { nodes: GNode[]; edges: GEdge[] } {
+  const source = new Map<string, string>();
+  for (const e of edges) if (!source.has(e.to)) source.set(e.to, e.from);
+  const groups = new Map<string, GNode[]>();
+  for (const n of nodes) {
+    const k = simpleGroup(n, source.get(n.id) ?? "none");
+    if (!k || expanded?.has(k)) continue;
+    const g = groups.get(k);
+    if (g) g.push(n); else groups.set(k, [n]);
+  }
+  const into = new Map<string, string>(), made: GNode[] = [];
+  for (const [k, list] of groups) {
+    if (list.length < 2) continue;
+    let firstAt = Infinity, lastAt = -Infinity, count = 0, running = 0, failed = 0, many = 0, writes = 0;
+    for (const n of list) {
+      firstAt = Math.min(firstAt, n.firstAt); lastAt = Math.max(lastAt, n.lastAt); count += n.count; many += n.children ?? 1; writes += Number(n.meta.writes ?? 0);
+      if (n.status === "running") running++; else if (n.status === "error") failed++;
+      into.set(n.id, k);
+    }
+    const type = list[0].type, [one, more] = MANY[type], folder = list[0].sublabel ?? "", owner = String(list[0].meta.owner ?? "");
+    const what = `${many} ${many === 1 ? one : more}`;
+    made.push({
+      id: k, type: type === "file" ? "directory" : type, provider: list[0].provider, firstAt, lastAt, count, children: many,
+      label: type === "file" ? `${folder.split("/").pop() || folder || ""}/` : type === "host" && owner ? owner : what,
+      sublabel: type === "file" ? folder : type === "host" && owner ? what : [...new Set(list.map((n) => n.label.replace(/ ×\d+$/, "")))].slice(0, 3).join(", "),
+      status: running ? "running" : failed ? "error" : list[0].status,
+      meta: { group: many, failed, writes, ...(owner ? { about: "" } : {}) },
+    });
+  }
+  const lines = new Map<string, GEdge>();
+  for (const e of edges) {
+    const from = into.get(e.from) ?? e.from, to = into.get(e.to) ?? e.to;
+    if (from === to) continue;
+    const id = `${from}|${to}`, m = lines.get(id);
+    if (!m) { lines.set(id, { ...e, id, from, to, evidence: e.evidence }); continue; }
+    m.count += e.count; m.firstAt = Math.min(m.firstAt, e.firstAt);
+    if (e.lastAt >= m.lastAt) { m.lastAt = e.lastAt; m.lastStatus = e.lastStatus; }
+    if (verbRank(e.verb) < verbRank(m.verb)) m.verb = e.verb;
+    if (CONF_RANK[e.confidence] > CONF_RANK[m.confidence]) m.confidence = e.confidence;
+    if (m.evidence.length < MAX_EVIDENCE) m.evidence = m.evidence.concat(e.evidence).slice(-MAX_EVIDENCE);
+  }
+  return { nodes: into.size ? nodes.filter((n) => !into.has(n.id)).concat(made) : nodes, edges: [...lines.values()] };
+}
+
 export function project(s: GraphState, f: Filters = {}): Projection {
   const max = f.maxNodes ?? 400;
-  const collapseAt = f.collapseThreshold ?? 12;
+  const collapseAt = f.simple ? Infinity : f.collapseThreshold ?? 12;
   const q = f.search?.trim().toLowerCase();
   const actorsVisible = (id: string, n: GNode) => {
     if (!f.providers) return true;
@@ -697,8 +759,10 @@ export function project(s: GraphState, f: Filters = {}): Projection {
 
   // collapse repeated processes of the same image spawned by the same actor (e.g. 48× powershell.exe)
   const procGroups = new Map<string, GNode[]>();
+  const spawnedBy = new Map<string, string>();
+  for (const e of edges) if (e.verb === "SPAWNS" && !spawnedBy.has(e.to)) spawnedBy.set(e.to, e.from);
   for (const n of nodes) if (n.type === "process") {
-    const parent = edges.find((e) => e.to === n.id && e.verb === "SPAWNS")?.from ?? "none";
+    const parent = spawnedBy.get(n.id) ?? "none";
     const k = `procs:${parent}:${n.label.toLowerCase()}`;
     if (!procGroups.has(k)) procGroups.set(k, []);
     procGroups.get(k)!.push(n);
@@ -709,12 +773,13 @@ export function project(s: GraphState, f: Filters = {}): Projection {
   const direct = new Set(edges.filter((e) => e.verb !== "RETURNED").map((e) => e.to));
   const resultGroups = new Map<string, GNode[]>();
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  const grouped = new Set<string>();
   for (const e of edges) {
     const page = byId.get(e.to);
     if (e.verb !== "RETURNED" || !page || direct.has(page.id)) continue;
     const k = `results:${e.from}`;
     if (!resultGroups.has(k)) resultGroups.set(k, []);
-    if (![...resultGroups.values()].some((g) => g.includes(page))) resultGroups.get(k)!.push(page);
+    if (!grouped.has(page.id)) { grouped.add(page.id); resultGroups.get(k)!.push(page); }
   }
   for (const [k, pages] of resultGroups) {
     if (pages.length <= 1 || f.expanded?.has(k)) continue;
@@ -740,6 +805,8 @@ export function project(s: GraphState, f: Filters = {}): Projection {
     }
     edges = [...merged.values()];
   }
+
+  if (f.simple) ({ nodes, edges } = simplify(nodes, edges, f.expanded));
 
   if (q) {
     const match = new Set(nodes.filter((n) => n.label.toLowerCase().includes(q) || (n.sublabel ?? "").toLowerCase().includes(q)).map((n) => n.id));

@@ -1,6 +1,6 @@
 /** Persisted, configurable layout and dashboard preferences (ink-and-bone structure). */
 export type Density = "comfortable" | "compact";
-export type MapDetail = "compact" | "balanced" | "detailed";
+export type MapDetail = "simple" | "compact" | "balanced" | "detailed";
 export type HomeWidgets = {
   actions: boolean;
   activeBuilds: boolean;
@@ -15,6 +15,8 @@ export interface LayoutPrefs {
   sidebarCollapsed: boolean;
   density: Density;
   mapDetail: MapDetail;
+  /** false until the person chooses a level, so that a new usual level reaches everyone else */
+  mapChosen: boolean;
   defaultTab: string;
   inspectorWidth: number;
   buildWidth: number;
@@ -35,7 +37,8 @@ const KEY = "xray.layout.v1";
 export const DEFAULT_LAYOUT: LayoutPrefs = {
   sidebarCollapsed: false,
   density: "comfortable",
-  mapDetail: "compact",
+  mapDetail: "simple",
+  mapChosen: false,
   defaultTab: "home",
   inspectorWidth: 344,
   buildWidth: 520,
@@ -72,7 +75,8 @@ export function loadLayout(): LayoutPrefs {
     return {
       sidebarCollapsed: raw.sidebarCollapsed === true,
       density: raw.density === "compact" ? "compact" : "comfortable",
-      mapDetail: raw.mapDetail === "detailed" || raw.mapDetail === "balanced" ? raw.mapDetail : "compact",
+      mapDetail: raw.mapDetail === "detailed" || raw.mapDetail === "balanced" || (raw.mapChosen === true && raw.mapDetail === "compact") ? raw.mapDetail : "simple",
+      mapChosen: raw.mapChosen === true,
       defaultTab: typeof raw.defaultTab === "string" && PAGES.some(([p]) => p === raw.defaultTab) ? raw.defaultTab : "home",
       inspectorWidth: clamp(Number(raw.inspectorWidth ?? DEFAULT_LAYOUT.inspectorWidth), 260, 640),
       buildWidth: clamp(Number(raw.buildWidth ?? DEFAULT_LAYOUT.buildWidth), 360, 6000),

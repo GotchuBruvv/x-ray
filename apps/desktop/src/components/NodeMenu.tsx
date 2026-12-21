@@ -32,7 +32,7 @@ export function NodeMenu({ at, node, state, demo, agents, hiddenAgents, setHidde
       <b>{node.label}</b>
       {path && <FileActions path={path} folder={node.id.startsWith("dir:")} demo={demo} />}
       <div className="actions">
-        {/^(dir|procs|results):/.test(node.id) && <button className="btn small" onClick={() => { onExpand(node.id); close(); }}>Unfold</button>}
+        {/^(dir|procs|results|many):/.test(node.id) && <button className="btn small" onClick={() => { onExpand(node.id); close(); }}>Unfold</button>}
         {node.type === "web" && /^https:\/\//.test(url) && <button className="btn small" onClick={() => void api.openExternal(url)}>Open in browser</button>}
         {node.type === "agent" && <button className="btn small" onClick={() => { setHiddenAgents(alone ? new Set() : new Set(agents.filter((x) => x !== node.id))); close(); }}>{alone ? "Show all agents" : "Show only this agent"}</button>}
       </div>

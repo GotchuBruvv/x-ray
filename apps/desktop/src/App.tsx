@@ -185,18 +185,21 @@ export default function App() {
     setFitSignal((x) => x + 1);
   };
 
+  // While it is live the map is worked out at most twice a second, however many events arrive.
+  const beatA = useBeat(`${paneA.state.eventCount}|${primary.version}`, paneA.live);
+  const beatB = useBeat(`${paneB.state.eventCount}|${secondary?.version}`, paneB.live);
   const filters = useMemo<Filters>(() => {
-    const allAgents = [...paneA.state.nodes.values(), ...(paneB.state.nodes.values())].filter((n) => n.type === "agent" || n.type === "unattributed").map((n) => n.id);
-    const maxNodes = layout.mapDetail === "compact" ? 160 : layout.mapDetail === "balanced" ? 280 : 450;
-    const collapseThreshold = layout.mapDetail === "compact" ? 6 : layout.mapDetail === "balanced" ? 10 : 16;
+    const allAgents = hiddenAgents.size ? [...paneA.state.nodes.values(), ...paneB.state.nodes.values()].filter((n) => n.type === "agent" || n.type === "unattributed").map((n) => n.id) : [];
+    const detail = layout.mapDetail, small = detail === "simple" || detail === "compact";
     return {
       providers: hiddenAgents.size ? new Set(allAgents.filter((a) => !hiddenAgents.has(a))) : undefined,
-      hiddenTypes, minConfidence: minConf || undefined, search, expanded, maxNodes, collapseThreshold,
+      hiddenTypes, minConfidence: minConf || undefined, search, expanded, simple: detail === "simple",
+      maxNodes: small ? 160 : detail === "balanced" ? 280 : 450, collapseThreshold: small ? 6 : detail === "balanced" ? 10 : 16,
     };
-  }, [hiddenAgents, hiddenTypes, minConf, search, expanded, layout.mapDetail, paneA.state, paneA.state.eventCount, paneB.state, paneB.state.eventCount]);
+  }, [hiddenAgents, hiddenTypes, minConf, search, expanded, layout.mapDetail, hiddenAgents.size ? beatA + beatB : ""]);
 
-  const projA = useMemo(() => project(paneA.state, filters), [paneA.state, paneA.state.eventCount, filters, primary.version]);
-  const projB = useMemo(() => project(paneB.state, filters), [paneB.state, paneB.state.eventCount, filters, secondary?.version]);
+  const projA = useMemo(() => project(paneA.state, filters), [paneA.state, beatA, filters]);
+  const projB = useMemo(() => project(paneB.state, filters), [paneB.state, beatB, filters]);
 
   /** Imports, and recordings that older versions made. Live activity is never saved. */
   const saved = captures.filter((c) => c.event_count > 0), canSplit = split || saved.length > 0;
@@ -565,6 +568,21 @@ export default function App() {
       </div>
     </div>
   );
+}
+
+/** The newest value, but while `slow` is set not more often than every half second. */
+function useBeat(value: string, slow: boolean): string {
+  const [shown, setShown] = useState(value);
+  const at = useRef(0);
+  useEffect(() => {
+    if (value === shown) return;
+    const show = () => { at.current = performance.now(); setShown(value); };
+    const wait = slow ? 500 - (performance.now() - at.current) : 0;
+    if (wait <= 0) return show();
+    const t = setTimeout(show, wait);
+    return () => clearTimeout(t);
+  }, [value, slow, shown]);
+  return shown;
 }
 
 interface PaneProps {

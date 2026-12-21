@@ -3,15 +3,14 @@
 <p align="center"><img src="docs/assets/banner.png" width="960" alt="X-RAY: every AI, one goal, one screen" /></p>
 
 <p align="center">
-  A visual workspace where Claude Code, Codex and Antigravity build your project together.<br/>
+  A team of AI bots on your computer, and a workspace where Claude Code, Codex and Antigravity build your project together.<br/>
   When one runs out of its limit, the next carries on. X-RAY shows everything they touch, live, on one map.
 </p>
 
 <p align="center">
-  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-F2F2EE?style=flat-square&labelColor=050505">
+  <img alt="Free for noncommercial use" src="https://img.shields.io/badge/app-free%20for%20noncommercial%20use-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Platform: Windows and macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F2F2EE?style=flat-square&labelColor=050505">
-  <img alt="Tests: 304 passing" src="https://img.shields.io/badge/tests-304%20passing-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-F2F2EE?style=flat-square&labelColor=050505">
 </p>
@@ -26,8 +25,8 @@
 </h3>
 
 <p align="center">
-  <img src="docs/screenshots/replay.gif" width="960" alt="X-RAY replaying a real recorded session in which Claude Code, Codex and Antigravity worked on one project at the same time" /><br/>
-  <sub><b>Real capture, not a mockup.</b> Claude Code, Codex and Antigravity working on one project at the same time, recorded by X-RAY and replayed at 10×.</sub>
+  <img src="docs/screenshots/app-start.png" width="960" alt="The first start of X-RAY: seven pixel bots above the words Build your AI team" /><br/>
+  <sub>The first start. Each bot has its own model, memory and folder.</sub>
 </p>
 
 ---
@@ -38,12 +37,33 @@
 |---|---|
 | **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.11/X-RAY-0.1.0-alpha.11-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
 | **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-mac-x64.dmg), macOS 13 or later. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. New: the Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
-| **Android** | Turn on **Phone** in X-RAY's left menu and scan the code. It opens in Chrome; **Add to Home screen** keeps it. There is also an [APK](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-phone.apk) (test build). |
-| **iPhone** | Scan the same code with the camera, open it in Safari, then **Share, Add to Home Screen**. |
-| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.11/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **AI apps**. |
+| **Android** | Up to alpha.11: turn on **Phone** in the left menu and scan the code. From alpha.12 on, phones connect with OpenBot's app under **Settings, Mobile Connect**, which needs an OpenBot account. The older [APK](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-phone.apk) works with alpha.11. |
+| **iPhone** | OpenBot's app, in the same way. |
+| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.11/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Marketplace, Browser setup**. |
 | **Safari** | The same zip through **Settings, Developer, Add Temporary Extension**. It lasts a day at most, and hasn't been tested. |
 
 Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.11).
+
+## A team of bots
+
+X-RAY is built on [OpenBot](https://github.com/openbot-hub/openbot). Its bots and everything around them are here, in X-RAY's look:
+
+- **Bots** with their own model, instructions, memory, files and chats. They use your Claude, ChatGPT, Gemini or Grok plan, free models, or a model on your computer.
+- **They work together.** Channels, messages between bots, threads, and one owner for each task.
+- **Connectors** for hundreds of apps, with skills and ready-made agents in the Marketplace, and your own MCP servers.
+- **Workflows and a schedule** for work that repeats, a library for files, and an email page.
+- **A browser and computer use** that a bot can drive while you watch.
+- **Every setting of OpenBot,** and X-RAY's own beside them.
+
+You need no account. An OpenBot account is only for what runs on OpenBot's servers: its phone app, hosted servers and sharing.
+
+<table><tr>
+<td width="50%"><img src="docs/screenshots/app-bots.png" alt="Creating a bot: its face, name, purpose and model" /></td>
+<td width="50%"><img src="docs/screenshots/app-marketplace.png" alt="The marketplace with apps to connect" /></td>
+</tr><tr>
+<td width="50%"><img src="docs/screenshots/app-setup-build.png" alt="First start: build with several AIs" /></td>
+<td width="50%"><img src="docs/screenshots/app-setup-accounts.png" alt="First start: connect accounts automatically" /></td>
+</tr></table>
 
 ## Build with several AIs
 
@@ -56,13 +76,12 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 
 **Visual map or IDE mode, always live.** A toggle in the workspace bar switches between **Visual map** and **IDE mode** (a VS Code-style project explorer, read-only file preview, and one-click **Open in VS Code**). The map shows live activity and never saves it. Panels and timelines are draggable and resizable, the sidebar collapses, and Home widgets are configurable.
 
-**Connectors hub, Marketplace, Schedule, and Hutch.**
+**Accounts, browser and Hutch.** In the Marketplace, under **Accounts** and **Browser setup**.
 - **Hutch by default:** Claude Code and Codex builds use [Hutch](https://github.com/AbuCTF/Hutch) as their default browser engine unless your goal names another tool such as Playwright. It installs automatically into X-RAY's own folder.
 - **Automatic account setup:** X-RAY finds the tokens that are on this computer. For the rest, Claude Code or Codex, with the model you choose, finds its way through each website in a separate Chrome, one checked step at a time. X-RAY takes the new token itself, checks it and stores it encrypted; the assistant never sees it. If you allow it, X-RAY also reads sign-in codes from your own Gmail. Passwords, passkeys and CAPTCHAs stay with you.
-- **Connectors tabs:** Manage **Accounts** (GitHub, Vercel, Cloudflare, Supabase, Hostinger), custom **MCP servers** (HTTPS/loopback HTTP or direct stdio with encrypted env-var secrets), **AI providers** (OpenBot's provider list, presets, and opt-in build keys), **Browser profiles** (links Chrome, Edge, Brave, or Safari profiles with X-RAY's own random token and isolated Hutch session without reading cookies or passwords), and **Marketplace** (OpenBot's popular apps/categories plus the public MCP registry).
-- **Schedule:** Run builds automatically once, hourly, daily, on weekdays, on chosen days of the week, or monthly while X-RAY is open. Missed runs while closed are marked missed and never run late.
+- **Browser profiles:** link Chrome, Edge, Brave or Safari profiles with X-RAY's own random token and a separate Hutch session. X-RAY reads no cookies or passwords.
 
-**What's new in `v0.1.0-alpha.11`:** Automatic account setup, a clearer and more configurable dashboard, and one-step phone pairing. See the [changelog](CHANGELOG.md). Mac installers and the Android APK remain on `v0.1.0-alpha.9` until rebuilt. Use `pnpm release` to bump the version, build, sign, update README and website metadata, publish the GitHub Release, and deploy the site in one command.
+**What's new in `v0.1.0-alpha.12`:** the bots, connectors, workflows, schedule and settings of OpenBot, a live view that never saves, equal sharing of work across models, and a coloured IDE mode. See the [changelog](CHANGELOG.md). The Mac version is still `v0.1.0-alpha.9`.
 
 X-RAY never goes around a limit, never reads cookies or saved passwords from your browser profiles, and has to stay open while agents work.
 
@@ -269,7 +288,7 @@ flowchart LR
 ```
 
 ```text
-apps/desktop          Electron main (service, IPC, tray) + React renderer
+apps/desktop          X-RAY's own pages and engine: Home, Build, Usage, Whole PC, accounts (they run inside openbot/)
 apps/web              Product website (Vite, React, three.js)
 apps/mobile           Expo companion app
 apps/extension        Browser extension (Chrome, Edge)
@@ -281,11 +300,12 @@ packages/remote       E2E-encrypted pairing + read-only protocol
 adapters/             Claude Code hook script, Codex wrapper
 native/               .NET ETW / poll collector + xunit tests
 docs/                 Architecture, privacy, remote, benchmarks, reviews, screenshots
+openbot/              The app itself: X-RAY's fork of OpenBot (own licence, see below)
 ```
 
 ## Privacy and security
 
-- **Local only.** No telemetry and no uploads. The bridge listens on `127.0.0.1` with a random token and rejects browser origins.
+- **Local first.** X-RAY sends no telemetry; OpenBot's analytics are switched off. Bots, chats and files stay on your computer. The AI you choose gets what you send it. The bridge listens on `127.0.0.1` with a random token and rejects browser origins.
 - **Metadata only is recorded.** The optional "View diff" button reads one file from an authorized folder when you click it, redacts known secret patterns and stores nothing. Recordings contain no prompts, file contents, model output, reasoning, cookies, auth headers, keystrokes, clipboard or screenshots.
 - **Redaction at ingest** for `sk-…`, `ghp_…`, JWTs, `Bearer …`, `--token=…`, `*_KEY=…` and query strings. `.env`, SSH keys and credential files are always excluded.
 - **Hardened renderer.** Sandboxed renderer with context isolation and a strict CSP; every IPC handler validates its input.
@@ -330,6 +350,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Enable the secret-scan hook with `git co
 
 ## License
 
-[MIT](LICENSE) © 2026 X-RAY contributors
+Two licences apply, because the app has two parts:
+
+- **`openbot/`**, the app itself, is a changed version of [OpenBot](https://github.com/openbot-hub/openbot), Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialnością, under the [PolyForm Noncommercial License 1.0.0](openbot/LICENSE). You may use, change and share it for noncommercial purposes. For a commercial licence, contact licenses@openbot.run. This also applies to the installer, which contains it.
+- **Everything else** in this repository is X-RAY's own code under the [MIT licence](LICENSE), © 2026 X-RAY contributors.
+
+X-RAY is not made or endorsed by OpenBot. What was changed is listed in [openbot/X-RAY-CHANGES.md](openbot/X-RAY-CHANGES.md).
 
 Bundled icons come from [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT), [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT) and [Lucide](https://lucide.dev) (ISC); see [NOTICE](apps/desktop/src/icons/NOTICE.txt). Product names and logos are trademarks of their owners and are used only to identify the tools X-RAY observes.

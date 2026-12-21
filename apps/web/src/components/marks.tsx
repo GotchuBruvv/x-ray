@@ -1,10 +1,8 @@
 /** Square frame, a cross, and the hollow centre where the lines meet: the thing being looked at. */
 export function BrandMark({ size = 24 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-      <path d="M.75 .75h22.5v22.5H.75z" strokeWidth="1.5" />
-      <path d="M5.5 5.5l4 4M18.5 5.5l-4 4M5.5 18.5l4-4M18.5 18.5l-4-4" strokeWidth="2.5" />
-      <path d="M9.5 9.5h5v5h-5z" strokeWidth="1.5" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" shapeRendering="crispEdges" aria-hidden="true">
+      <path d="M1 2h4v2h-4zM19 2h4v2h-4zM1 4h6v2h-6zM17 4h6v2h-6zM3 6h18v2h-18zM5 8h14v2h-14zM5 10h2v2h-2zM9 10h6v2h-6zM17 10h2v2h-2zM5 12h2v2h-2zM9 12h6v2h-6zM17 12h2v2h-2zM5 14h14v2h-14zM3 16h18v2h-18zM1 18h6v2h-6zM17 18h6v2h-6zM1 20h4v2h-4zM19 20h4v2h-4z" />
     </svg>
   );
 }

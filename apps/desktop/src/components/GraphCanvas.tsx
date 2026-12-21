@@ -147,9 +147,12 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
     let raf = 0;
     let alive = true;
 
-    const draw = () => {
+    let last = 0;
+    const draw = (at: number) => {
       raf = 0;
       if (!alive) return;
+      if (at - last < 30) { raf = requestAnimationFrame(draw); return; } // about 30 frames a second are enough here
+      last = at;
       const { projection: p, pulses: ps, selected: sel, conflictFiles: cf, reducedMotion: rm, now: tNow } = propsRef.current;
       const cache = cacheRef.current;
       if (cache.proj !== p) {
@@ -303,7 +306,6 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         const isAgent = n.type === "agent" || n.type === "unattributed";
         if (isAgent) {
           const live = n.status === "running" && recent > 0;
-          if (live && !rm) livePulse = true;
           const h = n.r * 0.94;
           ctx.beginPath(); ctx.rect(a.x - h, a.y - h, h * 2, h * 2);
           ctx.fillStyle = withAlpha("#0B0B0B", alpha);
@@ -314,8 +316,8 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           ctx.stroke();
           ctx.setLineDash([]);
           if (live && !rm) {
-            const ph = (wall % 1600) / 1600;
-            const o = h + 3 + ph * 9; ctx.beginPath(); ctx.rect(a.x - o, a.y - o, o * 2, o * 2);
+            // a still ring: a moving one would redraw the whole map as long as an agent runs
+            const ph = 0.35, o = h + 5; ctx.beginPath(); ctx.rect(a.x - o, a.y - o, o * 2, o * 2);
             ctx.strokeStyle = withAlpha(col, (1 - ph) * 0.5 * alpha); ctx.lineWidth = 1.2; ctx.stroke();
           }
           const logo = iconBitmap(nodeIcon(n));
@@ -496,7 +498,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         }}
         onPointerCancel={() => { drag.current = null; setDragging(false); }}
         onPointerLeave={() => { hover.current = null; setTip(null); wake(); }}
-        onDoubleClick={(e) => { const h = hit(e.clientX, e.clientY); if (h && (h.id.startsWith("dir:") || h.id.startsWith("procs:") || h.id.startsWith("results:"))) onExpand?.(h.id); }}
+        onDoubleClick={(e) => { const h = hit(e.clientX, e.clientY); if (h && (/^(dir|procs|results|many):/.test(h.id))) onExpand?.(h.id); }}
       />
       {tip && (
         <div style={{ position: "absolute", left: tip.x, top: tip.y, zIndex: 5, pointerEvents: "none", background: "var(--surface-2)", border: "1px solid var(--line-2)", padding: "6px 9px", maxWidth: 360 }}>

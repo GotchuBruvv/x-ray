@@ -55,10 +55,10 @@ export function Hero() {
   return (
     <section className="hero dots" ref={root} id="top">
       <dl className="strip">
-        <div><dt>X-RAY</dt><dd>Visual workspace for AI agents</dd></div>
+        <div><dt>X-RAY</dt><dd>A team of AI bots, and a map of what they do</dd></div>
         <div><dt>Works with</dt><dd>Claude Code · Codex · Antigravity</dd></div>
         <div><dt>Runs on</dt><dd>Windows · Mac · your phone</dd></div>
-        <div><dt>Price</dt><dd>Free · open source</dd></div>
+        <div><dt>Price</dt><dd>Free for noncommercial use</dd></div>
       </dl>
       <canvas ref={canvas} className="recorder" aria-hidden="true" />
       <div className="beam" ref={beam} aria-hidden="true"><span>X-RAY</span></div>
@@ -68,10 +68,10 @@ export function Hero() {
         <span>one screen</span>
       </h1>
       <div className="card hero-card">
-        <p>Claude Code, Codex and Antigravity build your project together. When one runs out, the next carries on. X-RAY shows you everything they touch.</p>
+        <p>A team of bots on your computer. Claude Code, Codex and Antigravity build your project together, and when one runs out, the next carries on. X-RAY shows you everything they touch.</p>
         <div className="row">
           <a className="btn solid" href="#download">Download<i aria-hidden="true">↓</i></a>
-          <a className="btn" href="#build">See how it works</a>
+          <a className="btn" href="#bots">Meet the bots</a>
         </div>
       </div>
       <Wordmark scanRef={word} />

@@ -8,11 +8,18 @@ import { Get } from './components/Get';
 import { Relay } from './components/Relay';
 import { REPO } from './release';
 
-const NAV = [['replay', 'Replay'], ['build', 'Build'], ['app', 'The app'], ['privacy', 'Privacy']] as const;
+const NAV = [['bots', 'Bots'], ['build', 'Build'], ['app', 'The app'], ['privacy', 'Privacy']] as const;
 
 const SHOTS = [
   { id: 'overlap', title: 'Two agents, one file', body: 'Claude Code and Codex both changed src/math.js within seconds. X-RAY points it out.', alt: 'X-RAY flagging that Claude Code and Codex wrote the same file' },
-  { id: 'split', title: 'Then beside now', body: 'Open an imported session on one side while the other follows what is happening live.', alt: 'X-RAY with a replayed recording and a live view side by side' },
+  { id: 'graph', title: 'Every step on one map', body: 'Which agent read, changed, ran and opened what, and how sure X-RAY is.', alt: 'X-RAY showing a graph of three agents' },
+];
+
+const BOTS = [
+  ['Bots with a memory', 'Each bot has its own face, model, instructions, files and chats. Use your Claude, ChatGPT, Gemini or Grok plan, or free models.'],
+  ['They talk to each other', 'Put bots in a channel. One owns the task, asks the others for help, and answers for the result.'],
+  ['Hundreds of apps', 'Slack, Google Drive, Notion, Figma, GitHub and many more, with skills and ready-made bots in the Marketplace.'],
+  ['Work that repeats', 'Workflows and a schedule run while X-RAY is open. The library keeps every file they make.'],
 ];
 
 const BUILD = [
@@ -24,14 +31,15 @@ const BUILD = [
 const MORE = [
   ['Whole PC', 'Every program, service and connection on your computer, and what each one uses. Uninstall what you don’t need.'],
   ['Live limits', 'How much is left of every AI’s limit, checked every 5 seconds, and how many tokens each model used.'],
-  ['Connectors hub', 'Accounts, custom MCP servers, OpenBot AI providers, browser profiles, and the Marketplace directory in one place.'],
+  ['Accounts by themselves', 'GitHub, Vercel, Cloudflare, Supabase and Hostinger: X-RAY finds the tokens on your computer and makes the missing ones, step by step, in a separate Chrome.'],
+  ['Equal shares', 'Choose the models that help. One switch, and the lead gives each of them about the same number of tasks and keeps all of them busy.'],
   ['Hutch by default', 'Claude Code and Codex use Hutch as the default browser engine unless you name another tool. Installs into X-RAY’s own folder.'],
   ['Schedule', 'Run builds once, hourly, daily, weekdays, weekly, or monthly while X-RAY is open. Missed times are never run late.'],
-  ['Visual or IDE mode', 'Switch between the lightweight collapsible map and a VS Code-style explorer with file preview and Open in VS Code.'],
+  ['Visual or IDE mode', 'Switch between the map and a coloured, VS Code-style view of your files, with Open in VS Code.'],
   ['Live, and only live', 'The map shows what your agents do as it happens. X-RAY does not save live activity.'],
   ['Browser profiles', 'Links Chrome, Edge, Brave, or Safari profiles with random X-RAY tokens and isolated Hutch sessions, without reading cookies or passwords.'],
   ['Configurable layout', 'Draggable panel and timeline splitters, collapsible sidebar, compact density, and toggleable Home dashboard widgets.'],
-  ['Your phone', 'Follow your builds from anywhere with encrypted QR pairing and optional build control.'],
+  ['Your phone', 'Chat with your bots in OpenBot’s phone app. This part needs a free OpenBot account.'],
   ['Up to date', 'The version stands beside the name, and an interactive tour walks you through new features after each update.'],
 ];
 
@@ -87,6 +95,19 @@ function Verbs() {
   );
 }
 
+function Bots() {
+  return (
+    <section id="bots" className="sec">
+      <Tag n={1}>Bots</Tag>
+      <h2>Build your <span className="outline">AI team</span></h2>
+      <p className="lead">A team of bots that lives on your computer. Give each one a job, connect your apps, and talk to them like colleagues. No account needed.</p>
+      <div className="frame media"><img src="/capture/app-start.png" alt="The first start of X-RAY: seven pixel bots above the words Build your AI team" /></div>
+      <ol className="steps four">{BOTS.map(([t, d]) => <li key={t}><strong>{t}</strong><p>{d}</p></li>)}</ol>
+      <p className="fine">Built on OpenBot by Synthetify Labs, under its PolyForm Noncommercial licence. X-RAY is not made or endorsed by OpenBot.</p>
+    </section>
+  );
+}
+
 function Build() {
   return (
     <section id="build" className="sec">
@@ -107,7 +128,7 @@ function TheApp() {
   return (
     <section id="app" className="sec">
       <Tag n={3}>The app</Tag>
-      <h2>Recorded for real</h2>
+      <h2>Seen for real</h2>
       <p className="lead">Three agents were given small tasks in one project at the same time. This is X-RAY playing back what it recorded, at 10× speed.</p>
       <div className="frame media">
         {reduced
@@ -146,6 +167,7 @@ export function App() {
         <Hero />
         <Verbs />
         <Replay />
+        <Bots />
         <Build />
         <TheApp />
 
@@ -175,7 +197,7 @@ export function App() {
         <section id="privacy" className="sec">
           <Tag n={6}>Privacy</Tag>
           <h2>It stays <span className="outline">here</span></h2>
-          <p className="lead">Live activity is shown on your computer and not saved. No account and no tracking. If you connect your phone over the internet, the messages are encrypted before they leave.</p>
+          <p className="lead">Live activity is shown on your computer and not saved. Your bots, chats and files stay on it too. No account needed and no tracking. The AI you choose gets what you send it.</p>
           <div className="two">
             <div><h3>Shown</h3><ul>{KEPT.map((x) => <li key={x}>{x}</li>)}</ul></div>
             <div><h3 className="outline">Never collected</h3><ul>{NEVER.map((x) => <li key={x}>{x}</li>)}</ul></div>
@@ -191,7 +213,7 @@ export function App() {
         </section>
       </main>
       <footer>
-        <span><BrandMark size={22} /> X-RAY</span><span>Free and open source</span><a href={REPO}>GitHub</a><a href="#top">Back to top ↑</a>
+        <span><BrandMark size={22} /> X-RAY</span><span>Free for noncommercial use</span><a href={REPO}>GitHub</a><a href="#top">Back to top ↑</a>
       </footer>
     </>
   );

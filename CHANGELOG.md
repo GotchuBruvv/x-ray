@@ -6,6 +6,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 ### Removed
 - The pages **Files**, **Web & programs** and **Steps**. The map and its details panel show the same activity.
 ### Changed
+- **A simpler, lighter map.** One node for the files of a folder, for an agent's programs, tools and pages, and for the addresses of one owner, with one line between two things. Double-click a group to open it. While it is live the map is worked out at most twice a second and drawn at most 30 times a second. Settings has the earlier levels of detail.
 - The Build panel can be dragged nearly to the left edge of the window.
 - **X-RAY only shows live activity.** The "Live only / Record" switch is gone, and what the live view sees is never written to disk. The timeline still lets you look back while X-RAY is open.
 - Recordings made by older versions stay on Home, under "Saved recordings", until their time runs out or you delete them in Settings. "Side by side" appears only when there is one to show.
