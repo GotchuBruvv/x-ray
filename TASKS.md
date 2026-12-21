@@ -26,5 +26,5 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 | T20 | Symmetric correlation + session linking | codex | done | feat/correlation (reviewed by claude: agy blocked) |
 | T21 | Mobile interop test + UI polish | agy | done | feat/mobile-polish |
 | T22 | Timeline incremental rebuild (perf) | claude | done | 7.8 s → 1.8 s |
-| T23 | Opt-in read-only diff viewer | codex | in-progress | feat/diff-viewer |
+| T23 | Opt-in read-only diff viewer | codex | done | feat/diff-viewer (reviewed by claude) |
 | T24 | Local read-only MCP server | agy | in-progress | feat/mcp-server |

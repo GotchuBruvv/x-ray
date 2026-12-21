@@ -4,6 +4,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 ### Added
+- Opt-in, read-only **View diff** for files in authorized folders: read on request, never stored, known secret patterns redacted (Codex; reviewed by Claude).
 - Windows installer (NSIS, per-user) and portable zip via electron-builder, with a generated app icon. Unsigned. The packaged app was verified to start, create its store and run the bridge in an isolated profile.
 - Symmetric watcher↔provider correlation (`link.inferred`) and probable linking of OS process trees to provider sessions by launch time (Codex; reviewed by Claude).
 - Mobile protocol interop test: the phone's protocol code pairs with the real desktop `RemoteServer`. Mobile UI polish (Antigravity).

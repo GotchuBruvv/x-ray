@@ -6,6 +6,7 @@ import { importArtifacts, IMPORT_EXTENSIONS, MAX_IMPORT_BYTES, MAX_IMPORT_FILES,
 import QRCode from "qrcode";
 import { createHash } from "node:crypto";
 import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
+import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
 import { parseEvent, type XEvent } from "@xray/schema";
 
@@ -220,6 +221,19 @@ function authorizedRoot(p: unknown): string {
   return r;
 }
 
+function diffTarget(input: unknown) {
+  if (!isStr(input) || !isAbsolute(input) || !eligiblePath(input)) return;
+  const candidate = resolve(input);
+  for (const configured of service.settings.roots) {
+    if (!isSubPath(candidate, configured)) continue;
+    const root = authorizedRoot(configured);
+    const path = realpathSync.native(candidate);
+    if (!isSubPath(path, root)) continue;
+    checkFile(path);
+    return { root, path };
+  }
+}
+
 function safeHookTarget(root: unknown): { root: string; settingsFile: string } {
   if (/["$`\r\n\0]/.test(hookScript)) throw new Error("hook script path contains unsupported shell characters");
   const r = authorizedRoot(root);
@@ -355,6 +369,18 @@ function registerIpc() {
     service.store.purgeAll(); return true;
   });
   handle("xray:demo", () => generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }));
+  handle("xray:canFileDiff", (input: unknown) => {
+    try { return !!diffTarget(input); } catch { return false; }
+  });
+  handle("xray:fileDiff", async (input: unknown) => {
+    try {
+      const target = diffTarget(input);
+      if (target) return await readDiff(target.root, target.path);
+    } catch {
+      // Never forward Git stderr, command arguments or filesystem errors to Electron.
+    }
+    return null;
+  });
   handle("xray:integrations", () => service.refreshIntegrations());
   handle("xray:hookPreview", (root: unknown) => {
     const { settingsFile } = safeHookTarget(root);

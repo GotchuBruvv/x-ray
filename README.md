@@ -14,7 +14,7 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3DFFA8?style=flat-square&labelColor=0D0F14">
   <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-7AA2FF?style=flat-square&labelColor=0D0F14">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F5A35C?style=flat-square&labelColor=0D0F14">
-  <img alt="Tests: 87 passing" src="https://img.shields.io/badge/tests-87%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
+  <img alt="Tests: 91 passing" src="https://img.shields.io/badge/tests-91%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-9B7BFF?style=flat-square&labelColor=0D0F14">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3DD6F5?style=flat-square&labelColor=0D0F14">
 </p>
@@ -263,7 +263,7 @@ docs/                 Architecture, privacy, remote, benchmarks, reviews, screen
 ## Privacy and security
 
 - **Local only.** No telemetry and no uploads. The bridge listens on `127.0.0.1` with a random token and rejects browser origins.
-- **Metadata only.** No prompts, file contents, model output, reasoning, cookies, auth headers, keystrokes, clipboard or screenshots.
+- **Metadata only is recorded.** The optional "View diff" button reads one file from an authorized folder when you click it, redacts known secret patterns and stores nothing. Recordings contain no prompts, file contents, model output, reasoning, cookies, auth headers, keystrokes, clipboard or screenshots.
 - **Redaction at ingest** for `sk-…`, `ghp_…`, JWTs, `Bearer …`, `--token=…`, `*_KEY=…` and query strings. `.env`, SSH keys and credential files are always excluded.
 - **Hardened renderer.** Sandboxed renderer with context isolation and a strict CSP; every IPC handler validates its input.
 - **Retention.** Defaults to 7 days or 500 MB, with purge and per-recording delete.

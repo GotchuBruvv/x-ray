@@ -8,6 +8,8 @@ The [provider mappings](../packages/engine/src/adapters.ts) can retain command s
 
 ## What the built-in sources omit
 
+**On-demand diffs.** Clicking **View diff** on a file makes the desktop app read that file's Git diff (or the whole file, if untracked) from an authorized folder. Sensitive paths are refused, files are capped at 512 KB, and known secret patterns are redacted. The result is shown in memory and is never stored, logged, exported or sent to a paired phone. Redaction is pattern-based, so an unusual secret can still appear on screen.
+
 The Windows collector never records file contents, network payloads, environment values or command lines. The provider mappings omit raw prompt bodies, transcripts and full tool output from stored events. They can process content transiently, for example to count edited lines. A command argument or plan may repeat sensitive text. Treat imported events as untrusted.
 
 ## Scope and redaction

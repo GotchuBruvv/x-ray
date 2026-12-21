@@ -13,7 +13,7 @@ const PRIVACY_PILLARS = [
     icon: Lock,
     tag: 'CONTENT_RETAINED: FALSE',
     title: 'Metadata only — never file contents.',
-    body: 'X-RAY records authorized paths, operation verbs, byte counts, and exit codes. File bodies are never read or stored.',
+    body: 'X-RAY records authorized paths, operation verbs, byte counts, and exit codes. File bodies are never stored. The optional diff viewer reads one file only when you ask.',
   },
   {
     icon: ShieldCheck,

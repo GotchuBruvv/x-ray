@@ -128,11 +128,11 @@ export function isClaudeHookInstalled(settingsPath: string): boolean {
 // ============================================================ Git (read-only)
 
 export async function gitDiffSummary(repo: string, device = "local"): Promise<XEvent | null> {
-  const inside = await run("git", ["-C", repo, "rev-parse", "--is-inside-work-tree"]);
+  const inside = await run("git", ["-c", "core.fsmonitor=false", "-C", repo, "rev-parse", "--is-inside-work-tree"]);
   if (inside !== "true") return null;
-  const head = await run("git", ["-C", repo, "rev-parse", "--short", "HEAD"]);
-  const numstat = (await run("git", ["-C", repo, "diff", "--numstat", "HEAD"], 8000)) ?? "";
-  const untracked = (await run("git", ["-C", repo, "ls-files", "--others", "--exclude-standard"], 8000)) ?? "";
+  const head = await run("git", ["-c", "core.fsmonitor=false", "-C", repo, "rev-parse", "--short", "HEAD"]);
+  const numstat = (await run("git", ["-c", "core.fsmonitor=false", "-C", repo, "diff", "--numstat", "HEAD"], 8000)) ?? "";
+  const untracked = (await run("git", ["-c", "core.fsmonitor=false", "-C", repo, "ls-files", "--others", "--exclude-standard"], 8000)) ?? "";
   let add = 0, del = 0, files = 0;
   for (const l of numstat.split(/\r?\n/)) {
     const m = l.match(/^(\d+|-)\t(\d+|-)\t/);
