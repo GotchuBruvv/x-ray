@@ -1,3 +1,4 @@
+import { hashString } from "@xray/schema";
 import type { GNode } from "@xray/graph";
 
 export const PROVIDER_COLOR: Record<string, string> = {
@@ -28,21 +29,19 @@ function hexToHsl(hex: string): [number, number, number] {
   return [h * 360, s * 100, l * 100];
 }
 
-const sessionIndex = new Map<string, number>();
-/** Distinct accent per session: sessions of the same provider get shifted lightness/hue, never identical. */
+/**
+ * Accent for a session. The OS-observed actor keeps the provider's own colour; each reported session gets a nearby shade
+ * derived from its id, so a session looks the same after a restart and in every recording. Two sessions can occasionally
+ * share a shade, which is why the session id is always shown next to it.
+ */
 export function agentColor(id: string, provider: string | null): string {
   if (!provider || id === "unattributed") return UNATTRIBUTED;
   const base = PROVIDER_COLOR[provider] ?? "#C08CFF";
-  const key = `${provider}`;
-  const list = [...sessionIndex.keys()].filter((k) => k.startsWith(key + "|"));
-  const full = `${key}|${id}`;
-  if (!sessionIndex.has(full)) sessionIndex.set(full, list.length);
-  const i = sessionIndex.get(full)!;
-  if (i === 0) return base;
+  if (!id.startsWith("agent:") || id.includes(":os:")) return base;
+  const n = parseInt(hashString(id).slice(-6), 36) % 12;
   const [h, s, l] = hexToHsl(base);
-  const dh = (i % 2 ? 1 : -1) * 14 * Math.ceil(i / 2);
-  const dl = (i % 2 ? -1 : 1) * 8;
-  return `hsl(${(h + dh + 360) % 360} ${s}% ${Math.max(35, Math.min(80, l + dl))}%)`;
+  const dh = [-24, -12, 12, 24][n % 4], dl = [-9, 0, 9][Math.floor(n / 4)];
+  return `hsl(${Math.round((h + dh + 360) % 360)} ${Math.round(s)}% ${Math.round(Math.max(35, Math.min(80, l + dl)))}%)`;
 }
 
 export function nodeColor(n: GNode): string {

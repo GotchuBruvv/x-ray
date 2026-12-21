@@ -6,7 +6,7 @@
 ## TL;DR
 - **Runnable desktop app.** A live graph, a 1–20× flight recorder, split live and history panes, an inspector, files, network, compare, integrations, hardware and settings views, tray and startup, export, and an encrypted mobile link.
 - **Real telemetry, verified with real agents.** Claude Code, Codex and Antigravity ran simultaneously on one project. X-RAY recorded 1,072 events from provider hooks, the Codex JSON stream, and OS process, TCP, file and resource sources, and **detected a real write overlap** (Claude Code and Codex both wrote `src/math.js`). The screenshots, GIF and MP4 in `docs/screenshots/real-*` come from that recording. You can reproduce it with `scripts/live-demo.ps1`.
-- **Tests:** 131 passing (vitest, 18 files) plus 18 xunit tests (native collector). The e2e suite runs real processes, a real filesystem, live PowerShell snapshots and the real C# collector.
+- **Tests:** 134 passing (vitest, 19 files) plus 18 xunit tests (native collector). The e2e suite runs real processes, a real filesystem, live PowerShell snapshots and the real C# collector.
 - **GitHub:** public repo `GotchuBruvv/x-ray` created. Only tag `v0.1.0-alpha.1` is pushed. **The `main` push was rejected** because the gh token lacks the `workflow` scope, and auto mode denied refreshing it. One owner action is needed (see below).
 
 ## Launch
@@ -25,7 +25,7 @@ cd apps/mobile; npx expo start                         # mobile companion
 ## Tests actually executed (last full run)
 | Suite | Result | Notes |
 |---|---|---|
-| `npx vitest run` (root) | **131 / 131 passed** | core, review, e2e (real data), desktop playback, remote, remote-desktop, importer, correlation, mobile-protocol, secret-scan |
+| `npx vitest run` (root) | **134 / 134 passed** | core, review, e2e (real data), desktop playback, remote, remote-desktop, importer, correlation, mobile-protocol, secret-scan |
 | `dotnet test native/windows-collector` | **18 / 18 passed** (Codex run; re-run by Antigravity's e2e via Release build) | poll integration: process, file, loopback IPv4/IPv6; ETW non-elevated → `permission_required` |
 | `tsc --noEmit` (root, all packages + desktop) | pass | |
 | `pnpm --filter @xray/desktop build` | pass | |
@@ -80,6 +80,8 @@ cd apps/mobile; npx expo start                         # mobile companion
 - **Fixed:** agents were credited with each other's changed lines on shared files (alpha.1 to alpha.3).
 - **View diff**, a read-only **MCP server**, and a second cross-model review.
 - The product is named **X-RAY**, and the repository is `x-ray`.
+
+- **Clean clone check:** a fresh clone installs from the lockfile, typechecks, passes the tests and builds on Windows. The Linux CI job has never run.
 
 ## Known issues / limitations
 - Elevated ETW is not verified. The portable mode cannot see file reads or process identity for file changes.

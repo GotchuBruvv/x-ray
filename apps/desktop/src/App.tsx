@@ -288,11 +288,11 @@ export default function App() {
           {tab === "graph" ? (
             <div className={"panes " + (split ? "split" : "")}>
               <GraphPane focusOn={focusOn} pane={paneA} rec={primary} proj={projA} label={primary.kind === "live" ? (paneA.live ? "LIVE" : "LIVE · paused view") : primary.isDemo ? "DEMO REPLAY" : "REPLAY"} focused={focus === "a"} onFocus={() => setFocus("a")}
-                sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onFit={() => setFitSignal((x) => x + 1)} onExpand={(id) => setExpanded(new Set([...expanded, id]))}
+                sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))}
                 capturing={!!capturing} firstRun={!app?.settings.firstRunDone} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
               {split && (secondary ? (
                 <GraphPane focusOn={focusOn} pane={paneB} rec={secondary} proj={projB} label={secondary.isDemo ? "DEMO REPLAY" : "HISTORY"} focused={focus === "b"} onFocus={() => setFocus("b")}
-                  sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onFit={() => setFitSignal((x) => x + 1)} onExpand={(id) => setExpanded(new Set([...expanded, id]))}
+                  sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))}
                   capturing={false} firstRun={false} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
               ) : (
                 <div className="pane"><div className="graph-wrap"><div className="empty"><div>
@@ -354,11 +354,12 @@ function SourcePicker({ value, captures, onPick }: { value: string; captures: Ca
 interface PaneProps {
   focusOn: { id: string; n: number } | null;
   pane: PaneView; rec: Recording; proj: ReturnType<typeof project>; label: string; focused: boolean; onFocus: () => void;
-  sel: Selection; setSel: (s: Selection) => void; reduced: boolean; fitSignal: number; onFit: () => void; onExpand: (id: string) => void;
+  sel: Selection; setSel: (s: Selection) => void; reduced: boolean; fitSignal: number; onExpand: (id: string) => void;
   capturing: boolean; firstRun: boolean; onCapture: () => void; onDemo: () => void; hasBridge: boolean;
 }
 
 function GraphPane(p: PaneProps) {
+  const [ownFit, setOwnFit] = useState(0); // the Fit button affects only its own pane
   const conflictFiles = useMemo(() => new Set(p.pane.state.conflicts.map((c) => c.fileId)), [p.pane.state.conflicts.length]);
   const gaps = p.pane.state.gaps.map((g) => {
     const ev = p.rec.byId.get(g.eventId);
@@ -374,12 +375,12 @@ function GraphPane(p: PaneProps) {
           <span className="mono faint" style={{ fontSize: 10.5 }}>{p.proj.nodes.length} nodes · {p.proj.edges.length} relations{p.proj.hidden ? ` · ${p.proj.hidden} older hidden` : ""} · {p.pane.state.eventCount} events</span>
         </div>
         <div className="graph-tools">
-          <button className="btn small ghost" onClick={p.onFit} title="Fit (F)">⤢ Fit</button>
+          <button className="btn small ghost" onClick={() => setOwnFit((x) => x + 1)} title="Fit">⤢ Fit</button>
         </div>
         {!empty && (
           <GraphCanvas projection={p.proj} pulses={p.pane.pulses} selected={p.sel?.kind !== "event" ? p.sel?.id ?? null : null}
             onSelect={(id, kind) => p.setSel(id ? { kind: kind!, id } : null)} onExpand={p.onExpand} conflictFiles={conflictFiles}
-            reducedMotion={p.reduced} now={p.pane.playhead} fitSignal={p.fitSignal} focusOn={p.focused ? p.focusOn : null} />
+            reducedMotion={p.reduced} now={p.pane.playhead} fitSignal={p.fitSignal + ownFit} focusOn={p.focused ? p.focusOn : null} />
         )}
         {empty && (
           <div className="empty"><div>

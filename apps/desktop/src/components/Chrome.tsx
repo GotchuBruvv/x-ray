@@ -1,3 +1,4 @@
+import { useModalFocus } from "../lib/useModalFocus";
 import { Icon, ProviderIcon } from "./Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type AppState } from "../lib/api";
@@ -19,6 +20,7 @@ export function Logo({ size = 18 }: { size?: number }) {
 const PROVS: [string, string][] = [["claude-code", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"], ["gemini-cli", "Gemini CLI"], ["opencode", "OpenCode"], ["cursor", "Cursor"], ["ollama", "Ollama"], ["lmstudio", "LM Studio"]];
 
 export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => void; onDemo: () => void }) {
+  const modal = useModalFocus<HTMLDivElement>();
   const [roots, setRoots] = useState<string[]>(app.settings.roots);
   const [provs, setProvs] = useState<string[]>(app.settings.providers);
   const [days, setDays] = useState(app.settings.retentionDays);
@@ -26,7 +28,7 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   return (
-    <div className="setup" role="dialog" aria-modal="true" aria-label="X-RAY setup">
+    <div ref={modal} className="setup" role="dialog" aria-modal="true" aria-label="X-RAY setup">
       <div className="setup-card">
         <Logo size={34} />
         <h1>See what your AI is actually doing.</h1>
@@ -90,6 +92,7 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
 export interface Command { id: string; label: string; hint?: string; icon?: string; iconName?: string | null; run: () => void }
 
 export function CommandPalette({ commands, onClose }: { commands: Command[]; onClose: () => void }) {
+  const modal = useModalFocus<HTMLDivElement>();
   const [q, setQ] = useState("");
   const [i, setI] = useState(0);
   const inp = useRef<HTMLInputElement>(null);
@@ -100,7 +103,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
   }, [q, commands]);
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Command palette" onClick={(e) => e.stopPropagation()}>
+      <div ref={modal} className="palette" role="dialog" aria-modal="true" aria-label="Command palette" onClick={(e) => e.stopPropagation()}>
         <input ref={inp} value={q} placeholder="Search files, agents, hosts, commands…" onChange={(e) => { setQ(e.target.value); setI(0); }}
           onKeyDown={(e) => {
             if (e.key === "Escape") { e.stopPropagation(); onClose(); }

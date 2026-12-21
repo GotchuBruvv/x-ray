@@ -1,3 +1,4 @@
+import { useModalFocus } from "../lib/useModalFocus";
 import { Icon, ProviderIcon } from "./Icon";
 import { fileIcon, nodeIcon } from "../lib/iconKey";
 import { useEffect, useMemo, useState } from "react";
@@ -284,6 +285,7 @@ export function IntegrationsView({ app, refresh }: { app: AppState | null; refre
   };
   const [cards, setCards] = useState<any[]>([]);
   const [preview, setPreview] = useState<{ root: string; path: string; before: string; after: string; alreadyInstalled: boolean } | null>(null);
+  const modal = useModalFocus<HTMLDivElement>(!!preview);
   const [msg, setMsg] = useState("");
   useEffect(() => { api.integrations().then(setCards).catch(() => setCards([])); }, []);
   useEffect(() => {
@@ -342,7 +344,7 @@ export function IntegrationsView({ app, refresh }: { app: AppState | null; refre
       {msg && <div className="callout err" style={{ marginTop: 12 }}>{msg}</div>}
       {preview && (
         <div className="overlay" onClick={() => setPreview(null)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setPreview(null); } }}>
-          <div className="modal" role="dialog" aria-modal="true" aria-label="Claude Code hook setup preview" onClick={(e) => e.stopPropagation()}>
+          <div ref={modal} className="modal" role="dialog" aria-modal="true" aria-label="Claude Code hook setup preview" onClick={(e) => e.stopPropagation()}>
             <h2>Claude Code hook — setup preview</h2>
             <p className="muted">X-RAY will append observer-only hook entries to <span className="mono">{preview.path}</span> (project-local, not committed by default). Existing hooks are kept. The hook fails open: it never blocks, approves or denies a tool call, makes no remote calls and times out in under 1.5 s. A backup of the current file is written first.</p>
             {preview.alreadyInstalled ? <div className="callout">Already installed for this project.</div> : <pre className="code">{preview.after}</pre>}
@@ -414,6 +416,7 @@ export function HardwareView({ app, events, state }: { app: AppState | null; eve
 
 export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: AppState | null; refresh: () => void; events: XEvent[]; isDemo: boolean; onTheme: (k: string, v: string) => void }) {
   const [exp, setExp] = useState<{ format: string; content: string } | null>(null);
+  const modal = useModalFocus<HTMLDivElement>(!!exp);
   const [publicDemo, setPublicDemo] = useState(true);
   const [note, setNote] = useState("");
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || "dark");
@@ -486,7 +489,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
       </div>
       {exp && (
         <div className="overlay" onClick={() => setExp(null)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setExp(null); } }}>
-          <div className="modal" role="dialog" aria-modal="true" aria-label="Export preview" onClick={(e) => e.stopPropagation()}>
+          <div ref={modal} className="modal" role="dialog" aria-modal="true" aria-label="Export preview" onClick={(e) => e.stopPropagation()}>
             <h2>Export preview</h2>
             <p className="muted">This is exactly what will be written. Nothing leaves your computer unless you share the file.</p>
             <pre className="code">{exp.content.slice(0, 60_000)}{exp.content.length > 60_000 ? "\n…" : ""}</pre>

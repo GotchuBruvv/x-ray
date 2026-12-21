@@ -82,6 +82,8 @@ export const HOOK_EVENTS = ["SessionStart", "SessionEnd", "UserPromptSubmit", "P
 const MARKER = "xray-hook";
 
 export function hookCommand(hookScript: string): string {
+  // this string is run by a shell: refuse anything that could end the quotes or expand inside them
+  if (/["`$%!\r\n\0]/.test(hookScript)) throw new Error("hook script path contains characters that are unsafe in a shell command");
   return `node "${hookScript.replace(/\\/g, "/")}"`;
 }
 

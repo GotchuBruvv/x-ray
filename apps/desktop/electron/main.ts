@@ -510,6 +510,8 @@ app.whenReady().then(async () => {
         try {
           if (s.startsWith("wait:")) await new Promise((r) => setTimeout(r, Number(s.slice(5)) || 500));
           else if (s.startsWith("shot:")) { win!.moveTop(); win!.webContents.invalidate(); await win!.webContents.capturePage(); await new Promise((r) => setTimeout(r, 120)); /* discard a possibly stale frame */ const img = await win!.webContents.capturePage(); writeFileSync(s.slice(5), img.toPNG()); console.log("SHOT_OK " + s.slice(5)); }
+          else if (s.startsWith("key:")) { for (const type of ["keyDown", "keyUp"] as const) win!.webContents.sendInputEvent({ type, keyCode: s.slice(4) }); }
+          else if (s === "focus?") console.log("FOCUS " + await win!.webContents.executeJavaScript('(document.activeElement?.closest("[role=dialog]")?.getAttribute("aria-label") ?? "OUTSIDE") + " | " + (document.activeElement?.textContent || document.activeElement?.tagName)'));
           else if (s.startsWith("size:")) { const [w, h] = s.slice(5).split("x").map(Number); win!.unmaximize(); win!.setSize(w, h); }
           else if (s === "quit") { quitting = true; app.quit(); return; }
           else await win!.webContents.executeJavaScript(`window.__xrayAuto && window.__xrayAuto(${JSON.stringify(s)})`);

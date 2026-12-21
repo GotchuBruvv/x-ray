@@ -33,3 +33,4 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 | T27 | Product renamed to X-RAY, byline removed | claude | done | repo renamed to x-ray |
 | T28 | OpenCode adapter (1.x and 2.x) | codex+claude | done | not verified live: no confirmed free model |
 | T29 | Cross-model review round 2 | agy | done | docs/reviews/round2-review-antigravity.md |
+| T30 | Clean-clone check, known gaps, roadmap refresh | claude | done | tests/known-gaps.test.ts |

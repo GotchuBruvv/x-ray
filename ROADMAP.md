@@ -1,47 +1,22 @@
 # Roadmap
 
-These are the next ten issues, each with its exact blocker or open question. The order reflects value against risk.
+What's next, with the exact blocker or open question for each. Finished work is in the [changelog](CHANGELOG.md).
 
-1. **Verify elevated ETW capture end to end.**
-   - Today: `native/windows-collector` etw mode is implemented and returns `permission_required` when not elevated.
-   - Next: run it elevated on a test VM to verify file reads (FileIO), per-process TCP, session cleanup on crash, and dropped-event accounting.
-   - Then: add an explicit "Enable native collector" flow in the desktop app with a UAC prompt and a status badge.
-   - Blocker: needs an approved elevated test environment.
+## Waiting on something outside the code
+1. **First CI run.** A clean clone passes on Windows. The Linux job has never run, because CI starts with the first push of `main`.
+2. **Verify elevated ETW capture.** The collector is implemented but only tested without administrator rights, where it reports `permission_required`. Needs an approved elevated test machine to check file reads, per-process TCP, session cleanup after a crash and dropped events. After that: an "Enable native collector" step in the app.
+3. **Signed installer and startup check.** The Windows installer builds and starts but is unsigned. Needs a code-signing certificate, then a verified install, start-at-login and uninstall round trip.
+4. **Mobile companion on real phones.** Protocol, typecheck and exports pass. Needs devices and build credentials, plus an outside review of the pairing protocol.
+5. **Live check of the OpenCode adapter.** Written against the 1.x and 2.x source. Needs a session on a model whose cost has been confirmed.
 
-2. **Link OS process trees to provider sessions.**
-   - Today: a hook session and the `claude.exe` tree that runs it appear as separate actors.
-   - Plan: link them as `probable` using the launch time window, plus cwd once a supported source for a process's cwd exists (ETW or a provider field). Show the link reason in the inspector.
+## To build
+6. **Browser integration, opt-in.** A user-installed extension limited to tabs the user enables, reporting visited addresses for AI sessions only. Never private windows, sign-in pages, form content or cookies.
+7. **More provider adapters.** Gemini CLI and Copilot, once their current documented events are verified. X-RAY cannot detect Copilot today.
+8. **Site names for connections.** Connections show who runs the network, not the site. Windows' DNS cache was empty on the test machine, so this probably needs ETW DNS events (after item 2).
+9. **Linux and macOS collectors.** Linux eBPF and macOS Endpoint Security, which needs Apple entitlements. They will not match the Windows collectors exactly.
+10. **Public-demo review of web references.** Decide how much of an agent's searches a shared recording should show by default. Public-demo exports currently hide them.
 
-3. **Symmetric watcher ↔ provider correlation.**
-   - Today: a watcher change is merged only if the provider event arrived *first*.
-   - Plan: add a 3 s look-back so a late provider event (for example a Codex `file_change` emitted at item completion) re-attributes the earlier watcher observation through an `inferred` link event, without mutating stored events.
-
-4. **Signed installer, clean uninstall and packaged startup verification.**
-   - Plan: electron-builder NSIS installer, code signing, and a verified per-user `openAtLogin` round trip (today it is registered only in packaged builds).
-   - Blocker: needs a signing certificate.
-
-5. **Mobile companion on real devices.**
-   - Plan: test iOS and Android builds on hardware, check LAN discovery UX, background reconnection and battery impact, and run an external review of the pairing protocol.
-   - Blocker: needs physical devices and EAS build credentials.
-
-6. **Monaco diff viewer, opt-in.**
-   - Plan: show Git baseline vs working tree for files in authorized roots, read-only, with explicit per-file consent and size, extension and secret limits.
-
-7. **Browser integration, opt-in.**
-   - Plan: a user-installed extension limited to explicitly enabled tabs or profiles, which reports visited URLs and search queries only for AI sessions. It excludes private windows, credential pages, form content and cookies.
-
-8. **Local read-only SDK / MCP server.**
-   - Plan: let user-authorized agent sessions query *their own* observed actions over a scoped local API.
-
-9. **More provider adapters.**
-   - Gemini CLI and OpenCode hook or event interfaces, once their current documented schemas are verified.
-   - A manifest-driven adapter SDK with version gating.
-
-10. **Cross-platform collectors.**
-    - Linux eBPF with correct capabilities; macOS Endpoint Security, which needs entitlements.
-    - These would not be equivalent to the Windows collectors.
-
-## Known gaps (tracked)
-- Per-session coloring uses a process-lifetime index, so colors can shift between app restarts.
-- Split panes share one fit signal. Modals do not trap focus yet.
-- `hookCommand()` quoting is mitigated in `main.ts` (`safeHookTarget`) but should be hardened at the source.
+## Known limits
+- In portable mode, file reads are visible only when an agent reports them.
+- Links between OS process trees and agent sessions are based on start time, so they are probable or ambiguous, never exact.
+- Two sessions of the same tool can occasionally share a shade; the session id is always shown.

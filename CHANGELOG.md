@@ -19,6 +19,9 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 ### Changed
 - `Timeline` rebuilds only from the last checkpoint before out-of-order events. 50k-event load: 7.8 s → 1.8 s.
 ### Fixed
+- Session colours depend only on the session, so they no longer change between restarts.
+- Dialogs keep keyboard focus inside and return it when closed. In split view, each Fit button affects only its own pane.
+- Installing the Claude Code hook refuses script paths that are unsafe in a shell command.
 - Pages opened by Codex were recorded as searches.
 - The Claude Code hook now sends X-RAY only the fields it uses. Page text, command output and prompt text no longer leave the hook process, and very large tool responses are no longer lost.
 - The graph re-fits when the window or pane is resized. Hosts no longer show their port twice, and IPv6 addresses are bracketed.
