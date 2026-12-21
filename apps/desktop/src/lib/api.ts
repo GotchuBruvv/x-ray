@@ -23,7 +23,7 @@ export type { RunningAgent } from "@xray/engine";
 export interface Limit { agent: import("@xray/engine").Builder; name: string; used: number; resetsAt: number; seenAt: number }
 export interface Limits { list: Limit[]; at: number; checking: boolean; silent: import("@xray/engine").Builder[] }
 export interface Account { id: string; name: string; found: boolean; signedIn: boolean | null; plan: string; canLead: boolean }
-export interface TermInfo { plan: import("@xray/engine").BuildPlan | null; spent: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
+export interface TermInfo { plan: import("@xray/engine").BuildPlan | null; spent: boolean; asking: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
 
 export type Connectors = import("../../electron/connectors").ConnectorView & { browser: boolean };
 

@@ -14,7 +14,7 @@ const FRESH: BuildPlan = {
   workers: [{ agent: "codex", model: "", job: "any" }, { agent: "antigravity", model: "", job: "check" }], atOnce: 2, crossCheck: true, branch: true, freedom: "ask",
 };
 function remembered(): BuildPlan {
-  try { const p = JSON.parse(localStorage.getItem(KEY) ?? "null"); return p && p.lead && Array.isArray(p.workers) ? { ...FRESH, ...p, goal: "", goals: [], tasks: [], sessions: [], resume: false } : FRESH; } catch { return FRESH; }
+  try { const p = JSON.parse(localStorage.getItem(KEY) ?? "null"); return p && p.lead && Array.isArray(p.workers) ? { ...FRESH, ...p, goal: "", goals: [], tasks: [], sessions: [], resume: false, auto: false, outside: false } : FRESH; } catch { return FRESH; }
 }
 
 type Models = Record<string, { id: string; name: string }[]>;
@@ -30,7 +30,7 @@ export function BuildPane({ app, terms, say, onStarted, folder }: { /** a projec
     <div className="build">
       <div className="build-tabs" role="tablist" aria-label="Builds">
         <button role="tab" aria-selected={shown === "new"} onClick={() => setOpen("new")}>New build</button>
-        {terms.map((t) => <button key={t.id} role="tab" aria-selected={shown === t.id} onClick={() => setOpen(t.id)}><span className={"dot " + (t.exit === null ? "live" : "")} />{t.title}</button>)}
+        {terms.map((t) => <button key={t.id} role="tab" aria-selected={shown === t.id} onClick={() => setOpen(t.id)}><span className={"dot " + (t.exit === null ? "live" : "")} />{t.title}{t.asking && <small className="asks">asks you</small>}</button>)}
       </div>
       {shown === "new" ? <Plan key={folder} chosen={folder} app={app} say={say} onOpen={(id, build) => { setOpen(id); if (build) onStarted(); }} /> : <Term key={shown} info={terms.find((t) => t.id === shown)!} say={say} onOpen={setOpen} onClose={() => setOpen("new")} />}
     </div>
@@ -185,6 +185,7 @@ function Term({ info, say, onOpen, onClose }: { onOpen: (id: string) => void; in
         {info.plan && <LimitBars small agents={[...new Set([info.plan.lead.agent, ...info.plan.workers.map((w) => w.agent)])]} />}
         {info.waitUntil === -1 && <div className="callout warn"><b>Nobody could take over.</b> X-RAY tries again every few minutes. You can also continue it yourself below.</div>}
         {info.waitUntil !== null && info.waitUntil >= 0 && <div className="callout"><b>Every limit is used up.</b> {info.waitUntil ? `The first one starts again at ${clock(info.waitUntil)}, and X-RAY then goes on by itself. Keep it open.` : "X-RAY goes on by itself when one of them has room again. Keep it open."}</div>}
+        {on && info.asking && !waits && <div className="callout answer"><b>{info.title} is asking you something.</b><p>Answer it in the terminal below.{auto ? " Each AI asks once whether you trust a new folder, also when it works on its own." : ""}</p></div>}
         {waits && <Answer id={info.id} say={say} typed={() => { say("It is typed in the terminal below. Press Enter there to send it."); term.current?.focus(); }} />}
         <div className="seg" role="tablist" aria-label="Plan">{([["goals", `Goals ${done(goals)}/${goals.length}`], ["tasks", `Tasks ${done(tasks)}/${tasks.length}`]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={list === k} aria-pressed={list === k} onClick={() => setList(k)}>{l}</button>)}</div>
         <Items key={list} kind={list === "goals" ? "goal" : "task"} items={list === "goals" ? goals : tasks} asked={info.asked.filter((a) => a.note === (list === "goals" ? "goal" : "task"))} on={on} id={info.id} say={say} typed={() => { say("It is typed in the terminal below. Press Enter there to send it."); term.current?.focus(); }} />

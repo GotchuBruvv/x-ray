@@ -1,4 +1,4 @@
-import { app, safeStorage, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, session } from "electron";
+import { app, Notification, safeStorage, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, session } from "electron";
 import { join, resolve, isAbsolute, extname, sep, dirname, basename } from "node:path";
 import { existsSync, writeFileSync, statSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { open, lstat } from "node:fs/promises";
@@ -424,8 +424,17 @@ function registerIpc() {
   handle("xray:demo", () => generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }));
   handle("xray:programIcon", (name: unknown) => programIcon(name));
   const toWin = (channel: string, ...args: unknown[]) => { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(channel, ...args); };
-  terminals = new Terminals((id, data, end) => toWin("xray:term", { id, data, end }), () => toWin("xray:terms", terminals!.list()));
+  terminals = new Terminals((id, data, end) => toWin("xray:term", { id, data, end }), () => { toWin("xray:terms", terminals!.list()); pointOut(); });
   const terms = terminals;
+  /** Tells the person outside the window, only when they are not looking at it. */
+  const notify = (body: string) => {
+    if (!win || win.isDestroyed() || win.isFocused() || !Notification.isSupported()) return;
+    const n = new Notification({ title: "X-RAY", body });
+    n.on("click", () => { win?.show(); win?.focus(); });
+    n.show();
+  };
+  const told = new Set<string>();
+  const pointOut = () => { for (const t of terms.list()) { if (!t.asking) told.delete(t.id); else if (!told.has(t.id)) { told.add(t.id); notify(`${t.title} is asking you something in ${basename(t.folder)}.`); } } };
   const termId = (id: unknown) => { if (!isStr(id, 12) || !/^t\d+$/.test(id)) throw new Error("Invalid terminal"); return id; };
   /** Gives the lead and its workers X-RAY's own recorder for this run only. No file in the project or in the user's settings is changed. */
   const connectors = new Connectors(service.dataDir, { on: () => safeStorage.isEncryptionAvailable(), lock: (t) => safeStorage.encryptString(t).toString("base64"), open: (t) => safeStorage.decryptString(Buffer.from(t, "base64")) });
@@ -605,9 +614,9 @@ function registerIpc() {
   const again = new Map<string, { done: number; times: number; starts: number[] }>(), ended = new Set<string>();
   /** Starts a lead again that ended its turn, or quit, before the goal was reached. */
   const keepGoing = async (t: ReturnType<typeof terms.list>[number]): Promise<void> => {
-    if (!t.plan?.auto || !t.progress || ended.has(t.id) || stopped.has(t.id) || paused.has(t.id) || t.waitUntil !== null) return;
+    if (!t.plan?.auto || !t.progress || ended.has(t.id) || stopped.has(t.id) || paused.has(t.id) || t.waitUntil !== null || t.asking) return;
     const items = [...t.progress.goals, ...t.progress.tasks], key = normPath(t.folder);
-    const tell = (what: "done" | "blocked" | "stuck") => { ended.add(t.id); again.delete(key); toWin("xray:goal", { id: t.id, title: t.title, what }); };
+    const tell = (what: "done" | "blocked" | "stuck") => { ended.add(t.id); again.delete(key); toWin("xray:goal", { id: t.id, title: t.title, what }); notify({ done: `${t.title} says the goal is reached in ${basename(t.folder)}.`, blocked: `${t.title} did what it could in ${basename(t.folder)}. The rest needs you.`, stuck: `${t.title} is not getting any further in ${basename(t.folder)}.` }[what]); };
     if (items.length && items.every((x) => x.state === "done")) return tell("done");
     if (items.length && items.every((x) => x.state === "done" || x.state === "blocked")) return tell("blocked");
     if (t.exit === null) {

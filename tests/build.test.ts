@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { agentsIn, brief, checkPlan, lastPlan, leadCommand, parseProgress, PcModel, progressPath, readProgress, startProgress, type BuildPlan, type Snapshot } from "@xray/engine";
-import { findProgram, plainText, SPENT } from "../apps/desktop/electron/terminals";
+import { ASKING, findProgram, plainText, SPENT } from "../apps/desktop/electron/terminals";
 import { isOurs } from "../apps/desktop/electron/updateKey";
 import { layPc } from "../apps/desktop/src/components/PcMap";
 
@@ -40,6 +40,13 @@ describe("build plan", () => {
       expect(args.slice(0, -1).join(" ")).not.toMatch(/dangerously|danger-full-access|bypass|never/);
     }
     expect(leadCommand(plan({ freedom: "ask" }), none).args).not.toContain("--allowedTools");
+  });
+});
+
+describe("an AI that waits for an answer", () => {
+  it("is noticed", () => {
+    for (const t of ["Do you trust the contents of this project?\nAntigravity CLI requires permission to read", "Trust this folder? Codex can read, edit, and run files here", "Do you want to make this edit to a.ts?\n\u276f 1. Yes", "Would you like to run the following command?"]) expect(ASKING.test(plainText(t))).toBe(true);
+    for (const t of ["All 14 tests passed. No work remains.", "I decided to allow only whole numbers", "The user trusts the result"]) expect(ASKING.test(t)).toBe(false);
   });
 });
 

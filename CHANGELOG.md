@@ -3,6 +3,10 @@
 All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
 
 ## [Unreleased]
+### Added
+- X-RAY says when an AI is waiting for your answer, on the tab, above the terminal and, when the window is in the background, as a notification. It also tells you there when a goal is reached.
+### Changed
+- "Work on its own" and "May push and deploy" are off at the start of every build.
 
 ## [0.1.0-alpha.8] - 2026-12-21
 ### Added

@@ -5,11 +5,13 @@ import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:pat
 import type { IPty } from "node-pty";
 import { watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
 
-export interface TermInfo { id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null }
-interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; pending: string; timer?: ReturnType<typeof setTimeout>; unwatch?: () => void }
+export interface TermInfo { id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null }
+interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; unwatch?: () => void }
 
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
 export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )?(reached|hit|exceeded)|(hit|reached) (your|the) [\w -]{0,24}limit|quota (exceeded|exhausted)|out of (usage|quota|credits)/i;
+/** How the three apps ask for a yes, such as whether a folder may be trusted. Only used to point it out, never to answer. */
+export const ASKING = /do you (want to (proceed|make|create|allow|run)|trust (the|this))|trust this folder\?|would you like to run|requires permission to|yes, i trust|allow (this|once|command)\b|\[y\/n\]|\(y\/n\)/i;
 export const plainText = (s: string) => s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g, " ").replace(/\s+/g, " ");
 
 const KEEP = 400_000; // characters kept per terminal, so it can be shown again after switching pages
@@ -70,7 +72,7 @@ export class Terminals {
   private asks = 0;
   constructor(private send: (id: string, data: string, end: number) => void, private changed: () => void) {}
 
-  list(): TermInfo[] { return [...this.all.values()].map(({ id, title, agent, folder, pid, startedAt, exit, progress, asked, plan, spent, waitUntil }) => ({ plan, spent, waitUntil, id, title, agent, folder, pid, startedAt, exit, progress, asked: asked.filter((a) => ![...(progress?.goals ?? []), ...(progress?.tasks ?? [])].some((x) => x.id === a.id)) })); }
+  list(): TermInfo[] { return [...this.all.values()].map(({ id, title, agent, folder, pid, startedAt, exit, progress, asked, plan, spent, asking, waitUntil }) => ({ plan, spent, asking, waitUntil, id, title, agent, folder, pid, startedAt, exit, progress, asked: asked.filter((a) => ![...(progress?.goals ?? []), ...(progress?.tasks ?? [])].some((x) => x.id === a.id)) })); }
   get running() { return [...this.all.values()].filter((t) => t.exit === null).length; }
   /** What the terminal has shown, and how many characters that was since it opened, so later pieces join up exactly. */
   text(id: string) { const t = this.all.get(id); return { text: t?.text ?? "", end: t?.end ?? 0 }; }
@@ -88,19 +90,20 @@ export class Terminals {
     const env = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v !== undefined && !/^(ELECTRON_|XRAY_|CLAUDE_CODE|CLAUDECODE|NODE_OPTIONS)/i.test(k))) as Record<string, string>;
     for (const k of [...(o.clear ?? []), ...Object.keys(o.env ?? {})]) for (const old of Object.keys(env)) if (old.toLowerCase() === k.toLowerCase()) delete env[old]; // Windows has "Path" and "PATH" as one
     const pty = spawn(o.file, o.args, { name: "xterm-256color", cols: o.cols ?? 100, rows: o.rows ?? 30, cwd: o.folder, env: { ...env, ...o.env }, useConpty: true });
-    const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], heard: Date.now(), plan: o.plan ?? null, spent: false, waitUntil: null, pty, text: "", end: 0, pending: "" };
+    const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], heard: Date.now(), plan: o.plan ?? null, spent: false, asking: false, waitUntil: null, pty, text: "", end: 0, pending: "" };
     this.all.set(t.id, t);
     const show = (d: string) => {
       t.text = (t.text + d).slice(-KEEP);
       t.end += d.length; t.heard = Date.now();
       if (o.agent && !t.spent && SPENT.test(plainText(t.text.slice(-3000)))) { t.spent = true; this.changed(); }
+      if (o.agent) { clearTimeout(t.settled); t.settled = setTimeout(() => { const asks = t.exit === null && ASKING.test(plainText(t.text.slice(-1800))); if (asks !== t.asking) { t.asking = asks; this.changed(); } }, 1500); }
       t.pending += d;
       t.timer ??= setTimeout(() => { t.timer = undefined; const p = t.pending; t.pending = ""; this.send(t.id, p, t.end); }, 16);
     };
     const hide = hider(o.secrets ?? [], show);
     pty.onData(hide);
     if (o.agent) t.unwatch = watchProgress(o.folder, (p) => { t.progress = p; this.changed(); });
-    pty.onExit(({ exitCode }) => { t.exit = exitCode; setTimeout(() => t.unwatch?.(), 2000); this.changed(); });
+    pty.onExit(({ exitCode }) => { t.exit = exitCode; t.asking = false; clearTimeout(t.settled); setTimeout(() => t.unwatch?.(), 2000); this.changed(); });
     this.changed();
     return t.id;
   }
