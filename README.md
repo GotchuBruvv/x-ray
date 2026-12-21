@@ -164,9 +164,11 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 
 ## Quick start
 
-**Requires:** Windows 11, Node 24+, pnpm 11. For the native collector, also the .NET 8 SDK.
+**[Download the Windows installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.4/X-RAY-0.1.0-alpha.4-win-x64.exe)** (0.1.0-alpha.4, x64). It isn't code-signed yet, so Windows will warn you: choose **More info**, then **Run anyway**. A portable zip and checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.4).
 
-Or build the Windows installer with `pnpm --filter @xray/desktop dist`, which writes `apps/desktop/release/X-RAY-<version>-win-x64.exe`.
+### Run from source
+
+**Requires:** Windows 11, Node 24+, pnpm 11. For the native collector, also the .NET 8 SDK. You can also build the installer yourself with `pnpm --filter @xray/desktop dist`, which writes `apps/desktop/release/X-RAY-<version>-win-x64.exe`.
 
 ```powershell
 git clone https://github.com/GotchuBruvv/x-ray.git

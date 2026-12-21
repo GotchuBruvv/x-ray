@@ -19,7 +19,7 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 | T13 | Flagship README, CHANGELOG, ROADMAP | claude | done | README.md (agy run blocked by sub-agent permissions) |
 | T14 | Desktop ↔ remote link wiring (pairing UI) | codex | done | feat/desktop-remote |
 | T15 | Website: real-capture section + refined hero | claude+agy | done | apps/web |
-| T16 | Public GitHub repository + tags | claude | blocked | repo created; main push needs gh `workflow` scope (owner action) |
+| T16 | Public GitHub repository + tags | claude | done | `main`, tags and the alpha.4 pre-release are on GitHub |
 | T17 | Overnight report | claude | done | OVERNIGHT_REPORT.md |
 | T18 | Explicit artifact importer | codex | done | feat/artifact-import |
 | T19 | Windows installer + packaged launch check | claude | done | apps/desktop/electron-builder.yml |

@@ -1,4 +1,4 @@
-import { RELEASED } from '../release';
+import { DOWNLOAD_URL, RELEASED, RELEASE_PAGE, VERSION } from '../release';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Copy, Download } from 'lucide-react';
@@ -69,9 +69,7 @@ export function DownloadFooterSection() {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
               {RELEASED && (
                 <a
-                  href="https://github.com/GotchuBruvv/x-ray/releases"
-                  target="_blank"
-                  rel="noreferrer noopener"
+                  href={DOWNLOAD_URL}
                   className="btn btn-primary"
                 >
                   <Download size={16} aria-hidden="true" />
@@ -88,6 +86,16 @@ export function DownloadFooterSection() {
                 <span>{RELEASED ? 'Star on GitHub' : 'Watch on GitHub'}</span>
               </a>
             </div>
+
+            {RELEASED && (
+              <p style={{ margin: 0, maxWidth: '60ch', fontSize: '13px', color: 'var(--muted)' }}>
+                Version {VERSION}, Windows x64, 116 MB. This is an early test release and isn't code-signed yet, so
+                Windows will warn you: choose More info, then Run anyway.{' '}
+                <a href={RELEASE_PAGE} target="_blank" rel="noreferrer noopener" style={{ textDecoration: 'underline' }}>
+                  Portable zip, checksums and notes
+                </a>
+              </p>
+            )}
 
             {/* Copyable clone strip */}
             {RELEASED && (

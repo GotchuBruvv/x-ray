@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -170,7 +170,8 @@ describe("round 2 review regression tests", () => {
   });
 
   it("rejects out-of-root and directory paths in readDiff and reads untracked files cleanly", async () => {
-    const root = mkdtempSync(join(tmpdir(), "xray-diff-r2-"));
+    // readDiff expects real paths, as main.ts passes them; the temp folder can be a short name (RUNNER~1) on Windows
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), "xray-diff-r2-")));
     try {
       execFileSync("git", ["init", "-q"], { cwd: root });
       const file = join(root, "hello.ts");

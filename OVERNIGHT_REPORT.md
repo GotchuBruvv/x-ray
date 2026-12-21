@@ -50,7 +50,7 @@ cd apps/mobile; npx expo start                         # mobile companion
 | Startup and tray | ✅ toggle / ⚠ verification | tray works; per-user `openAtLogin` is registered **only in packaged builds**, so in this dev build startup was **not enabled or verified** |
 | Replay | ✅ | `stateAt(t)` == `reduce(events ≤ t)` tested at random times on 20k events |
 | Export and privacy | ✅ | JSON/HTML with preview; public-demo sanitizer tested (no paths, sessions or hosts; no `<script>`) |
-| GitHub/versioning | ⚠ | local history: conventional commits, tags `v0.1.0-alpha.1`, `v0.1.0-alpha.2`, `v0.1.0-alpha.3`; remote exists, `main` not pushed (scope) |
+| GitHub/versioning | ✅ | `main` and tags `v0.1.0-alpha.1` to `v0.1.0-alpha.4` are on GitHub under GotchuBruvv; alpha.4 pre-release has the installer and portable zip |
 
 ## Additional requirements
 - **Deep activity visibility:** tool calls, subprocesses, connections, file ops, temp-file churn (`math.js.tmp.*` seen in the real capture), plans, searches and web fetches (when reported), usage (reported), and resource samples. Observed and inferred items are distinguished everywhere.
@@ -81,9 +81,9 @@ cd apps/mobile; npx expo start                         # mobile companion
 - **View diff**, a read-only **MCP server**, and a second cross-model review.
 - The product is named **X-RAY**, and the repository is `x-ray`.
 
-- **Clean clone check:** a fresh clone installs from the lockfile, typechecks, passes the tests and builds on Windows. The Linux CI job has never run.
+- **Clean clone check:** a fresh clone installs from the lockfile, typechecks, passes the tests and builds on Windows. CI also passes on Linux; its first Windows run failed on one test that assumed a long temp path (test fixed, app unaffected).
 - **Browser extension:** opt-in, for Chrome and Edge. Tested end to end with the real app in a separate Chromium, and security-reviewed by Codex. The browser's permission prompt and Edge are untested.
-- **Website:** live at https://x-ray-steel.vercel.app. Download and clone links stay off until the code and an installer are on GitHub (`apps/web/src/release.ts`). Publish with `node scripts/deploy-site.mjs`.
+- **Website:** live at https://x-ray-steel.vercel.app. The download button serves the alpha.4 installer from GitHub Releases. For a new release, change the version in `apps/web/src/release.ts`. Publish with `node scripts/deploy-site.mjs`.
 
 ## Known issues / limitations
 - Elevated ETW is not verified. The portable mode cannot see file reads or process identity for file changes.
@@ -92,16 +92,10 @@ cd apps/mobile; npx expo start                         # mobile companion
 - The mobile app has not been tested on a device.
 - Antigravity headless sub-agents don't inherit the `--settings` permission rules (an orchestration note, not a product issue).
 
-## Owner actions in the morning
-1. **Push to GitHub** (auto mode blocked the token scope change):
-   ```
-   gh auth refresh -h github.com -s workflow
-   git -C D:\GotchuBruvv push -u origin main --tags
-   ```
-2. Optional: publish the installer as a pre-release (after step 1):
-   ```n   pnpm --filter @xray/desktop dist
-   gh release create v0.1.0-alpha.3 apps/desktop/release/X-RAY-0.1.0-alpha.3-win-x64.exe apps/desktop/release/X-RAY-0.1.0-alpha.3-win-x64.zip --prerelease --title "X-RAY 0.1.0-alpha.3" --notes-file CHANGELOG.md
-   ```n3. Optional: `git config core.hooksPath .githooks` to enable the secret-scan pre-commit hook.
+## Owner actions
+1. Optional: a code-signing certificate, so Windows stops warning about the installer.
+2. Optional: approve an elevated run to verify ETW collection, and try the mobile app on a phone.
+3. Optional: `git config core.hooksPath .githooks` to enable the secret-scan pre-commit hook.
 4. Optional: run `scripts/live-demo.ps1` yourself to watch three agents live.
 
 ## Next actions

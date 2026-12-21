@@ -35,6 +35,7 @@
 | 11:46 | Browser extension built with the owner's go-ahead. Real-browser test exposed a privacy leak (Chrome links hand-opened tabs to the active tab); fixed before release. |
 | 11:56 | Codex security review of the extension merged: stop-while-sending race, reused group IDs, stricter site lists. Claude restored safe titles and narrowed over-blocking. |
 | 14:25 | Website published at https://x-ray-steel.vercel.app (Vercel team gotchubruvv) at the owner's request. New commits use the GotchuBruvv no-reply address; changing the older ones was blocked by auto mode and needs the owner's approval. |
+| 14:37 | With the owner's approval: author on older commits changed to GotchuBruvv (backup bundle in `D:\xray-backup`), public alpha.1 tag replaced, `workflow` permission granted, `main` and tags pushed, alpha.4 pre-release published. First CI run: Linux passed, one Windows test failed on a short temp path; test fixed. Website download button now serves the installer. |
 
 ## Provider status
 - Codex: OK throughout, no limit hit.

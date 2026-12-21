@@ -3,7 +3,7 @@
 What's next, with the exact blocker or open question for each. Finished work is in the [changelog](CHANGELOG.md).
 
 ## Waiting on something outside the code
-1. **First CI run.** A clean clone passes on Windows. The Linux job has never run, because CI starts with the first push of `main`.
+1. **Keep CI green.** CI runs on Linux and Windows for every push. The desktop app and extension are only tested on Windows.
 2. **Verify elevated ETW capture.** The collector is implemented but only tested without administrator rights, where it reports `permission_required`. Needs an approved elevated test machine to check file reads, per-process TCP, session cleanup after a crash and dropped events. After that: an "Enable native collector" step in the app.
 3. **Signed installer and startup check.** The Windows installer builds and starts but is unsigned. Needs a code-signing certificate, then a verified install, start-at-login and uninstall round trip.
 4. **Mobile companion on real phones.** Protocol, typecheck and exports pass. Needs devices and build credentials, plus an outside review of the pairing protocol.
