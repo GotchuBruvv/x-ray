@@ -1,6 +1,6 @@
 name: Android app
 # Started by hand: builds the phone app as an APK that can be installed directly.
-# It is signed with Android's standard test key, which is enough for trying it out.
+# Signed with X-RAY's own key, which is kept as a repository secret, so that later versions install over earlier ones.
 on: workflow_dispatch
 permissions:
   contents: read
@@ -19,13 +19,25 @@ jobs:
           java-version: 17
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
+      # Android only installs an update whose number is higher
+      - run: node -e "const f='apps/mobile/app.json',fs=require('fs'),a=JSON.parse(fs.readFileSync(f));a.expo.android={...a.expo.android,versionCode:100+Number(process.env.GITHUB_RUN_NUMBER)};fs.writeFileSync(f,JSON.stringify(a))"
       - run: npx expo prebuild --platform android --no-install
         working-directory: apps/mobile
       - run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
         working-directory: apps/mobile/android
-      - run: |
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs apps/mobile/android/app/build/outputs/apk/release/app-release.apk
-          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk X-RAY-phone.apk
+      - name: Sign with X-RAY's key
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          [ -n "$KEY" ] || { echo "The signing key is missing."; exit 1; }
+          trap 'rm -f "$RUNNER_TEMP/key.p12"' EXIT
+          printf %s "$KEY" | base64 -d > "$RUNNER_TEMP/key.p12"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/key.p12" --ks-type PKCS12 --ks-key-alias xray --ks-pass env:KEY_PASSWORD --out X-RAY-phone.apk apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          "$tools/apksigner" verify --print-certs X-RAY-phone.apk | tee certs.txt
+          grep -qi dedbcb672e22dbe0d9d17b994eef013a3c084fe6e5e81b4f0e063eb417a38b49 certs.txt
+          "$tools/aapt2" dump badging X-RAY-phone.apk | head -1
       - uses: actions/upload-artifact@v4
         with:
           name: X-RAY-phone
