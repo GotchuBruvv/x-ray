@@ -11,6 +11,7 @@ import { PrivacySection } from './components/PrivacySection';
 import { MobileCompanionSection } from './components/MobileCompanionSection';
 import { SupportedAgentsSection } from './components/SupportedAgentsSection';
 import { DownloadFooterSection } from './components/DownloadFooterSection';
+import { RealCaptureSection } from './components/RealCaptureSection';
 import {
   CONFLICT_WINDOW,
   TIMELINE_DURATION_MS,
@@ -133,6 +134,7 @@ export default function App() {
 
         <main>
           <HeroSection />
+          <RealCaptureSection />
           <LiveGraphSection
             currentTimeMs={currentTimeMs}
             selectedEventId={selectedEventId}
