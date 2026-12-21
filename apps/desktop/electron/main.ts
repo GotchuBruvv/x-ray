@@ -344,6 +344,21 @@ function registerIpc() {
     return { ...offer, qrSvg };
   });
   handle("xray:remoteDevices", () => service.remoteDevices());
+  handle("xray:remoteControl", async (id: unknown, allowed: unknown) => {
+    if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id) || !isBool(allowed)) throw new Error("Invalid phone permission");
+    const device = service.remoteDevices().find(d => d.id === id);
+    if (!device) throw new Error("Unknown phone");
+    if (allowed) {
+      if (!win) throw new Error("Open X-RAY first.");
+      const { response } = await dialog.showMessageBox(win, {
+        type: "warning", title: "X-RAY", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1, noLink: true,
+        message: `Allow ${device.deviceName} (${id.slice(0, 8)}) to control builds?`,
+        detail: "This phone can pause, resume, stop and hand over builds. It cannot start builds, type, answer questions, or allow anything.",
+      });
+      if (response !== 0) return;
+    }
+    service.remoteControl(id, allowed);
+  });
   handle("xray:remoteRevoke", (id: unknown) => {
     if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id)) throw new Error("Invalid device ID");
     service.remoteRevoke(id);
@@ -425,7 +440,7 @@ function registerIpc() {
   handle("xray:demo", () => generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }));
   handle("xray:programIcon", (name: unknown) => programIcon(name));
   const toWin = (channel: string, ...args: unknown[]) => { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(channel, ...args); };
-  service.phoneBuilds = () => phoneBuilds(terminals?.list() ?? [], limits?.now.list ?? []);
+  service.phoneBuilds = () => phoneBuilds(terminals?.list() ?? [], limits?.now.list ?? [], paused);
   const buildsChanged = throttleBuilds(() => service.buildsChanged());
   terminals = new Terminals((id, data, end) => toWin("xray:term", { id, data, end }), () => { toWin("xray:terms", terminals!.list()); pointOut(); buildsChanged(); });
   const terms = terminals;
@@ -564,16 +579,19 @@ function registerIpc() {
     terms.tell(t.id, text === null ? "Go. The plan is fine, start with it." : `Change the plan before you start: ${text} Then show it to me again and wait.`);
   });
   /** Another AI, or the same one again, carries on from the progress file. */
-  handle("xray:buildHandOver", async (o: unknown) => {
+  const buildHandOver = async (o: unknown, phone: boolean) => {
     const { id, agent } = (o ?? {}) as { id?: unknown; agent?: unknown }, t = terms.get(termId(id));
-    if (!t?.plan || !win || !BUILDERS.includes(agent as Builder)) throw new Error("That build cannot be continued.");
+    if (!t?.plan || (!phone && !win) || !BUILDERS.includes(agent as Builder)) throw new Error("That build cannot be continued.");
     const next = agent as Builder, old = t.plan.lead.agent;
-    if (t.exit === null) {
+    // a phone may only choose among the helpers that the person approved for this build
+    if (phone && (t.exit !== null || next === old || !t.plan.workers.some((w) => w.agent === next))) throw new Error("Cannot hand over this build.");
+    if (!phone && win && t.exit === null) {
       const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Hand over", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${NAMES[next]} carry on?`, detail: `${NAMES[old]} stops now, with every worker it started. ${NAMES[next]} gets the goals, the tasks, the notes and the end of this terminal, and continues with what is left${t.plan.freedom === "edits" ? ", with the same permission to change files" : ""}.` });
       if (response !== 0) return null;
     }
     return handOver(t.id, next, t.exit === null);
-  });
+  };
+  handle("xray:buildHandOver", (o: unknown) => buildHandOver(o, false));
   /** Ends a build's lead with everything it started, leaves its last words for the next one, and starts that one. */
   const handOver = (id: string, next: Builder, agreed = false, change: Partial<BuildPlan> = {}, byItself = false) => {
     const t = terms.get(id);
@@ -722,10 +740,10 @@ function registerIpc() {
   handle("xray:updateInstall", async () => { if (await stopTerminals("Updating")) { quitting = true; updates!.install(); } });
   handle("xray:updateAuto", (on: unknown) => { if (!isBool(on)) throw new Error("Invalid setting"); service.saveSettings({ autoUpdate: on }); updates!.automatic(on); pushStatus(); });
   handle("xray:termClose", (id: unknown) => terms.close(termId(id)));
-  handle("xray:termAct", async (o: unknown) => {
+  const termAct = async (o: unknown, phone: boolean) => {
     const { id, what } = (o ?? {}) as { id?: unknown; what?: unknown }, t = terms.get(termId(id));
-    if (!t || t.exit !== null || !win || (what !== "stop" && what !== "pause" && what !== "resume")) return "gone";
-    if (what === "stop") {
+    if (!t || t.exit !== null || (!phone && !win) || (what !== "stop" && what !== "pause" && what !== "resume")) return "gone";
+    if (!phone && win && what === "stop") {
       const { response } = await dialog.showMessageBox(win, { type: "warning", title: "X-RAY", buttons: ["Stop it", "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: `Stop ${t.title}?`, detail: `It closes at once, with every worker it started. Files it already changed stay as they are.\n\n${t.folder}` });
       if (response !== 0) return "cancelled";
     }
@@ -734,8 +752,33 @@ function registerIpc() {
     const r = me ? await service.pc.act(what, t.pid, me[3]) : "gone";
     if (r === "ok" || r === "partly") { if (what === "pause") paused.add(t.id); if (what === "resume") paused.delete(t.id); }
     if (what === "stop") { replaced.add(t.id); terms.kill(t.id); terms.set(t.id, { waitUntil: null }); }
+    buildsChanged();
     return what === "stop" ? "ok" : r;
-  });
+  };
+  handle("xray:termAct", (o: unknown) => termAct(o, false));
+  service.phoneAct = async (device, action) => {
+    const id = action.build, t = terms.get(id);
+    if (!t?.plan || t.exit !== null || replaced.has(id) || stopped.has(id) ||
+        !service.phoneBuilds().builds.some(b => b.id === id)) return { ok: false, message: "Build unavailable." };
+    const name = NAMES[t.plan.lead.agent], project = basename(t.folder);
+    const verb = { pause: "paused", resume: "resumed", stop: "stopped", handover: "handed over" }[action.what];
+    let ok = false, partial = false;
+    try {
+      if (action.what === "handover") {
+        ok = !!(await buildHandOver({ id, agent: action.agent }, true));
+      } else {
+        const result = await termAct({ id, what: action.what }, true);
+        ok = result === "ok";
+        partial = result === "partly";
+      }
+    } catch { /* Keep local errors and paths on this computer. */ }
+    const message = ok ? `Build ${verb}.` : partial ? "Some workers did not respond." : "Could not complete that action.";
+    const body = ok ? `${device.deviceName} ${verb} ${name} in ${project}.`
+      : `${device.deviceName} tried to control ${name} in ${project}. ${message}`;
+    toWin("xray:phoneAction", body);
+    notify(body);
+    return { ok, message };
+  };
   handle("xray:usage", (since: unknown) => { if (typeof since !== "number" || !(since > Date.now() - 40 * 864e5)) throw new Error("Invalid period"); return readUsage({ since }); });
   handle("xray:limits", () => limits!.want());
   handle("xray:runningAgents", async () => agentsIn(await service.pc.list()).filter((a) => a.pid !== process.pid));
@@ -760,6 +803,7 @@ function registerIpc() {
       const lead = t.pid === o.pid || (await service.pc.list()).some((p) => p[0] === o.pid && p[1] === t.pid && /^(claude|codex|agy)(\.exe)?$/i.test(p[2]));
       if (lead) { if (what === "stop") stopped.add(t.id); else if (what === "pause") paused.add(t.id); else paused.delete(t.id); }
     }
+    buildsChanged();
     return service.pc.act(what, o.pid as number, o.start as number);
   });
   handle("xray:revealPath", (input: unknown) => {

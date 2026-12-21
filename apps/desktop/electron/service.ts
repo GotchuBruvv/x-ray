@@ -121,6 +121,7 @@ export class XRayService {
   }
 
   private link?: RemoteServer;
+  phoneAct?: import("@xray/remote").RemoteServerOptions["act"];
   phoneBuilds: () => Builds = () => ({ builds: [], limits: [] });
   buildsChanged() { this.link?.publishBuilds(); }
   private trust?: JsonTrustedDeviceStore;
@@ -134,7 +135,14 @@ export class XRayService {
   }
 
   remoteDevices() {
-    return this.devices().list().map(({ pk, deviceName }) => ({ id: pk, deviceName }));
+    return this.devices().list().map(({ pk, deviceName, control }) => ({ id: pk, deviceName, control: control === true }));
+  }
+
+  remoteControl(id: string, allowed: boolean) {
+    if (this.link) return this.link.setControl(id, allowed);
+    const device = this.devices().list().find(d => d.pk === id);
+    if (!device) throw new Error("Unknown phone");
+    this.devices().save({ ...device, control: allowed });
   }
 
   remoteRevoke(id: string) {
@@ -167,6 +175,7 @@ export class XRayService {
         const host = lanAddress();
         const server = new RemoteServer({
           builds: () => this.phoneBuilds(),
+          act: async (device, action) => this.phoneAct?.(device, action) ?? { ok: false, message: "Build unavailable." },
           host, port: 47616, web: this.phoneDir, ...(this.settings.remoteAway ? { room: desktopRoom(this.dataDir), site: "https://x-ray-steel.vercel.app/phone/" } : {}), device: "X-RAY Desktop", keys: desktopKeys(this.dataDir), store: this.devices(),
         });
         server.on("pairRequest", ({ id, deviceName, fingerprint }) => {

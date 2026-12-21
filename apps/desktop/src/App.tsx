@@ -75,6 +75,7 @@ export default function App() {
   const frec = focus === "b" && split && secondary ? secondary : primary;
 
   const notify = (m: string) => { setToast((t) => [...t.slice(-4), m]); setTimeout(() => setToast((t) => t.slice(1)), 4200); };
+  useEffect(() => { if (hasBridge) return api.onPhoneAction(notify); }, []);
 
   const refresh = useCallback(async () => {
     if (!hasBridge) return;

@@ -23,6 +23,10 @@ import { BigShoulders_300Light } from "@expo-google-fonts/big-shoulders/300Light
 import { GeistMono_400Regular } from "@expo-google-fonts/geist-mono/400Regular";
 import {
   RemoteClient,
+  agents,
+  token,
+  type Action,
+  type BuildAgent,
   parseOffer,
   isRoom,
   keyPair,
@@ -122,6 +126,13 @@ export default function App() {
     [fp, compare] = useState(""),
     [confirmUnpair, setConfirmUnpair] = useState(false);
   const [builds, setBuilds] = useState<Builds | null>(null);
+  const [allowed, setAllowed] = useState(false);
+  const [answer, setAnswer] = useState("");
+  const resetBuilds = () => {
+    setBuilds(null);
+    setAllowed(false);
+    setAnswer("");
+  };
   const [tab, select] = useState<(typeof tabs)[number]>("Live"),
     [events, update] = useState<XEvent[]>([]),
     [frozen, freeze] = useState<XEvent[]>([]);
@@ -142,7 +153,7 @@ export default function App() {
     const c = current.current;
     current.current = null;
     c?.close();
-    setBuilds(null);
+    resetBuilds();
     setConnState(nextState);
     setLoadingSnapshot(false);
     compare("");
@@ -214,7 +225,7 @@ export default function App() {
           again.current.timer = setTimeout(() => { if (!current.current) connect(data); }, again.current.wait);
           again.current.wait = Math.min(again.current.wait * 2, 60_000);
         }
-        setBuilds(null);
+        resetBuilds();
         setConnState("offline");
         setLoadingSnapshot(false);
         compare("");
@@ -245,7 +256,7 @@ export default function App() {
             );
           }
           save(data);
-          setBuilds(null);
+          resetBuilds();
           setDesktopName(m.device || "Desktop");
           setConnState("connected");
           setLoadingSnapshot(true);
@@ -255,6 +266,13 @@ export default function App() {
           select("Live");
           client.send({ t: "subscribe" });
           client.send({ t: "snapshot_request", live: true });
+          break;
+        case "control":
+          setAllowed(m.allowed === true);
+          setAnswer("");
+          break;
+        case "acted":
+          if (typeof m.message === "string") setAnswer(m.message.slice(0, 160));
           break;
         case "builds":
           setBuilds(m);
@@ -472,7 +490,7 @@ export default function App() {
                 X-RAY
               </Text>
               <Text style={[s.mono, { color: faint, fontSize: 10 }]}>
-                MOBILE · READ-ONLY
+                MOBILE · {allowed ? "BUILD CONTROL" : "READ-ONLY"}
               </Text>
             </View>
             <Badge
@@ -682,7 +700,7 @@ export default function App() {
                     }}
                   >
                     <Text style={s.mono}>
-                      End-to-end encrypted · Read-only · No cloud relay
+                      End-to-end encrypted · {allowed ? "Build control on" : "Read-only"}
                     </Text>
                     {!native && (
                       <Text style={[s.mono, { color: muted }]}>
@@ -703,7 +721,13 @@ export default function App() {
                   action={() => connect(saved)}
                 />
               )}
-              {tab === "Builds" ? <BuildView data={builds} /> : tab === "Settings" ? (
+              {tab === "Builds" ? <BuildView data={builds} allowed={allowed} answer={answer} send={action => {
+                if (!allowed || !current.current) return;
+                try {
+                  current.current.send(action);
+                  setAnswer("Sent.");
+                } catch { setAnswer("Could not send. Reconnect and try again."); }
+              }} /> : tab === "Settings" ? (
                 <>
                   <View style={s.card}>
                     <Text style={s.kicker}>PAIRED DESKTOP</Text>
@@ -734,9 +758,8 @@ export default function App() {
                   <View style={s.card}>
                     <Text style={s.kicker}>PRIVACY & LIMITS</Text>
                     <Text style={s.bodyMuted}>
-                      Read-only companion. Nothing leaves your local network,
-                      and this app cannot modify files or send commands. The
-                      desktop decides what redacted metadata is shared.
+                      Your computer decides what to share and whether this
+                      phone can control builds. You can change access under Phone.
                     </Text>
                     {!native && (
                       <Text style={[s.mono, { color: muted }]}>
@@ -792,14 +815,46 @@ export default function App() {
 
 const when = (time: number) => new Date(time).toLocaleString();
 
-function BuildView({ data }: { data: Builds | null }) {
+const agentNames = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" };
+type SendAction = (action: Action) => void;
+
+function BuildControls({ build, send }: { build: Builds["builds"][number]; send: SendAction }) {
+  const [confirm, setConfirm] = useState<{ key: string; until: number } | null>(null);
+  useEffect(() => {
+    if (!confirm) return;
+    const timer = setTimeout(() => setConfirm(null), Math.max(0, confirm.until - Date.now()));
+    return () => clearTimeout(timer);
+  }, [confirm]);
+  const press = (what: "pause" | "resume" | "stop" | BuildAgent) => {
+    if (what !== "pause" && what !== "resume" && (confirm?.key !== what || Date.now() >= confirm.until)) {
+      setConfirm({ key: what, until: Date.now() + 5000 });
+      return;
+    }
+    setConfirm(null);
+    const base = { t: "act" as const, id: token(), build: build.id };
+    send(what === "pause" || what === "resume" || what === "stop"
+      ? { ...base, what } : { ...base, what: "handover", agent: what });
+  };
+  return <>
+    <Button label={build.paused ? "Resume" : "Pause"} action={() => press(build.paused ? "resume" : "pause")} />
+    <Button danger label={confirm?.key === "stop" ? "Tap again to stop" : "Stop"} action={() => press("stop")} />
+    {agents.filter(a => build.helpers?.includes(a)).map(a => <Button key={a}
+      label={(confirm?.key === a ? "Tap again to hand over to " : "Hand over to ") + agentNames[a]}
+      action={() => press(a)} />)}
+  </>;
+}
+
+function BuildView({ data, allowed, answer, send }: { data: Builds | null; allowed: boolean; answer: string; send: SendAction }) {
   if (!data) return <Text style={s.bodyMuted}>Build status is unavailable.</Text>;
   return <>
+    {!allowed && <Text style={s.bodyMuted}>To control builds from here, allow it on the computer under Phone.</Text>}
+    {allowed && !!answer && <Text accessibilityRole="alert" style={s.subtitle}>{answer}</Text>}
     {!data.builds.length && <Text style={s.bodyMuted}>No build is open.</Text>}
     {data.builds.map((b, index) => (
       <View key={b.id + "-" + index} style={s.card}>
         <Text accessibilityRole="header" style={s.subtitle}>{b.title} · {b.project}</Text>
-        <Text style={s.kicker}>{b.running ? "RUNNING" : "STOPPED"}{b.auto ? " · ON ITS OWN" : ""}</Text>
+        <Text style={s.kicker}>{b.paused ? "PAUSED" : b.running ? "RUNNING" : "STOPPED"}{b.auto ? " · ON ITS OWN" : ""}</Text>
+        {allowed && b.running && <BuildControls build={b} send={send} />}
         <Text style={[s.statVal, { fontSize: 42, lineHeight: 48 }]} accessibilityLabel={b.share + "% done"}>{b.share}%</Text>
         <View style={{ backgroundColor: faint, height: 6 }}>
           <View style={{ backgroundColor: white, height: 6, width: `${b.share}%` }} />

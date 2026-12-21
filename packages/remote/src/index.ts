@@ -6,6 +6,10 @@ import { extname, join } from "node:path";
 import { parseEvent, MAX_EVENT_BYTES, type XEvent } from "@xray/schema";
 import {
   Channel,
+  agents,
+  decode,
+  type Action,
+  type ActionResult,
   cleanBuilds,
   type Builds,
   encode,
@@ -20,7 +24,7 @@ import {
   type Notice,
 } from "./protocol";
 import { Parts, RELAY, Room } from "./relay";
-import { MemoryTrustedDeviceStore, type TrustedDeviceStore } from "./store";
+import { MemoryTrustedDeviceStore, type TrustedDevice, type TrustedDeviceStore } from "./store";
 export * from "./protocol";
 export * from "./store";
 export { RELAY, Room, Parts, relaySocket } from "./relay";
@@ -41,10 +45,11 @@ export type RemoteServerOptions = {
   store?: TrustedDeviceStore;
   device?: string;
   builds?: () => Builds;
+  act?: (device: TrustedDevice, action: Action) => Promise<ActionResult>;
   snapshot?: (query: Query) => XEvent[];
   log?: (reason: string) => void;
 };
-type Peer = { pk: string; channel: Channel; subscribed: boolean };
+type Peer = { pk: string; channel: Channel; subscribed: boolean; builds: Set<string> };
 function clean(events: XEvent[]) {
   const out: XEvent[] = [];
   for (const event of events.slice(-5000)) {
@@ -75,6 +80,17 @@ function request(m: Record<string, unknown>): Request {
   const only = (...fields: string[]) =>
     Object.keys(m).every((k) => k === "t" || fields.includes(k));
   if ((m.t === "subscribe" || m.t === "ping") && only()) return { t: m.t };
+  if (m.t === "act") {
+    const { id, build, what } = m;
+    if (typeof id !== "string" || id.length !== 22 || typeof build !== "string" ||
+        build.length > 64 || !/^t\d+$/.test(build)) throw Error("invalid action");
+    decode(id, 16);
+    if (only("id", "build", "what") && (what === "pause" || what === "resume" || what === "stop"))
+      return { t: "act", id, build, what };
+    const agent = agents.find(a => a === m.agent);
+    if (only("id", "build", "what", "agent") && what === "handover" && agent)
+      return { t: "act", id, build, what, agent };
+  }
   if (m.t === "snapshot_request" && only("live", "captureId")) {
     if (m.captureId === undefined && (m.live === true || m.live === undefined))
       return { t: m.t, live: true };
@@ -159,6 +175,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   private store: TrustedDeviceStore;
   private offer?: Offer;
   private peers = new Map<WebSocket, Peer>();
+  private actions = new Map<string, { ids: Set<string>; dispatched: Set<string>; times: number[] }>();
   private pending = new Map<string, (yes: boolean) => void>();
   private history: XEvent[] = [];
   private queue: XEvent[] = [];
@@ -270,8 +287,42 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   reject(id: string) {
     this.pending.get(id)?.(false);
   }
+  setControl(pk: string, allowed: boolean) {
+    const device = this.store.list().find(d => d.pk === pk);
+    if (!device || typeof allowed !== "boolean") throw Error("Invalid device or permission");
+    this.store.save({ ...device, control: allowed });
+    for (const [ws, p] of this.peers)
+      if (p.pk === pk) this.send(ws, p, { t: "control", allowed });
+  }
+  private async act(ws: WebSocket, p: Peer, action: Action, now: number) {
+    const reply = (ok: boolean, message: string) => {
+      if (this.peers.get(ws) === p) this.send(ws, p, { t: "acted", id: action.id, ok, message });
+    };
+    const device = this.store.list().find(d => d.pk === p.pk);
+    const recent = this.actions.get(p.pk) ?? { ids: new Set<string>(), dispatched: new Set<string>(), times: [] };
+    if (recent.ids.has(action.id) || recent.dispatched.has(action.id)) return;
+    recent.ids.add(action.id);
+    if (recent.ids.size > 256) recent.ids.delete(recent.ids.values().next().value!);
+    this.actions.set(p.pk, recent);
+    if (device?.control !== true) return reply(false, "Control is off.");
+    recent.times = recent.times.filter(t => now - t < 60000);
+    if (recent.times.length >= 10 || recent.times.some(t => now - t < 1000))
+      return reply(false, "Please wait before trying again.");
+    recent.times.push(now);
+    if (!p.builds.has(action.build) || !this.options.act) return reply(false, "Build unavailable.");
+    // A flood of rejected requests must not evict IDs that reached the app.
+    recent.dispatched.add(action.id);
+    if (recent.dispatched.size > 256) recent.dispatched.delete(recent.dispatched.values().next().value!);
+    try {
+      const result = await this.options.act(device, action);
+      reply(result.ok === true, result.message.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 160));
+    } catch {
+      reply(false, "Could not complete that action.");
+    }
+  }
   revoke(pk: string) {
     this.store.revoke(pk);
+    this.actions.delete(pk);
     for (const [ws, p] of this.peers)
       if (p.pk === pk) {
         this.peers.delete(ws);
@@ -307,6 +358,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     if (frame.length > 262144 || ws.bufferedAmount > 16 * 1024 * 1024)
       return ws.terminate();
     ws.send(frame, flushed);
+    if (msg.t === "builds") p.builds = new Set(msg.builds.map(b => b.id));
   }
   private publish(msg: Reply, live = false) {
     for (const [ws, p] of this.peers)
@@ -359,6 +411,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
         const peer = this.peers.get(ws);
         if (peer) {
           const m = request(peer.channel.open(frame));
+          if (m.t === "act") return void this.act(ws, peer, m, now).catch(deny);
           if (m.t === "subscribe") peer.subscribed = true;
           if (m.t === "snapshot_request" || m.t === "replay_request") {
             if (streaming || now - lastQuery < 500) return deny();
@@ -413,7 +466,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
           return deny();
         const establish = () => {
           clearTimeout(deadline);
-          const p = { channel, pk, subscribed: false };
+          const p = { channel, pk, subscribed: false, builds: new Set<string>() };
           this.peers.set(ws, p);
           this.send(ws, p, {
             t: "hello",
@@ -421,6 +474,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
             version: 1,
             client: proof.client,
           });
+          this.send(ws, p, { t: "control", allowed: this.store.list().some(d => d.pk === pk && d.control === true) });
           if (this.options.builds) this.send(ws, p, { t: "builds", ...cleanBuilds(this.options.builds()) });
           if (this.status) this.send(ws, p, { ...this.status, t: "status" });
         };
