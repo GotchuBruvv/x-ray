@@ -253,6 +253,19 @@ function DiffTable({ diff }: { diff: { label: string; d: ReturnType<typeof diffS
 // ===================================================================== Integrations & coverage
 
 export function IntegrationsView({ app, refresh }: { app: AppState | null; refresh: () => void }) {
+  const [importNote, setImportNote] = useState({ provider: "", message: "" });
+  const selectArtifacts = async (provider: import("@xray/engine").ImportProvider) => {
+    try {
+      const { count, captureId } = await api.importArtifacts({ provider });
+      const destination = captureId === app?.capture.captureId ? "live capture" : "Imported · " + provider;
+      setImportNote({ provider, message: count
+        ? "Imported " + count + (count === 1 ? " event into " : " events into ") + destination + "."
+        : "No events imported." });
+      if (count) refresh();
+    } catch {
+      setImportNote({ provider, message: "Couldn’t import the selected files." });
+    }
+  };
   const [cards, setCards] = useState<any[]>([]);
   const [preview, setPreview] = useState<{ root: string; path: string; before: string; after: string; alreadyInstalled: boolean } | null>(null);
   const [msg, setMsg] = useState("");
@@ -290,6 +303,12 @@ export function IntegrationsView({ app, refresh }: { app: AppState | null; refre
             <div className="note"><b>Integration:</b> {c.integration} · <b>Data:</b> {c.dataSource}</div>
             <ul>{c.capabilities.map((x: string) => <li key={x}>{x}</li>)}</ul>
             {c.note && <div className="note">{c.note}</div>}
+            {["antigravity", "claude-code", "codex"].includes(c.provider) && <>
+              <button className={c.provider === "antigravity" ? "btn primary" : "btn small"}
+                onClick={() => void selectArtifacts(c.provider)}>Import artifacts…</button>
+              <div className="note">Only files you select are read; X-RAY keeps titles, checklist lines and diff statistics — not file contents.</div>
+              {importNote.provider === c.provider && <div role="status" className="note">{importNote.message}</div>}
+            </>}
             {c.provider === "claude-code" && c.state !== "not_installed" && (
               <div style={{ marginTop: 10, display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {roots.length === 0 && <span className="note">Authorize a project folder first (Settings).</span>}

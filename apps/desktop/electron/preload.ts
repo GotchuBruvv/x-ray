@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld("xray", {
   deleteCapture: (id: string) => invoke("xray:deleteCapture", id),
   purge: () => invoke("xray:purge"),
   demo: () => invoke("xray:demo"),
+  importArtifacts: (req: unknown) => invoke("xray:importArtifacts", req),
   integrations: () => invoke("xray:integrations"),
   hookPreview: (root: string) => invoke("xray:hookPreview", root),
   hookInstall: (root: string) => invoke("xray:hookInstall", root),

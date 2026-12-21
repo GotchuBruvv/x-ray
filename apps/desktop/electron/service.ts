@@ -2,10 +2,10 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
-import { makeEvent, type XEvent } from "@xray/schema";
+import { makeEvent, newEventId, type XEvent } from "@xray/schema";
 import {
   EventStore, Ingestor, FsWatchCollector, ProcessSampler, HookBridge, FileCorrelator, gitDiffSummary, discoverIntegrations,
-  isClaudeHookInstalled, type CollectorStatus, type IntegrationCard,
+  type ImportProvider, isClaudeHookInstalled, type CollectorStatus, type IntegrationCard,
 } from "@xray/engine";
 
 import { JsonTrustedDeviceStore, RemoteServer, type PairRequest } from "@xray/remote";
@@ -172,6 +172,30 @@ export class XRayService {
   }
 
   onBatch(fn: (b: XEvent[]) => void) { this.listeners.push(fn); }
+
+  saveImport(provider: ImportProvider, events: XEvent[]) {
+    const ingest = this.ingest ?? new Ingestor({ roots: [] });
+    const saved: XEvent[] = [];
+    if (!this.ingest) ingest.onBatch(batch => { for (const event of batch) saved.push(event); });
+    const captured_at = new Date().toISOString();
+    let count = 0;
+    ingest.flush();
+    for (const event of events) {
+      const event_id = newEventId();
+      const resource = event.resource.type === "file"
+        ? { ...event.resource, id: "import:" + event.resource.id } : event.resource;
+      if (ingest.push({ ...event, resource, captured_at, event_id, source_event_id: "import:" + event_id })) count++;
+      if (count && count % 1000 === 0) ingest.flush();
+    }
+    ingest.flush();
+    if (this.ingest || !count) return { count, captureId: this.captureId };
+    const captureId = this.store.startCapture("Imported · " + provider, "import");
+    try {
+      return { count: this.store.append(saved, captureId), captureId };
+    } finally {
+      this.store.endCapture();
+    }
+  }
 
   async startBridge() {
     if (this.bridge.status.state !== "running") await this.bridge.start();
