@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { Lane } from "@xray/graph";
 import { agentColor, withAlpha } from "../lib/colors";
+import { iconBitmap } from "../lib/icons";
 import { scrubTimeFromX, segmentTolerance } from "../lib/playback";
 
 export const SPEEDS = [1, 2, 3, 4, 5, 10, 20];
@@ -73,7 +74,9 @@ export function Timeline(p: Props) {
       const base = l.id === "__gaps" ? "#FFC857" : agentColor(l.id, l.provider);
       ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.012)" : "transparent";
       ctx.fillRect(0, y, width, LANE_H);
-      ctx.fillStyle = base; ctx.beginPath(); ctx.roundRect(12, y + 7, 8, 8, 2); ctx.fill();
+      ctx.fillStyle = base; ctx.beginPath(); ctx.roundRect(5, y + 5, 3, LANE_H - 10, 1.5); ctx.fill();
+      const logo = l.provider ? iconBitmap(`brand/${l.provider}`) : undefined;
+      if (logo) { ctx.imageSmoothingQuality = "high"; ctx.drawImage(logo, 12, y + 5, 12, 12); }
       ctx.font = "550 11.5px Inter, Segoe UI, sans-serif"; ctx.fillStyle = "#D5D9E3";
       const label = l.label.length > 22 ? l.label.slice(0, 21) + "…" : l.label;
       ctx.fillText(label, 28, y + 15);

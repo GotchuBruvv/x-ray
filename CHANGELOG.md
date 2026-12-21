@@ -4,6 +4,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 ### Added
+- Real logos for every AI tool and real icons for programs, tools and file types, across the graph, timeline, tables, inspector, command palette, website, README and mobile app. Programs without a bundled icon use the one Windows shows for them.
 - Local read-only MCP server (`packages/mcp-server`) that lets an agent query its own recorded activity. It refuses to start without `--only-session <id>` or `--allow-all` (Antigravity; reviewed by Claude).
 - Opt-in, read-only **View diff** for files in authorized folders: read on request, never stored, known secret patterns redacted (Codex; reviewed by Claude).
 - Windows installer (NSIS, per-user) and portable zip via electron-builder, with a generated app icon. Unsigned. The packaged app was verified to start, create its store and run the bridge in an isolated profile.
@@ -12,6 +13,8 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 ### Changed
 - `Timeline` rebuilds only from the last checkpoint before out-of-order events. 50k-event load: 7.8 s → 1.8 s.
 ### Fixed
+- The graph re-fits when the window or pane is resized. Hosts no longer show their port twice, and IPv6 addresses are bracketed.
+- The website listed Copilot as supported (X-RAY cannot detect it yet) and described Antigravity imports wrongly.
 - **Wrong changed-line counts in Compare and the HTML report.** Each agent was credited with every agent's lines on files they shared (in the demo, Codex showed +106 instead of +49). Lines are now counted per agent, and unknown counts read "not reported" instead of +0. Affects alpha.1 to alpha.3.
 - Correlation state (unmatched watcher observations, pending links) is now bounded by event time.
 

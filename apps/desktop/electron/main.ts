@@ -7,6 +7,7 @@ import QRCode from "qrcode";
 import { createHash } from "node:crypto";
 import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
 import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
+import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
 import { parseEvent, type XEvent } from "@xray/schema";
 
@@ -48,6 +49,7 @@ function isSubPath(child: string, root: string): boolean {
 }
 
 app.setName("X-RAY");
+if (!app.isPackaged && process.env.XRAY_AUTO) app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion"); // screenshots stay live when covered
 if (!app.isPackaged && process.env.XRAY_USER_DATA) app.setPath("userData", process.env.XRAY_USER_DATA);
 const isDev = !app.isPackaged && isLocalDevUrl(process.env.XRAY_DEV_URL);
 const devUrl = isDev ? process.env.XRAY_DEV_URL! : null;
@@ -369,6 +371,7 @@ function registerIpc() {
     service.store.purgeAll(); return true;
   });
   handle("xray:demo", () => generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }));
+  handle("xray:programIcon", (name: unknown) => programIcon(name));
   handle("xray:canFileDiff", (input: unknown) => {
     try { return !!diffTarget(input); } catch { return false; }
   });
@@ -502,7 +505,8 @@ app.whenReady().then(async () => {
       for (const s of steps) {
         try {
           if (s.startsWith("wait:")) await new Promise((r) => setTimeout(r, Number(s.slice(5)) || 500));
-          else if (s.startsWith("shot:")) { const img = await win!.webContents.capturePage(); writeFileSync(s.slice(5), img.toPNG()); console.log("SHOT_OK " + s.slice(5)); }
+          else if (s.startsWith("shot:")) { win!.moveTop(); win!.webContents.invalidate(); await win!.webContents.capturePage(); await new Promise((r) => setTimeout(r, 120)); /* discard a possibly stale frame */ const img = await win!.webContents.capturePage(); writeFileSync(s.slice(5), img.toPNG()); console.log("SHOT_OK " + s.slice(5)); }
+          else if (s.startsWith("size:")) { const [w, h] = s.slice(5).split("x").map(Number); win!.unmaximize(); win!.setSize(w, h); }
           else if (s === "quit") { quitting = true; app.quit(); return; }
           else await win!.webContents.executeJavaScript(`window.__xrayAuto && window.__xrayAuto(${JSON.stringify(s)})`);
         } catch (e) { console.error("AUTO_FAIL", s, e); }

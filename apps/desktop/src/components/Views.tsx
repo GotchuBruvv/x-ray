@@ -1,3 +1,5 @@
+import { Icon, ProviderIcon } from "./Icon";
+import { fileIcon, nodeIcon } from "../lib/iconKey";
 import { useEffect, useMemo, useState } from "react";
 import type { XEvent } from "@xray/schema";
 import { sessionStats, diffStates, reduce, ts, type GraphState, type GNode } from "@xray/graph";
@@ -67,13 +69,13 @@ export function FilesView({ state, setSel, sel }: { state: GraphState; setSel: (
         <tbody>
           {files.sort((a, b) => b.lastAt - a.lastAt).map((f) => (
             <tr key={f.id} tabIndex={0} className={sel?.id === f.id ? "sel" : ""} onClick={() => setSel({ kind: "node", id: f.id })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel({ kind: "node", id: f.id }); } }}>
-              <td><b style={{ color: "var(--text)" }}>{f.label}</b> {conflictIds.has(f.id) && <span className="badge limited" title="Two agents wrote within the overlap window">overlap</span>}</td>
+              <td><Icon name={fileIcon(f.label)} size={20} /> <b style={{ color: "var(--text)" }}>{f.label}</b> {conflictIds.has(f.id) && <span className="badge limited" title="Two agents wrote within the overlap window">overlap</span>}</td>
               <td className="mono faint">{f.sublabel}</td>
               <td>{Number(f.meta.writes ?? 0)}</td>
               <td>{Number(f.meta.reads ?? 0)}</td>
               <td className="mono">{f.meta.lines_added != null || f.meta.lines_removed != null ? <><span style={{ color: "var(--live)" }}>+{Number(f.meta.lines_added ?? 0)}</span> <span style={{ color: "var(--error)" }}>−{Number(f.meta.lines_removed ?? 0)}</span></> : <span className="faint">no diff</span>}</td>
-              <td>{writersOf(f.id).map((a) => <span key={a.id} className="swatch" role="img" aria-label={a.label} title={a.label} style={{ display: "inline-block", marginRight: 4, background: agentColor(a.id, a.provider) }} />)}</td>
-              <td>{readersOf(f.id).map((a) => <span key={a.id} className="swatch" role="img" aria-label={a.label} title={a.label} style={{ display: "inline-block", marginRight: 4, background: agentColor(a.id, a.provider), opacity: 0.6 }} />)}</td>
+              <td>{writersOf(f.id).map((a) => <ProviderIcon key={a.id} provider={a.provider} color={agentColor(a.id, a.provider)} size={18} label={a.label} />)}</td>
+              <td>{readersOf(f.id).map((a) => <ProviderIcon key={a.id} provider={a.provider} color={agentColor(a.id, a.provider)} size={18} label={a.label} />)}</td>
               <td className="mono faint">{hms(f.lastAt)}</td>
             </tr>
           ))}
@@ -103,8 +105,8 @@ export function NetworkView({ state, events, setSel }: { state: GraphState; even
               const edge = [...state.edges.values()].find((e) => e.to === h.id);
               return (
                 <tr key={h.id} tabIndex={0} onClick={() => setSel({ kind: "node", id: h.id })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel({ kind: "node", id: h.id }); } }}>
-                  <td className="mono" style={{ color: "var(--text)" }}>{h.label}{h.sublabel ?? ""}</td>
-                  <td>{actorsOf(h.id).map((a) => <span key={a.id} className="swatch" role="img" aria-label={a.label} title={a.label} style={{ display: "inline-block", marginRight: 4, background: agentColor(a.id, a.provider) }} />)}</td>
+                  <td className="mono" style={{ color: "var(--text)", wordBreak: "break-all" }}>{h.label}{h.sublabel ?? ""}</td>
+                  <td>{actorsOf(h.id).map((a) => <ProviderIcon key={a.id} provider={a.provider} color={agentColor(a.id, a.provider)} size={18} label={a.label} />)}</td>
                   <td>{edge?.count ?? h.count}</td>
                   <td>{h.meta.bytes ? bytes(Number(h.meta.bytes)) : <span className="faint">not measured</span>}</td>
                   <td><span className="badge">{edge?.classification ?? "—"}</span></td>
@@ -133,9 +135,9 @@ export function NetworkView({ state, events, setSel }: { state: GraphState; even
           <thead><tr><th>Name</th><th>Type</th><th>By</th><th>Status</th><th>Detail</th><th>Last</th></tr></thead>
           <tbody>{tools.sort((a, b) => b.lastAt - a.lastAt).map((t) => (
             <tr key={t.id} tabIndex={0} onClick={() => setSel({ kind: "node", id: t.id })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel({ kind: "node", id: t.id }); } }}>
-              <td style={{ color: "var(--text)" }}>{t.label}</td>
+              <td style={{ color: "var(--text)" }}><Icon name={nodeIcon(t)} size={20} /> {t.label}</td>
               <td className="mono faint">{t.type}</td>
-              <td>{actorsOf(t.id).map((a) => <span key={a.id} className="swatch" role="img" aria-label={a.label} title={a.label} style={{ display: "inline-block", marginRight: 4, background: agentColor(a.id, a.provider) }} />)}</td>
+              <td>{actorsOf(t.id).map((a) => <ProviderIcon key={a.id} provider={a.provider} color={agentColor(a.id, a.provider)} size={18} label={a.label} />)}</td>
               <td><span className={"badge " + (t.status === "error" ? "err" : t.status === "running" ? "live" : "")}>{t.status ?? "—"}{t.meta.exit_code != null ? ` (${t.meta.exit_code})` : ""}</span></td>
               <td className="mono faint" style={{ maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{String(t.meta.last_detail ?? t.meta.command ?? "")}</td>
               <td className="mono faint">{hms(t.lastAt)}</td>
@@ -298,7 +300,7 @@ export function IntegrationsView({ app, refresh }: { app: AppState | null; refre
       <div className="grid-cards">
         {cards.map((c) => (
           <div className="card" key={c.provider}>
-            <div className="row"><h3><span className="swatch" style={{ background: agentColor("x", c.provider) }} />{c.name}</h3><span className={"badge " + stateCls(c.state)}>{c.state.replace("_", " ")}</span></div>
+            <div className="row"><h3><ProviderIcon provider={c.provider} size={24} />{c.name}</h3><span className={"badge " + stateCls(c.state)}>{c.state.replace("_", " ")}</span></div>
             <div className="note mono">{c.version ?? ""} {c.executable ?? "not found"}</div>
             <div className="note"><b>Integration:</b> {c.integration} · <b>Data:</b> {c.dataSource}</div>
             <ul>{c.capabilities.map((x: string) => <li key={x}>{x}</li>)}</ul>
@@ -383,7 +385,7 @@ export function HardwareView({ app, events, state }: { app: AppState | null; eve
       <div className="grid-cards">
         {[...byActor.values()].map((a) => (
           <div className="card" key={a.label}>
-            <div className="row"><h3><span className="swatch" style={{ background: agentColor("x", a.provider) }} />{a.label}</h3><span className="mono muted">{a.pts.at(-1)?.cpu.toFixed(1)}% · {bytes(a.pts.at(-1)?.ws ?? 0)}</span></div>
+            <div className="row"><h3><ProviderIcon provider={a.provider} size={24} />{a.label}</h3><span className="mono muted">{a.pts.at(-1)?.cpu.toFixed(1)}% · {bytes(a.pts.at(-1)?.ws ?? 0)}</span></div>
             {spark(a.pts.map((p) => p.cpu), agentColor("x", a.provider), Math.max(10, ...a.pts.map((p) => p.cpu)))}
           </div>
         ))}

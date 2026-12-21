@@ -1,3 +1,4 @@
+import { Icon, ProviderIcon } from "./Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type AppState } from "../lib/api";
 import { PROVIDER_COLOR } from "../lib/colors";
@@ -49,7 +50,7 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
                 <div key={id} className={"prov " + (provs.includes(id) ? "on" : "")} role="checkbox" aria-checked={provs.includes(id)} tabIndex={0}
                   onClick={() => setProvs(provs.includes(id) ? provs.filter((p) => p !== id) : [...provs, id])}
                   onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); setProvs(provs.includes(id) ? provs.filter((p) => p !== id) : [...provs, id]); } }}>
-                  <span className="swatch" style={{ background: PROVIDER_COLOR[id] }} /> {label}
+                  <ProviderIcon provider={id} size={20} /> {label}
                 </div>
               ))}
             </div>
@@ -86,7 +87,7 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
   );
 }
 
-export interface Command { id: string; label: string; hint?: string; icon?: string; run: () => void }
+export interface Command { id: string; label: string; hint?: string; icon?: string; iconName?: string | null; run: () => void }
 
 export function CommandPalette({ commands, onClose }: { commands: Command[]; onClose: () => void }) {
   const [q, setQ] = useState("");
@@ -110,7 +111,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
         <div className="items" role="listbox">
           {list.map((c, k) => (
             <div key={c.id} id={c.id} className="item" role="option" aria-selected={k === i} onMouseEnter={() => setI(k)} onClick={() => { c.run(); onClose(); }}>
-              <span className="faint">{c.icon ?? "›"}</span><span>{c.label}</span><span className="h">{c.hint}</span>
+              {c.iconName ? <Icon name={c.iconName} size={20} /> : <span className="faint">{c.icon ?? "›"}</span>}<span>{c.label}</span><span className="h">{c.hint}</span>
             </div>
           ))}
           {!list.length && <div className="item muted">No matches</div>}

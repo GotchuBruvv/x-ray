@@ -1,3 +1,5 @@
+import { Icon, ProviderIcon } from "./Icon";
+import { nodeIcon } from "../lib/iconKey";
 import { DiffButton } from "./DiffButton";
 import type { XEvent } from "@xray/schema";
 import { agentNodeId, ts, type GraphState, type GNode, type GEdge } from "@xray/graph";
@@ -171,7 +173,7 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
     return (
       <div>
         <div className="insp-head">
-          <div className="kicker">{n.type}{n.provider ? " · " + n.provider : ""}</div>
+          <div className="kicker"><Icon name={nodeIcon(n)} size={28} color={n.type === "agent" ? agentColor(n.id, n.provider) : undefined} /> {n.type}{n.provider ? " · " + n.provider : ""}</div>
           <h2 style={{ color: n.type === "agent" ? agentColor(n.id, n.provider) : undefined }}>{n.label}</h2>
           {n.sublabel && <div className="mono muted">{n.sublabel}</div>}
           {n.type === "file" && rec && (rec.isDemo
@@ -311,8 +313,8 @@ function Overview({ state, events, setSel }: { state: GraphState; events: XEvent
       {agents.map((a) => (
         <div className="insp-sec" key={a.id} role="button" tabIndex={0} onClick={() => setSel({ kind: "node", id: a.id })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "node", id: a.id }); } }} style={{ cursor: "pointer" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-            <span className={"swatch " + (a.status === "running" ? "live" : "")} style={{ background: agentColor(a.id, a.provider), color: agentColor(a.id, a.provider) }} />
-            <b>{a.label}</b> <span className="mono faint">{a.sessionId?.startsWith("os:") ? "OS-observed" : a.sessionId?.slice(0, 8)}</span>
+            <ProviderIcon provider={a.provider} live={a.status === "running"} color={agentColor(a.id, a.provider)} size={22} />
+            <b style={{ whiteSpace: "nowrap" }}>{a.label}</b> <span className="mono faint" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{a.sessionId?.startsWith("os:") ? "OS-observed" : a.sessionId?.slice(0, 8)}</span>
             <span className="spacer" style={{ flex: 1 }} />
             <span className="state-chip">{a.meta.current_tool ? `running ${a.meta.current_tool}` : a.status === "ended" ? "ended" : "no tool running"}</span>
           </div>

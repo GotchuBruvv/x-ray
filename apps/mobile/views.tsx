@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import {
   ActivityIndicator,
+  Image,
   Text,
   View,
   Pressable,
@@ -11,6 +12,7 @@ import Svg, {
   Path,
   Text as Label,
   Circle,
+  Image as SvgImage,
   G,
   Rect,
   Defs,
@@ -39,6 +41,27 @@ export const bg = "#07080B",
   warn = "#FFC857",
   error = "#FF5C7A",
   accent = "#7AA2FF";
+
+const LOGO: Record<string, number> = {
+  "claude-code": require("./assets/brand/claude-code.png"),
+  codex: require("./assets/brand/codex.png"),
+  antigravity: require("./assets/brand/antigravity.png"),
+  "gemini-cli": require("./assets/brand/gemini-cli.png"),
+  opencode: require("./assets/brand/opencode.png"),
+  cursor: require("./assets/brand/cursor.png"),
+  copilot: require("./assets/brand/copilot.png"),
+  ollama: require("./assets/brand/ollama.png"),
+  lmstudio: require("./assets/brand/lmstudio.png"),
+};
+/** The tool's own logo; a plain swatch when activity has no known tool. Decorative: the name is always beside it. */
+function ProviderLogo({ provider, size = 18 }: { provider: string | null; size?: number }) {
+  const source = provider ? LOGO[provider] : undefined;
+  return source ? (
+    <Image source={source} style={{ width: size, height: size, borderRadius: size / 4 }} accessible={false} />
+  ) : (
+    <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: providerColor(provider) }} />
+  );
+}
 
 export const PROVIDER_COLOR: Record<string, string> = {
   "claude-code": claude,
@@ -542,14 +565,7 @@ function Feed({ events }: { events: XEvent[] }) {
             >
               <View style={s.rowBetween}>
                 <View style={s.row}>
-                  <View
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: 2,
-                      backgroundColor: pColor,
-                    }}
-                  />
+                  <ProviderLogo provider={e.actor.provider} />
                   <Text
                     style={[
                       s.mono,
@@ -1057,11 +1073,11 @@ export function Monitor({
             {[agents, targets].map((list, k) =>
               list.map((n, i) => (
                 <G key={n.id} y={y(i, list.length)}>
-                  <Circle
-                    cx={k ? 174 : 104}
-                    r={4}
-                    fill={k ? white : providerColor(n.provider)}
-                  />
+                  {!k && n.provider && LOGO[n.provider] ? (
+                    <SvgImage href={LOGO[n.provider]} x={95} y={-9} width={18} height={18} />
+                  ) : (
+                    <Circle cx={k ? 174 : 104} r={4} fill={k ? white : providerColor(n.provider)} />
+                  )}
                   <Label
                     x={k ? 185 : 0}
                     fill={k ? white : providerColor(n.provider)}
@@ -1122,9 +1138,10 @@ export function Monitor({
               accessibilityLabel={`${l.label}, ${l.segments.length} segments`}
             >
               <View style={s.rowBetween}>
-                <Text style={[s.mono, { color: lColor, fontWeight: "600" }]}>
-                  {l.label}
-                </Text>
+                <View style={s.row}>
+                  <ProviderLogo provider={l.provider} size={16} />
+                  <Text style={[s.mono, { color: lColor, fontWeight: "600" }]}>{l.label}</Text>
+                </View>
                 <Text style={[s.mono, { color: faint }]}>
                   {l.segments.length}
                 </Text>

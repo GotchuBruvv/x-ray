@@ -11,6 +11,8 @@ files:
   - package.json
   - "!**/*.map"
 extraResources:
+  - from: src/icons/NOTICE.txt
+    to: THIRD_PARTY_ICONS.txt
   - from: ../../adapters/claude-code/xray-hook.mjs
     to: adapters/claude-code/xray-hook.mjs
 asar: true

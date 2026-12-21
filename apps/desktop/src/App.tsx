@@ -1,3 +1,5 @@
+import { nodeIcon } from "./lib/iconKey";
+import { ProviderIcon } from "./components/Icon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { XEvent } from "@xray/schema";
 import { project, ts, type NodeType, type Filters, type GraphState } from "@xray/graph";
@@ -182,7 +184,7 @@ export default function App() {
       ...TABS.map(([t, l], i) => ({ id: "tab-" + t, label: `Go to ${l}`, hint: String(i + 1), icon: "→", run: () => setTab(t) })),
       ...captures.map((c) => ({ id: "cap-" + c.id, label: `Open recording: ${c.label}`, hint: `${c.event_count} events`, icon: "⏺", run: () => void loadCapture(c.id, "a") })),
     ];
-    for (const n of s.nodes.values()) cmds.push({ id: "n-" + n.id, label: n.label, hint: `${n.type}${n.sublabel ? " · " + n.sublabel : ""}`, icon: n.type === "agent" ? "◉" : n.type === "file" ? "▤" : n.type === "host" ? "⬡" : "·", run: () => { setTab("graph"); setSel({ kind: "node", id: n.id }); } });
+    for (const n of s.nodes.values()) cmds.push({ id: "n-" + n.id, label: n.label, hint: `${n.type}${n.sublabel ? " · " + n.sublabel : ""}`, iconName: nodeIcon(n), icon: "·", run: () => { setTab("graph"); setSel({ kind: "node", id: n.id }); } });
     return cmds;
   }, [fp.state, fp.state.eventCount, frec.id, captures, split, capturing]);
 
@@ -224,7 +226,7 @@ export default function App() {
             const recent = fp.playhead - a.lastAt < 10_000 && a.status !== "ended";
             return (
               <div key={a.id} className={"agent-row " + (off ? "off " : "") + (sel?.id === a.id ? "sel" : "")} onClick={() => setSel({ kind: "node", id: a.id })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel({ kind: "node", id: a.id }); } }} role="button" tabIndex={0}>
-                <span className={"swatch " + (recent ? "live" : "")} style={{ background: col, color: col }} />
+                <ProviderIcon provider={a.provider} color={col} live={recent} size={26} />
                 <div style={{ minWidth: 0 }}>
                   <div className="name">{a.label}</div>
                   <div className="sub">{a.type === "unattributed" ? "no reliable agent link" : a.meta.current_tool ? `● ${a.meta.current_tool}` : a.status === "ended" ? "session ended" : recent ? "active" : "no recent signal"}{a.model ? ` · ${a.model}` : ""}</div>
@@ -383,7 +385,7 @@ function GraphPane(p: PaneProps) {
           </div></div>
         )}
         <div className="graph-legend" aria-hidden="true">
-          <span>● agent</span><span>■ process</span><span>◆ tool</span><span>• file</span><span>⬡ host</span><span>— exact</span><span>- - probable</span><span>· · ambiguous</span>
+          <span><i style={{ color: "#F5A35C", fontStyle: "normal" }}>●</i> file was changed</span><span><i style={{ color: "#FF5C7A", fontStyle: "normal" }}>▢</i> failed</span><span>— exact</span><span>- - probable</span><span>· · ambiguous</span>
         </div>
       </div>
       <Timeline lanes={p.pane.lanes} start={p.pane.start} end={Math.max(p.pane.end, p.pane.start + 1)} playhead={p.pane.playhead} live={p.pane.live} playing={p.pane.playing} speed={p.pane.speed}

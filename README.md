@@ -14,7 +14,7 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3DFFA8?style=flat-square&labelColor=0D0F14">
   <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-7AA2FF?style=flat-square&labelColor=0D0F14">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F5A35C?style=flat-square&labelColor=0D0F14">
-  <img alt="Tests: 108 passing" src="https://img.shields.io/badge/tests-108%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
+  <img alt="Tests: 113 passing" src="https://img.shields.io/badge/tests-113%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-9B7BFF?style=flat-square&labelColor=0D0F14">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3DD6F5?style=flat-square&labelColor=0D0F14">
 </p>
@@ -147,14 +147,14 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 ## Supported agents
 
 <p>
-<kbd>Claude Code · hook adapter · verified live</kbd>&nbsp;
-<kbd>Codex · exec --json wrapper · verified live</kbd>&nbsp;
-<kbd>Antigravity · OS-level + artifact import · verified live</kbd>&nbsp;
-<kbd>Gemini CLI · OS-level</kbd>&nbsp;
-<kbd>OpenCode · OS-level</kbd>&nbsp;
-<kbd>Cursor · OS-level</kbd>&nbsp;
-<kbd>Ollama · OS-level</kbd>&nbsp;
-<kbd>LM Studio · OS-level</kbd>
+<kbd><img src="docs/assets/brand/claude-code.png" width="16" height="16" alt="" align="center"> Claude Code · hook adapter · verified live</kbd>&nbsp;
+<kbd><img src="docs/assets/brand/codex.png" width="16" height="16" alt="" align="center"> Codex · exec --json wrapper · verified live</kbd>&nbsp;
+<kbd><img src="docs/assets/brand/antigravity.png" width="16" height="16" alt="" align="center"> Antigravity · OS-level + artifact import · verified live</kbd>&nbsp;
+<kbd><img src="docs/assets/brand/gemini-cli.png" width="16" height="16" alt="" align="center"> Gemini CLI · OS-level</kbd>&nbsp;
+<kbd><img src="docs/assets/brand/opencode.png" width="16" height="16" alt="" align="center"> OpenCode · OS-level</kbd>&nbsp;
+<kbd><img src="docs/assets/brand/cursor.png" width="16" height="16" alt="" align="center"> Cursor · OS-level</kbd>&nbsp;
+<kbd><img src="docs/assets/brand/ollama.png" width="16" height="16" alt="" align="center"> Ollama · OS-level</kbd>&nbsp;
+<kbd><img src="docs/assets/brand/lmstudio.png" width="16" height="16" alt="" align="center"> LM Studio · OS-level</kbd>
 </p>
 
 "Verified live" means a real session was recorded with this build (see [`scripts/live-demo.ps1`](scripts/live-demo.ps1)). The OS-level entries are detected by executable identity and haven't been verified live yet.
@@ -307,3 +307,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Enable the secret-scan hook with `git co
 ## License
 
 [MIT](LICENSE) © 2026 Pixel One
+
+Bundled icons come from [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT), [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT) and [Lucide](https://lucide.dev) (ISC); see [NOTICE](apps/desktop/src/icons/NOTICE.txt). Product names and logos are trademarks of their owners and are used only to identify the tools X-RAY observes.

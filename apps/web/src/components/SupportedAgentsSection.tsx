@@ -1,9 +1,13 @@
 import { motion } from 'framer-motion';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 
+const LOGOS = import.meta.glob('../assets/brand/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const logo = (id: string) => LOGOS[`../assets/brand/${id}.png`];
+
 type CapabilityLevel = 'hook adapter' | 'JSON stream' | 'import' | 'OS-only';
 
 interface AgentSupportItem {
+  id: string;
   name: string;
   capability: CapabilityLevel;
   sourceTag: string;
@@ -12,57 +16,59 @@ interface AgentSupportItem {
 
 const SUPPORTED_AGENTS: AgentSupportItem[] = [
   {
+    id: 'claude-code',
     name: 'Claude Code',
     capability: 'hook adapter',
     sourceTag: 'claude-code.hook',
     note: 'Correlates tool hooks with OS-level process and file I/O.',
   },
   {
+    id: 'codex',
     name: 'Codex',
     capability: 'JSON stream',
     sourceTag: 'codex.exec-json',
     note: 'Reads structured exec JSON events alongside OS observation.',
   },
   {
+    id: 'antigravity',
     name: 'Antigravity',
     capability: 'import',
     sourceTag: 'antigravity.import',
-    note: 'Maps imported session transcripts into the normalized envelope.',
+    note: 'OS-level process and network activity, plus plans and diffs you choose to import.',
   },
   {
+    id: 'gemini-cli',
     name: 'Gemini CLI',
     capability: 'OS-only',
-    sourceTag: 'etw / fallback.*',
+    sourceTag: 'fallback.process / fallback.net',
     note: 'Process, file, and network events observed at the OS layer.',
   },
   {
+    id: 'cursor',
     name: 'Cursor',
     capability: 'OS-only',
-    sourceTag: 'etw / fallback.*',
+    sourceTag: 'fallback.process / fallback.net',
     note: 'No vendor hook required; tracks authorized repo side effects.',
   },
   {
+    id: 'opencode',
     name: 'OpenCode',
     capability: 'OS-only',
-    sourceTag: 'etw / fallback.*',
+    sourceTag: 'fallback.process / fallback.net',
     note: 'Observed via local process tree and file/network collectors.',
   },
   {
-    name: 'Copilot',
-    capability: 'OS-only',
-    sourceTag: 'etw / fallback.*',
-    note: 'OS-observed activity attributed inside workspace boundaries.',
-  },
-  {
+    id: 'ollama',
     name: 'Ollama',
     capability: 'OS-only',
-    sourceTag: 'etw / fallback.*',
+    sourceTag: 'fallback.process / fallback.net',
     note: 'Tracks local model host connections and spawned tooling.',
   },
   {
+    id: 'lmstudio',
     name: 'LM Studio',
     capability: 'OS-only',
-    sourceTag: 'etw / fallback.*',
+    sourceTag: 'fallback.process / fallback.net',
     note: 'Tracks local runtime processes and workspace activity.',
   },
 ];
@@ -172,7 +178,8 @@ export function SupportedAgentsSection() {
                     gap: '10px',
                   }}
                 >
-                  <span style={{ fontSize: '15px', fontWeight: 600, letterSpacing: '-0.015em', color: 'var(--text)' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: '15px', fontWeight: 600, letterSpacing: '-0.015em', color: 'var(--text)' }}>
+                    <img src={logo(agent.id)} alt="" width={26} height={26} style={{ borderRadius: 7, border: '1px solid rgba(255,255,255,.1)' }} />
                     {agent.name}
                   </span>
                   <span
@@ -200,6 +207,9 @@ export function SupportedAgentsSection() {
             );
           })}
         </div>
+        <p style={{ marginTop: 18, fontSize: '11.5px', color: 'var(--dim)' }}>
+          Logos are trademarks of their owners, shown only to identify each tool. No affiliation or endorsement implied.
+        </p>
       </div>
 
       <style>{`

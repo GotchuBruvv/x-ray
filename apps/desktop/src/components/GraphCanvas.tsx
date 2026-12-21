@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import type { Projection, LaidNode, GEdge } from "@xray/graph";
 import { nodeColor, agentColor, withAlpha } from "../lib/colors";
 import { fitCamera } from "../lib/playback";
+import { nodeIcon } from "../lib/iconKey";
+import { iconBitmap } from "../lib/icons";
 
 export interface Pulse { edgeId: string; born: number; kind: "read" | "write" | "exec" | "net" | "error" | "other" }
 
@@ -18,6 +20,10 @@ interface Props {
 }
 
 interface Anim { x: number; y: number; a: number; tx: number; ty: number }
+
+/** Half the drawn size of process, tool, file and host icons in graph units. Grows when zoomed out so icons stay
+ *  readable, but never past the row spacing. */
+const iconHalf = (k: number) => Math.min(15, Math.max(12, 8.5 / k));
 
 const VERB_DASH: Record<string, number[]> = { probable: [5, 4], ambiguous: [2, 4], unknown: [1, 5], exact: [] };
 
@@ -55,6 +61,15 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
 
   useEffect(() => { fit(); }, [fitSignal, fit]);
 
+  // keep the graph fitted when the window or pane is resized, unless the user has panned or zoomed
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const ro = new ResizeObserver(() => { if (!cam.current.userMoved) fit(); });
+    ro.observe(c);
+    return () => ro.disconnect();
+  }, [fit]);
+
   // update animation targets when projection changes
   useEffect(() => {
     const m = anim.current;
@@ -83,6 +98,8 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
       const { x: cx, y: cy, k } = cam.current;
       ctx.translate(cx, cy);
       ctx.scale(k, k);
+      const ICON_HALF = iconHalf(k);
+      ctx.imageSmoothingQuality = "high";
       const m = anim.current;
       const lerp = rm ? 1 : 0.16;
       for (const a of m.values()) { a.x += (a.tx - a.x) * lerp; a.y += (a.ty - a.y) * lerp; a.a = Math.min(1, a.a + (rm ? 1 : 0.06)); }
@@ -185,10 +202,16 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
             ctx.beginPath(); ctx.arc(a.x, a.y, n.r + 4 + ph * 10, 0, Math.PI * 2);
             ctx.strokeStyle = withAlpha(col, (1 - ph) * 0.5 * alpha); ctx.lineWidth = 1.2; ctx.stroke();
           }
-          ctx.fillStyle = withAlpha(col, alpha);
-          ctx.font = "700 11px Inter, Segoe UI, sans-serif";
-          const initials = n.type === "unattributed" ? "?" : n.label.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
-          ctx.fillText(initials, a.x - ctx.measureText(initials).width / 2, a.y + 4);
+          const logo = iconBitmap(nodeIcon(n));
+          if (logo) {
+            ctx.globalAlpha = alpha;
+            ctx.drawImage(logo, a.x - n.r * 0.58, a.y - n.r * 0.58, n.r * 1.16, n.r * 1.16);
+            ctx.globalAlpha = 1;
+          } else {
+            ctx.fillStyle = withAlpha(col, alpha);
+            ctx.font = "700 13px Inter, Segoe UI, sans-serif";
+            ctx.fillText("?", a.x - ctx.measureText("?").width / 2, a.y + 5);
+          }
           ctx.font = "600 12.5px Inter, Segoe UI, sans-serif";
           ctx.fillStyle = withAlpha("#E8EAF0", alpha);
           ctx.fillText(n.label, a.x - n.r - 8 - ctx.measureText(n.label).width, a.y - 2);
@@ -201,26 +224,37 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
             ctx.beginPath(); ctx.arc(a.x, a.y, n.r + 6 * recent + 2, 0, Math.PI * 2);
             ctx.fillStyle = withAlpha(col, 0.18 * recent * alpha); ctx.fill();
           }
-          drawShape(ctx, n, a.x, a.y, n.r);
-          ctx.fillStyle = withAlpha(n.type === "file" && Number(n.meta.writes ?? 0) > 0 ? col : "#0D0F14", alpha);
-          ctx.fill();
-          ctx.lineWidth = n.id === sel ? 2.2 : 1.3;
-          ctx.strokeStyle = withAlpha(n.id === sel ? "#FFFFFF" : col, alpha);
-          ctx.stroke();
+          const icon = iconBitmap(nodeIcon(n));
+          if (icon) {
+            const s = ICON_HALF;
+            // opaque tile hides edges behind the icon; outlined for failures and selection
+            ctx.beginPath(); ctx.roundRect(a.x - s - 2, a.y - s - 2, s * 2 + 4, s * 2 + 4, 5);
+            ctx.fillStyle = withAlpha("#0D0F14", alpha); ctx.fill();
+            if (n.id === sel || n.status === "error") { ctx.lineWidth = n.id === sel ? 2 : 1.4; ctx.strokeStyle = withAlpha(n.id === sel ? "#FFFFFF" : col, alpha); ctx.stroke(); }
+            ctx.globalAlpha = alpha; ctx.drawImage(icon, a.x - s, a.y - s, s * 2, s * 2); ctx.globalAlpha = 1;
+            if (n.type === "file" && Number(n.meta.writes ?? 0) > 0) {
+              ctx.beginPath(); ctx.arc(a.x + s, a.y + s, 3.2, 0, Math.PI * 2);
+              ctx.fillStyle = withAlpha("#F5A35C", alpha); ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = withAlpha("#07080B", alpha); ctx.stroke();
+            }
+          } else {
+            drawShape(ctx, n, a.x, a.y, n.r);
+            ctx.fillStyle = withAlpha("#0D0F14", alpha); ctx.fill();
+            ctx.lineWidth = n.id === sel ? 2.2 : 1.3; ctx.strokeStyle = withAlpha(n.id === sel ? "#FFFFFF" : col, alpha); ctx.stroke();
+          }
           if (cf.has(n.id)) {
-            ctx.beginPath(); ctx.arc(a.x, a.y, n.r + 5, 0, Math.PI * 2);
+            ctx.beginPath(); ctx.arc(a.x, a.y, ICON_HALF + 6, 0, Math.PI * 2);
             ctx.setLineDash([3, 3]); ctx.strokeStyle = withAlpha("#FFC857", alpha); ctx.lineWidth = 1.4; ctx.stroke(); ctx.setLineDash([]);
-            ctx.fillStyle = withAlpha("#FFC857", alpha); ctx.font = "700 10px Inter, sans-serif"; ctx.fillText("⚠", a.x + n.r + 3, a.y - n.r - 2);
+            ctx.fillStyle = withAlpha("#FFC857", alpha); ctx.font = "700 10px Inter, sans-serif"; ctx.fillText("⚠", a.x + ICON_HALF + 2, a.y - ICON_HALF - 1);
           }
           if (k > 0.42 || neighbors.has(n.id)) {
             ctx.font = `${n.type === "directory" ? 600 : 500} 11.5px Inter, Segoe UI, sans-serif`;
             ctx.fillStyle = withAlpha(n.status === "error" ? "#FF8DA1" : "#D5D9E3", alpha * (n.type === "file" ? 0.92 : 1));
             const lab = n.type === "directory" ? `${n.label}  ${n.children}` : n.label;
-            ctx.fillText(lab.length > 34 ? lab.slice(0, 32) + "…" : lab, a.x + n.r + 8, a.y + 4);
+            ctx.fillText(lab.length > 34 ? lab.slice(0, 32) + "…" : lab, a.x + ICON_HALF + 9, a.y + 4);
             if (n.sublabel && k > 0.9 && n.type !== "directory") {
               ctx.font = "500 9.5px JetBrains Mono, Consolas, monospace";
               ctx.fillStyle = withAlpha("#5B6173", alpha);
-              ctx.fillText(n.sublabel.length > 40 ? "…" + n.sublabel.slice(-38) : n.sublabel, a.x + n.r + 8, a.y + 15);
+              ctx.fillText(n.sublabel.length > 40 ? "…" + n.sublabel.slice(-38) : n.sublabel, a.x + ICON_HALF + 9, a.y + 15);
             }
           }
         }

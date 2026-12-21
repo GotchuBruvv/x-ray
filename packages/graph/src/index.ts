@@ -397,7 +397,7 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
     case "network.connect": case "network.close": case "network.bytes": {
       const host = r.display || e.links?.remote_addr || r.id;
       const id = `host:${r.id || host}`;
-      const h = upsertNode(s, id, () => ({ id, type: "host", label: host, sublabel: e.links?.remote_port ? `:${e.links.remote_port}` : undefined, provider: null }), t);
+      const h = upsertNode(s, id, () => ({ id, type: "host", label: host, sublabel: e.links?.remote_port && !new RegExp(`:${e.links.remote_port}\\b`).test(host) ? `:${e.links.remote_port}` : undefined, provider: null }), t);
       if (e.operation.bytes) h.meta.bytes = Number(h.meta.bytes ?? 0) + e.operation.bytes;
       if (k !== "network.close") upsertEdge(s, actor.id, id, "CONNECTS_TO", e, t);
       break;

@@ -325,7 +325,7 @@ export class ProcessSampler {
       this.emitE(makeEvent({
         kind: "network.connect", source: "fallback.net", source_version: "tcp-table-poll", device_id: this.device, source_event_id: `net:${id}`,
         actor: { provider: p.provider, process_key: key, session_id: `os:${p.provider}`, agent_id: p.rootKey },
-        resource: { type: "host", id: `${c.ra}:${c.rp}`, display: `${c.ra}:${c.rp}${loop ? " (loopback)" : ""}` },
+        resource: { type: "host", id: `${c.ra}:${c.rp}`, display: `${c.ra.includes(":") ? `[${c.ra}]` : c.ra}:${c.rp}${loop ? " (loopback)" : ""}` },
         operation: { status: "observed" },
         evidence: { classification: "os-observed", confidence: p.root ? "exact" : "probable", reason: `established TCP connection owned by pid ${p.pid} (${p.name}); sampled, hostname not resolved` },
         links: { pid: p.pid, image: p.name, remote_addr: c.ra, remote_port: c.rp, local_port: c.lp },
