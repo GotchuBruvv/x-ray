@@ -4,6 +4,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 ### Added
+- Local read-only MCP server (`packages/mcp-server`) that lets an agent query its own recorded activity. It refuses to start without `--only-session <id>` or `--allow-all` (Antigravity; reviewed by Claude).
 - Opt-in, read-only **View diff** for files in authorized folders: read on request, never stored, known secret patterns redacted (Codex; reviewed by Claude).
 - Windows installer (NSIS, per-user) and portable zip via electron-builder, with a generated app icon. Unsigned. The packaged app was verified to start, create its store and run the bridge in an isolated profile.
 - Symmetric watcher↔provider correlation (`link.inferred`) and probable linking of OS process trees to provider sessions by launch time (Codex; reviewed by Claude).
@@ -11,6 +12,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 ### Changed
 - `Timeline` rebuilds only from the last checkpoint before out-of-order events. 50k-event load: 7.8 s → 1.8 s.
 ### Fixed
+- **Wrong changed-line counts in Compare and the HTML report.** Each agent was credited with every agent's lines on files they shared (in the demo, Codex showed +106 instead of +49). Lines are now counted per agent, and unknown counts read "not reported" instead of +0. Affects alpha.1 to alpha.3.
 - Correlation state (unmatched watcher observations, pending links) is now bounded by event time.
 
 ## [0.1.0-alpha.3] - 2026-12-21

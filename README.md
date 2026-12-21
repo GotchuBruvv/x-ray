@@ -14,7 +14,7 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3DFFA8?style=flat-square&labelColor=0D0F14">
   <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-7AA2FF?style=flat-square&labelColor=0D0F14">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F5A35C?style=flat-square&labelColor=0D0F14">
-  <img alt="Tests: 91 passing" src="https://img.shields.io/badge/tests-91%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
+  <img alt="Tests: 108 passing" src="https://img.shields.io/badge/tests-108%20passing-3DFFA8?style=flat-square&labelColor=0D0F14">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-9B7BFF?style=flat-square&labelColor=0D0F14">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3DD6F5?style=flat-square&labelColor=0D0F14">
 </p>
@@ -254,6 +254,7 @@ apps/mobile           Expo companion app
 packages/schema       Event envelope (zod), redaction, provider map
 packages/graph        Pure reducer, Timeline, projection/layout, lanes, diffs
 packages/engine       Store, ingest, collectors, bridge, adapters, export, fixture
+packages/mcp-server   Read-only MCP server: an agent can query its own recorded activity
 packages/remote       E2E-encrypted pairing + read-only protocol
 adapters/             Claude Code hook script, Codex wrapper
 native/               .NET ETW / poll collector + xunit tests

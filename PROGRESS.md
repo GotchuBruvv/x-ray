@@ -27,6 +27,7 @@
 | 09:50 | Antigravity mobile interop and polish merged (78 tests at merge time). |
 | 09:55 | Timeline incremental rebuild: 50k-event load 7.8 s → 1.8 s. Packaged app launch verified in an isolated profile. |
 | 09:58 | Dispatched: Codex diff viewer, Antigravity MCP server. |
+| later | Merged Codex's diff viewer and Antigravity's MCP server after review by Claude. The MCP review exposed a real product bug: shared files credited every agent with all changed lines (Compare, HTML report). Fixed, and the Compare screenshot was regenerated. |
 
 ## Provider status
 - Codex: OK throughout, no limit hit.

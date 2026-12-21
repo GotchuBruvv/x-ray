@@ -202,7 +202,7 @@ export function CompareView({ state, rec, recordings }: { state: GraphState; rec
                 {row("Commands & tool calls", A.commands, B.commands)}
                 {row("Tool failures", A.toolErrors, B.toolErrors)}
                 {row("Distinct hosts", A.hosts, B.hosts)}
-                {row("Changed lines (where diffs known)", `+${A.linesAdded} / −${A.linesRemoved}`, `+${B.linesAdded} / −${B.linesRemoved}`)}
+                {row("Changed lines (where diffs known)", A.linesKnown ? `+${A.linesAdded} / −${A.linesRemoved}` : "not reported", B.linesKnown ? `+${B.linesAdded} / −${B.linesRemoved}` : "not reported")}
                 {row("Files touched", A.files.length, B.files.length)}
                 {row("Shared files", A.files.filter((f) => B.files.includes(f)).join(", ") || "none", "")}
               </tbody>

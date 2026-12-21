@@ -37,6 +37,9 @@ export interface GEdge {
   classification: string;
   reason?: string;
   evidence: string[]; // event ids (capped)
+  /** changed lines reported by this edge's actor only (the file node holds the total across actors) */
+  linesAdded?: number;
+  linesRemoved?: number;
 }
 
 export interface Conflict {
@@ -164,6 +167,8 @@ function upsertEdge(s: GraphState, from: string, to: string, verb: Verb, e: XEve
     s.edges.set(id, ed);
   }
   ed.count++;
+  if (e.operation.lines_added != null) ed.linesAdded = (ed.linesAdded ?? 0) + e.operation.lines_added;
+  if (e.operation.lines_removed != null) ed.linesRemoved = (ed.linesRemoved ?? 0) + e.operation.lines_removed;
   if (t >= ed.lastAt) { ed.lastAt = t; ed.lastStatus = e.operation.status; }
   if (t < ed.firstAt) ed.firstAt = t;
   // keep the weakest confidence observed on the relation, so we never overstate certainty
@@ -732,27 +737,23 @@ export function buildLanes(events: XEvent[], upTo = Infinity): Lane[] {
 
 export interface SessionStats {
   id: string; label: string; elapsedMs: number; events: number; reads: number; writes: number; commands: number;
-  toolErrors: number; hosts: number; files: string[]; linesAdded: number; linesRemoved: number;
+  toolErrors: number; hosts: number; files: string[]; linesAdded: number; linesRemoved: number; /** false when no write reported line counts: 0 then means unknown, not zero */ linesKnown: boolean;
 }
 
 export function sessionStats(s: GraphState): SessionStats[] {
   const out: SessionStats[] = [];
   for (const n of s.nodes.values()) {
     if (n.type !== "agent" && n.type !== "unattributed") continue;
-    const st: SessionStats = { id: n.id, label: n.label + (n.sessionId ? ` · ${n.sessionId.slice(0, 6)}` : ""), elapsedMs: n.lastAt - n.firstAt, events: n.count, reads: 0, writes: 0, commands: 0, toolErrors: 0, hosts: 0, files: [], linesAdded: 0, linesRemoved: 0 };
+    const st: SessionStats = { id: n.id, label: n.label + (n.sessionId?.startsWith("os:") ? " · OS" : n.sessionId ? ` · ${n.sessionId.slice(0, 6)}` : ""), elapsedMs: n.lastAt - n.firstAt, events: n.count, reads: 0, writes: 0, commands: 0, toolErrors: 0, hosts: 0, files: [], linesAdded: 0, linesRemoved: 0, linesKnown: false };
     const files = new Set<string>();
     for (const e of s.edges.values()) {
       if (e.from !== n.id) continue;
       if (e.verb === "READS" || e.verb === "OPENS") { st.reads += e.count; files.add(e.to); }
-      if (e.verb === "WRITES" || e.verb === "MODIFIES") { st.writes += e.count; files.add(e.to); }
+      if (e.verb === "WRITES" || e.verb === "MODIFIES") { st.writes += e.count; files.add(e.to); st.linesAdded += e.linesAdded ?? 0; st.linesRemoved += e.linesRemoved ?? 0; if (e.linesAdded != null || e.linesRemoved != null) st.linesKnown = true; }
       if (e.verb === "SPAWNS" || e.verb === "CALLS") st.commands += e.count;
       if (e.verb === "CONNECTS_TO") st.hosts++;
       const target = s.nodes.get(e.to);
       if (target?.type === "tool") st.toolErrors += Number(target.meta.errors ?? 0);
-    }
-    for (const f of files) {
-      const fn = s.nodes.get(f);
-      if (fn) { st.linesAdded += Number(fn.meta.lines_added ?? 0); st.linesRemoved += Number(fn.meta.lines_removed ?? 0); }
     }
     st.files = [...files].map((f) => s.nodes.get(f)?.label ?? f).sort();
     out.push(st);
