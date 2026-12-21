@@ -1,6 +1,6 @@
 # `@xray/mcp-server`
 
-Local, **read-only** stdio MCP server (`xray`) that lets a user-authorized agent session query X-RAY's recorded, already-redacted metadata.
+Local, **read-only** stdio MCP server (`xray`) that lets a user-authorized agent session query X-RAY's saved, already-redacted metadata. X-RAY no longer saves live activity, so that means imports and recordings made by alpha.11 or older.
 
 ## Security & scoping guarantees
 

@@ -1,5 +1,9 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.12", items: [
+    "X-RAY now only shows what happens live. The Record switch is gone, and live activity is never saved.",
+    "Recordings you already made are still on Home until their time runs out, or until you delete them in Settings.",
+  ] },
   { version: "0.1.0-alpha.11", items: [
     "Connect your accounts automatically: X-RAY finds tokens on this computer, and for the rest the assistant you choose finds its way through each website in a separate Chrome. X-RAY checks each new token and stores it encrypted.",
     "It can also read sign-in codes from your own Gmail, if you switch that on. Passwords and CAPTCHAs stay with you, and it goes on by itself when you are done.",
@@ -39,18 +43,18 @@ export const NEWS: { version: string; items: string[] }[] = [
 
 export type Page = "home" | "build" | "schedule" | "graph" | "steps" | "pc" | "usage" | "connectors" | "phone" | "integrations" | "settings";
 export const TOUR: { page: Page; title: string; text: string }[] = [
-  { page: "home", title: "Start here", text: "Record your AI apps while you use them as usual, or open a past recording. X-RAY only watches the folders you chose." },
+  { page: "home", title: "Start here", text: "Watch your AI apps live while you use them as usual. X-RAY only watches the folders you chose." },
   { page: "build", title: "Build with several AIs", text: "Open a project, say what you want and choose who leads. If other AI sessions already worked there, you can carry on from them. The lead shows you its plan before it changes anything." },
   { page: "build", title: "Hutch is your browser engine", text: "Builds use Hutch for browser work by default unless your goal names another tool such as Playwright. X-RAY installs it into its own folder." },
   { page: "build", title: "It keeps going", text: "Goals, tasks and progress update while they work, and you can add to them at any time. When one AI runs out of its limit, the next one takes over from the same list. Turn on \"Work on its own\" and it asks nothing until the goal is reached." },
   { page: "schedule", title: "Schedule builds", text: "Run a build once, every hour, every day, on weekdays, on chosen days of the week, or once a month while X-RAY is open." },
   { page: "graph", title: "The map", text: "Every file, program and website an agent touched. This one is a made-up example. Click anything to see what happened, or to show a file on your computer." },
-  { page: "steps", title: "Every step, in words", text: "The same recording as a list: what was read, changed, run and opened, in order." },
+  { page: "steps", title: "Every step, in words", text: "The same activity as a list: what was read, changed, run and opened, in order." },
   { page: "pc", title: "Whole PC", text: "Turn it on to see every program, service and connection on this computer. You can stop things here, and uninstall them." },
   { page: "usage", title: "What is left", text: "Tokens for each model, and how much of each limit is used. X-RAY asks again every 5 seconds." },
   { page: "connectors", title: "Connect your accounts", text: "Automatic setup in Connectors finds your accounts, and makes and stores the tokens that are missing. MCP servers, AI provider keys and the Marketplace are there too." },
   { page: "connectors", title: "Connect your browser profiles", text: "In Browser profiles, X-RAY makes its own random token and Hutch profile for each browser profile you pick. It does not read cookies or saved passwords." },
   { page: "integrations", title: "Connect your AI apps", text: "Let Claude Code and Codex report exactly what they do, and add your browser." },
   { page: "phone", title: "Your phone", text: "Scan a code here and follow your builds from anywhere, on Android and iPhone. A phone can control them only if you allow it." },
-  { page: "settings", title: "Settings, and updates", text: "Folders, how long recordings are kept, and more. The version beside the X-RAY name says when there is a new one." },
+  { page: "settings", title: "Settings, and updates", text: "Folders, looks, layout and more. The version beside the X-RAY name says when there is a new one." },
 ];

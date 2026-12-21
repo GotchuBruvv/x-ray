@@ -3,6 +3,12 @@
 All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
 
 ## [Unreleased]
+### Changed
+- **X-RAY only shows live activity.** The "Live only / Record" switch is gone, and what the live view sees is never written to disk. The timeline still lets you look back while X-RAY is open.
+- Recordings made by older versions stay on Home, under "Saved recordings", until their time runs out or you delete them in Settings. "Side by side" appears only when there is one to show.
+- Imported files always get their own entry on Home, also while the live view is on.
+- First setup no longer asks how long to keep recordings.
+- The MCP server reads the saved database, so it now finds only imports and older recordings, not live activity.
 
 ## [0.1.0-alpha.11] - 2026-12-22
 ### Added

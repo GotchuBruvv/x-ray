@@ -69,7 +69,7 @@ export function FilesView({ state, setSel, sel }: { state: GraphState; setSel: (
         </div>
         <span className="muted">{files.length} files · {state.conflicts.length} overlapping-write warning{state.conflicts.length === 1 ? "" : "s"}</span>
       </div>
-      {files.length === 0 ? <div className="callout">No file activity recorded in this view yet.</div> : (
+      {files.length === 0 ? <div className="callout">No file activity in this view yet.</div> : (
         <div className="treemap" role="list" aria-label="File heatmap">
           {cells.map(({ f, x, y, w, h }) => (
             <div key={f.id} role="listitem" tabIndex={0} className="cell" title={`${f.sublabel}/${f.label} — ${metric}: ${val(f)}`}
@@ -139,7 +139,7 @@ export function NetworkView({ state, setSel }: { state: GraphState; setSel: (s: 
             })}</tbody>
           </table>
           </div>
-          {!hosts.length && <div className="note">No connections recorded.</div>}
+          {!hosts.length && <div className="note">No connections seen.</div>}
         </div>
         <div className="card">
           <h3>Web references <span className="badge">{pages.length}</span></h3>
@@ -298,13 +298,12 @@ export function IntegrationsView({ app, refresh }: { app: AppState | null; refre
   const [importNote, setImportNote] = useState<{ provider: string; tone: FeedbackTone; message: string }>({ provider: "", tone: "info", message: "" });
   const selectArtifacts = async (provider: import("@xray/engine").ImportProvider) => {
     try {
-      const { count, captureId } = await api.importArtifacts({ provider });
-      const destination = captureId === app?.capture.captureId ? "live capture" : "Imported · " + provider;
+      const { count } = await api.importArtifacts({ provider });
       setImportNote({
         provider,
         tone: count ? "ok" : "info",
         message: count
-          ? "Imported " + count + (count === 1 ? " event into " : " events into ") + destination + "."
+          ? "Imported " + count + (count === 1 ? " event. " : " events. ") + "Open the import from Home."
           : "No events imported.",
       });
       if (count) refresh();
@@ -449,7 +448,7 @@ export function HardwareView({ app, events, state }: { app: AppState | null; eve
         <div className="card"><h3>Processor</h3><Chart pts={hist.map((h) => ({ t: h.t, v: h.cpu }))} max={100} say={(v) => v.toFixed(0) + "%"} /></div>
         <div className="card"><h3>Memory</h3><Chart pts={hist.map((h) => ({ t: h.t, v: (h.mem / 100) * (app?.sys?.memTotal ?? 0) }))} max={app?.sys?.memTotal ?? 1} say={(v) => (v / 1e9).toFixed(1) + " GB"} /></div>
       </div>
-      <h4 className="muted" style={{ margin: "22px 0 8px", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase" }}>AI programs in this recording</h4>
+      <h4 className="muted" style={{ margin: "22px 0 8px", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase" }}>AI programs in this view</h4>
       <div className="grid-cards">
         {[...byActor.values()].map((a) => (
           <div className="card" key={a.label}>
@@ -457,7 +456,7 @@ export function HardwareView({ app, events, state }: { app: AppState | null; eve
             <Chart pts={a.pts.map((p) => ({ t: p.t, v: p.cpu }))} max={Math.max(5, Math.ceil(Math.max(...a.pts.map((p) => p.cpu)) / 5) * 5)} say={(v) => v.toFixed(v < 10 ? 1 : 0) + "%"} color={agentColor("x", a.provider)} />
           </div>
         ))}
-        {!byActor.size && <div className="callout">No AI program was running in this recording.</div>}
+        {!byActor.size && <div className="callout">No AI program is in this view.</div>}
       </div>
       <p className="faint" style={{ marginTop: 14, fontSize: 11.5 }}>Measured every 2 seconds.</p>
     </div>
@@ -472,7 +471,7 @@ type SettingsArea = "roots" | "retention" | "updates" | "startup" | "appearance"
 type SettingsFeedback = { area: SettingsArea; tone: FeedbackTone; text: string };
 
 const SETTINGS_SECTIONS: [string, string][] = [
-  ["settings-recording", "Recording & privacy"],
+  ["settings-recording", "Watching & privacy"],
   ["settings-appearance", "Appearance & layout"],
   ["settings-system", "System & updates"],
   ["settings-export", "Export"],
@@ -532,7 +531,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
   return (
     <div className="view settings-view">
       <h2>Settings</h2>
-      <p className="lede">Recordings stay on this computer. Only a phone you pair can see live activity.</p>
+      <p className="lede">Live activity is shown and never saved. Only a phone you pair can see it too.</p>
 
       <nav className="settings-nav" aria-label="Settings sections">
         {SETTINGS_SECTIONS.map(([id, label]) => (
@@ -543,8 +542,8 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
       <div className="settings-sections">
         <section id="settings-recording" className="settings-section" aria-labelledby="settings-h-recording">
           <div className="settings-sec-head">
-            <h3 id="settings-h-recording">Recording & privacy</h3>
-            <p className="muted">Choose which folders, retention window, and browser tabs X-RAY can observe.</p>
+            <h3 id="settings-h-recording">Watching & privacy</h3>
+            <p className="muted">Choose which folders and browser tabs X-RAY can observe.</p>
           </div>
           <div className="settings-grid">
             <div className="card settings-card">
@@ -552,7 +551,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                 <h4>Folders to watch</h4>
                 <span className="badge">{(app?.settings.roots ?? []).length}</span>
               </div>
-              <div className="note">X-RAY never records files outside these folders.</div>
+              <div className="note">X-RAY never watches files outside these folders.</div>
               <div className="settings-roots">
                 {(app?.settings.roots ?? []).length === 0 && <span className="muted">No folders selected yet.</span>}
                 {(app?.settings.roots ?? []).map((r) => (
@@ -591,17 +590,17 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                     finally { setAreaBusy("roots", false); }
                   }}>{busy.roots ? "Saving..." : "Add folder..."}</button>
                 </div>
-                <div className="note">Changes apply to your next recording.</div>
+                <div className="note">Changes apply the next time you turn on the live view.</div>
                 {areaFeedback("roots")}
               </div>
             </div>
 
             <div className="card settings-card">
               <div className="row">
-                <h4>Keep recordings</h4>
+                <h4>Saved recordings</h4>
                 <span className="badge mono">{(app?.stats.stored ?? 0).toLocaleString()} events</span>
               </div>
-              <div className="note">Older recordings are deleted first, after this many days or at 500 MB.</div>
+              <div className="note">Imports, and recordings from older versions. The oldest are deleted first, after this many days or at 500 MB. Nothing live is added.</div>
               <div className="settings-row">
                 <label className="settings-row-label" htmlFor="settings-retention">Retention period</label>
                 <div className="settings-row-ctrl">
@@ -611,7 +610,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                     try {
                       await api.setRetention(days);
                       refresh();
-                      notifyLocal("retention", "ok", `Keeping recordings for ${days} ${days === 1 ? "day" : "days"}.`);
+                      notifyLocal("retention", "ok", `Keeping saved recordings for ${days} ${days === 1 ? "day" : "days"}.`);
                     } catch (e2) { report("retention", e2); }
                     finally { setAreaBusy("retention", false); }
                   }}>
@@ -626,10 +625,10 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                     try {
                       if (!(await api.purge())) return;
                       refresh();
-                      notifyLocal("retention", "ok", "Deleted all recordings.");
+                      notifyLocal("retention", "ok", "Deleted all saved recordings.");
                     } catch (e) { report("retention", e); }
                     finally { setAreaBusy("retention", false); }
-                  }}>Delete all recordings...</button>
+                  }}>Delete all saved recordings...</button>
                 </div>
                 {areaFeedback("retention")}
               </div>
@@ -833,7 +832,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                 <span>Hide names, paths and websites</span>
               </label>
               {isDemo && <div className="note">Current view is DEMO data; exports are labelled as such.</div>}
-              {!events.length && <div className="note">Open a recording or try the demo to export events.</div>}
+              {!events.length && <div className="note">Turn on the live view or try the demo to export events.</div>}
               <div className="settings-card-foot">
                 <div className="actions">
                   <button type="button" className="btn small" disabled={!events.length || busy.export} onClick={async () => {

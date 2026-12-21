@@ -1,6 +1,8 @@
 # Local Read-Only MCP Server (ROADMAP #8)
 
-X-RAY ships an optional stdio MCP server (`@xray/mcp-server`, server name `xray`) that lets a user-authorized agent session inspect recorded, already-redacted metadata read-only.
+X-RAY ships an optional stdio MCP server (`@xray/mcp-server`, server name `xray`) that lets a user-authorized agent session inspect saved, already-redacted metadata read-only.
+
+> X-RAY no longer saves live activity. This server therefore finds only imports and recordings made by alpha.11 or older. It cannot see what the live view shows.
 
 See [packages/mcp-server/README.md](../packages/mcp-server/README.md) for build steps, tool definitions, and Claude Code / Codex configuration.
 

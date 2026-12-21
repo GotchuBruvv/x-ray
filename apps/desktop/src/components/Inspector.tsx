@@ -54,7 +54,7 @@ export function eventTouches(e: XEvent, s: GraphState): string[] {
 }
 
 function EventList({ events, onPick, selected }: { events: XEvent[]; onPick: (id: string) => void; selected?: string }) {
-  if (!events.length) return <div className="muted">No recorded events up to the playhead.</div>;
+  if (!events.length) return <div className="muted">No events up to the playhead.</div>;
   return (
     <div className="ev-list">
       {events.slice(-120).reverse().map((e) => (
@@ -140,7 +140,7 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump, onError }
         </div>
         <div className="insp-sec">
           <h5>Privacy</h5>
-          <div className="muted" style={{ fontSize: 12 }}>Redacted before storage · content retained: <b>{String(e.privacy.content_retained)}</b>. Prompts, file contents, model output and reasoning are never recorded.</div>
+          <div className="muted" style={{ fontSize: 12 }}>Redacted · content retained: <b>{String(e.privacy.content_retained)}</b>. Prompts, file contents, model output and reasoning are never recorded.</div>
         </div>
         <details className="insp-sec insp-fold">
           <summary>Raw envelope</summary>

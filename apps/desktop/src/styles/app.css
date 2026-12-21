@@ -720,10 +720,9 @@ body[data-resizing="horizontal"], body[data-resizing="horizontal"] * { cursor: r
 .state-dot-btn:disabled { cursor: default; opacity: .7; }
 .state-dot-btn:hover:not(:disabled) i { border-color: var(--text); }
 
-/* U10: Visual vs IDE mode and Live-only vs Record workspace bar */
+/* U10: Visual vs IDE mode workspace bar */
 .workspace-col { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; height: 100%; }
 .workspace-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--bg-2); }
-.workspace-note { font-size: 11.5px; }
 .ide-view { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 0; min-width: 0; background: var(--bg); }
 .ide-explorer { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; border-right: 1px solid var(--line); background: var(--bg-2); min-height: 0; }
 .ide-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid var(--line); font: 500 11px/1 var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }

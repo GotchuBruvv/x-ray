@@ -10,7 +10,7 @@ Shows X-RAY which pages your AI opens in Chrome or Edge, only in the tabs you sw
 4. In X-RAY select **Pair a browser**, and type the code into the extension.
 5. Open the extension on a tab your AI uses, pick the AI, and select **Watch this tab**. For an agent that works in a tab group, select **Watch this tab group**. The browser asks for permission the first time.
 
-X-RAY must be capturing for pages to be recorded.
+The live view in X-RAY must be on for pages to appear.
 
 ## What is shared
 

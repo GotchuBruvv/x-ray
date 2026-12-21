@@ -122,7 +122,7 @@ export function Steps({ events, state, version, live, sel, setSel }: { events: X
         </div>
       </div>
       <div className="steps-list" ref={box} tabIndex={0} aria-label="Steps" onWheel={(e) => { if (e.deltaY < 0) setFollow(false); }} onScroll={(e) => setTop(e.currentTarget.scrollTop)}>
-        {rows.length === 0 && <p className="muted" style={{ padding: 24 }}>{all.length ? "No steps match." : "Nothing yet. Start recording, then use your agents."}</p>}
+        {rows.length === 0 && <p className="muted" style={{ padding: 24 }}>{all.length ? "No steps match." : "Nothing yet. Turn on the live view, then use your agents."}</p>}
         {grouped ? (
           <div className="step-groups">
             {sections.map((sec, idx) => {

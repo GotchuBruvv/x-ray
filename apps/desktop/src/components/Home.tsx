@@ -8,13 +8,13 @@ import { ProviderIcon } from "./Icon";
 import { LimitBars } from "./LimitBars";
 
 interface Props {
-  app: AppState | null; captures: CaptureRow[]; recording: boolean;
+  app: AppState | null; saved: CaptureRow[]; live: boolean;
   terms: TermInfo[];
   widgets: HomeWidgets;
   order: (keyof HomeWidgets)[];
   onToggleWidget: (k: keyof HomeWidgets) => void;
   onOrder: (order: (keyof HomeWidgets)[]) => void;
-  onRecord: () => void; onLive: () => void; onOpen: (id: string) => void; onDemo: () => void;
+  onToggleLive: () => void; onLive: () => void; onOpen: (id: string) => void; onDemo: () => void;
   onBuild: (folder?: string, termId?: string) => void;
   onGo: (page: "integrations" | "settings" | "schedule" | "connectors" | "guide" | "usage") => void;
 }
@@ -58,17 +58,17 @@ function Earlier({ roots, onBuild }: { roots: string[]; onBuild: (folder: string
 }
 
 /** Configurable command-center home dashboard matching the ink-and-bone design system. */
-export function Home({ app, captures, recording, terms, widgets, order, onToggleWidget, onOrder, onRecord, onLive, onOpen, onDemo, onBuild, onGo }: Props) {
+export function Home({ app, saved, live, terms, widgets, order, onToggleWidget, onOrder, onToggleLive, onLive, onOpen, onDemo, onBuild, onGo }: Props) {
   const [customize, setCustomize] = useState(false);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [schedErr, setSchedErr] = useState("");
   const set = app?.settings;
-  const past = captures.filter((c) => c.event_count > 0 && !(recording && c.id === app?.capture.captureId));
   const folders = set?.roots ?? [];
   const liveBuilds = terms.filter((t) => t.exit === null && t.agent);
-  const visibleBottom = Number(widgets.recordings) + Number(widgets.watching);
+  const showSaved = widgets.recordings && saved.length > 0; // nothing new is saved, so there is no empty list to show
+  const visibleBottom = Number(showSaved) + Number(widgets.watching);
   const anyVisible = Object.values(widgets).some(Boolean);
-  const statusLabel = recording ? "Recording" : app?.capture.state && app.capture.state !== "stopped" ? "Live only" : "Idle";
+  const statusLabel = live ? "Live" : "Idle";
 
   useEffect(() => {
     const hub = getHub();
@@ -91,16 +91,15 @@ export function Home({ app, captures, recording, terms, widgets, order, onToggle
     return () => window.removeEventListener("keydown", onKey);
   }, [customize]);
 
-  // Recordings and what is watched share a row, at the place of the first of the two.
-  const pair = order.find((k) => widgets[k] && (k === "recordings" || k === "watching"));
+  // Saved recordings and what is watched share a row, at the place of the first of the two.
+  const pair = order.find((k) => (k === "recordings" ? showSaved : k === "watching" && widgets.watching));
   const bottom = visibleBottom > 0 && (
         <div className={"home-cols" + (visibleBottom === 1 ? " single" : "")}>
-          {widgets.recordings && (
+          {showSaved && (
             <section>
-              <h2>Past recordings</h2>
-              {past.length === 0 && <p className="muted" role="status">Nothing yet. Your recordings will be listed here.</p>}
-              {past.length > 0 && <ul className="rec-list">
-                {past.map((c) => (
+              <h2>Saved recordings</h2>
+              <ul className="rec-list">
+                {saved.map((c) => (
                   <li key={c.id}><button type="button" onClick={() => onOpen(c.id)}>
                     <strong>{when(c.started_at)}</strong>
                     <span>{c.mode === "import" ? "Imported" : lasted(c)}</span>
@@ -108,7 +107,7 @@ export function Home({ app, captures, recording, terms, widgets, order, onToggle
                     <i aria-hidden="true">-&gt;</i>
                   </button></li>
                 ))}
-              </ul>}
+              </ul>
             </section>
           )}
           {widgets.watching && (
@@ -118,7 +117,7 @@ export function Home({ app, captures, recording, terms, widgets, order, onToggle
                 <div><dt>Folders</dt><dd>{folders.length ? folders.map((r) => <span key={r} title={r}>{r.split(/[\\/]/).filter(Boolean).at(-1)}</span>) : "None yet"}</dd></div>
                 <div><dt>Agents</dt><dd>{(set?.providers ?? []).length ? (set?.providers ?? []).map((p) => <ProviderIcon key={p} provider={p} size={22} />) : "None selected"}</dd></div>
                 <div><dt>Browser</dt><dd>{set?.browserEnabled ? "On" : "Off"}</dd></div>
-                <div><dt>Kept for</dt><dd>{set ? `${set.retentionDays} ${set.retentionDays === 1 ? "day" : "days"}` : "—"}</dd></div>
+                <div><dt>Live activity</dt><dd>Shown, never saved</dd></div>
               </dl>
               <div className="actions">
                 <button type="button" className="btn small" onClick={() => onGo("settings")}>Change</button>
@@ -131,12 +130,12 @@ export function Home({ app, captures, recording, terms, widgets, order, onToggle
   const panels: Record<keyof HomeWidgets, ReactNode> = {
     actions: widgets.actions && (
         <div className="actions home-actions">
-          {recording && <button type="button" className="btn primary" onClick={onLive}>Open the live map</button>}
-          {hasBridge && <button type="button" className={"btn " + (recording ? "" : "primary")} disabled={!set?.firstRunDone} onClick={onRecord}>{recording ? "Stop recording" : "Start recording"}</button>}
+          {live && <button type="button" className="btn primary" onClick={onLive}>Open the live map</button>}
+          {hasBridge && <button type="button" className={"btn " + (live ? "" : "primary")} disabled={!set?.firstRunDone} onClick={onToggleLive}>{live ? "Stop live" : "Show live"}</button>}
           {hasBridge && <button type="button" className="btn" disabled={!set?.firstRunDone} onClick={() => onBuild()}>Build something</button>}
           <button type="button" className="btn" onClick={() => onGo("guide")}>Connect accounts</button>
           <button type="button" className="btn" onClick={() => onGo("schedule")}>Schedule a build</button>
-          {!recording && <button type="button" className="btn" onClick={onDemo}>Try the demo</button>}
+          {!live && <button type="button" className="btn" onClick={onDemo}>Try the demo</button>}
         </div>
       ),
     activeBuilds: widgets.activeBuilds && liveBuilds.length > 0 && (
@@ -208,10 +207,10 @@ export function Home({ app, captures, recording, terms, widgets, order, onToggle
     <div className="view home">
       <div className="home-top">
         <div>
-          <h1>{recording ? <>Recording <span className="outline">now</span></> : <>Ready to <span className="outline">record</span></>}</h1>
-          <p className="lede">{recording
-            ? "Use your AI agents as usual, and stop when you are done."
-            : "Start recording, follow active builds, and inspect every file, command, and web call your agents make."}</p>
+          <h1>{live ? <>Live <span className="outline">now</span></> : <>Ready to <span className="outline">watch</span></>}</h1>
+          <p className="lede">{live
+            ? "Use your AI agents as usual. The map shows what they do."
+            : "Turn on the live view, follow active builds, and inspect every file, command, and web call your agents make."}</p>
         </div>
         <div className="actions">
           <button type="button" className="btn small" aria-expanded={customize} aria-controls="home-customize-panel" onClick={() => setCustomize((v) => !v)}>
@@ -243,10 +242,10 @@ export function Home({ app, captures, recording, terms, widgets, order, onToggle
           <span className="v">{liveBuilds.length}</span>
           <span className="l">{liveBuilds.length === 1 ? "Active build" : "Active builds"}</span>
         </button>
-        <div className="stat">
-          <div className="v">{past.length}</div>
-          <div className="l">{past.length === 1 ? "Past recording" : "Past recordings"}</div>
-        </div>
+        {saved.length > 0 && <div className="stat">
+          <div className="v">{saved.length}</div>
+          <div className="l">{saved.length === 1 ? "Saved recording" : "Saved recordings"}</div>
+        </div>}
       </div>
 
       {!anyVisible && (

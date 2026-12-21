@@ -25,7 +25,6 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
   const modal = useModalFocus<HTMLDivElement>();
   const [roots, setRoots] = useState<string[]>(app.settings.roots);
   const [provs, setProvs] = useState<string[]>(app.settings.providers);
-  const [days, setDays] = useState(app.settings.retentionDays);
   const [onLaunch, setOnLaunch] = useState(app.settings.captureOnLaunch);
   const [useHutch, setUseHutch] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -35,12 +34,12 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
       <div className="setup-card">
         <Logo size={34} />
         <h1>Set up X-RAY</h1>
-        <p className="lede">X-RAY records the files, programs and websites your AI agents use, and keeps it all on this computer. Nothing is recorded until you press Start.</p>
+        <p className="lede">X-RAY shows the files, programs and websites your AI agents use, live and only on this computer. It watches nothing until you press Show live, and does not save what it sees.</p>
         <div className="step">
           <div className="n">1</div>
           <div>
             <b>Choose folders to watch</b>
-            <div className="muted" style={{ margin: "2px 0 8px" }}>X-RAY records file activity only inside these folders. It hides password and key files such as .env.</div>
+            <div className="muted" style={{ margin: "2px 0 8px" }}>X-RAY watches file activity only inside these folders. It hides password and key files such as .env.</div>
             {roots.map((r) => <span key={r} className="root-chip">{r}<button className="btn ghost small" aria-label={`Remove ${r}`} onClick={() => setRoots(roots.filter((x) => x !== r))}>×</button></span>)}
             <div><button className="btn small" onClick={async () => { const p = await api.pickRoot(); if (p && !roots.includes(p)) setRoots([...roots, p]); }}>+ Add folder</button></div>
             <Found roots={roots} />
@@ -50,7 +49,7 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
           <div className="n">2</div>
           <div>
             <b>Choose your AI agents</b>
-            <div className="muted" style={{ margin: "2px 0 8px" }}>Agents you leave out are never recorded.</div>
+            <div className="muted" style={{ margin: "2px 0 8px" }}>Agents you leave out are never shown.</div>
             <div className="prov-grid">
               {PROVS.map(([id, label]) => (
                 <div key={id} className={"prov " + (provs.includes(id) ? "on" : "")} role="checkbox" aria-checked={provs.includes(id)} tabIndex={0}
@@ -73,14 +72,10 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
         <div className="step">
           <div className="n">5</div>
           <div>
-            <b>How long to keep recordings</b>
-            <div className="row" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 6 }}>
-              <div className="seg">{[1, 3, 7, 14, 30].map((d) => <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>{d}d</button>)}</div>
-              <span className="muted">or until they reach {app.settings.retentionMB} MB</span>
-            </div>
+            <b>When to show live</b>
             <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, cursor: "pointer" }}>
               <input type="checkbox" className="sr-only" checked={onLaunch} onChange={(e) => setOnLaunch(e.target.checked)} />
-              <span className={"check " + (onLaunch ? "on" : "")} aria-hidden="true" /> Start recording whenever X-RAY opens
+              <span className={"check " + (onLaunch ? "on" : "")} aria-hidden="true" /> Show live whenever X-RAY opens
             </label>
           </div>
         </div>
@@ -100,7 +95,7 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
           <button className="btn primary" disabled={busy || !roots.length} onClick={async () => {
             setBusy(true); setErr("");
             try {
-              await api.saveSetup({ roots, providers: provs, retentionDays: days, captureOnLaunch: onLaunch });
+              await api.saveSetup({ roots, providers: provs, retentionDays: app.settings.retentionDays, captureOnLaunch: onLaunch });
               const hub = getHub();
               if (hub) {
                 const st = await hub.hutchUse(useHutch);

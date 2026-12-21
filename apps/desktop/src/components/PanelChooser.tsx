@@ -3,7 +3,7 @@ import { LinkIcon } from "./LinkIcon";
 
 export const PANELS: Record<keyof HomeWidgets, string> = {
   actions: "Quick actions", activeBuilds: "Active builds", limits: "Live limits", earlier: "Carry on",
-  schedules: "Upcoming schedules", recordings: "Past recordings", watching: "Watching summary",
+  schedules: "Upcoming schedules", recordings: "Saved recordings", watching: "Watching summary",
 };
 
 /** Which panels Home shows, and in what order. The same list stands on Home and in Settings. */

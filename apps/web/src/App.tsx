@@ -12,13 +12,13 @@ const NAV = [['replay', 'Replay'], ['build', 'Build'], ['app', 'The app'], ['pri
 
 const SHOTS = [
   { id: 'overlap', title: 'Two agents, one file', body: 'Claude Code and Codex both changed src/math.js within seconds. X-RAY points it out.', alt: 'X-RAY flagging that Claude Code and Codex wrote the same file' },
-  { id: 'split', title: 'Then beside now', body: 'Replay an old session on one side while the other follows what is happening live.', alt: 'X-RAY with a replayed recording and a live view side by side' },
+  { id: 'split', title: 'Then beside now', body: 'Open an imported session on one side while the other follows what is happening live.', alt: 'X-RAY with a replayed recording and a live view side by side' },
   { id: 'files', title: 'Where the work went', body: 'Every file by how often it was read or changed, and by which agent.', alt: 'X-RAY file view sized by activity' },
   { id: 'web', title: 'What it looked up', body: 'The searches an agent made, the pages it opened and what it asked them.', alt: 'X-RAY listing the searches and web pages used by an agent' },
 ];
 
 const BUILD = [
-  ['Open a project', 'X-RAY finds what Claude Code, Codex, Antigravity or Gemini CLI already did there, even halfway through. Pick the sessions to carry on from, and toggle Visual map or IDE mode with Live only or Record.'],
+  ['Open a project', 'X-RAY finds what Claude Code, Codex, Antigravity or Gemini CLI already did there, even halfway through. Pick the sessions to carry on from, and switch between Visual map and IDE mode.'],
   ['Agree on the plan', 'One AI leads. It shows you its goals and tasks and waits. Edit items inline, shift goals and tasks either way, or switch on Work on its own and Yes mode (stops for passwords, codes, and CAPTCHAs).'],
   ['Let them work side by side', 'The lead gives each task to the AI that suits it, with Hutch loaded by default for browser work. A live multi-segment progress bar tracks done, active, stuck, and to-do items.'],
   ['Pass it on at 95%', 'Limits are checked every 5 seconds. Switch mid-build to any installed agent or model, or let X-RAY hand over automatically with the same list, notes, and context.'],
@@ -30,10 +30,10 @@ const MORE = [
   ['Hutch by default', 'Claude Code and Codex use Hutch as the default browser engine unless you name another tool. Installs into X-RAY’s own folder.'],
   ['Schedule', 'Run builds once, hourly, daily, weekdays, weekly, or monthly while X-RAY is open. Missed times are never run late.'],
   ['Visual or IDE mode', 'Switch between the lightweight collapsible map and a VS Code-style explorer with file preview and Open in VS Code.'],
-  ['Live only or Record', 'Show the live map without saving live events for replay, or turn on Record when you want replay.'],
+  ['Live, and only live', 'The map shows what your agents do as it happens. X-RAY does not save live activity.'],
   ['Browser profiles', 'Links Chrome, Edge, Brave, or Safari profiles with random X-RAY tokens and isolated Hutch sessions, without reading cookies or passwords.'],
   ['Configurable layout', 'Draggable panel and timeline splitters, collapsible sidebar, compact density, and toggleable Home dashboard widgets.'],
-  ['Steps in sections', 'Abbreviated collapsible sections keep long recordings lightweight until you click to expand them.'],
+  ['Steps in sections', 'Abbreviated collapsible sections keep long sessions lightweight until you click to expand them.'],
   ['Your phone', 'Follow your builds from anywhere with encrypted QR pairing and optional build control.'],
   ['Up to date', 'The version stands beside the name, and an interactive tour walks you through new features after each update.'],
 ];
@@ -178,12 +178,12 @@ export function App() {
         <section id="privacy" className="sec">
           <Tag n={6}>Privacy</Tag>
           <h2>It stays <span className="outline">here</span></h2>
-          <p className="lead">Recordings live on your computer. No account and no tracking. If you connect your phone over the internet, the messages are encrypted before they leave.</p>
+          <p className="lead">Live activity is shown on your computer and not saved. No account and no tracking. If you connect your phone over the internet, the messages are encrypted before they leave.</p>
           <div className="two">
-            <div><h3>Recorded</h3><ul>{KEPT.map((x) => <li key={x}>{x}</li>)}</ul></div>
-            <div><h3 className="outline">Never recorded</h3><ul>{NEVER.map((x) => <li key={x}>{x}</li>)}</ul></div>
+            <div><h3>Shown</h3><ul>{KEPT.map((x) => <li key={x}>{x}</li>)}</ul></div>
+            <div><h3 className="outline">Never shown</h3><ul>{NEVER.map((x) => <li key={x}>{x}</li>)}</ul></div>
           </div>
-          <p className="fine">Passwords and keys it recognises are blanked out before saving. It can miss unusual ones, so check a recording before you share it. <a href={`${REPO}/blob/main/docs/PRIVACY.md`}>Full privacy notes</a></p>
+          <p className="fine">Passwords and keys it recognises are blanked out. It can miss unusual ones, so check a report before you share it. <a href={`${REPO}/blob/main/docs/PRIVACY.md`}>Full privacy notes</a></p>
         </section>
 
         <section id="download" className="sec last">

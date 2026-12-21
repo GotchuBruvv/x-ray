@@ -13,7 +13,7 @@ writeFileSync(`${T}/xray/data/settings.json`, JSON.stringify({ firstRunDone: tru
 let failed = 0;
 const log = (n, v) => { if (v === false) failed++; console.log(n.padEnd(34), v); };
 const app = await _electron.launch({ executablePath: createRequire(`${R}/desktop/package.json`)("electron"), args: ["."], cwd: `${R}/desktop`, env: { ...process.env, XRAY_USER_DATA: `${T}/xray` } });
-const x = await app.firstWindow(); await x.setViewportSize({ width: 1560, height: 920 }).catch(() => {});
+const x = await app.firstWindow(); await x.evaluate(() => { window.__seen = []; window.xray.onEvents((b) => window.__seen.push(...b)); }); await x.setViewportSize({ width: 1560, height: 920 }).catch(() => {});
 await x.getByRole("tab", { name: "Settings" }).click();
 await x.getByRole("switch", { name: "Browser extension" }).click();
 await x.getByRole("button", { name: "Pair a browser" }).click();
@@ -39,7 +39,7 @@ await page.bringToFront(); const other = await ctx.newPage(); log("new tab claim
 await pop.reload(); await pop.waitForSelector("#watch:not([hidden])"); await pop.waitForTimeout(400);  log("popup says", await pop.textContent("#explain"));
 await pop.click("#stop"); await pop.waitForFunction(() => /^Not/.test(document.querySelector("#title").textContent)); await page.goto("https://nodejs.org/after-stopping"); await page.waitForTimeout(1500);
 await x.waitForTimeout(1500); await x.getByRole("tab", { name: "Network & tools" }).click(); await x.waitForTimeout(600); 
-const caps = await x.evaluate(async () => { const c = (await window.xray.captures())[0]; return (await window.xray.loadCapture(c.id)).filter((e) => e.source === "browser.extension"); });
+const caps = await x.evaluate(() => window.__seen.filter((e) => e.source === "browser.extension"));
 for (const e of caps) console.log("  ", e.kind, "|", e.actor.provider, "|", e.resource.id, "|", e.links?.title ?? "");
 log("link in new tab recorded", caps.some((e) => e.resource.id === "https://sqlite.org/wal.html"));
 const raw = JSON.stringify(caps); log("nothing private recorded", !/SECRETVALUE|alice|TRACKING|mail\.google|login|unwatched|after-stopping/.test(raw));

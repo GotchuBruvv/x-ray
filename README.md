@@ -4,7 +4,7 @@
 
 <p align="center">
   A visual workspace where Claude Code, Codex and Antigravity build your project together.<br/>
-  When one runs out of its limit, the next carries on. X-RAY records everything they touch on one map you can replay.
+  When one runs out of its limit, the next carries on. X-RAY shows everything they touch, live, on one map.
 </p>
 
 <p align="center">
@@ -54,7 +54,7 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 
 **Or let it work on its own.** Switch on **Work on its own** or **Yes mode** (which auto-answers ordinary interactive prompts like folder trust and plan confirmation while still stopping for passwords, sign-ins, codes, CAPTCHAs, `sudo`, or delete prompts). An explicit opt-in **Full permissions** switch is available per build behind a confirmation dialog.
 
-**Visual map or IDE mode, live only or recorded.** A toggle in the workspace bar switches between **Visual map** and **IDE mode** (a VS Code-style project explorer, read-only file preview, and one-click **Open in VS Code**). Choose **Live only** so live events aren't saved for replay, or **Record** to save events for replay. Panels and timelines are draggable and resizable, the sidebar collapses, and Home widgets are configurable.
+**Visual map or IDE mode, always live.** A toggle in the workspace bar switches between **Visual map** and **IDE mode** (a VS Code-style project explorer, read-only file preview, and one-click **Open in VS Code**). The map shows live activity and never saves it. Panels and timelines are draggable and resizable, the sidebar collapses, and Home widgets are configurable.
 
 **Connectors hub, Marketplace, Schedule, and Hutch.**
 - **Hutch by default:** Claude Code and Codex builds use [Hutch](https://github.com/AbuCTF/Hutch) as their default browser engine unless your goal names another tool such as Playwright. It installs automatically into X-RAY's own folder.
@@ -75,7 +75,7 @@ X-RAY is the provider-neutral layer underneath. It joins two kinds of evidence:
 - **What providers report**: Claude Code lifecycle hooks and the Codex `exec --json` event stream.
 - **What the operating system observes**: AI process trees, TCP connections, workspace file changes and resource samples.
 
-It records both locally and draws them on one live graph. Every edge says how it is known. Gaps are shown as gaps. X-RAY never claims to show hidden model reasoning, and it never makes up activity it did not observe.
+It watches both locally and draws them on one live graph. Every edge says how it is known. Gaps are shown as gaps. X-RAY never claims to show hidden model reasoning, and it never makes up activity it did not observe.
 
 ## Features
 
@@ -101,8 +101,8 @@ When two agents write the same file within the overlap window, X-RAY flags it wi
 <tr>
 <td width="50%" valign="middle">
 
-### Flight recorder: replay at 1×–20×
-A persistent event log with deterministic graph reconstruction: `stateAt(t)` equals a fresh reduce of every event up to `t`, and this is tested on 20k events. Scrub, step event by event, and play back at 1, 2, 3, 4, 5, 10 or 20×. **Split view** keeps history in one pane while the other follows live activity.
+### Look back within the live view
+X-RAY doesn't save live activity, but while it is open you can go back to any moment since you opened it. Any moment is rebuilt exactly: `stateAt(t)` equals a fresh reduce of every event up to `t`, and this is tested on 20k events. Scrub, step event by event, and play back at 1, 2, 3, 4, 5, 10 or 20×. **Split view** shows an import, or a recording from an older version, beside the live map.
 
 </td>
 <td width="50%"><img src="docs/screenshots/split-replay.png" alt="Split live and history panes" /></td>
@@ -129,7 +129,7 @@ See what each agent looked up: its searches, the pages that came back, which one
 <td width="50%"><img src="docs/screenshots/real-compare.png" alt="Compare" /></td>
 <td width="50%" valign="middle">
 
-### Compare sessions, timestamps and recordings
+### Compare sessions and timestamps
 Side-by-side metrics from recorded evidence: reads, writes, commands, failures, hosts, changed lines and shared files. You can also diff the graph between two timestamps or two recordings. There is no leaderboard, because different tasks aren't comparable.
 
 </td>
@@ -308,7 +308,7 @@ docs/                 Architecture, privacy, remote, benchmarks, reviews, screen
 - **Metadata only is recorded.** The optional "View diff" button reads one file from an authorized folder when you click it, redacts known secret patterns and stores nothing. Recordings contain no prompts, file contents, model output, reasoning, cookies, auth headers, keystrokes, clipboard or screenshots.
 - **Redaction at ingest** for `sk-…`, `ghp_…`, JWTs, `Bearer …`, `--token=…`, `*_KEY=…` and query strings. `.env`, SSH keys and credential files are always excluded.
 - **Hardened renderer.** Sandboxed renderer with context isolation and a strict CSP; every IPC handler validates its input.
-- **Retention.** Defaults to 7 days or 500 MB, with purge and per-recording delete.
+- **Live activity is never saved.** Only imports are, and recordings made by alpha.11 or older: they are kept for 7 days or 500 MB by default, and you can delete them all in Settings.
 
 More detail: [PRIVACY.md](docs/PRIVACY.md) · [SECURITY.md](SECURITY.md) · [REMOTE.md](docs/REMOTE.md)
 

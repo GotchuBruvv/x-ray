@@ -39,7 +39,7 @@ flowchart LR
 
 [Provider adapters](../packages/engine/src/adapters.ts) map source-specific fields into the [event schema](EVENT_SCHEMA.md). Normalization starts at the source. [Ingestor](../packages/engine/src/ingest.ts) parses and redacts untrusted input, checks provider exclusions and file scope including rename origins, then deduplicates by source_event_id. Its bounded queue flushes to subscribers every 150 ms by default. Gap events can surface loss.
 
-[Event storage](../packages/engine/src/store.ts) writes SQLite batches transactionally and ignores duplicates. The independent [graph reducer](../packages/graph/src/index.ts) supports incremental updates and ordered replay to a cutoff. It derives filtered projections, agent lanes, session statistics and state differences. The engine can export JSON and standalone HTML.
+[Event storage](../packages/engine/src/store.ts) writes SQLite batches transactionally and ignores duplicates. Only imports are stored; the live view never writes to it. The independent [graph reducer](../packages/graph/src/index.ts) supports incremental updates and ordered replay to a cutoff. It derives filtered projections, agent lanes, session statistics and state differences. The engine can export JSON and standalone HTML.
 
 ## Clients
 

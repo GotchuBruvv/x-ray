@@ -183,31 +183,15 @@ export default function App() {
   const projA = useMemo(() => project(paneA.state, filters), [paneA.state, paneA.state.eventCount, filters, primary.version]);
   const projB = useMemo(() => project(paneB.state, filters), [paneB.state, paneB.state.eventCount, filters, secondary?.version]);
 
+  /** Imports, and recordings that older versions made. Live activity is never saved. */
+  const saved = captures.filter((c) => c.event_count > 0), canSplit = split || saved.length > 0;
   const capturing = app?.capture.state && app.capture.state !== "stopped";
-  const [recordToDisk, setRecordToDisk] = useState(false);
   const [buildMode, setBuildMode] = useState<"visual" | "ide">(() => {
     try { return localStorage.getItem("build.mode") === "ide" ? "ide" : "visual"; } catch { return "visual"; }
   });
-  useEffect(() => {
-    if (app?.capture.liveOnly !== undefined) setRecordToDisk(!app.capture.liveOnly);
-  }, [app?.capture.liveOnly]);
   const changeBuildMode = (m: "visual" | "ide") => {
     setBuildMode(m);
     try { localStorage.setItem("build.mode", m); } catch { /* ignore */ }
-  };
-  const changeRecordMode = async (record: boolean) => {
-    setRecordToDisk(record);
-    if (!hasBridge || typeof api.setRecordMode !== "function") return;
-    try {
-      const next = await api.setRecordMode(record);
-      setApp(next);
-      if (record) notify("Live events are saved for replay.", "ok");
-      else { notify("Switched to live-only mode. Live events are not saved for replay.", "info"); setCaptures(await api.captures()); }
-    } catch (e) {
-      setRecordToDisk(app?.capture.liveOnly === undefined ? !record : !app.capture.liveOnly);
-      try { setApp(await api.getState()); } catch { /* ignore */ }
-      notify(String((e as Error).message), "error");
-    }
   };
   const [buildIn, setBuildIn] = useState<string>(), [buildTermId, setBuildTermId] = useState<string | null | undefined>(undefined), fresh = useRef(false);
   const openBuild = (folder?: string, termId?: string) => {
@@ -231,14 +215,12 @@ export default function App() {
   const toggleCapture = async () => {
     try {
       if (capturing) {
-        const hadCapture = !!app?.capture.captureId;
         setApp(await api.stopCapture());
-        if (hadCapture) { notify("Recording saved. You can open it from Home.", "ok"); setCaptures(await api.captures()); }
-        else notify("Live view stopped. Live events were not saved for replay.", "info");
+        notify("Live view stopped.", "info");
       } else {
-        setApp(await api.startCapture({ liveOnly: !recordToDisk }));
+        setApp(await api.startCapture());
         showLive();
-        notify(recordToDisk ? "Recording to disk. Use your AI agents as usual." : "Showing live map only. Live events are not saved for replay.", "ok");
+        notify("Live. Use your AI agents as usual.", "ok");
       }
     } catch (e) { notify(String((e as Error).message), "error"); }
   };
@@ -260,7 +242,7 @@ export default function App() {
       if (e.key === "ArrowRight" && role !== "slider") fp.step(1);
       if (e.key.toLowerCase() === "l" && !e.ctrlKey && !e.metaKey && !e.altKey && frec.kind === "live") fp.setLive(true);
       if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) setFitSignal((x) => x + 1);
-      if ((e.ctrlKey || e.metaKey) && e.key === "\\") setSplit((s) => !s);
+      if ((e.ctrlKey || e.metaKey) && e.key === "\\" && canSplit) setSplit((s) => !s);
       if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[1-9]$/.test(e.key)) {
         const idx = Number(e.key) - 1;
         if (TABS[idx]) setTab(TABS[idx][0]);
@@ -309,16 +291,16 @@ export default function App() {
   const commands: Command[] = useMemo(() => {
     const s = fp.state;
     const cmds: Command[] = [
-      { id: "c-capture", label: capturing ? "Stop recording" : "Start recording", hint: "record", icon: "●", run: toggleCapture },
+      { id: "c-capture", label: capturing ? "Stop live" : "Show live", hint: "live", icon: "●", run: toggleCapture },
       { id: "c-demo", label: "Try the demo", hint: "demo", icon: "◇", run: () => void loadDemo() },
-      { id: "c-split", label: split ? "Close side by side" : "Show two recordings side by side", hint: "Ctrl+\\", icon: "◫", run: () => setSplit(!split) },
+      ...(canSplit ? [{ id: "c-split", label: split ? "Close side by side" : "Show a saved recording side by side", hint: "Ctrl+\\", icon: "◫", run: () => setSplit(!split) }] : []),
       { id: "c-fit", label: "Fit the map to the window", hint: "F", icon: "⤢", run: () => setFitSignal((x) => x + 1) },
       ...TABS.map(([t, l], i) => ({ id: "tab-" + t, label: `Go to ${l}`, hint: i < 9 ? String(i + 1) : "", icon: "→", run: () => setTab(t) })),
-      ...captures.map((c) => ({ id: "cap-" + c.id, label: `Open recording: ${c.label}`, hint: `${c.event_count} events`, icon: "⏺", run: () => void loadCapture(c.id, "a") })),
+      ...captures.map((c) => ({ id: "cap-" + c.id, label: `Open saved recording: ${c.label}`, hint: `${c.event_count} events`, icon: "⏺", run: () => void loadCapture(c.id, "a") })),
     ];
     for (const n of s.nodes.values()) cmds.push({ id: "n-" + n.id, label: n.label, hint: `${n.type}${n.sublabel ? " · " + n.sublabel : ""}`, iconName: nodeIcon(n), icon: "·", run: () => { setTab("graph"); setSel({ kind: "node", id: n.id }); setTimeout(() => zoomTo(n.id), 60); } });
     return cmds;
-  }, [fp.state, fp.state.eventCount, frec.id, captures, split, capturing, recordToDisk]);
+  }, [fp.state, fp.state.eventCount, frec.id, captures, split, canSplit, capturing]);
 
   const agents = [...fp.state.nodes.values()].filter((n) => n.type === "agent" || n.type === "unattributed").sort((a, b) => (a.type === "unattributed" ? 1 : b.type === "unattributed" ? -1 : a.label.localeCompare(b.label)));
   const projects = useMemo(() => new Set(frec.tl.events.map((e) => e.project_id).filter(Boolean) as string[]), [frec.version, frec.id]);
@@ -331,7 +313,7 @@ export default function App() {
 
   const filterButton = <MapFilter agents={agents} projects={[...projects]} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents} hiddenTypes={hiddenTypes} setHiddenTypes={setHiddenTypes} sure={minConf} setSure={setMinConf} project={search} setProject={setSearch} />;
   const row = frec.kind === "capture" ? captures.find((c) => c.id === frec.id) : undefined;
-  const place = frec.isDemo ? "Demo" : frec.kind === "live" ? (capturing ? (recordToDisk ? "Recording" : "Live only") : "Idle") : row ? new Date(row.started_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : frec.label;
+  const place = frec.isDemo ? "Demo" : frec.kind === "live" ? (capturing ? "Live" : "Idle") : row ? new Date(row.started_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : frec.label;
   const closeRecording = () => { setPrimaryId("live"); setSel(null); paneA.setLive(true); setTab(capturing ? "graph" : "home"); };
   const isStacked = winW <= 960;
   const isMobileNav = winW <= 760;
@@ -385,7 +367,7 @@ export default function App() {
         {hasBridge && (
           <button type="button" className={"btn " + (capturing ? "record" : "primary")} onClick={toggleCapture} disabled={!app?.settings.firstRunDone}>
             {capturing && <span className="dot live" />}
-            <span>{capturing ? (recordToDisk ? "Stop recording" : "Stop live") : (recordToDisk ? "Start recording" : "Show live")}</span>
+            <span>{capturing ? "Stop live" : "Show live"}</span>
           </button>
         )}
       </header>
@@ -428,7 +410,7 @@ export default function App() {
           </div>
 
           {shown(HERE).length > 0 && <div className="nav-group" role="group" aria-labelledby="nav-h-recording">
-            {!railCollapsed && <h4 id="nav-h-recording">{frec.kind === "live" ? "Live" : frec.isDemo ? "Demo" : "This recording"}</h4>}
+            {!railCollapsed && <h4 id="nav-h-recording">{frec.kind === "live" ? "Live" : frec.isDemo ? "Demo" : "Saved recording"}</h4>}
             {railCollapsed && <div className="nav-group-sep" aria-hidden="true" />}
             {shown(HERE).map(link)}
           </div>}
@@ -455,19 +437,11 @@ export default function App() {
         <section className="center">
           {tab === "graph" ? (
             <div className="workspace-col">
-              <div className="workspace-bar" role="group" aria-label="Workspace mode and capture">
+              <div className="workspace-bar" role="group" aria-label="Workspace mode">
                 <div className="seg" role="group" aria-label="View mode">
                   <button type="button" aria-pressed={buildMode === "visual"} onClick={() => changeBuildMode("visual")}>Visual map</button>
                   <button type="button" aria-pressed={buildMode === "ide"} onClick={() => changeBuildMode("ide")}>IDE mode</button>
                 </div>
-                {hasBridge && (
-                  <div className="seg" role="group" aria-label="Live or record">
-                    <button type="button" aria-pressed={!recordToDisk} onClick={() => void changeRecordMode(false)}>Live only</button>
-                    <button type="button" aria-pressed={recordToDisk} onClick={() => void changeRecordMode(true)}>Record</button>
-                  </div>
-                )}
-                <span className="spacer" />
-                <span className="muted workspace-note">{recordToDisk ? "Live events are saved for replay." : "Live events are not saved for replay."}</span>
               </div>
               {buildMode === "ide" ? (
                 <IdeView
@@ -479,7 +453,7 @@ export default function App() {
                 />
               ) : (
                 <div className={"panes " + (split ? "split" : "")}>
-              <GraphPane focusOn={focusOn} pane={paneA} timelineHeight={layout.timelineHeight} onResizeTimeline={(timelineHeight) => updateLayout({ timelineHeight })} tools={<>{filterButton}<button className="btn small" aria-pressed={split} onClick={() => setSplit(!split)} title="Ctrl+\">Side by side</button></>} rec={primary} proj={projA} label={primary.kind === "live" ? (paneA.live ? "LIVE" : "LIVE · paused") : primary.isDemo ? "DEMO" : "REPLAY"} focused={focus === "a"} onFocus={() => setFocus("a")}
+              <GraphPane focusOn={focusOn} pane={paneA} timelineHeight={layout.timelineHeight} onResizeTimeline={(timelineHeight) => updateLayout({ timelineHeight })} tools={<>{filterButton}{canSplit && <button className="btn small" aria-pressed={split} onClick={() => setSplit(!split)} title="Ctrl+\">Side by side</button>}</>} rec={primary} proj={projA} label={primary.kind === "live" ? (paneA.live ? "LIVE" : "LIVE · paused") : primary.isDemo ? "DEMO" : "REPLAY"} focused={focus === "a"} onFocus={() => setFocus("a")}
                 sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents}
                 capturing={!!capturing} firstRun={!app?.settings.firstRunDone} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
               {split && (secondary ? (
@@ -488,9 +462,9 @@ export default function App() {
                   capturing={false} firstRun={false} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
               ) : (
                 <div className="pane"><div className="graph-wrap"><div className="empty"><div>
-                  <h3>Side by side</h3><p>Pick a recording to show here, next to the other one.</p>
+                  <h3>Side by side</h3><p>Pick a saved recording to show here, next to the other one.</p>
                   <div style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
-                    {captures.slice(0, 6).map((c) => <button key={c.id} className="btn small" onClick={() => void loadCapture(c.id, "b")}>{new Date(c.started_at).toLocaleTimeString()} · {c.event_count}</button>)}
+                    {saved.slice(0, 6).map((c) => <button key={c.id} className="btn small" onClick={() => void loadCapture(c.id, "b")}>{new Date(c.started_at).toLocaleTimeString()} · {c.event_count}</button>)}
                     <button className="btn small" onClick={async () => {
                       let r = recs.current.get("demo");
                       if (!r) {
@@ -511,7 +485,7 @@ export default function App() {
             </div>
           ) : (
             <div style={{ minHeight: 0, display: "grid" }}>
-              {tab === "home" && <Home app={app} captures={captures} recording={!!capturing && !!app?.capture.captureId} terms={terms} widgets={layout.homeWidgets} order={layout.homeOrder} onOrder={(homeOrder) => updateLayout({ homeOrder })} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onRecord={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={(t) => { setConnTab(t === "guide" ? "guide" : "accounts"); setTab(t === "guide" ? "connectors" : t); }} onBuild={openBuild} />}
+              {tab === "home" && <Home app={app} saved={saved} live={!!capturing} terms={terms} widgets={layout.homeWidgets} order={layout.homeOrder} onOrder={(homeOrder) => updateLayout({ homeOrder })} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onToggleLive={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={(t) => { setConnTab(t === "guide" ? "guide" : "accounts"); setTab(t === "guide" ? "connectors" : t); }} onBuild={openBuild} />}
               {tab === "usage" && <UsagePage say={notify} />}
               {tab === "pc" && <WholePc say={notify} />}
               {tab === "steps" && <Steps key={frec.id} events={eventsUpTo} state={fp.state} version={frec.version} live={fp.live} sel={sel} setSel={setSel} />}
@@ -604,9 +578,9 @@ function GraphPane(p: PaneProps) {
             <Logo size={40} />
             {p.rec.kind === "live" ? (
               p.capturing ? <><h3>Listening…</h3><p>Use Claude Code, Codex or Antigravity in one of your watched folders. What it does will appear here.</p></>
-                : <><h3>Not recording</h3><p>{p.firstRun ? "Choose what X-RAY may watch first." : "Start recording to see your agents here, or look around the demo."}</p>
+                : <><h3>Live view is off</h3><p>{p.firstRun ? "Choose what X-RAY may watch first." : "Turn it on to see your agents here, or look around the demo."}</p>
                   <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-                    {p.hasBridge && !p.firstRun && <button className="btn primary" onClick={p.onCapture}>Start recording</button>}
+                    {p.hasBridge && !p.firstRun && <button className="btn primary" onClick={p.onCapture}>Show live</button>}
                     <button className="btn" onClick={p.onDemo}>Try the demo</button>
                   </div></>
             ) : <><h3>Nothing yet</h3><p>Press play, or move along the timeline below.</p></>}

@@ -915,7 +915,7 @@ export function Monitor({
           title="No events received yet"
           detail={
             online
-              ? "Connected and waiting for your desktop to stream redacted activity. Start capture or load a recording on desktop."
+              ? "Connected and waiting for your desktop to stream redacted activity. Turn on the live view on the desktop."
               : "Reconnect to your desktop to load the latest snapshot and live stream."
           }
         />

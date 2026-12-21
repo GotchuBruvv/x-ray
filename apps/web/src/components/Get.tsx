@@ -6,7 +6,7 @@ const B = ({ t }: { t: string }) => <>{t.split('**').map((x, i) => (i % 2 ? <b k
 
 const WAYS: Way[] = [
   { id: 'windows', name: 'Windows', links: [['Download for Windows', DOWNLOAD_URL]],
-    steps: ['Download X-RAY and open the file.', 'Windows warns you, because the installer isn’t signed yet. Choose **More info**, then **Run anyway**.', 'Choose the folders X-RAY may watch. It lists the AI sessions it finds there.', 'Press **Build**, or press **Start recording** and use your AI apps as usual.'],
+    steps: ['Download X-RAY and open the file.', 'Windows warns you, because the installer isn’t signed yet. Choose **More info**, then **Run anyway**.', 'Choose the folders X-RAY may watch. It lists the AI sessions it finds there.', 'Press **Build**, or press **Show live** and use your AI apps as usual.'],
     note: 'X-RAY tells you at the top when there is a new version, and installs it when you say so.', facts: [['Needs', 'Windows 10 or 11, 64-bit'], ['Size', SIZE], ['SHA-256', SHA256]] },
   { id: 'mac', name: 'Mac', links: [...(MAC_ARM ? [['For Apple silicon', MAC_ARM] as [string, string]] : []), ...(MAC_INTEL ? [['For Intel', MAC_INTEL] as [string, string]] : [])],
     steps: ['Download the version for your Mac. In the Apple menu, **About This Mac** says whether it has an Apple chip or Intel.', 'Open the file and drag X-RAY to **Applications**.', 'Open it once. macOS stops it, because Apple hasn’t checked it. Close that message.', 'Go to **System Settings**, **Privacy & Security**, scroll down and choose **Open Anyway**.'],

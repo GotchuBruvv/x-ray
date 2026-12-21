@@ -102,7 +102,7 @@ export function workerCommand(w: Worker, parts: BuildParts, auto = false, fullPe
 export function brief(p: BuildPlan, parts: BuildParts): string {
   const others = p.workers.length > 0;
   const lines = [
-    "You lead this build. X-RAY is recording it, so the person who asked can watch every step on a map, and can type to you here at any time.",
+    "You lead this build. X-RAY shows it live, so the person who asked can watch every step on a map, and can type to you here at any time.",
     "", "WHAT TO BUILD", p.goal, "",
     ...(p.goals.length ? ["GOALS", "It is finished when all of these are true:", ...p.goals.map((g, i) => `G${i + 1}. ${g}`), ""] : []),
     ...(p.tasks.length && !p.resume ? ["TASKS THE PERSON ALREADY LISTED", ...p.tasks.map((t, i) => `T${i + 1}. ${t}`), ""] : []),

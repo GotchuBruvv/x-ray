@@ -185,7 +185,7 @@ export function Timeline(p: Props) {
         <span className="time" aria-live="off">{fmt(p.playhead)}</span>
         <span className="muted mono" style={{ fontSize: 10.5 }}>{p.end > p.start ? `span ${Math.round((p.end - p.start) / 1000)}s` : ""}</span>
         <div className="spacer" />
-        {p.gaps.length > 0 && <span className="badge limited" title="Periods where capture was interrupted or events were dropped">{p.gaps.length} recorded gap{p.gaps.length > 1 ? "s" : ""}</span>}
+        {p.gaps.length > 0 && <span className="badge limited" title="Periods where capture was interrupted or events were dropped">{p.gaps.length} gap{p.gaps.length > 1 ? "s" : ""}</span>}
         {p.canLive && (
           <button className={"btn small " + (p.live ? "jump-live" : "")} onClick={p.onJumpLive} aria-pressed={p.live}>
             <span className={"dot " + (p.live ? "live" : "")} /> {p.live ? "Live" : "Jump to live"}

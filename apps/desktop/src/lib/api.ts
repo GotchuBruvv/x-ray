@@ -3,7 +3,7 @@ import type { XEvent } from "@xray/schema";
 export interface CollectorStatus { id: string; label: string; state: string; detail: string; capabilities: string[]; limitations: string[]; events: number; lastEventAt: string | null }
 export interface AppState {
   settings: { firstRunDone: boolean; roots: string[]; providers: string[]; retentionDays: number; retentionMB: number; launchAtLogin: boolean; captureOnLaunch: boolean; hookProjects: string[]; remoteEnabled: boolean; browserEnabled: boolean; autoUpdate: boolean; remoteAway: boolean };
-  capture: { state: "stopped" | "running" | "limited" | "error"; captureId: string | null; liveOnly?: boolean };
+  capture: { state: "stopped" | "running" | "limited" | "error" };
   collectors: CollectorStatus[];
   stats: { stored: number; ingest: { accepted: number; rejectedInvalid: number; rejectedScope: number; dropped: number; duplicates: number; lastError: string | null } | null };
   sys: { cpuPct: number; memUsed: number; memTotal: number; at: number };
@@ -55,7 +55,7 @@ interface Bridge {
   buildMoveItem(id: string, from: "goal" | "task", itemId: string): Promise<void>;
   buildModels(agent: string): Promise<{ id: string; name: string }[]>;
   buildPreview(plan: import("@xray/engine").BuildPlan): Promise<string>;
-  /** Opens the lead's own app in a terminal and starts recording. Returns the terminal's id. */
+  /** Opens the lead's own app in a terminal and starts the live view. Returns the terminal's id. */
   buildStart(plan: import("@xray/engine").BuildPlan): Promise<string | null>;
   buildAdd(id: string, kind: "goal" | "task", text: string): Promise<void>;
   buildDrop(id: string, item: string): Promise<void>;
@@ -113,8 +113,7 @@ interface Bridge {
   getState(): Promise<AppState>;
   pickRoot(): Promise<string | null>;
   saveSetup(s: unknown): Promise<AppState>;
-  startCapture(opts?: { liveOnly?: boolean }): Promise<AppState>;
-  setRecordMode(record: boolean): Promise<AppState>;
+  startCapture(): Promise<AppState>;
   projectTree(folder: string, sub?: string): Promise<{ name: string; rel: string; dir: boolean }[]>;
   projectFile(folder: string, rel: string): Promise<{ rel: string; content: string; truncated: boolean; size: number }>;
   openInVsCode(folder: string): Promise<boolean>;

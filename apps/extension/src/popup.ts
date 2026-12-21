@@ -14,7 +14,7 @@ for (const [id, name] of AGENTS) {
 }
 const chosen = () => (document.querySelector<HTMLInputElement>("[name=agent]:checked")?.value ?? "") as Agent;
 
-const LINK = { unpaired: "Not connected", offline: "X-RAY isn't running", idle: "Capture is off", capturing: "Recording" };
+const LINK = { unpaired: "Not connected", offline: "X-RAY isn't running", idle: "Live view is off", capturing: "Live" };
 function show(s: State) {
   $("link").textContent = LINK[s.link];
   $("link").className = s.link === "capturing" ? "on" : "";
@@ -24,8 +24,8 @@ function show(s: State) {
   $("title").textContent = s.scope === "group" ? "Watching this tab group" : s.scope ? "Watching this tab" : "Not watching this tab";
   $("explain").textContent = !s.reportable ? "X-RAY will skip this page."
     : !s.scope ? "Switch it on for tabs your AI uses. It stops when you close the tab or the browser."
-      : s.link === "offline" ? "Open X-RAY to record. Pages opened meanwhile are not saved."
-        : s.link === "idle" ? "Start capture in X-RAY to record. Pages opened meanwhile are not saved."
+      : s.link === "offline" ? "Open X-RAY to see your pages. Pages opened meanwhile are not shown."
+        : s.link === "idle" ? "Press Show live in X-RAY. Pages opened meanwhile are not shown."
           : `${s.sent} page${s.sent === 1 ? "" : "s"} sent since the browser opened. Check the ON badge before browsing privately.`;
   const radio = document.querySelector<HTMLInputElement>(`[name=agent][value="${s.agent}"]`);
   if (radio) radio.checked = true;

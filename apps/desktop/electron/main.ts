@@ -164,11 +164,11 @@ function refreshTray() {
   if (!tray) return;
   tray.setImage(trayIcon());
   const on = service.state !== "stopped";
-  tray.setToolTip(`X-RAY — capture ${on ? "ON (" + service.state + ")" : "off"}`);
+  tray.setToolTip(`X-RAY — live view ${on ? "on" : "off"}`);
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: on ? "● Capture is ON" : "○ Capture is off", enabled: false },
+    { label: on ? "● Live view is on" : "○ Live view is off", enabled: false },
     {
-      label: on ? "Stop capture" : "Start capture",
+      label: on ? "Stop live" : "Show live",
       enabled: service.settings.firstRunDone,
       click: async () => {
         try {
@@ -196,7 +196,7 @@ function snapshotState() {
   const login = app.getLoginItemSettings();
   return {
     settings: service.settings,
-    capture: { state: service.state, captureId: service.captureId, liveOnly: service.liveOnly },
+    capture: { state: service.state },
     collectors: service.collectors(),
     stats: service.stats(),
     sys: service.sys,
@@ -479,16 +479,9 @@ function registerIpc() {
     refreshTray();
     return snapshotState();
   });
-  handle("xray:startCapture", async (opts: unknown) => {
+  handle("xray:startCapture", async () => {
     if (!service.settings.firstRunDone) throw new Error("complete setup first");
-    const liveOnly = (opts as { liveOnly?: unknown } | null)?.liveOnly;
-    await service.start(typeof liveOnly === "boolean" ? { liveOnly } : undefined);
-    refreshTray();
-    return snapshotState();
-  });
-  handle("xray:setRecordMode", (record: unknown) => {
-    if (!isBool(record)) throw new Error("Invalid recording mode");
-    service.setRecordMode(record);
+    await service.start();
     refreshTray();
     return snapshotState();
   });
@@ -575,15 +568,13 @@ function registerIpc() {
   handle("xray:loadCapture", (id: unknown) => { if (!isCaptureId(id)) throw new Error("bad id"); return service.store.eventsForCapture(id); });
   handle("xray:deleteCapture", async (id: unknown) => {
     if (!isCaptureId(id)) throw new Error("bad id");
-    if (service.captureId && id === service.captureId) throw new Error("stop capture before deleting the active recording");
-    const r = await dialog.showMessageBox(win!, { type: "warning", buttons: ["Delete", "Cancel"], defaultId: 1, cancelId: 1, message: "Delete this recorded capture?", detail: "Its events are removed from the local database. This cannot be undone." });
+    const r = await dialog.showMessageBox(win!, { type: "warning", buttons: ["Delete", "Cancel"], defaultId: 1, cancelId: 1, message: "Delete this saved recording?", detail: "Its events are removed from the local database. This cannot be undone." });
     if (r.response !== 0) return false;
     service.store.deleteCapture(id); return true;
   });
   handle("xray:purge", async () => {
-    const r = await dialog.showMessageBox(win!, { type: "warning", buttons: ["Purge everything", "Cancel"], defaultId: 1, cancelId: 1, message: "Purge all recorded X-RAY data?", detail: "All captures and events stored on this computer will be deleted." });
+    const r = await dialog.showMessageBox(win!, { type: "warning", buttons: ["Delete everything", "Cancel"], defaultId: 1, cancelId: 1, message: "Delete everything X-RAY saved?", detail: "All imports, and recordings from older versions, will be deleted from this computer." });
     if (r.response !== 0) return false;
-    if (service.state !== "stopped") { service.stop(); refreshTray(); pushStatus(); }
     service.store.purgeAll(); return true;
   });
   handle("xray:demo", () => generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }));
@@ -603,7 +594,7 @@ function registerIpc() {
   const told = new Set<string>();
   const pointOut = () => { for (const t of terms.list()) { if (!t.asking) told.delete(t.id); else if (!told.has(t.id)) { told.add(t.id); notify(`${t.title} is asking you something in ${basename(t.folder)}.`); } } };
   const termId = (id: unknown) => { if (!isStr(id, 12) || !/^t\d+$/.test(id)) throw new Error("Invalid terminal"); return id; };
-  /** Gives the lead and its workers X-RAY's own recorder for this run only. No file in the project or in the user's settings is changed. */
+  /** Gives the lead and its workers X-RAY's own watcher for this run only. No file in the project or in the user's settings is changed. */
   const safe: Safe = { on: () => safeStorage.isEncryptionAvailable(), lock: (t) => safeStorage.encryptString(t).toString("base64"), open: (t) => safeStorage.decryptString(Buffer.from(t, "base64")) };
   const connectors = new Connectors(service.dataDir, safe);
   // Refresh existing authorizations without opening sign-in prompts or delaying startup.

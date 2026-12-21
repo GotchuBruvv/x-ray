@@ -81,8 +81,6 @@ export class XRayService {
   /** the phone app that this computer hands to phones; unset when it was not built */
   phoneDir?: string;
   correlator = new FileCorrelator();
-  captureId: string | null = null;
-  liveOnly = true;
   state: CaptureState = "stopped";
   private listeners: ((b: XEvent[]) => void)[] = [];
   private gitTimer: ReturnType<typeof setInterval> | null = null;
@@ -229,13 +227,13 @@ export class XRayService {
 
   onBatch(fn: (b: XEvent[]) => void) { this.listeners.push(fn); }
 
+  /** Imports are the only thing X-RAY saves: each one gets its own entry. What is seen live is only ever shown. */
   saveImport(provider: ImportProvider, events: XEvent[]) {
-    const ingest = this.ingest ?? new Ingestor({ roots: [] });
+    const ingest = new Ingestor({ roots: [] });
     const saved: XEvent[] = [];
-    if (!this.ingest) ingest.onBatch(batch => { for (const event of batch) saved.push(event); });
+    ingest.onBatch(batch => { for (const event of batch) saved.push(event); });
     const captured_at = new Date().toISOString();
     let count = 0;
-    ingest.flush();
     for (const event of events) {
       const event_id = newEventId();
       const resource = event.resource.type === "file"
@@ -244,7 +242,7 @@ export class XRayService {
       if (count && count % 1000 === 0) ingest.flush();
     }
     ingest.flush();
-    if (this.ingest || !count) return { count, captureId: this.captureId };
+    if (!count) return { count, captureId: null };
     const captureId = this.store.startCapture("Imported · " + provider, "import");
     try {
       return { count: this.store.append(saved, captureId), captureId };
@@ -257,47 +255,20 @@ export class XRayService {
     if (this.bridge.status.state !== "running") await this.bridge.start();
   }
 
-  setRecordMode(record: boolean) {
-    const nextLiveOnly = !record;
-    if (this.starting) throw new Error("Capture is starting. Try again in a moment.");
-    if (this.state === "stopped") {
-      this.liveOnly = nextLiveOnly;
-      return;
-    }
-    if (this.liveOnly === nextLiveOnly) return;
-    // Flush queued events under the OLD mode and captureId before changing persistence state.
-    this.ingest?.flush();
-    if (record && !this.captureId) {
-      const id = this.store.startCapture(`Capture ${new Date().toLocaleString()}`, "live");
-      this.captureId = id;
-      this.liveOnly = false;
-    } else if (!record && this.captureId) {
-      this.store.endCapture();
-      this.captureId = null;
-      this.liveOnly = true;
-    } else {
-      this.liveOnly = nextLiveOnly;
-    }
-  }
-
-  async start(opts?: { liveOnly?: boolean }): Promise<void> {
+  /** Starts the live view. Nothing it sees is written to disk. */
+  async start(): Promise<void> {
     if (this.state !== "stopped" || this.starting) return;
     this.starting = true;
     try {
-      if (opts?.liveOnly !== undefined) this.liveOnly = opts.liveOnly;
       const roots = this.settings.roots.filter((r) => existsSync(r)).map((r) => resolve(r));
       this.ingest = new Ingestor({ roots, excludeProviders: DEFAULTS.providers.filter((p) => !this.settings.providers.includes(p)) }, { flushMs: 150, maxQueue: 20_000 });
       this.ingest.onBatch((batch) => {
-        if (!this.liveOnly && this.captureId) {
-          try { this.store.append(batch, this.captureId); } catch (err) { console.error("store append failed", err); }
-        }
         if (this.link) {
           this.link.broadcast(batch);
           for (const notice of this.activity.ingest(batch)) this.link.notify(notice);
         }
         for (const l of this.listeners) l(batch);
       });
-      this.captureId = this.liveOnly ? null : this.store.startCapture(`Capture ${new Date().toLocaleString()}`, "live");
       this.ingest.start();
       await this.startBridge();
       this.fs = new FsWatchCollector(roots, (e) => this.ingest?.push(e), this.correlator, (p) => roots.find((r) => isWithinRoot(p, r))?.split(/[\\/]/).pop() ?? null);
@@ -327,12 +298,10 @@ export class XRayService {
     this.fs?.stop();
     this.sampler?.stop();
     if (this.gitTimer) { clearInterval(this.gitTimer); this.gitTimer = null; }
-    this.ingest?.push(makeEvent({ kind: "adapter.status", source: "xray", resource: { type: "none", id: "capture", display: "capture" }, operation: { status: "observed", detail: "capture stopped by user" }, evidence: { classification: "os-observed", confidence: "exact", reason: "user action" } }));
+    this.ingest?.push(makeEvent({ kind: "adapter.status", source: "xray", resource: { type: "none", id: "capture", display: "capture" }, operation: { status: "observed", detail: "live view stopped by user" }, evidence: { classification: "os-observed", confidence: "exact", reason: "user action" } }));
     this.ingest?.flush();
     this.ingest?.stop();
-    if (this.captureId) this.store.endCapture();
     this.activity = new RemoteActivity();
-    this.captureId = null;
     this.ingest = null;
     this.state = "stopped";
   }
@@ -343,7 +312,7 @@ export class XRayService {
     const etw: CollectorStatus = {
       id: "pc", label: "Whole PC", state: on ? "running" : "stopped", events: 0, lastEventAt: null,
       detail: on ? "Live, and never saved." : "Off. Turn it on from the Whole PC page.",
-      capabilities: ["every program and service", "every connection", "with administrator rights: bytes, site names and files"], limitations: ["Not part of recordings", "Site names need administrator rights"],
+      capabilities: ["every program and service", "every connection", "with administrator rights: bytes, site names and files"], limitations: ["Site names need administrator rights"],
     };
     base.push(etw);
     if (this.fs) base.push(this.fs.status);
