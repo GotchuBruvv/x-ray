@@ -34,7 +34,9 @@ export function fileIcon(name: string): string {
   if (/^vite\.config\./.test(n)) return "program/vite";
   if (/\.(test|spec)\.tsx?$/.test(n)) return "program/test-ts";
   if (/\.(test|spec)\.[cm]?jsx?$/.test(n)) return "program/test-js";
-  return `program/${Object.hasOwn(EXT, n.slice(n.lastIndexOf(".") + 1)) ? EXT[n.slice(n.lastIndexOf(".") + 1)] : "file"}`;
+  const dot = n.lastIndexOf(".");
+  const ext = dot > 0 ? n.slice(dot + 1) : "";
+  return `program/${Object.hasOwn(EXT, ext) ? EXT[ext] : "file"}`;
 }
 
 export function programIcon(image: string): string {

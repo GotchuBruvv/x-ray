@@ -101,8 +101,10 @@ function checkpointClone(s: GraphState): GraphState {
   try { return cloneState(s); } finally { s.seen = seen; }
 }
 
+const unsortedCorrelation = new WeakSet<GraphState>();
+
 export function cloneState(s: GraphState): GraphState {
-  return {
+  const out: GraphState = {
     // Mutation chains are immutable, so checkpoints can share their tails.
     mutations: new Map(s.mutations), watchers: new Map(s.watchers), pendingLinks: new Map(s.pendingLinks),
     roots: new Map(s.roots), sessions: new Map(s.sessions), launchEdges: new Set(s.launchEdges),
@@ -116,6 +118,8 @@ export function cloneState(s: GraphState): GraphState {
     seen: new Set(s.seen),
     procOwner: new Map(s.procOwner),
   };
+  if (unsortedCorrelation.has(s)) unsortedCorrelation.add(out);
+  return out;
 }
 
 export const ts = (e: XEvent) => Date.parse(e.occurred_at);
@@ -222,7 +226,7 @@ function resolveLaunches(s: GraphState) {
   const roots = [...s.roots].map(([pid, root]) => {
     const start = root.source === "fallback.process" && root.actor.process_key?.match(/:\d+:(\d+)$/);
     return { pid, root, at: start ? Number(start[1]) : ts(root) };
-  }).sort((a, b) => a.at - b.at);
+  }).sort((a, b) => a.at - b.at || (a.pid < b.pid ? -1 : a.pid > b.pid ? 1 : 0));
   const used = new Set<string>();
   let first = 0;
   for (const [id, session] of [...s.sessions].sort((a, b) => compareEvents(a[1], b[1]))) {
@@ -269,7 +273,11 @@ function recordLaunch(s: GraphState, id: string, e: XEvent) {
     if (a.agent_id ? a.agent_id !== (a.process_key ?? e.resource.id) : e.links?.parent_process_key) return;
     s.roots.set(id, e);
   }
-  if (s.sessions.size && s.roots.size) resolveLaunches(s);
+  if (s.sessions.size && s.roots.size) {
+    const prevLastEdge = s.lastEdge;
+    resolveLaunches(s);
+    s.lastEdge = prevLastEdge;
+  }
 }
 
 function applyWatcherLink(s: GraphState, id: string) {
@@ -303,11 +311,22 @@ function applyWatcherLink(s: GraphState, id: string) {
 /** Links are emitted within 3 s of the watcher event; anything older than this window can never be linked.
  *  Eviction is by event time (s.lastAt), so replay stays deterministic, and keeps checkpoints small. */
 export const CORRELATION_RETENTION_MS = 30_000;
+function putCorrelation(s: GraphState, map: Map<string, XEvent>, id: string, e: XEvent, partner: Map<string, XEvent>) {
+  const t = ts(e);
+  if (t < s.lastAt - CORRELATION_RETENTION_MS && !partner.has(id)) return;
+  if (t < s.lastAt) unsortedCorrelation.add(s);
+  map.delete(id); // refresh insertion order if overwriting an existing key
+  map.set(id, e);
+}
 function evictStaleCorrelation(s: GraphState) {
   const cutoff = s.lastAt - CORRELATION_RETENTION_MS;
+  const scanAll = unsortedCorrelation.has(s);
   for (const map of [s.watchers, s.pendingLinks]) {
     for (const [id, ev] of map) {
-      if (ts(ev) >= cutoff) break; // insertion order follows replay order
+      if (ts(ev) >= cutoff) {
+        if (scanAll) continue;
+        break; // insertion order follows replay order
+      }
       map.delete(id);
     }
   }
@@ -336,7 +355,7 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
     const id = e.links?.path_from;
     if (id && e.actor.provider && e.actor.provider !== "unknown" &&
         e.evidence.classification === "inferred" && e.evidence.confidence === "probable") {
-      s.pendingLinks.set(id, e);
+      putCorrelation(s, s.pendingLinks, id, e, s.watchers);
       applyWatcherLink(s, id);
     }
     return true;
@@ -383,7 +402,7 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
         if (k === "file.delete") f.status = "ended";
         recordMutation(s, id, actor.id, verb, e);
         if (actor.type === "unattributed" && e.source === "fallback.fs" && e.evidence.classification === "os-observed") {
-          s.watchers.set(e.event_id, e);
+          putCorrelation(s, s.watchers, e.event_id, e, s.pendingLinks);
           applyWatcherLink(s, e.event_id);
         }
       } else {

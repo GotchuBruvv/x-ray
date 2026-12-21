@@ -36,6 +36,7 @@
   color-scheme: light;
 }
 :root[data-contrast="high"] { --line: rgba(255,255,255,.28); --line-2: rgba(255,255,255,.45); --muted: #c9cdd8; --text-2: #f2f3f7; }
+:root[data-theme="light"][data-contrast="high"] { --line: rgba(10,14,30,.28); --line-2: rgba(10,14,30,.45); --muted: #3a4050; --text-2: #11141b; }
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }

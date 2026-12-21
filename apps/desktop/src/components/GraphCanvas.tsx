@@ -90,6 +90,14 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
     const draw = () => {
       raf = requestAnimationFrame(draw);
       const { projection: p, pulses: ps, selected: sel, conflictFiles: cf, reducedMotion: rm, now: tNow } = propsRef.current;
+      const light = document.documentElement.dataset.theme === "light";
+      const labelPrimary = light ? "#11141B" : "#E8EAF0";
+      const labelNode = light ? "#11141B" : "#D5D9E3";
+      const labelSub = light ? "#3A4050" : "#8A90A2";
+      const labelFaint = light ? "#646B7D" : "#5B6173";
+      const selStroke = light ? "#11141B" : "#FFFFFF";
+      const dotStroke = light ? "#F6F7F9" : "#07080B";
+      const labelErr = light ? "#C42343" : "#FF8DA1";
       const dpr = window.devicePixelRatio || 1;
       const { width, height } = c.getBoundingClientRect();
       if (c.width !== Math.round(width * dpr) || c.height !== Math.round(height * dpr)) { c.width = Math.round(width * dpr); c.height = Math.round(height * dpr); }
@@ -213,10 +221,10 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
             ctx.fillText("?", a.x - ctx.measureText("?").width / 2, a.y + 5);
           }
           ctx.font = "600 12.5px Inter, Segoe UI, sans-serif";
-          ctx.fillStyle = withAlpha("#E8EAF0", alpha);
+          ctx.fillStyle = withAlpha(labelPrimary, alpha);
           ctx.fillText(n.label, a.x - n.r - 8 - ctx.measureText(n.label).width, a.y - 2);
           ctx.font = "500 10.5px JetBrains Mono, Consolas, monospace";
-          ctx.fillStyle = withAlpha("#8A90A2", alpha);
+          ctx.fillStyle = withAlpha(labelSub, alpha);
           const sub = n.sublabel ?? (n.model ? n.model : "model unknown");
           ctx.fillText(sub, a.x - n.r - 8 - ctx.measureText(sub).width, a.y + 12);
         } else {
@@ -225,36 +233,36 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
             ctx.fillStyle = withAlpha(col, 0.18 * recent * alpha); ctx.fill();
           }
           const icon = iconBitmap(nodeIcon(n));
+          const s = icon ? ICON_HALF : n.r;
           if (icon) {
-            const s = ICON_HALF;
             // opaque tile hides edges behind the icon; outlined for failures and selection
             ctx.beginPath(); ctx.roundRect(a.x - s - 2, a.y - s - 2, s * 2 + 4, s * 2 + 4, 5);
             ctx.fillStyle = withAlpha("#0D0F14", alpha); ctx.fill();
-            if (n.id === sel || n.status === "error") { ctx.lineWidth = n.id === sel ? 2 : 1.4; ctx.strokeStyle = withAlpha(n.id === sel ? "#FFFFFF" : col, alpha); ctx.stroke(); }
+            if (n.id === sel || n.status === "error") { ctx.lineWidth = n.id === sel ? 2 : 1.4; ctx.strokeStyle = withAlpha(n.id === sel ? selStroke : col, alpha); ctx.stroke(); }
             ctx.globalAlpha = alpha; ctx.drawImage(icon, a.x - s, a.y - s, s * 2, s * 2); ctx.globalAlpha = 1;
-            if (n.type === "file" && Number(n.meta.writes ?? 0) > 0) {
-              ctx.beginPath(); ctx.arc(a.x + s, a.y + s, 3.2, 0, Math.PI * 2);
-              ctx.fillStyle = withAlpha("#F5A35C", alpha); ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = withAlpha("#07080B", alpha); ctx.stroke();
-            }
           } else {
             drawShape(ctx, n, a.x, a.y, n.r);
             ctx.fillStyle = withAlpha("#0D0F14", alpha); ctx.fill();
-            ctx.lineWidth = n.id === sel ? 2.2 : 1.3; ctx.strokeStyle = withAlpha(n.id === sel ? "#FFFFFF" : col, alpha); ctx.stroke();
+            ctx.lineWidth = n.id === sel ? 2.2 : 1.3; ctx.strokeStyle = withAlpha(n.id === sel ? selStroke : col, alpha); ctx.stroke();
+          }
+          if (n.type === "file" && Number(n.meta.writes ?? 0) > 0) {
+            ctx.beginPath(); ctx.arc(a.x + s, a.y + s, 3.2, 0, Math.PI * 2);
+            ctx.fillStyle = withAlpha("#F5A35C", alpha); ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = withAlpha(dotStroke, alpha); ctx.stroke();
           }
           if (cf.has(n.id)) {
-            ctx.beginPath(); ctx.arc(a.x, a.y, ICON_HALF + 6, 0, Math.PI * 2);
+            ctx.beginPath(); ctx.arc(a.x, a.y, s + 6, 0, Math.PI * 2);
             ctx.setLineDash([3, 3]); ctx.strokeStyle = withAlpha("#FFC857", alpha); ctx.lineWidth = 1.4; ctx.stroke(); ctx.setLineDash([]);
-            ctx.fillStyle = withAlpha("#FFC857", alpha); ctx.font = "700 10px Inter, sans-serif"; ctx.fillText("⚠", a.x + ICON_HALF + 2, a.y - ICON_HALF - 1);
+            ctx.fillStyle = withAlpha("#FFC857", alpha); ctx.font = "700 10px Inter, sans-serif"; ctx.fillText("⚠", a.x + s + 2, a.y - s - 1);
           }
           if (k > 0.42 || neighbors.has(n.id)) {
             ctx.font = `${n.type === "directory" ? 600 : 500} 11.5px Inter, Segoe UI, sans-serif`;
-            ctx.fillStyle = withAlpha(n.status === "error" ? "#FF8DA1" : "#D5D9E3", alpha * (n.type === "file" ? 0.92 : 1));
+            ctx.fillStyle = withAlpha(n.status === "error" ? labelErr : labelNode, alpha * (n.type === "file" ? 0.92 : 1));
             const lab = n.type === "directory" ? `${n.label}  ${n.children}` : n.label;
-            ctx.fillText(lab.length > 34 ? lab.slice(0, 32) + "…" : lab, a.x + ICON_HALF + 9, a.y + 4);
+            ctx.fillText(lab.length > 34 ? lab.slice(0, 32) + "…" : lab, a.x + s + 9, a.y + 4);
             if (n.sublabel && k > 0.9 && n.type !== "directory") {
               ctx.font = "500 9.5px JetBrains Mono, Consolas, monospace";
-              ctx.fillStyle = withAlpha("#5B6173", alpha);
-              ctx.fillText(n.sublabel.length > 40 ? "…" + n.sublabel.slice(-38) : n.sublabel, a.x + ICON_HALF + 9, a.y + 15);
+              ctx.fillStyle = withAlpha(labelFaint, alpha);
+              ctx.fillText(n.sublabel.length > 40 ? "…" + n.sublabel.slice(-38) : n.sublabel, a.x + s + 9, a.y + 15);
             }
           }
         }
@@ -277,7 +285,8 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
       if (!a) continue;
       const d = Math.hypot(a.x - wx, a.y - wy);
       const shapeScale = n.type === "tool" ? 1.3 : n.type === "host" || n.type === "web" || n.type === "repo" ? 1.2 : n.type === "process" ? 1.1 : 1;
-      const rr = n.r * shapeScale + 6 / k;
+      const drawn = nodeIcon(n) ? iconHalf(k) + 2 : n.r * shapeScale;
+      const rr = Math.max(n.r * shapeScale, drawn) + 6 / k;
       if (d < rr && (!best || d < best.d)) best = { id: n.id, d };
     }
     if (best) return { id: best.id, kind: "node" };

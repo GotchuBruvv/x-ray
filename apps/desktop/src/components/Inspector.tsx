@@ -179,7 +179,7 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
           {n.type === "file" && rec && (rec.isDemo
             ? <button className="btn small diff-open" disabled title="Demo data has no working tree">View diff…</button>
             : !n.id.startsWith("file:import:") && evs.some(e => e.evidence.classification !== "fixture" && !e.source_event_id?.startsWith("import:")) &&
-              <DiffButton key={rec.id + n.id} path={n.id.slice(5)} />)}
+              <DiffButton key={`${rec.id}:${n.id}`} path={n.id.slice(5)} />)}
         </div>
         {conflicts.length > 0 && (
           <div className="insp-sec"><div className="callout warn"><b>Overlapping writes.</b> {conflicts.map((c) => c.agents.map((a) => state.nodes.get(a)?.label ?? a).join(" and ")).join("; ")} wrote this file within {conflicts[0].windowMs / 60000} minutes of each other. This is a time overlap with uncertain ownership — not a confirmed merge conflict.</div></div>

@@ -227,12 +227,16 @@ function diffTarget(input: unknown) {
   if (!isStr(input) || !isAbsolute(input) || !eligiblePath(input)) return;
   const candidate = resolve(input);
   for (const configured of service.settings.roots) {
-    if (!isSubPath(candidate, configured)) continue;
-    const root = authorizedRoot(configured);
-    const path = realpathSync.native(candidate);
-    if (!isSubPath(path, root)) continue;
-    checkFile(path);
-    return { root, path };
+    try {
+      const root = authorizedRoot(configured);
+      if (!isSubPath(candidate, configured) && !isSubPath(candidate, root)) continue;
+      const path = realpathSync.native(candidate);
+      if (!isSubPath(path, root)) continue;
+      checkFile(path);
+      return { root, path };
+    } catch {
+      continue;
+    }
   }
 }
 
