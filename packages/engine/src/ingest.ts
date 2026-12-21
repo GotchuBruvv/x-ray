@@ -1,5 +1,6 @@
 import { parseEvent, isSensitivePath, type XEvent } from "@xray/schema";
-import { resolve, sep } from "node:path";
+import { realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 export interface IngestStats {
   accepted: number;
@@ -14,17 +15,38 @@ export interface IngestStats {
 export interface ScopeConfig {
   roots: string[]; // authorized workspace roots (absolute)
   excludeProviders?: string[];
+  /** Only set true in tests/demos; untrusted events cannot opt out of scope by setting source: "fixture". */
+  allowFixture?: boolean;
 }
 
-/** Canonicalize and check a path is inside one of the authorized roots. Rejects traversal. */
+/** Resolve symlinks/junctions using the deepest existing ancestor so deleted or new paths are also checked. */
+function canonicalPath(p: string): string {
+  const abs = resolve(p);
+  const missing: string[] = [];
+  let cur = abs;
+  while (true) {
+    try {
+      const real = realpathSync.native ? realpathSync.native(cur) : realpathSync(cur);
+      return missing.length ? join(real, ...missing.reverse()) : real;
+    } catch {
+      const parent = dirname(cur);
+      if (parent === cur) return abs;
+      missing.push(basename(cur));
+      cur = parent;
+    }
+  }
+}
+
+/** Canonicalize and check a path is inside one of the authorized roots. Rejects relative paths, traversal, and symlink escapes. */
 export function inScope(path: string, roots: string[]): boolean {
   if (!path || !roots.length) return false;
+  if (!isAbsolute(path)) return false;
   if (/(^|[\\/])\.\.([\\/]|$)/.test(path)) return false;
-  const abs = resolve(path);
   const norm = (p: string) => (process.platform === "win32" ? p.toLowerCase() : p);
-  const a = norm(abs);
+  const a = norm(canonicalPath(path));
   return roots.some((r) => {
-    const root = norm(resolve(r));
+    if (!isAbsolute(r)) return false;
+    const root = norm(canonicalPath(r));
     return a === root || a.startsWith(root.endsWith(sep) ? root : root + sep);
   });
 }
@@ -78,10 +100,18 @@ export class Ingestor {
   private allowed(e: XEvent): boolean {
     if (e.actor.provider && this.scope.excludeProviders?.includes(e.actor.provider)) return false;
     if (e.resource.type === "file" || e.resource.type === "directory") {
-      if (e.source === "fixture") return true;
+      if (this.scope.allowFixture && e.source === "fixture" && e.evidence.classification === "fixture") return true;
+      if (e.resource.id.startsWith("sensitive:")) return false;
       const p = e.resource.id.replace(/^[a-z-]+:(?=[A-Za-z]:|\/)/, "");
       if (isSensitivePath(p)) return false;
       if (!inScope(p, this.scope.roots)) return false;
+    }
+    if (e.links?.path_from) {
+      if (this.scope.allowFixture && e.source === "fixture" && e.evidence.classification === "fixture") return true;
+      if (e.links.path_from.startsWith("sensitive:")) return false;
+      const from = e.links.path_from.replace(/^[a-z-]+:(?=[A-Za-z]:|\/)/, "");
+      if (isSensitivePath(from)) return false;
+      if (!inScope(from, this.scope.roots)) return false;
     }
     return true;
   }
