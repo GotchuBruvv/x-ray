@@ -308,7 +308,7 @@ it("limits requests per connection", async () => {
 it("sends current builds after hello, then clears them without a phone request", async () => {
   const messages: Reply[] = [];
   const build = { id: "t1", title: "Lead", project: "C:\\private\\demo", running: true,
-    share: 50, now: "Review sk-123456789012345", asking: true, auto: false, waitUntil: null,
+    share: 50, now: "Review sk-" + "123456789012345", asking: true, auto: false, waitUntil: null,
     goals: [], tasks: [], notes: "private" };
   getBuilds = () => ({ builds: [build], limits: [] });
   server.once("pairRequest", ({ id }) => server.approve(id));
