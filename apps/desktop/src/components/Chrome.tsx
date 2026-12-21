@@ -1,5 +1,7 @@
 import type { EarlierSession } from "@xray/engine";
 import { BrowserCard } from "./BrowserCard";
+import { HutchSetupStep, ProfilesSetupStep } from "./hub/HubSetupSteps";
+import { getHub, plainErr } from "../lib/hub";
 import { useModalFocus } from "../lib/useModalFocus";
 import { Icon, ProviderIcon } from "./Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -24,6 +26,7 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
   const [provs, setProvs] = useState<string[]>(app.settings.providers);
   const [days, setDays] = useState(app.settings.retentionDays);
   const [onLaunch, setOnLaunch] = useState(false);
+  const [useHutch, setUseHutch] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   return (
@@ -76,12 +79,39 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
             </label>
           </div>
         </div>
+        <div className="step">
+          <div className="n">5</div>
+          <HutchSetupStep on={useHutch} onChange={setUseHutch} />
+        </div>
+        <div className="step">
+          <div className="n">6</div>
+          <ProfilesSetupStep />
+        </div>
+        <div className="step">
+          <div className="n">7</div>
+          <div>
+            <b>More tools</b>
+            <div className="muted">Add MCP servers, AI providers, and directory apps in Connectors, and automate builds in Schedule.</div>
+          </div>
+        </div>
         {err && <div className="callout err" style={{ marginTop: 12 }}>{err}</div>}
         <div style={{ display: "flex", gap: 8, marginTop: 18, alignItems: "center" }}>
           <button className="btn primary" disabled={busy || !roots.length} onClick={async () => {
             setBusy(true); setErr("");
-            try { await api.saveSetup({ roots, providers: provs, retentionDays: days, captureOnLaunch: onLaunch }); onDone(); }
-            catch (e) { setErr(String((e as Error).message ?? e)); }
+            try {
+              await api.saveSetup({ roots, providers: provs, retentionDays: days, captureOnLaunch: onLaunch });
+              const hub = getHub();
+              if (hub) {
+                const st = await hub.hutchUse(useHutch);
+                if (useHutch && st.state === "missing") {
+                  void hub.hutchInstall().catch((e) => {
+                    setErr(`Hutch could not start installing: ${plainErr(e)}`);
+                  });
+                }
+              }
+              onDone();
+            }
+            catch (e) { setErr(plainErr(e)); }
             finally { setBusy(false); }
           }}>Save & continue</button>
           <button className="btn ghost" onClick={onDemo}>Try the demo first</button>

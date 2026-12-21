@@ -14,6 +14,7 @@ import { Steps } from "./components/Steps";
 import { MAC } from "./lib/os";
 import { PhonePage } from "./components/PhonePage";
 import { ConnectorsPage } from "./components/ConnectorsPage";
+import { SchedulePage } from "./components/SchedulePage";
 import { Tour } from "./components/Tour";
 import type { Page } from "./lib/news";
 import { Home } from "./components/Home";
@@ -23,10 +24,10 @@ import { Logo, Setup, CommandPalette, type Command } from "./components/Chrome";
 import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { api, hasBridge, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
-type Tab = "home" | "graph" | "steps" | "usage" | "pc" | "files" | "network" | "compare" | "connectors" | "phone" | "integrations" | "hardware" | "settings";
+type Tab = "home" | "schedule" | "graph" | "steps" | "usage" | "pc" | "files" | "network" | "compare" | "connectors" | "phone" | "integrations" | "hardware" | "settings";
 /** Home, then what is in the open recording, then X-RAY itself. The number keys follow this order. */
 const HERE: [Tab, string][] = [["graph", "Map"], ["steps", "Steps"], ["files", "Files"], ["network", "Web & programs"], ["compare", "Compare"]];
-const OWN: [Tab, string][] = [["usage", "Usage"], ["pc", "Whole PC"], ["phone", "Phone"], ["connectors", "Connectors"], ["integrations", "AI apps"], ["hardware", "AI computer use"], ["settings", "Settings"]];
+const OWN: [Tab, string][] = [["usage", "Usage"], ["pc", "Whole PC"], ["phone", "Phone"], ["connectors", "Connectors"], ["schedule", "Schedule"], ["integrations", "AI apps"], ["hardware", "AI computer use"], ["settings", "Settings"]];
 /** pages with the details panel beside them */
 const PANEL = new Set<Tab>(["graph", "steps", "files", "network"]);
 const TABS: [Tab, string][] = [["home", "Home"], ...HERE, ...OWN];
@@ -319,6 +320,7 @@ export default function App() {
               {tab === "compare" && <CompareView state={fp.state} rec={frec} recordings={[...recs.current.values()]} />}
               {tab === "phone" && <PhonePage app={app} />}
               {tab === "connectors" && <ConnectorsPage say={notify} onTerminal={openBuild} />}
+              {tab === "schedule" && <SchedulePage app={app} say={notify} />}
               {tab === "integrations" && <IntegrationsView app={app} refresh={refresh} />}
               {tab === "hardware" && <HardwareView app={app} events={eventsUpTo} state={fp.state} />}
               {tab === "settings" && <SettingsView app={app} refresh={refresh} events={eventsUpTo} isDemo={frec.isDemo} onTheme={onTheme} />}

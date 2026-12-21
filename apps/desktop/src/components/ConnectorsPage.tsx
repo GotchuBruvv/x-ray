@@ -2,6 +2,19 @@ import { useEffect, useState } from "react";
 import type { Service } from "@xray/engine";
 import { api, type Connectors } from "../lib/api";
 import { SERVICE_ICON } from "../lib/serviceIcons";
+import { McpTab } from "./hub/McpTab";
+import { ProvidersTab } from "./hub/ProvidersTab";
+import { ProfilesTab } from "./hub/ProfilesTab";
+import { MarketTab } from "./hub/MarketTab";
+
+type ConnTab = "accounts" | "mcp" | "providers" | "profiles" | "marketplace";
+const CONN_TABS: [ConnTab, string][] = [
+  ["accounts", "Accounts"],
+  ["mcp", "MCP servers"],
+  ["providers", "AI providers"],
+  ["profiles", "Browser profiles"],
+  ["marketplace", "Marketplace"],
+];
 
 const SERVICES: { id: Service; name: string; tokens: string; hint: string }[] = [
   { id: "github", name: "GitHub", tokens: "https://github.com/settings/tokens", hint: "X-RAY knows its projects by their Git address." },
@@ -14,19 +27,77 @@ const plain = (e: unknown) => String((e as Error).message ?? e).replace(/^Error 
 const Mark = ({ s, size = 20 }: { s: Service; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={SERVICE_ICON[s]} /></svg>;
 const last = (p: string) => p.split(/[\\/]/).filter(Boolean).at(-1);
 
-/** Every account in one place, and which project uses which. */
+/** Connectors hub: Accounts, MCP servers, AI providers, Browser profiles, and Marketplace. */
 export function ConnectorsPage({ say, onTerminal }: { say: (m: string) => void; onTerminal: () => void }) {
+  const [tab, setTab] = useState<ConnTab>("accounts");
+
+  const onTabKey = (e: React.KeyboardEvent, idx: number) => {
+    let next = -1;
+    if (e.key === "ArrowRight") next = (idx + 1) % CONN_TABS.length;
+    else if (e.key === "ArrowLeft") next = (idx - 1 + CONN_TABS.length) % CONN_TABS.length;
+    if (next < 0) return;
+    e.preventDefault();
+    const id = CONN_TABS[next][0];
+    setTab(id);
+    window.setTimeout(() => document.getElementById(`conn-tab-${id}`)?.focus(), 0);
+  };
+
+  return (
+    <div className="view connectors">
+      <div className="pc-head"><h2>Connectors</h2></div>
+      <div className="hub-tabs" role="tablist" aria-label="Connector sections">
+        {CONN_TABS.map(([id, label], idx) => (
+          <button
+            key={id}
+            type="button"
+            className="tab"
+            role="tab"
+            id={`conn-tab-${id}`}
+            tabIndex={tab === id ? 0 : -1}
+            aria-selected={tab === id}
+            aria-controls={`conn-panel-${id}`}
+            onClick={() => setTab(id)}
+            onKeyDown={(e) => onTabKey(e, idx)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div id="conn-panel-accounts" role="tabpanel" aria-labelledby="conn-tab-accounts" hidden={tab !== "accounts"} className="hub-tabpanel">
+        {tab === "accounts" && <AccountsTab say={say} onTerminal={onTerminal} />}
+      </div>
+      <div id="conn-panel-mcp" role="tabpanel" aria-labelledby="conn-tab-mcp" hidden={tab !== "mcp"} className="hub-tabpanel">
+        {tab === "mcp" && <McpTab say={say} />}
+      </div>
+      <div id="conn-panel-providers" role="tabpanel" aria-labelledby="conn-tab-providers" hidden={tab !== "providers"} className="hub-tabpanel">
+        {tab === "providers" && <ProvidersTab say={say} />}
+      </div>
+      <div id="conn-panel-profiles" role="tabpanel" aria-labelledby="conn-tab-profiles" hidden={tab !== "profiles"} className="hub-tabpanel">
+        {tab === "profiles" && <ProfilesTab say={say} />}
+      </div>
+      <div id="conn-panel-marketplace" role="tabpanel" aria-labelledby="conn-tab-marketplace" hidden={tab !== "marketplace"} className="hub-tabpanel">
+        {tab === "marketplace" && <MarketTab say={say} />}
+      </div>
+    </div>
+  );
+}
+
+/** Every account in one place, and which project uses which. */
+function AccountsTab({ say, onTerminal }: { say: (m: string) => void; onTerminal: () => void }) {
   const [v, setV] = useState<Connectors | null>(null), [busy, setBusy] = useState(false), [adding, setAdding] = useState<Service | null>(null);
   const load = (again = false) => { setBusy(true); void api.connectors(again).then(setV).catch((e) => say(plain(e))).finally(() => setBusy(false)); };
   useEffect(() => { load(); const back = () => load(true); window.addEventListener("focus", back); return () => window.removeEventListener("focus", back); }, []);
   const pick = async (folder: string, service: Service, id: string) => { await api.connectorPick({ folder, service, id: id || null }).catch((e) => say(plain(e))); load(); };
   const open = async (work: Promise<string | null>) => { try { if (await work) onTerminal(); } catch (e) { say(plain(e)); } };
-  if (!v) return <div className="view"><h2>Connectors</h2><p className="muted">Asking your accounts…</p></div>;
+  if (!v) return <p className="muted">Asking your accounts...</p>;
   const people = (s: Service) => v.profiles.filter((p) => p.service === s), who = (p: Connectors["profiles"][number]) => p.who || p.name;
   return (
-    <div className="view connectors">
-      <div className="pc-head"><h2>Connectors</h2><span className="spacer" /><button className="btn small" disabled={busy} onClick={() => load(true)}>{busy ? "Checking…" : "Check again"}</button></div>
-      <p className="lede">Your accounts, and which project uses which. X-RAY reads the project's own files to choose, and never changes who is signed in on this computer.</p>
+    <div>
+      <div className="hub-bar">
+        <p className="muted">Your accounts, and which project uses which. X-RAY reads the project's own files to choose, and never changes who is signed in on this computer.</p>
+        <button className="btn small" disabled={busy} onClick={() => load(true)}>{busy ? "Checking..." : "Check again"}</button>
+      </div>
 
       <h3>Projects</h3>
       {!v.projects.length && <p className="muted">Add a folder in Settings to see its accounts here.</p>}

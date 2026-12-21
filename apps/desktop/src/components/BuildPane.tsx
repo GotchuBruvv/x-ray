@@ -9,12 +9,22 @@ import { LimitBars } from "./LimitBars";
 
 const AGENTS: [Builder, string][] = [["claude-code", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]];
 const KEY = "build.plan";
+const BROWSER_KEY = "build.browser.v1";
 const FRESH: BuildPlan = {
-  folder: "", goal: "", goals: [], tasks: [], resume: false, autoSwitch: true, planFirst: true, auto: false, outside: false, browser: false, sessions: [], lead: { agent: "claude-code", model: "", effort: "" },
+  folder: "", goal: "", goals: [], tasks: [], resume: false, autoSwitch: true, planFirst: true, auto: false, outside: false, browser: true, sessions: [], lead: { agent: "claude-code", model: "", effort: "" },
   workers: [{ agent: "codex", model: "", job: "any" }, { agent: "antigravity", model: "", job: "check" }], atOnce: 2, crossCheck: true, branch: true, freedom: "ask",
 };
+function savedBrowserPref(): boolean {
+  try {
+    const v = localStorage.getItem(BROWSER_KEY);
+    if (v === "0") return false;
+    if (v === "1") return true;
+  } catch { /* ignore */ }
+  // Default Hutch on regardless of legacy saved plans that persisted the old default false.
+  return true;
+}
 function remembered(): BuildPlan {
-  try { const p = JSON.parse(localStorage.getItem(KEY) ?? "null"); return p && p.lead && Array.isArray(p.workers) ? { ...FRESH, ...p, goal: "", goals: [], tasks: [], sessions: [], resume: false, auto: false, outside: false } : FRESH; } catch { return FRESH; }
+  try { const p = JSON.parse(localStorage.getItem(KEY) ?? "null"); return p && p.lead && Array.isArray(p.workers) ? { ...FRESH, ...p, browser: savedBrowserPref(), goal: "", goals: [], tasks: [], sessions: [], resume: false, auto: false, outside: false } : { ...FRESH, browser: savedBrowserPref() }; } catch { return { ...FRESH, browser: savedBrowserPref() }; }
 }
 
 type Models = Record<string, { id: string; name: string }[]>;
@@ -55,8 +65,6 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
   useEffect(() => { let on = true; setEarlier([]); if (folder) void api.sessions(folder).then((l) => { if (on) setEarlier(l); }).catch(() => {}); return () => { on = false; }; }, [folder]);
   /** Another project: nothing that belongs to the old one comes along. */
   const move = (to: string) => { if (to !== folder) change({ folder: to, sessions: [], ...(p.resume ? { resume: false, goal: "", goals: [], tasks: [] } : {}) }); };
-  const [web, setWeb] = useState(false);
-  useEffect(() => { void api.connectors().then((c) => setWeb(c.browser)).catch(() => {}); }, []);
   const goal = p.goal.trim() || (p.sessions.length ? CARRY_ON : "");
   const left = last ? [...last.progress.goals, ...last.progress.tasks].filter((x) => x.state !== "done").length : 0;
   const change = (x: Partial<BuildPlan>) => { setP({ ...p, ...x }); setPreview(""); };
@@ -83,7 +91,7 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
     <div className="build-form">
       <h2>Build</h2>
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={p.auto} aria-label="Work on its own" onClick={() => change({ auto: !p.auto, ...(!p.auto ? { autoSwitch: true } : {}) })}><i /></button><div><b>Work on its own</b><p className="muted">It makes every decision itself and goes on until the goal is reached, without asking you. It starts again when it stops early.</p></div></div>
-      {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { const { lead, workers } = p; setP({ ...last!.plan, lead, workers, folder }); }}>Continue it</button></div></div>}
+      {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { const { lead, workers, browser } = p; setP({ ...last!.plan, lead, workers, browser, folder }); }}>Continue it</button></div></div>}
       {p.resume && <div className="callout"><b>Continuing the last build.</b> It keeps the goals and tasks that are already there. Choose who carries on below.<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => setP({ ...p, resume: false, goal: "", goals: [], tasks: [] })}>Start something new instead</button></div></div>}
       <label className="field"><span>Where?</span>
         <div className="actions">{roots.length > 0 && <select className="btn small grow" value={folder} onChange={(e) => move(e.target.value)}>{roots.map((r) => <option key={r} value={r}>{r}</option>)}</select>}
@@ -118,7 +126,7 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
         {p.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.crossCheck} onChange={() => change({ crossCheck: !p.crossCheck })} /><span className={"check " + (p.crossCheck ? "on" : "")} aria-hidden="true" />A different AI checks every change</label>}
         {!p.auto && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.planFirst} onChange={() => change({ planFirst: !p.planFirst })} /><span className={"check " + (p.planFirst ? "on" : "")} aria-hidden="true" />Show me the plan before anything is changed</label>}
         <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.outside} onChange={() => change({ outside: !p.outside })} /><span className={"check " + (p.outside ? "on" : "")} aria-hidden="true" />May push and deploy this project with the accounts chosen in Connectors</label>
-        {web && p.lead.agent !== "antigravity" && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.browser} onChange={() => change({ browser: !p.browser })} /><span className={"check " + (p.browser ? "on" : "")} aria-hidden="true" />May use its own browser (Hutch)</label>}
+        {p.lead.agent !== "antigravity" && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.browser} onChange={() => { const next = !p.browser; try { localStorage.setItem(BROWSER_KEY, next ? "1" : "0"); } catch { /* ignore */ } change({ browser: next }); }} /><span className={"check " + (p.browser ? "on" : "")} aria-hidden="true" />Uses Hutch for browser work</label>}
         <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.branch} onChange={() => change({ branch: !p.branch })} /><span className={"check " + (p.branch ? "on" : "")} aria-hidden="true" />Keep the work on its own Git branch</label>
         {p.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.autoSwitch} onChange={() => change({ autoSwitch: !p.autoSwitch })} /><span className={"check " + (p.autoSwitch ? "on" : "")} aria-hidden="true" />Keep going until every AI is used up</label>}
         {p.workers.length > 0 && p.autoSwitch && <p className="muted">At 95% the lead stops, and the helper with the most left takes over with the goals, tasks, notes and the end of the terminal. When nobody has any left, the build waits for the first limit to start again. X-RAY has to stay open. In a new folder each AI first asks once whether you trust it, and a takeover waits for that answer{p.freedom === "ask" && !p.auto ? ", as it does for every change while \"Ask me first\" is chosen" : ""}.</p>}
