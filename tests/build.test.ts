@@ -10,7 +10,7 @@ import { layPc } from "../apps/desktop/src/components/PcMap";
 
 const top = mkdtempSync(join(tmpdir(), "xray-build-"));
 afterAll(() => rmSync(top, { recursive: true, force: true }));
-const plan = (x: Partial<BuildPlan> = {}): BuildPlan => ({ folder: "C:/p", goal: "Make a clock", goals: ["It ticks"], tasks: ["Pick a font"], resume: false, autoSwitch: true, planFirst: false, sessions: [], lead: { agent: "claude-code", model: "opus", effort: "high" }, workers: [{ agent: "codex", model: "gpt-6.3-astra", job: "build" }, { agent: "antigravity", model: "", job: "check" }], atOnce: 2, crossCheck: true, branch: true, freedom: "edits", ...x });
+const plan = (x: Partial<BuildPlan> = {}): BuildPlan => ({ folder: "C:/p", goal: "Make a clock", goals: ["It ticks"], tasks: ["Pick a font"], resume: false, autoSwitch: true, planFirst: false, auto: false, outside: false, browser: false, sessions: [], lead: { agent: "claude-code", model: "opus", effort: "high" }, workers: [{ agent: "codex", model: "gpt-6.3-astra", job: "build" }, { agent: "antigravity", model: "", job: "check" }], atOnce: 2, crossCheck: true, branch: true, freedom: "edits", ...x });
 const none = { claudeSettings: null, codexWrapper: null, programs: {} };
 
 describe("build plan", () => {
@@ -27,7 +27,7 @@ describe("build plan", () => {
     expect(text).toContain('"C:/a/agy.exe" -p "<task>"');
     expect(text).toContain('"C:/Program Files/node.exe" "C:/X RAY/xray-codex.mjs" exec --skip-git-repo-check --sandbox workspace-write -c approval_policy="never" -m gpt-6.3-astra');
     expect(text).toContain("have a different AI than the one that wrote it review it");
-    expect(text).toMatch(/Do not push, publish, deploy/);
+    expect(text).toMatch(/Do not push, publish or deploy/);
     expect(brief(plan({ workers: [] }), none)).not.toContain("YOUR WORKERS");
   });
 
@@ -40,6 +40,26 @@ describe("build plan", () => {
       expect(args.slice(0, -1).join(" ")).not.toMatch(/dangerously|danger-full-access|bypass|never/);
     }
     expect(leadCommand(plan({ freedom: "ask" }), none).args).not.toContain("--allowedTools");
+  });
+});
+
+describe("on its own", () => {
+  const parts = { ...none, browser: "C:/x/hutch-mcp.exe", accounts: ["GitHub: Someone"] };
+  it("asks nothing, and still never turns a safety check off", () => {
+    const p = checkPlan(plan({ auto: true, planFirst: true, freedom: "ask" }));
+    expect(p).toMatchObject({ auto: true, planFirst: false, freedom: "edits" });
+    const text = brief(p, parts);
+    expect(text).toContain("WORK ON YOUR OWN"); expect(text).not.toMatch(/PLAN FIRST|Stop and ask here/); expect(text).toContain("Do not push, publish or deploy.");
+    for (const [agent, mode] of [["claude-code", ["--permission-mode", "auto"]], ["codex", ["-s", "workspace-write", "-a", "never"]], ["antigravity", ["--mode", "auto"]]] as const) {
+      const { args } = leadCommand({ ...p, lead: { agent, model: "", effort: "" } }, parts), at = args.indexOf(mode[0]);
+      expect(args.slice(at, at + mode.length)).toEqual(mode);
+      expect(args.slice(0, -1).join(" ")).not.toMatch(/dangerously|danger-full-access|bypass/);
+    }
+  });
+  it("names the accounts and the browser only when they were allowed", () => {
+    expect(brief(plan({ outside: true }), parts)).toContain("GitHub: Someone"); expect(brief(plan(), parts)).not.toMatch(/GitHub: Someone|BROWSER/);
+    const p = plan({ browser: true });
+    expect(brief(p, parts)).toMatch(/do not use clear_challenge/); expect(leadCommand(p, parts).args).toContain("--mcp-config"); expect(leadCommand(plan(), parts).args).not.toContain("--mcp-config");
   });
 });
 

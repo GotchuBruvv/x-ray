@@ -506,12 +506,11 @@ export class HookBridge {
         } catch { deny(400, "bad json"); }
       });
     });
-    // Some port numbers are refused by every fetch(), which the hook uses. Those lie below 10081, so ask again when we get one.
+    // Some low port numbers are refused by every fetch(), which the hook uses, and some systems hand those out. So pick a high one.
     for (let i = 0; ; i++) {
-      await new Promise<void>((resolve, reject) => { this.server!.once("error", reject); this.server!.listen(0, "127.0.0.1", () => resolve()); });
-      const got = this.server!.address();
-      if (i > 20 || typeof got !== "object" || !got || got.port > 10080) break;
-      await new Promise<void>((resolve) => this.server!.close(() => resolve()));
+      const problem = await new Promise<Error | null>((resolve) => { this.server!.once("error", resolve); this.server!.listen(20_000 + Math.floor(Math.random() * 25_000), "127.0.0.1", () => { this.server!.off("error", resolve); resolve(null); }); });
+      if (!problem) break;
+      if (i > 20) throw problem;
     }
     const addr = this.server.address();
     const port = typeof addr === "object" && addr ? addr.port : 0;

@@ -12,6 +12,7 @@ import { UsagePage } from "./components/UsagePage";
 import { WholePc } from "./components/WholePc";
 import { Steps } from "./components/Steps";
 import { MAC } from "./lib/os";
+import { ConnectorsPage } from "./components/ConnectorsPage";
 import { Tour } from "./components/Tour";
 import type { Page } from "./lib/news";
 import { Home } from "./components/Home";
@@ -21,10 +22,10 @@ import { Logo, Setup, CommandPalette, type Command } from "./components/Chrome";
 import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { api, hasBridge, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
-type Tab = "home" | "graph" | "steps" | "usage" | "pc" | "files" | "network" | "compare" | "integrations" | "hardware" | "settings";
+type Tab = "home" | "graph" | "steps" | "usage" | "pc" | "files" | "network" | "compare" | "connectors" | "integrations" | "hardware" | "settings";
 /** Home, then what is in the open recording, then X-RAY itself. The number keys follow this order. */
 const HERE: [Tab, string][] = [["graph", "Map"], ["steps", "Steps"], ["files", "Files"], ["network", "Web & programs"], ["compare", "Compare"]];
-const OWN: [Tab, string][] = [["usage", "Usage"], ["pc", "Whole PC"], ["integrations", "Connections"], ["hardware", "AI computer use"], ["settings", "Settings"]];
+const OWN: [Tab, string][] = [["usage", "Usage"], ["pc", "Whole PC"], ["connectors", "Connectors"], ["integrations", "AI apps"], ["hardware", "AI computer use"], ["settings", "Settings"]];
 /** pages with the details panel beside them */
 const PANEL = new Set<Tab>(["graph", "steps", "files", "network"]);
 const TABS: [Tab, string][] = [["home", "Home"], ...HERE, ...OWN];
@@ -200,9 +201,10 @@ export default function App() {
       else if (op === "select" && arg === "agent") { const n = [...fp.state.nodes.values()].find((x) => x.type === "agent" && x.provider === arg2 && !x.sessionId?.startsWith("os:")); if (n) setSel({ kind: "node", id: n.id }); }
       else if (op === "select" && arg === "event") { const e = frec.tl.events.find((x) => x.kind === arg2); if (e) setSel({ kind: "event", id: e.event_id }); }
       else if (op === "clear") setSel(null);
+      else if (op === "interrupt") void api.terms().then((l) => l.filter((t) => t.exit === null).forEach((t) => void api.termWrite(t.id, "\x03"))); // as if the lead quit
       else if (op === "zoom") { const n = [...fp.state.nodes.values()].find((x) => x.label.toLowerCase().includes(arg.toLowerCase()) && (!arg2 || x.type === arg2)); if (n) zoomTo(n.id); }
       else if (op === "fill") { const el = document.querySelector<HTMLTextAreaElement>(`textarea[placeholder*="${arg}"], input[placeholder*="${arg}"]`); if (el) { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")!.set!.call(el, arg2); el.dispatchEvent(new Event("input", { bubbles: true })); } }
-      else if (op === "click") [...document.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")].find((b) => b.textContent?.includes(arg))?.click();
+      else if (op === "click") [...document.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")].find((b) => b.textContent?.includes(arg) || b.getAttribute("aria-label") === arg)?.click();
     };
   });
   useEffect(() => {
@@ -313,6 +315,7 @@ export default function App() {
               {tab === "files" && <FilesView state={fp.state} setSel={setSel} sel={sel} />}
               {tab === "network" && <NetworkView state={fp.state} setSel={setSel} />}
               {tab === "compare" && <CompareView state={fp.state} rec={frec} recordings={[...recs.current.values()]} />}
+              {tab === "connectors" && <ConnectorsPage say={notify} onTerminal={openBuild} />}
               {tab === "integrations" && <IntegrationsView app={app} refresh={refresh} />}
               {tab === "hardware" && <HardwareView app={app} events={eventsUpTo} state={fp.state} />}
               {tab === "settings" && <SettingsView app={app} refresh={refresh} events={eventsUpTo} isDemo={frec.isDemo} onTheme={onTheme} />}

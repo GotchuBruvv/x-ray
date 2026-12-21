@@ -40,7 +40,7 @@ export function worst(l: Limits, agent: Builder, model = "", now = Date.now()): 
   return mine.length ? Math.max(...mine.map((x) => x.used)) : null;
 }
 
-export const FULL = 98;
+export const FULL = 95;
 export interface Who { agent: Builder; model: string }
 /**
  * True when a lead must stop. Only a number that its own app gave after the build began counts, and for apps that can be

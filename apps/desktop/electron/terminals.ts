@@ -6,7 +6,7 @@ import type { IPty } from "node-pty";
 import { watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
 
 export interface TermInfo { id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null }
-interface Term extends TermInfo { pty: IPty; text: string; end: number; pending: string; timer?: ReturnType<typeof setTimeout>; unwatch?: () => void }
+interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; pending: string; timer?: ReturnType<typeof setTimeout>; unwatch?: () => void }
 
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
 export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )?(reached|hit|exceeded)|(hit|reached) (your|the) [\w -]{0,24}limit|quota (exceeded|exhausted)|out of (usage|quota|credits)/i;
@@ -58,6 +58,8 @@ export class Terminals {
   get running() { return [...this.all.values()].filter((t) => t.exit === null).length; }
   /** What the terminal has shown, and how many characters that was since it opened, so later pieces join up exactly. */
   text(id: string) { const t = this.all.get(id); return { text: t?.text ?? "", end: t?.end ?? 0 }; }
+  /** How long a terminal has been silent, in milliseconds. */
+  silent(id: string) { const t = this.all.get(id); return t ? Date.now() - t.heard : 0; }
   busy(folder: string) { return [...this.all.values()].some((t) => t.agent && t.exit === null && t.folder.toLowerCase() === folder.toLowerCase()); }
   closing = false;
   /** Throws when another terminal cannot be opened, before anything was changed for it. */
@@ -68,12 +70,13 @@ export class Terminals {
     const { spawn } = require("node-pty") as typeof import("node-pty");
     // What X-RAY itself was started with must not change how the agents behave.
     const env = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v !== undefined && !/^(ELECTRON_|XRAY_|CLAUDE_CODE|CLAUDECODE|NODE_OPTIONS)/i.test(k))) as Record<string, string>;
+    for (const k of Object.keys(o.env ?? {})) for (const old of Object.keys(env)) if (old.toLowerCase() === k.toLowerCase()) delete env[old]; // Windows has "Path" and "PATH" as one
     const pty = spawn(o.file, o.args, { name: "xterm-256color", cols: o.cols ?? 100, rows: o.rows ?? 30, cwd: o.folder, env: { ...env, ...o.env }, useConpty: true });
-    const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], plan: o.plan ?? null, spent: false, waitUntil: null, pty, text: "", end: 0, pending: "" };
+    const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], heard: Date.now(), plan: o.plan ?? null, spent: false, waitUntil: null, pty, text: "", end: 0, pending: "" };
     this.all.set(t.id, t);
     pty.onData((d) => {
       t.text = (t.text + d).slice(-KEEP);
-      t.end += d.length;
+      t.end += d.length; t.heard = Date.now();
       if (o.agent && !t.spent && SPENT.test(plainText(t.text.slice(-3000)))) { t.spent = true; this.changed(); }
       t.pending += d;
       t.timer ??= setTimeout(() => { t.timer = undefined; const p = t.pending; t.pending = ""; this.send(t.id, p, t.end); }, 16);

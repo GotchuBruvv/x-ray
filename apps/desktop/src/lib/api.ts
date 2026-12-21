@@ -25,6 +25,8 @@ export interface Limits { list: Limit[]; at: number; checking: boolean; silent: 
 export interface Account { id: string; name: string; found: boolean; signedIn: boolean | null; plan: string; canLead: boolean }
 export interface TermInfo { plan: import("@xray/engine").BuildPlan | null; spent: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
 
+export type Connectors = import("../../electron/connectors").ConnectorView & { browser: boolean };
+
 interface Bridge {
   buildAgents(): Promise<Account[]>;
   /** the build last started in a folder, when it can be continued */
@@ -33,6 +35,18 @@ interface Bridge {
   sessions(folder: string): Promise<import("@xray/engine").EarlierSession[]>;
   /** Types the answer to a finished plan into the terminal: null means go. The person presses Enter. */
   buildAnswer(id: string, text: string | null): Promise<void>;
+  /** accounts for GitHub, Vercel, Cloudflare, Supabase and Hostinger, and which project uses which. `again`: ask the services now. */
+  connectors(again?: boolean): Promise<Connectors>;
+  /** With a token it is stored encrypted. Without one a terminal opens in which the person signs in; its id comes back. */
+  connectorAdd(o: { service: import("@xray/engine").Service; name?: string; token?: string }): Promise<string | null>;
+  /** null: let X-RAY choose */
+  connectorPick(o: { folder: string; service: import("@xray/engine").Service; id: string | null }): Promise<void>;
+  connectorRemove(id: string): Promise<boolean>;
+  browserInstall(): Promise<string | null>;
+  /** lets a running build work on its own, or makes it ask again */
+  buildAuto(id: string, on: boolean): Promise<string | null>;
+  /** a build that works on its own has ended: finished, only blocked things left, or no progress after several starts */
+  onGoal(fn: (g: { id: string; title: string; what: "done" | "blocked" | "stuck" }) => void): () => void;
   buildHandOver(id: string, agent: import("@xray/engine").Builder): Promise<string | null>;
   buildModels(agent: string): Promise<{ id: string; name: string }[]>;
   buildPreview(plan: import("@xray/engine").BuildPlan): Promise<string>;

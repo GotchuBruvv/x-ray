@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, session } from "electron";
+import { app, safeStorage, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, session } from "electron";
 import { join, resolve, isAbsolute, extname, sep, dirname, basename } from "node:path";
 import { existsSync, writeFileSync, statSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { open, lstat } from "node:fs/promises";
@@ -13,6 +13,7 @@ import { earlierTasks, earlierText, leaveNote, type EarlierText, type Installed,
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import { Updates } from "./updates.ts";
+import { Connectors } from "./connectors.ts";
 import { freeAgain, FULL, LimitWatch, nextLead, usedUp, worst } from "./limits.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
@@ -68,6 +69,8 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 let win: BrowserWindow | null = null;
+// only in a development copy: scripted tests cannot click the system's own dialogs
+if (!app.isPackaged && process.env.XRAY_YES) dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
 let tray: Tray | null = null;
 let service: XRayService;
 let quitting = false;
@@ -425,11 +428,52 @@ function registerIpc() {
   const terms = terminals;
   const termId = (id: unknown) => { if (!isStr(id, 12) || !/^t\d+$/.test(id)) throw new Error("Invalid terminal"); return id; };
   /** Gives the lead and its workers X-RAY's own recorder for this run only. No file in the project or in the user's settings is changed. */
+  const connectors = new Connectors(service.dataDir, { on: () => safeStorage.isEncryptionAvailable(), lock: (t) => safeStorage.encryptString(t).toString("base64"), open: (t) => safeStorage.decryptString(Buffer.from(t, "base64")) });
+  // Hutch is installed for X-RAY alone, in its own folder. One version, checked by its commit.
+  const HUTCH = "6a2f479de92a3a04edd047281c663b4ae5d257b9", hutchDir = join(service.dataDir, "hutch");
+  const browserTools = () => { const own = join(hutchDir, process.platform === "win32" ? "Scripts/hutch-mcp.exe" : "bin/hutch-mcp"); return existsSync(own) ? own : findProgram("hutch-mcp")?.file ?? null; };
+  const roots = () => service.settings.roots;
+  handle("xray:connectors", async (again: unknown) => { const v = connectors.view(roots()); if (again === true || !v.at) await connectors.check(); return { ...connectors.view(roots()), browser: !!browserTools() }; });
+  const SERVICES = ["github", "vercel", "cloudflare", "supabase", "hostinger"];
+  handle("xray:connectorAdd", async (o: unknown) => {
+    const { service: s, name, token } = (o ?? {}) as { service?: unknown; name?: unknown; token?: unknown };
+    if (!SERVICES.includes(s as string) || (name !== undefined && !isStr(name, 40)) || (token !== undefined && !isStr(token, 4096))) throw new Error("Invalid request");
+    if (token) { connectors.addToken(s as "github", name as string, token); await connectors.check(); return null; }
+    const signIn = (title: string, p: { file: string; args: string[] }) => terms.open({ title, agent: null, folder: homedir(), file: p.file, args: p.args });
+    if (s === "vercel") return signIn("Sign in to Vercel", connectors.addVercel(name as string));
+    const gh = s === "github" ? findProgram("gh") : null;
+    if (!gh) throw new Error(s === "github" ? "Install the GitHub CLI first, or add a token." : "This service needs a token.");
+    return signIn("Sign in to GitHub", { file: gh.file, args: [...gh.before, "auth", "login", "--hostname", "github.com", "--web"] });
+  });
+  handle("xray:connectorPick", (o: unknown) => {
+    const { folder, service: s, id } = (o ?? {}) as { folder?: unknown; service?: unknown; id?: unknown };
+    if (!isStr(folder) || !SERVICES.includes(s as string) || (id !== null && !isStr(id, 40))) throw new Error("Invalid request");
+    connectors.pick(authorizedRoot(folder), s as "github", id);
+  });
+  handle("xray:connectorRemove", async (id: unknown) => {
+    const p = isStr(id, 40) ? connectors.get(id) : null;
+    if (!p || !win) return false;
+    const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Remove", "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: `Remove ${p.name} from X-RAY?`, detail: "X-RAY forgets this sign-in. The account itself stays as it is. A token stays valid until you delete it on the service's website." });
+    if (response !== 0) return false;
+    const dir = connectors.remove(p.id);
+    if (dir && existsSync(dir)) await shell.trashItem(dir).catch(() => {});
+    return true;
+  });
+  handle("xray:browserInstall", async () => {
+    const py = findProgram("python") ?? findProgram("python3");
+    if (!win) return null;
+    if (!py) throw new Error("Install Python 3.10 or later first.");
+    const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Install", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: "Install Hutch for X-RAY?", detail: `Hutch is a separate open-source project (AbuCTF/Hutch, MIT license). It drives your installed Chrome with profiles of its own. X-RAY downloads one fixed version of it from GitHub and what it needs from PyPI, into X-RAY's own folder.\n\nVersion ${HUTCH.slice(0, 12)}` });
+    if (response !== 0) return null;
+    const script = join(service.dataDir, "install-hutch.py");
+    writeFileSync(script, `import os, subprocess, sys, venv\nhere = sys.argv[1]\nvenv.create(here, with_pip=True)\npy = os.path.join(here, "Scripts" if os.name == "nt" else "bin", "python")\ncode = subprocess.call([py, "-m", "pip", "install", "--disable-pip-version-check", "hutch[mcp,patchright] @ https://github.com/AbuCTF/Hutch/archive/" + sys.argv[2] + ".zip"])\nprint("\\nDone. You can close this and go back to Connectors." if code == 0 else "\\nThat did not work. The reason is above.")\nsys.exit(code)\n`);
+    return terms.open({ title: "Install Hutch", agent: null, folder: homedir(), file: py.file, args: [...py.before, "-I", script, hutchDir, HUTCH] });
+  });
   const parts = (): BuildParts => {
     const file = join(service.dataDir, "build-hooks.json"), node = findProgram("node"), programs: BuildParts["programs"] = {};
     for (const n of ["claude", "codex", "agy", "node"] as const) { const p = findProgram(n); if (p) programs[n] = [p.file, ...p.before]; }
     if (node) writeFileSync(file, previewClaudeHook(join(service.dataDir, "none.json"), hookScript, `"${node.file.replace(/\\/g, "/")}"`).after);
-    return { claudeSettings: node ? file : null, codexWrapper: node && existsSync(codexWrapper) ? codexWrapper : null, programs };
+    return { claudeSettings: node ? file : null, codexWrapper: node && existsSync(codexWrapper) ? codexWrapper : null, programs, browser: browserTools() };
   };
   const planIn = (raw: unknown) => {
     const p = checkPlan(raw), folder = canonicalizePath(p.folder);
@@ -439,6 +483,8 @@ function registerIpc() {
   handle("xray:buildAgents", () => accounts());
   handle("xray:buildModels", (a: unknown) => { if (!BUILDERS.includes(a as never)) throw new Error("Invalid agent"); return listModels(a as string, homedir()); });
   handle("xray:buildPreview", (raw: unknown) => brief(planIn(raw), parts()));
+  /** Leads that the person stopped or that another one has replaced: nothing starts them again. */
+  const replaced = new Set<string>();
   /** Folders where a build is just being started or handed over, so that two can never begin side by side. */
   const starting = new Set<string>();
   const alone = async <T>(folder: string, work: () => Promise<T>): Promise<T> => {
@@ -449,8 +495,8 @@ function registerIpc() {
   };
   const NAMES: Record<Builder, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" };
   /** Throws, before anything is changed, when one of the apps in a plan is not there. */
-  const ready = (plan: BuildPlan) => {
-    const { program, args } = leadCommand(plan, parts()), found = findProgram(program);
+  const ready = (plan: BuildPlan, accounts: string[] = []) => {
+    const { program, args } = leadCommand(plan, { ...parts(), accounts }), found = findProgram(program);
     if (!found) throw new Error(`X-RAY could not find ${NAMES[plan.lead.agent]} on this computer. Install it, sign in once, then try again.`);
     for (const w of plan.workers) if (!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy" }[w.agent])) throw new Error(`${NAMES[w.agent]} is not installed. Take it off the list.`);
     return { found, args };
@@ -462,24 +508,24 @@ function registerIpc() {
     return found;
   };
   const launch = async (plan: BuildPlan, agreed = false, first = true) => {
-    const { found, args } = ready(plan);
+    const mine = plan.outside ? await connectors.envFor(plan.folder) : { env: {}, words: [] }, { found, args } = ready(plan, mine.words);
     terms.room();
     if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
     const earlier = first ? await earlierOf(plan) : []; // on a hand-over they are in the folder already
     const inside = plan.workers.map((w) => NAMES[w.agent]).join(" and ");
     if ((plan.freedom === "edits" || earlier.length) && win && !agreed) {
       const free = plan.freedom === "edits";
-      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: [plan.planFirst ? "Make the plan" : "Start building", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: free ? `Let ${NAMES[plan.lead.agent]} change files here without asking?` : `Let ${NAMES[plan.lead.agent]} read ${earlier.length} earlier ${earlier.length === 1 ? "session" : "sessions"}?`,
-        detail: [plan.folder, free ? `${plan.workers.length ? `It may also start ${inside}.` : "It works alone."}${plan.autoSwitch && plan.workers.length ? " When its limit is used up, one of them takes over by itself with the same permission." : ""}` : "", earlier.length ? `${plan.workers.length ? `It and ${inside}` : "It"} can read what you asked in ${earlier.length === 1 ? "that session" : "those sessions"} and what the AI answered. Passwords and keys that X-RAY recognises are blanked out first.` : ""].filter(Boolean).join("\n\n") });
+      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: [plan.planFirst ? "Make the plan" : "Start building", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: plan.auto ? `Let ${NAMES[plan.lead.agent]} work on its own until the goal is reached?` : free ? `Let ${NAMES[plan.lead.agent]} change files here without asking?` : `Let ${NAMES[plan.lead.agent]} read ${earlier.length} earlier ${earlier.length === 1 ? "session" : "sessions"}?`,
+        detail: [plan.folder, plan.auto ? `Nobody is asked anything on the way. It decides, changes files, runs commands and uses the internet, and is started again when it stops early.${plan.workers.length ? ` ${inside} may work for it or take over.` : ""} The safety checks of each AI app stay on${plan.outside ? ". It may also push and deploy this project with the accounts chosen for it" : ", and it does not push or deploy"}. You can stop it at any time.` : free ? `${plan.workers.length ? `It may also start ${inside}.` : "It works alone."}${plan.autoSwitch && plan.workers.length ? " When its limit is used up, one of them takes over by itself with the same permission." : ""}` : "", earlier.length ? `${plan.workers.length ? `It and ${inside}` : "It"} can read what you asked in ${earlier.length === 1 ? "that session" : "those sessions"} and what the AI answered. Passwords and keys that X-RAY recognises are blanked out first.` : ""].filter(Boolean).join("\n\n") });
       if (response !== 0) return null;
     }
     if (service.state === "stopped") { await service.start(); refreshTray(); pushStatus(); }
     startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, plan.resume, earlierTasks(earlier));
     if (earlier.length) leaveNote(plan.folder, "earlier.md", earlierText(earlier).slice(0, 400_000));
     if (plan.autoSwitch) { limits!.want(); leaveLimits(plan.folder); }
-    const id = terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]) } });
+    const id = terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]), ...mine.env } });
     // this folder belongs to the new build now, so nothing that waited here may start again
-    for (const t of terms.list()) if (t.id !== id && normPath(t.folder) === normPath(plan.folder)) terms.set(t.id, { waitUntil: null });
+    for (const t of terms.list()) if (t.id !== id && normPath(t.folder) === normPath(plan.folder)) { replaced.add(t.id); terms.set(t.id, { waitUntil: null }); terms.close(t.id); } // its last words are in the project now
     return id;
   };
   const leaveLimits = (folder: string) => { try { leaveNote(folder, "limits.json", JSON.stringify({ checked: new Date(limits!.now.at).toISOString(), limits: limits!.now.list.map((x) => ({ ai: NAMES[x.agent], window: x.name, usedPercent: Math.round(x.used), startsAgain: x.resetsAt ? new Date(x.resetsAt).toISOString() : null })) }, null, 2)); } catch { /* the build works without it */ } };
@@ -509,20 +555,20 @@ function registerIpc() {
     if (!t?.plan || !win || !BUILDERS.includes(agent as Builder)) throw new Error("That build cannot be continued.");
     const next = agent as Builder, old = t.plan.lead.agent;
     if (t.exit === null) {
-      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Hand over", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${NAMES[next]} carry on?`, detail: `${NAMES[old]} stops now, with every worker it started. ${NAMES[next]} gets the goals, the tasks, the notes and the end of this terminal, and continues with what is left.` });
+      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Hand over", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${NAMES[next]} carry on?`, detail: `${NAMES[old]} stops now, with every worker it started. ${NAMES[next]} gets the goals, the tasks, the notes and the end of this terminal, and continues with what is left${t.plan.freedom === "edits" ? ", with the same permission to change files" : ""}.` });
       if (response !== 0) return null;
     }
-    return handOver(t.id, next);
+    return handOver(t.id, next, t.exit === null);
   });
   /** Ends a build's lead with everything it started, leaves its last words for the next one, and starts that one. */
-  const handOver = (id: string, next: Builder, agreed = false) => {
+  const handOver = (id: string, next: Builder, agreed = false, change: Partial<BuildPlan> = {}) => {
     const t = terms.get(id);
     if (!t?.plan) throw new Error("That build cannot be continued.");
     const old = t.plan.lead.agent, same = next === old, helpers = t.plan.workers.filter((w) => w.agent !== next);
     // the old lead can still help later, once its limit starts again
     if (!same && !helpers.some((w) => w.agent === old)) helpers.push({ agent: old, model: t.plan.lead.model, job: "any" });
     const begun = t.progress?.tasks.some((x) => x.state !== "todo" && !/^E\d/.test(x.id)); // work on the agreed plan has started
-    const plan = checkPlan({ ...t.plan, resume: true, planFirst: t.plan.planFirst && !begun, lead: same ? t.plan.lead : { agent: next, model: t.plan.workers.find((w) => w.agent === next)?.model ?? "", effort: t.plan.lead.effort }, workers: helpers });
+    const plan = checkPlan({ ...t.plan, resume: true, planFirst: t.plan.planFirst && !begun, ...change, lead: same ? t.plan.lead : { agent: next, model: t.plan.workers.find((w) => w.agent === next)?.model ?? "", effort: t.plan.lead.effort }, workers: helpers });
     return alone(t.folder, async () => {
       ready(plan); // nothing is stopped before the next one is known to be there
       if (t.exit === null) {
@@ -542,6 +588,36 @@ function registerIpc() {
       return launch(plan, agreed, false);
     });
   };
+  /** Switches a running build between working on its own and asking. The lead starts again from the same list. */
+  handle("xray:buildAuto", async (o: unknown) => {
+    const { id, on } = (o ?? {}) as { id?: unknown; on?: unknown }, t = terms.get(termId(id));
+    if (!t?.plan || !isBool(on) || !win) throw new Error("That build cannot be continued.");
+    // asked before anything is stopped, so that "Cancel" leaves the build as it is
+    const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: [on ? "Let it work" : "Ask me again", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: on ? `Let ${NAMES[t.plan.lead.agent]} work on its own until the goal is reached?` : `Should ${NAMES[t.plan.lead.agent]} ask you again?`, detail: `${on ? "Nobody is asked anything on the way. It decides, changes files, runs commands and uses the internet, and is started again when it stops early. The safety checks of each AI app stay on, and you can stop it at any time." : "It asks before commands that need your permission."}\n\nThe lead starts again now and continues with what is left.` });
+    if (response !== 0) return null;
+    return handOver(t.id, t.plan.lead.agent, true, { auto: on, planFirst: false, ...(on ? { autoSwitch: true } : {}) });
+  });
+  /** Builds that work on their own and stopped early: how often they were started again without getting any further. */
+  const again = new Map<string, { state: string; times: number }>(), ended = new Set<string>();
+  /** Starts a lead again that ended its turn, or quit, before the goal was reached. */
+  const keepGoing = async (t: ReturnType<typeof terms.list>[number]): Promise<void> => {
+    if (!t.plan?.auto || !t.progress || ended.has(t.id) || t.waitUntil !== null) return;
+    const items = [...t.progress.goals, ...t.progress.tasks], key = normPath(t.folder);
+    const tell = (what: "done" | "blocked" | "stuck") => { ended.add(t.id); again.delete(key); toWin("xray:goal", { id: t.id, title: t.title, what }); };
+    if (items.length && items.every((x) => x.state === "done")) return tell("done");
+    if (items.length && items.every((x) => x.state === "done" || x.state === "blocked")) return tell("blocked");
+    if (t.exit === null) {
+      if (terms.silent(t.id) < 5 * 60_000 || Date.now() - t.progress.at < 5 * 60_000) return;
+      const all = await service.pc.list(), tree = new Set([t.pid]);
+      for (let grew = true; grew;) { grew = false; for (const p of all) if (tree.has(p[1]) && !tree.has(p[0])) { tree.add(p[0]); grew = true; } }
+      if (!all.length || all.some((p) => p[0] !== t.pid && tree.has(p[0]) && /^(claude|codex|agy)(\.exe)?$/i.test(p[2]))) return; // a worker is still busy
+    }
+    const state = JSON.stringify(items.map((x) => [x.id, x.state])), was = again.get(key), times = was?.state === state ? was.times + 1 : 1;
+    if (times > 3) return tell("stuck");
+    again.set(key, { state, times });
+    const id = await handOver(t.id, t.plan.lead.agent, true);
+    toWin("xray:switched", { from: t.title, to: t.title, id, at: 0 });
+  };
   const failed = new Map<string, number>();
   let watching = false;
   /** Goes on with a build whose lead has used up its limit: with a helper that has some left, or later with whoever is first to get a new limit. */
@@ -551,9 +627,9 @@ function registerIpc() {
     try {
       for (const t of terms.list()) {
         const plan = t.plan;
-        if (!plan?.autoSwitch || (t.exit !== null && t.waitUntil === null) || (failed.get(t.id) ?? 0) > Date.now()) continue;
+        if (!plan?.autoSwitch || (t.exit !== null && t.waitUntil === null && (!plan.auto || replaced.has(t.id))) || (failed.get(t.id) ?? 0) > Date.now()) continue;
         const now = limits!.now, all = [plan.lead, ...plan.workers];
-        if (t.waitUntil === null && !usedUp(now, plan.lead, t.startedAt)) continue;
+        if (t.waitUntil === null && !usedUp(now, plan.lead, t.startedAt)) { await keepGoing(t).catch(() => { failed.set(t.id, Date.now() + 5 * 60_000); }); continue; }
         const items = t.progress ? [...t.progress.goals, ...t.progress.tasks] : [];
         if (items.length && items.every((x) => x.state === "done")) continue; // nothing is left to do
         const next = nextLead(now, plan.lead.agent, plan.workers) ?? (t.waitUntil !== null && (worst(now, plan.lead.agent, plan.lead.model) ?? (t.waitUntil > 0 && Date.now() > t.waitUntil ? 0 : 100)) < FULL - 3 ? plan.lead.agent : null);
@@ -634,7 +710,7 @@ function registerIpc() {
     }
     const me = (await service.pc.list()).find((p) => p[0] === t.pid);
     const r = me ? await service.pc.act(what, t.pid, me[3]) : "gone";
-    if (what === "stop") { terms.kill(t.id); terms.set(t.id, { waitUntil: null }); }
+    if (what === "stop") { replaced.add(t.id); terms.kill(t.id); terms.set(t.id, { waitUntil: null }); }
     return what === "stop" ? "ok" : r;
   });
   handle("xray:usage", (since: unknown) => { if (typeof since !== "number" || !(since > Date.now() - 40 * 864e5)) throw new Error("Invalid period"); return readUsage({ since }); });

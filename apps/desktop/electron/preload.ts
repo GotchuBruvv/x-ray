@@ -57,6 +57,18 @@ contextBridge.exposeInMainWorld("xray", {
   limits: () => invoke("xray:limits"),
   pcApps: () => invoke("xray:pcApps"),
   sessions: (folder: string) => invoke("xray:sessions", folder),
+  connectors: (again?: boolean) => invoke("xray:connectors", again),
+  connectorAdd: (o: unknown) => invoke("xray:connectorAdd", o),
+  connectorPick: (o: unknown) => invoke("xray:connectorPick", o),
+  connectorRemove: (id: string) => invoke("xray:connectorRemove", id),
+  browserInstall: () => invoke("xray:browserInstall"),
+  buildAuto: (id: string, on: boolean) => invoke("xray:buildAuto", { id, on }),
+  onGoal: (fn: (v: unknown) => void) => {
+    if (typeof fn !== "function") throw new TypeError("listener must be a function");
+    const h = (_: unknown, v: unknown) => fn(v);
+    ipcRenderer.on("xray:goal", h);
+    return () => ipcRenderer.removeListener("xray:goal", h);
+  },
   buildAnswer: (id: string, text: string | null) => invoke("xray:buildAnswer", { id, text }),
   pcInstalled: (path: string) => invoke("xray:pcInstalled", path),
   pcUninstall: (path: string) => invoke("xray:pcUninstall", path),
