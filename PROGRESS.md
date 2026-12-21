@@ -55,3 +55,4 @@
 | 20:30 | Owner asked for a mode that works on its own, connector accounts per project, Hutch for browser work, and stopping at 95%. Codex wrote the connector engine; Claude reviewed and merged it, wrote the rest, and ran Codex on its own in a test folder: goal reached in 78 s without a question. Codex reviewed alpha.8: 10 findings, all fixed. |
 | 20:45 | v0.1.0-alpha.8 published for Windows and Mac, website updated. The Intel Mac app passed its check; still no Apple silicon machine at GitHub. |
 | 21:20 | Codex wrote builds and build control for the phone; Claude reviewed both, limited hand-over to approved helpers, and tried pause, resume, hand over, stop and revoke with a paired phone-sized browser and a running build. |
+| 21:30 | v0.1.0-alpha.9 published for Windows, Mac and Android, website and phone page updated. |
