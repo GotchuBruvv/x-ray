@@ -4,6 +4,17 @@ import { contextBridge, ipcRenderer } from "electron";
 const invoke = (ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a);
 
 contextBridge.exposeInMainWorld("xray", {
+  remoteEnable: (enabled: boolean) => invoke("xray:remoteEnable", enabled),
+  remoteOffer: () => invoke("xray:remoteOffer"),
+  remoteDevices: () => invoke("xray:remoteDevices"),
+  remoteRevoke: (id: string) => invoke("xray:remoteRevoke", id),
+  remoteDecide: (id: string, approve: boolean) => invoke("xray:remoteDecide", id, approve),
+  onPairRequest: (fn: (request: unknown) => void) => {
+    if (typeof fn !== "function") throw new TypeError("listener must be a function");
+    const h = (_: unknown, request: unknown) => fn(request);
+    ipcRenderer.on("xray:pairRequest", h);
+    return () => ipcRenderer.removeListener("xray:pairRequest", h);
+  },
   getState: () => invoke("xray:getState"),
   pickRoot: () => invoke("xray:pickRoot"),
   saveSetup: (s: unknown) => invoke("xray:saveSetup", s),

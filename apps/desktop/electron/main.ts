@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, session } from "electron";
 import { join, resolve, isAbsolute, extname, sep, dirname } from "node:path";
 import { existsSync, writeFileSync, statSync, lstatSync, realpathSync } from "node:fs";
+import QRCode from "qrcode";
 import { createHash } from "node:crypto";
 import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
@@ -241,6 +242,25 @@ function safeHookTarget(root: unknown): { root: string; settingsFile: string } {
 }
 
 function registerIpc() {
+  handle("xray:remoteEnable", async (enabled: unknown) => {
+    if (!isBool(enabled) || quitting) throw new Error("Invalid remote setting");
+    await service.remoteEnable(enabled);
+    pushStatus();
+  });
+  handle("xray:remoteOffer", async () => {
+    const offer = service.remoteOffer();
+    const qrSvg = await QRCode.toString(offer.qrPayload, { type: "svg" });
+    return { ...offer, qrSvg };
+  });
+  handle("xray:remoteDevices", () => service.remoteDevices());
+  handle("xray:remoteRevoke", (id: unknown) => {
+    if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id)) throw new Error("Invalid device ID");
+    service.remoteRevoke(id);
+  });
+  handle("xray:remoteDecide", (id: unknown, approve: unknown) => {
+    if (!isStr(id, 22) || !/^[\w-]{22}$/.test(id) || !isBool(approve)) throw new Error("Invalid pairing decision");
+    service.remoteDecide(id, approve);
+  });
   handle("xray:getState", () => snapshotState());
   handle("xray:pickRoot", async () => {
     const r = await dialog.showOpenDialog(win!, { properties: ["openDirectory"], title: "Authorize a project folder for X-RAY" });
@@ -378,6 +398,15 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler(() => false);
   service = new XRayService(join(app.getPath("userData"), "data"), hookScript);
   for (const r of service.settings.roots) approvedRoots.add(normPath(canonicalizePath(r)));
+  service.onPairRequest = request => {
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return service.remoteDecide(request.id, false);
+    win.webContents.send("xray:pairRequest", request);
+    win.show();
+  };
+  if (service.settings.remoteEnabled) {
+    try { await service.remoteEnable(true); }
+    catch { console.warn("Remote companion unavailable"); }
+  }
   await service.startBridge();
   service.onBatch((b) => {
     if (!win || win.isDestroyed()) return; // already stored in SQLite; avoid unbounded queue when headless
@@ -425,10 +454,19 @@ app.whenReady().then(async () => {
 
 app.on("second-instance", () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } else createWindow(); });
 app.on("window-all-closed", () => { if (!service || service.state === "stopped") { quitting = true; app.quit(); } });
-app.on("before-quit", () => {
+let shuttingDown = false;
+let shutdownComplete = false;
+app.on("before-quit", (event) => {
+  if (!service || shutdownComplete) return;
+  event.preventDefault();
+  if (shuttingDown) return;
+  shuttingDown = true;
   quitting = true;
   if (batchTimer) { clearInterval(batchTimer); batchTimer = null; }
-  service?.shutdown();
+  void service.shutdown().finally(() => {
+    shutdownComplete = true;
+    app.quit();
+  });
 });
 
 // --smoke: headless self-test used by scripts/smoke.mjs — loads UI, takes a screenshot, exits

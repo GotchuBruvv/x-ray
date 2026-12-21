@@ -14,7 +14,17 @@ export interface AppState {
 }
 export interface CaptureRow { id: string; started_at: string; ended_at: string | null; label: string; mode: string; event_count: number }
 
+export interface RemoteDevice { id: string; deviceName: string }
+export interface PairRequest extends RemoteDevice { fingerprint: string }
+export interface RemoteOffer { qrPayload: string; expiresAt: number; qrSvg: string }
+
 interface Bridge {
+  remoteEnable(enabled: boolean): Promise<void>;
+  remoteOffer(): Promise<RemoteOffer>;
+  remoteDevices(): Promise<RemoteDevice[]>;
+  remoteRevoke(id: string): Promise<void>;
+  remoteDecide(id: string, approve: boolean): Promise<void>;
+  onPairRequest(fn: (request: PairRequest) => void): () => void;
   getState(): Promise<AppState>;
   pickRoot(): Promise<string | null>;
   saveSetup(s: unknown): Promise<AppState>;

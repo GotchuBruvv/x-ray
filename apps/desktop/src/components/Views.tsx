@@ -4,6 +4,7 @@ import { sessionStats, diffStates, reduce, ts, type GraphState, type GNode } fro
 import { agentColor } from "../lib/colors";
 import type { Recording } from "../lib/usePane";
 import type { Selection } from "./Inspector";
+import { RemoteCard } from "./RemoteCard";
 import { api, type AppState } from "../lib/api";
 
 const bytes = (n: number) => (n > 1e9 ? (n / 1e9).toFixed(2) + " GB" : n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : n > 1e3 ? (n / 1e3).toFixed(1) + " KB" : Math.round(n) + " B");
@@ -398,7 +399,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
   return (
     <div className="view">
       <h2>Settings & privacy</h2>
-      <p className="lede">Everything stays on this computer. No telemetry, no uploads. Excluded data is dropped before storage — filters in the UI only hide.</p>
+      <p className="lede">Recordings stay on this computer. Only paired phones can receive live activity when sharing is enabled. Excluded data is dropped before storage — filters in the UI only hide.</p>
       <div className="grid-cards">
         <div className="card">
           <h3>Authorized roots</h3>
@@ -407,6 +408,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
           <button className="btn small" style={{ marginTop: 8 }} onClick={async () => { const p = await api.pickRoot(); if (p && app) { await api.saveSetup({ ...app.settings, roots: [...app.settings.roots, p] }); refresh(); } }}>Add folder…</button>
           <div className="note">Changes apply to the next capture.</div>
         </div>
+        <RemoteCard enabled={app?.settings.remoteEnabled ?? false} />
         <div className="card">
           <h3>Start with Windows</h3>
           <div className="note">Uses the documented per-user startup entry. Capture policy is honoured on launch; nothing machine-wide is installed.</div>

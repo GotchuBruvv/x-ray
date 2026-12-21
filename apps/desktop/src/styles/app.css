@@ -266,3 +266,13 @@ pre.code { font-family: var(--mono); font-size: 11.5px; background: var(--bg); b
 }
 :root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after { animation: none !important; transition: none !important; }
 
+
+.remote-card > button, .remote-card > .row + .row, .remote-card > .note + .row { margin-top: 10px; }
+.remote-card .row > span { overflow-wrap: anywhere; }
+.remote-dialog { width: 448px; color: var(--text); text-align: center; overflow-wrap: anywhere; }
+.remote-dialog::backdrop { background: rgba(4, 5, 8, .6); backdrop-filter: blur(6px); }
+.remote-dialog img { margin: 14px auto; display: block; }
+.remote-dialog .plan { text-align: left; background: var(--bg); }
+.remote-dialog .row { margin-top: 16px; }
+.remote-dialog .row span { margin-right: auto; }
+.remote-code { margin: 16px 0; font: 600 42px var(--mono); letter-spacing: .14em; }
