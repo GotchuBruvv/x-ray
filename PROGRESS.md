@@ -53,3 +53,4 @@
 | 20:00 | The first alpha.7 installer was 800 MB because a packaging rule included the whole folder. Caught before release and fixed (127 MB). |
 | 20:12 | v0.1.0-alpha.7 published for Windows and Mac. The Intel Mac app passed all tests and opened every page on a GitHub machine; no Apple silicon machine became free. |
 | 20:30 | Owner asked for a mode that works on its own, connector accounts per project, Hutch for browser work, and stopping at 95%. Codex wrote the connector engine; Claude reviewed and merged it, wrote the rest, and ran Codex on its own in a test folder: goal reached in 78 s without a question. Codex reviewed alpha.8: 10 findings, all fixed. |
+| 20:45 | v0.1.0-alpha.8 published for Windows and Mac, website updated. The Intel Mac app passed its check; still no Apple silicon machine at GitHub. |
