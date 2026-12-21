@@ -1,4 +1,4 @@
-﻿const paths = {
+const paths = {
   accounts: "M16 21v-2a6 6 0 0 0-12 0v2M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M17 5a4 4 0 0 1 0 7m1 2q4 1 4 6",
   guide: "M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z",
   mcp: "M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4",
@@ -15,7 +15,6 @@
   hardware: "M3 13h4l2.500-8 4 15 2.500-7h5",
   connectors: "M10 14a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l1-1",
   schedule: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3.500 2",
-  integrations: "M4 8h16v11H4zM12 4v4M9 13h.01M15 13h.01M2 12v3M22 12v3",
   settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
   collapse: "M4 4h16v16H4zM9 4v16M16 9l-3 3 3 3",
   expand: "M4 4h16v16H4zM9 4v16M13 9l3 3-3 3",

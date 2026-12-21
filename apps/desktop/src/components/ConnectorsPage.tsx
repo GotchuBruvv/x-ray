@@ -1,8 +1,10 @@
 import { LinkIcon } from "./LinkIcon";
+import { HutchSetupStep } from "./hub/HubSetupSteps";
+import { BrowserCard } from "./BrowserCard";
 import { Guide } from "./Guide";
 import { useEffect, useState } from "react";
 import type { Service } from "@xray/engine";
-import { api, hasBridge, type Connectors } from "../lib/api";
+import { api, embedded, hasBridge, type AppState, type Connectors } from "../lib/api";
 import { SERVICE_ICON } from "../lib/serviceIcons";
 import { McpTab } from "./hub/McpTab";
 import { ProvidersTab } from "./hub/ProvidersTab";
@@ -41,29 +43,38 @@ function ConnFeedback({ tone, text, onDismiss }: { tone: FeedbackTone; text: str
 }
 
 /** Connectors hub: Accounts, MCP servers, AI providers, Browser profiles, and Marketplace. */
-export function ConnectorsPage({ say, onTerminal, first = "accounts" }: { say: (m: string) => void; onTerminal: () => void; /** the section that is open at first */ first?: "accounts" | "guide" }) {
+export function ConnectorsPage({ say, onTerminal, first = "accounts", only, app }: { only?: "accounts" | "browser"; app?: AppState | null; say: (m: string) => void; onTerminal: () => void; /** the section that is open at first */ first?: "accounts" | "guide" }) {
   const [enabled, setEnabled] = useState(false);
   const [tab, setTab] = useState<ConnTab>(first);
 
+  if (only === "browser") return (
+    <div className="view connectors">
+      <h2>Browser profiles</h2>
+      <ProfilesTab say={say} />
+      <div className="card"><HutchSetupStep interactive on={enabled} onChange={setEnabled} /></div>
+      <BrowserCard enabled={app?.settings.browserEnabled ?? false} status={app?.collectors.find(c => c.id === "browser")} />
+    </div>
+  );
+  const tabs = only ? CONN_TABS.filter(([id]) => id === "accounts" || id === "guide") : CONN_TABS;
   const onTabKey = (e: React.KeyboardEvent, idx: number) => {
     let next = -1;
-    if (e.key === "ArrowRight") next = (idx + 1) % CONN_TABS.length;
-    else if (e.key === "ArrowLeft") next = (idx - 1 + CONN_TABS.length) % CONN_TABS.length;
+    if (e.key === "ArrowRight") next = (idx + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") next = (idx - 1 + tabs.length) % tabs.length;
     else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = CONN_TABS.length - 1;
+    else if (e.key === "End") next = tabs.length - 1;
     if (next < 0) return;
     e.preventDefault();
-    const id = CONN_TABS[next][0];
+    const id = tabs[next][0];
     setTab(id);
     window.setTimeout(() => document.getElementById(`conn-tab-${id}`)?.focus(), 0);
   };
 
   return (
     <div className="view connectors">
-      <div className="pc-head"><h2>Connectors</h2></div>
-      <p className="lede">Manage service accounts, MCP servers, AI provider keys, browser profiles, and directory apps in one place.</p>
+      <div className="pc-head"><h2>{only ? "Accounts" : "Connectors"}</h2></div>
+      {!only && <p className="lede">Manage service accounts, MCP servers, AI provider keys, browser profiles, and directory apps in one place.</p>}
       <div className="hub-tabs" role="tablist" aria-label="Connector sections">
-        {CONN_TABS.map(([id, label], idx) => (
+        {tabs.map(([id, label], idx) => (
           <button
             key={id}
             type="button"
@@ -368,7 +379,7 @@ function AccountsTab({ say, onTerminal, onAuto }: { say: (m: string) => void; on
         <p className="muted conn-foot-note">Tokens are stored encrypted by {navigator.userAgent.includes("Mac") ? "the Mac's keychain" : "Windows"}. They reach a build only when you allow it to push and deploy, and the AI in that terminal could then read them. Give each token no more rights than it needs.</p>
       </section>
 
-      <section className="conn-section" aria-labelledby="conn-h-browser">
+      {!embedded && <section className="conn-section" aria-labelledby="conn-h-browser">
         <div className="conn-sec-head">
           <h3 id="conn-h-browser">Browser</h3>
           <span className={"badge " + (v.browser ? "ok" : "")}>{v.browser ? "Ready" : "Not installed"}</span>
@@ -383,7 +394,7 @@ function AccountsTab({ say, onTerminal, onAuto }: { say: (m: string) => void; on
             : <button type="button" className="btn small primary" disabled={savingKey === "hutch"} onClick={() => void open(api.browserInstall(), "hutch")}>{savingKey === "hutch" ? "Starting..." : "Install"}</button>}
         </div>
         <p className="muted conn-foot-note">Hutch is a separate open-source project by Abdur Rahman (MIT license). Turn it on for a build under Build, How.</p>
-      </section>
+      </section>}
     </div>
   );
 }

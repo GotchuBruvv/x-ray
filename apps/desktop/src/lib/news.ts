@@ -42,7 +42,7 @@ export const NEWS: { version: string; items: string[] }[] = [
   ] },
 ];
 
-export type Page = "home" | "build" | "schedule" | "graph" | "pc" | "usage" | "connectors" | "phone" | "integrations" | "settings";
+export type Page = "home" | "build" | "schedule" | "graph" | "pc" | "usage" | "connectors" | "phone" | "settings";
 export const TOUR: { page: Page; title: string; text: string }[] = [
   { page: "home", title: "Start here", text: "Watch your AI apps live while you use them as usual. X-RAY only watches the folders you chose." },
   { page: "build", title: "Build with several AIs", text: "Open a project, say what you want and choose who leads. If other AI sessions already worked there, you can carry on from them. The lead shows you its plan before it changes anything." },
@@ -54,7 +54,6 @@ export const TOUR: { page: Page; title: string; text: string }[] = [
   { page: "usage", title: "What is left", text: "Tokens for each model, and how much of each limit is used. X-RAY asks again every 5 seconds." },
   { page: "connectors", title: "Connect your accounts", text: "Automatic setup in Connectors finds your accounts, and makes and stores the tokens that are missing. MCP servers, AI provider keys and the Marketplace are there too." },
   { page: "connectors", title: "Connect your browser profiles", text: "In Browser profiles, X-RAY makes its own random token and Hutch profile for each browser profile you pick. It does not read cookies or saved passwords." },
-  { page: "integrations", title: "Connect your AI apps", text: "Let Claude Code and Codex report exactly what they do, and add your browser." },
   { page: "phone", title: "Your phone", text: "Scan a code here and follow your builds from anywhere, on Android and iPhone. A phone can control them only if you allow it." },
   { page: "settings", title: "Settings, and updates", text: "Folders, looks, layout and more. The version beside the X-RAY name says when there is a new one." },
 ];

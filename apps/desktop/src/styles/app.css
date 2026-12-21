@@ -1006,3 +1006,12 @@ button.stat:hover { border-color: var(--text); }
 .settings-card-foot:empty { display: none; }
 .prov .check { margin-left: auto; }
 .cmp.net { grid-template-columns: repeat(auto-fit, minmax(min(640px, 100%), 1fr)); }
+
+.app.embedded { grid-template-rows: minmax(0, 1fr); }
+.embedded .main.no-inspector .center { grid-column: 1; grid-row: 1; }
+@media (max-width: 960px) {
+  .embedded .main.no-inspector { grid-template-rows: minmax(0, 1fr); }
+  .embedded .main.stacked-inspector { grid-template-rows: minmax(260px, 1fr) minmax(200px, 42%); }
+  .embedded .main.stacked-inspector .center { grid-column: 1; grid-row: 1; }
+  .embedded .main.stacked-inspector .inspector { grid-column: 1; grid-row: 2; }
+}
