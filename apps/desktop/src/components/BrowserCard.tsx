@@ -17,6 +17,8 @@ export function BrowserCard({ enabled, status }: { enabled: boolean; status?: Co
   }
   useEffect(() => { if (hasBridge) void api.browserList().then(setPaired).catch(() => {}); }, [enabled]);
 
+  useEffect(() => () => { if (hasBridge) void api.browserCancelPair().catch(() => {}); }, []); // a code never outlives this card
+
   // while a code is on screen, watch for the browser that uses it
   useEffect(() => {
     if (!offer) return;
@@ -42,7 +44,7 @@ export function BrowserCard({ enabled, status }: { enabled: boolean; status?: Co
           <span className={"dot " + (enabled && status?.state === "running" ? "live" : "")} />{enabled ? "On" : "Off"}
         </button>
       </div>
-      <div className="note">See which pages your AI opens in Chrome or Edge, only in tabs you switch on. X-RAY gets the address, title and search words, never page content. Private windows, sign-in, mail and banking pages are always skipped.</div>
+      <div className="note">See which pages your AI opens in Chrome or Edge, only in tabs or tab groups you switch on. X-RAY gets the address, title and search words, never page content. It skips private windows and known sign-in, mail and banking sites, but can miss other private pages.</div>
       {enabled && status?.state === "error" && <div className="note" role="alert">{status.detail}</div>}
       {enabled && !offer && (
         <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
