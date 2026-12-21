@@ -36,7 +36,7 @@
 | | |
 |---|---|
 | **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.11/X-RAY-0.1.0-alpha.11-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
-| **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-mac-x64.dmg), macOS 13 or later. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. New: the Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
+| **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-mac-x64.dmg), macOS 13 or later. **This is the earlier alpha.9, without the bots.** Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. New: the Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
 | **Android** | Up to alpha.11: turn on **Phone** in the left menu and scan the code. From alpha.12 on, phones connect with OpenBot's app under **Settings, Mobile Connect**, which needs an OpenBot account. The older [APK](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-phone.apk) works with alpha.11. |
 | **iPhone** | OpenBot's app, in the same way. |
 | **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.11/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connectors, Browser automation**. |
@@ -160,8 +160,7 @@ Capture is **off** until you choose project folders and AI clients. Excluded dat
 **Also in the box:**
 - **Whole PC.** Every program, service and connection on the computer, live and never saved. Uninstall programs, and stop, turn off or delete services that did not come with Windows. Administrator rights add bytes, site names and files.
 - **Usage.** Tokens per model, every limit checked once a minute, and a way to pause or stop any running agent.
-- **Your phone.** Scan a code and watch from the browser, at home or over the internet, encrypted end to end. It shows your builds, and can pause, resume, stop or hand them over if you allow that phone.
-- **Event details.** Click any node, edge or timeline mark to see the exact envelope: timestamps (occurred and captured), source, evidence reason, process key, exit code, bytes and lines, plus a plain-language "what happened".
+- **Event details.** Click a node, a line or a timeline mark. A group lists what is in it, and an event shows the exact envelope: timestamps (occurred and captured), source, evidence reason, process key, exit code, bytes and lines, plus a plain-language "what happened".
 - **AI activity overview.** Shows plans a provider exposed (Claude TodoWrite, Codex `todo_list`), the current tool per agent, gaps and overlaps.
 - **Hardware.** Device CPU and memory, per-process CPU and working set for AI roots, and NVIDIA GPU utilization and temperature via `nvidia-smi` when present. Anything else is reported as *unavailable*, never estimated.
 - **Tray and startup.** Capture on/off from the tray, a single-instance lock, and opt-in per-user start-at-login with a *verified* or *pending* status.
@@ -215,7 +214,7 @@ pnpm --filter @xray/desktop build
 pnpm --filter @xray/desktop start
 ```
 
-On first launch, choose your project folders and the AI clients to observe, or click **Explore the demo first**. That opens made-up activity, labelled as such.
+On first launch, choose free models or your own AI plan, then your project folders, and connect accounts if you want. **Try the demo** on Home shows made-up activity, labelled as such.
 
 <details>
 <summary><b>Watch three agents at once (reproducible live demo)</b></summary>
@@ -230,7 +229,7 @@ The script creates a throwaway project. It launches X-RAY with an isolated profi
 <details>
 <summary><b>Connect Claude Code (hook adapter)</b></summary>
 
-Go to **AI apps → Claude Code → Preview setup**. X-RAY shows the exact JSON it will append to `<project>/.claude/settings.local.json`, keeps your existing hooks and writes a backup first. The hook ([`adapters/claude-code/xray-hook.mjs`](adapters/claude-code/xray-hook.mjs)) **fails open**: it never blocks, approves or denies a tool call, makes no remote calls and exits within 1.5 s. Prompt text is never stored; only its length is.
+Go to **Settings → Live view, Hutch & folders → Import and Claude Code** and preview the setup. X-RAY shows the exact JSON it will append to `<project>/.claude/settings.local.json`, keeps your existing hooks and writes a backup first. The hook ([`adapters/claude-code/xray-hook.mjs`](adapters/claude-code/xray-hook.mjs)) **fails open**: it never blocks, approves or denies a tool call, makes no remote calls and exits within 1.5 s. Prompt text is never stored; only its length is.
 </details>
 
 <details>

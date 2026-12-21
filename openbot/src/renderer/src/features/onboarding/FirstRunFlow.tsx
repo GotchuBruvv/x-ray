@@ -4,6 +4,8 @@ import { Button, ErrorReference } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal, createStore, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
+import { XrayEmbed } from "../../xray/XrayEmbed";
+import { xrayAvailable } from "../../xray/xray-pages";
 import { ComputerUseSetup } from "../computer-use/ComputerUseSetup";
 import { FirstRunChoice, FirstRunTeam } from "./FirstRunChoice";
 import { FirstRunExistingServers, type FirstRunServer } from "./FirstRunExistingServers";
@@ -17,8 +19,6 @@ import { onboardingPort } from "./onboarding-port";
 import { FREE_PROVIDER } from "./onboarding-provider-rows";
 import { createSetupProviders, type SetupProviderProps } from "./SetupProviderPicker";
 import { createSetupNext } from "./setup-next";
-import { XrayEmbed } from "../../xray/XrayEmbed";
-import { xrayAvailable } from "../../xray/xray-pages";
 
 export interface FirstRunFlowProps extends SetupProviderProps {
   state: AppSetupState;
@@ -35,7 +35,12 @@ const TEAM_SIZE = 7;
 const TERMS_URL = "https://openbot.run/terms";
 const PRIVACY_URL = "https://openbot.run/privacy";
 
-type FirstRunStep = "choose" | "plan" | "computer" | "build" | "accounts";
+type FirstRunStep = "choose" | "plan" | "computer" | "build" | "tools" | "accounts";
+function ownPage(step: FirstRunStep): "setup-build" | "setup-tools" | "setup-accounts" | undefined {
+  if (step === "build" || step === "tools" || step === "accounts") return `setup-${step}`;
+  return undefined;
+}
+
 type FirstRunPath = "free" | "plan" | null;
 
 interface FirstRunState {
@@ -90,8 +95,8 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
 
   const stepsFor = (path: FirstRunPath): FirstRunStep[] => {
     const permissions: FirstRunStep[] = props.platform === "darwin" ? ["computer"] : [];
-    // X-RAY's own two steps: what Build does and which folders it may use, then the accounts it connects by itself
-    const own: FirstRunStep[] = xrayAvailable() ? ["build", "accounts"] : [];
+    // X-RAY's own steps: what Build does and which folders it may use, its other pages, then the accounts it connects
+    const own: FirstRunStep[] = xrayAvailable() ? ["build", "tools", "accounts"] : [];
     return path === "plan" ? ["choose", "plan", ...permissions, ...own] : ["choose", ...permissions, ...own];
   };
   const steps = () => stepsFor(state.path);
@@ -428,9 +433,9 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
                 <FirstRunPlanStep providers={providers} disabled={busy()} menuMount={screenElement()} />
               </Match>
 
-              <Match when={state.step === "build" || state.step === "accounts"}>
-                <section class="onboarding-panel xray-onboarding" aria-label="X-RAY">
-                  <XrayEmbed page={state.step === "accounts" ? "setup-accounts" : "setup-build"} />
+              <Match when={ownPage(state.step)}>
+                <section class="onboarding-panel xray-onboarding">
+                  <XrayEmbed page={ownPage(state.step)} />
                 </section>
               </Match>
 

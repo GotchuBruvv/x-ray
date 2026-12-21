@@ -273,7 +273,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
 
   function registerIpc() {
     if (!shellApp) handle("xray:hostPage", (name: unknown) => {
-      if (!isStr(name, 32) || !["home", "build", "usage", "pc", "accounts", "auto", "profiles", "hutch", "settings", "schedule", "connectors", "phone", "ai-providers"].includes(name)) throw new Error("Invalid page");
+      if (!isStr(name, 32) || !["home", "build", "usage", "pc", "accounts", "auto", "profiles", "hutch", "settings", "build-schedule", "schedule", "connectors", "phone", "ai-providers"].includes(name)) throw new Error("Invalid page");
       host.onNavigate(name);
     });
     handle("xray:importArtifacts", async (req: unknown) => {

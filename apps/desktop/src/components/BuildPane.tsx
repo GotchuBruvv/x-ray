@@ -9,6 +9,7 @@ import { taskCounts } from "../../../../packages/engine/src/team";
 import { selectTeam, ShareSwitch, WorkerPicker, type Models } from "./WorkerPicker";
 import { LimitBars } from "./LimitBars";
 import { ResizeHandle } from "./ResizeHandle";
+import { getHub } from "../lib/hub";
 
 const AGENTS: [Builder, string][] = [["claude-code", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]];
 const KEY = "build.plan";
@@ -96,6 +97,16 @@ export function BuildPane({ app, terms, say, onStarted, folder, openTermId, plan
 function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | null; say: (m: string) => void; onOpen: (id: string, build: boolean) => void }) {
   const [p, setP] = useState<ExtPlan>(() => ({ ...remembered(), ...(chosen ? { folder: chosen } : {}) }));
   const [models, setModels] = useState<Models>({});
+  const [hutchOn, setHutchOn] = useState(true);
+  useEffect(() => {
+    const hub = getHub();
+    if (!hub) return;
+    let active = true;
+    const read = () => void hub.hutch().then((h) => { if (active) setHutchOn(h.on); }).catch(() => {});
+    read();
+    const off = hub.onChange(read);
+    return () => { active = false; off(); };
+  }, []);
   const [found, setFound] = useState<Account[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -166,7 +177,7 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
         {!plan.shareEqually && plan.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.crossCheck} onChange={() => change({ crossCheck: !p.crossCheck })} /><span className={"check " + (p.crossCheck ? "on" : "")} aria-hidden="true" />A different AI checks every change</label>}
         {!p.auto && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.planFirst} onChange={() => change({ planFirst: !p.planFirst })} /><span className={"check " + (p.planFirst ? "on" : "")} aria-hidden="true" />Show me the plan before anything is changed</label>}
         <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.outside} onChange={() => change({ outside: !p.outside })} /><span className={"check " + (p.outside ? "on" : "")} aria-hidden="true" />May push and deploy this project with the accounts chosen in Connectors</label>
-        {p.lead.agent !== "antigravity" && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.browser} onChange={() => { const next = !p.browser; try { localStorage.setItem(BROWSER_PREF, next ? "1" : "0"); } catch { /* ignore */ } change({ browser: next }); }} /><span className={"check " + (p.browser ? "on" : "")} aria-hidden="true" />Uses Hutch for browser work</label>}
+        {p.lead.agent !== "antigravity" && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.browser && hutchOn} disabled={!hutchOn} onChange={() => { const next = !p.browser; try { localStorage.setItem(BROWSER_PREF, next ? "1" : "0"); } catch { /* ignore */ } change({ browser: next }); }} /><span className={"check " + (p.browser && hutchOn ? "on" : "")} aria-hidden="true" />{hutchOn ? "Uses Hutch for browser work" : "Hutch is off in Settings"}</label>}
         <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.branch} onChange={() => change({ branch: !p.branch })} /><span className={"check " + (p.branch ? "on" : "")} aria-hidden="true" />Keep the work on its own Git branch</label>
         {p.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.autoSwitch} onChange={() => change({ autoSwitch: !p.autoSwitch })} /><span className={"check " + (p.autoSwitch ? "on" : "")} aria-hidden="true" />Keep going until every AI is used up</label>}
         <label className="filter-row"><input type="checkbox" className="sr-only" checked={!!p.fullPermissions} onChange={() => change({ fullPermissions: !p.fullPermissions })} /><span className={"check " + (p.fullPermissions ? "on" : "")} aria-hidden="true" />Full permissions (skip agent approval prompts for this build)</label>

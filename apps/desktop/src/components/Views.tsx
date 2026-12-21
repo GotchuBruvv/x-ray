@@ -1,3 +1,4 @@
+import { HutchSetupStep } from "./hub/HubSetupSteps";
 import { MAC, SYSTEM } from "../lib/os";
 import { useModalFocus } from "../lib/useModalFocus";
 import { ProviderIcon } from "./Icon";
@@ -192,6 +193,7 @@ const SETTINGS_SECTIONS: [string, string][] = [
   ["settings-recording", "Watching & privacy"],
   ["settings-appearance", "Appearance & layout"],
   ["settings-system", "System & updates"],
+  ["settings-hutch", "Hutch"],
   ["settings-import", "Import and Claude Code"],
   ["settings-export", "Export"],
 ];
@@ -201,6 +203,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
   layout?: LayoutPrefs; onLayout?: (patch: Partial<LayoutPrefs>) => void; onResetLayout?: () => void; say?: (m: string) => void;
 }) {
   const [exp, setExp] = useState<{ format: string; content: string } | null>(null);
+  const [hutchOn, setHutchOn] = useState(true);
   const modal = useModalFocus<HTMLDivElement>(!!exp);
   const [publicDemo, setPublicDemo] = useState(true);
   const [feedback, setFeedback] = useState<SettingsFeedback | null>(null);
@@ -259,6 +262,13 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
       </nav>
 
       <div className="settings-sections">
+        <section id="settings-hutch" className="settings-section" aria-labelledby="settings-h-hutch">
+          <div className="settings-sec-head">
+            <h3 id="settings-h-hutch">Browser automation</h3>
+            <p className="muted">When Hutch is off, new builds and Automatic setup do not use it. A build that already runs keeps it until it ends.</p>
+          </div>
+          <div className="card settings-card"><HutchSetupStep interactive on={hutchOn} onChange={setHutchOn} /></div>
+        </section>
         <section id="settings-recording" className="settings-section" aria-labelledby="settings-h-recording">
           <div className="settings-sec-head">
             <h3 id="settings-h-recording">Watching & privacy</h3>

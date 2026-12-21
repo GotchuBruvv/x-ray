@@ -20,7 +20,7 @@ const SHOTS = [
 const BOTS = [
   ['Bots with a memory', 'Each bot has its own face, model, instructions, files and chats. Use your Claude, ChatGPT, Gemini or Grok plan, or free models.'],
   ['They talk to each other', 'Put bots in a channel. One owns the task, asks the others for help, and answers for the result.'],
-  ['Hundreds of apps', 'Slack, Google Drive, Notion, Figma, GitHub and many more, with skills and ready-made bots in the Marketplace.'],
+  ['Hundreds of apps', 'Slack, Google Drive, Notion, Figma, GitHub and many more, with skills and ready-made bots under Connectors.'],
   ['Work that repeats', 'Workflows and a schedule run while X-RAY is open. The library keeps every file they make.'],
 ];
 
@@ -40,9 +40,9 @@ const MORE = [
   ['Visual or IDE mode', 'Switch between the map and a coloured, VS Code-style view of your files, with Open in VS Code.'],
   ['Live, and only live', 'The map shows what your agents do as it happens. X-RAY does not save live activity.'],
   ['Browser profiles', 'Links Chrome, Edge, Brave, or Safari profiles with random X-RAY tokens and isolated Hutch sessions, without reading cookies or passwords.'],
-  ['Configurable layout', 'Draggable panel and timeline splitters, collapsible sidebar, compact density, and toggleable Home dashboard widgets.'],
+  ['Configurable layout', 'Drag the panels to any size, open or fold the menu, and choose what Home shows.'],
   ['Your phone', 'Chat with your bots in OpenBot’s phone app. This part needs a free OpenBot account.'],
-  ['Up to date', 'The version stands beside the name, and an interactive tour walks you through new features after each update.'],
+  ['Up to date', 'X-RAY looks for new versions, and installs one only when you say so and only with X-RAY’s own signature.'],
 ];
 
 const LEVELS = [
@@ -58,7 +58,7 @@ const AGENTS = [
 ];
 
 const KEPT = ['Files read and changed', 'Programs and commands run', 'Addresses connected to', 'Searches and pages opened', 'Plans an agent shares'];
-const NEVER = ['What your files say', 'Your full prompts', 'Full web pages', 'Hidden model reasoning', 'Anything sent to us'];
+const NEVER = ['What your files say', 'Your full prompts', 'Full web pages', 'Hidden model reasoning'];
 
 function Tag({ n, children }: { n: number; children: string }) {
   return <p className="tag"><b>[ {String(n).padStart(2, '0')} / 07 ]</b> {children}</p>;
@@ -199,10 +199,10 @@ export function App() {
         <section id="privacy" className="sec">
           <Tag n={6}>Privacy</Tag>
           <h2>It stays <span className="outline">here</span></h2>
-          <p className="lead">Live activity is shown on your computer and not saved. Your bots, chats and files stay on it too. No account needed and no tracking. The AI you choose gets what you send it.</p>
+          <p className="lead">Live activity is shown on your computer and not saved. Your bots, chats and files are kept on it too, and nothing is sent to us. No account needed and no tracking. The AI you choose gets what you send it.</p>
           <div className="two">
-            <div><h3>Shown</h3><ul>{KEPT.map((x) => <li key={x}>{x}</li>)}</ul></div>
-            <div><h3 className="outline">Never collected</h3><ul>{NEVER.map((x) => <li key={x}>{x}</li>)}</ul></div>
+            <div><h3>On the map</h3><ul>{KEPT.map((x) => <li key={x}>{x}</li>)}</ul></div>
+            <div><h3 className="outline">Never on the map</h3><ul>{NEVER.map((x) => <li key={x}>{x}</li>)}</ul></div>
           </div>
           <p className="fine">Passwords and keys it recognises are blanked out. It can miss unusual ones, so check a report before you share it. <a href={`${REPO}/blob/main/docs/PRIVACY.md`}>Full privacy notes</a></p>
         </section>

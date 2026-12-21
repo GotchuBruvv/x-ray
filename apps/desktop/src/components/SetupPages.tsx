@@ -2,20 +2,37 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, type Account, type AppState } from "../lib/api";
 import { Guide } from "./Guide";
 import { ProviderIcon } from "./Icon";
+import { HutchSetupStep } from "./hub/HubSetupSteps";
 import { LinkIcon, type LinkIconName } from "./LinkIcon";
 
 const plain = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "");
 const FEATURES: [LinkIconName, string, string][] = [
   ["build", "One leads, the others help", "Say what you want. The lead plans, gives each task to the AI that suits it, and a different AI checks it."],
   ["schedule", "It shows you its plan first", "Change the goals and tasks before it starts, and add to them at any time. Or switch on \"Work on its own\"."],
+  ["connectors", "Share the work equally", "Pick several models, also of one app, and switch on \"Share the work equally\". Each gets about the same number of tasks at the same time."],
   ["usage", "It hands over at a limit", "At 95% of a limit the next AI takes over with the same list, notes and context."],
-  ["graph", "You see every step live", "The map shows each file, program and website as it happens. Nothing of it is saved."],
+  ["screen", "Follow it in IDE mode", "Read the files while they change, in colour, with tabs and the state of each one in Git."],
+  ["settings", "Make room for it", "Drag the left edge of the Build panel to make it wider, nearly to the edge of the window."],
+];
+const TOOLS: [LinkIconName, string, string][] = [
+  ["home", "Home", "What your AI apps do now, what is left to do, and the builds you planned for later."],
+  ["graph", "Live map", "Each file, program and website as an agent uses it. Double-click a group to open it. Nothing of it is saved."],
+  ["usage", "Usage", "How much is left of each AI plan and when it starts again."],
+  ["pc", "Whole PC", "What runs on this computer and how busy it is."],
+  ["profiles", "Browser profiles", "A separate profile and token for each of your browsers, under Connectors. X-RAY reads no cookies or passwords."],
+  ["accounts", "Accounts", "Which GitHub, Vercel, Cloudflare, Supabase or Hostinger account each project uses. The next step connects them."],
 ];
 
-/** The two steps that X-RAY adds to the first start of the app around it. */
-export function SetupPages({ page, app, onApp }: { page: "setup-build" | "setup-accounts"; app: AppState | null; onApp: (s: AppState) => void }) {
+/** The three steps that X-RAY adds to the first start of the app around it. */
+export function SetupPages({ page, app, onApp }: { page: "setup-build" | "setup-tools" | "setup-accounts"; app: AppState | null; onApp: (s: AppState) => void }) {
   const [hutch, setHutch] = useState(true);
   if (page === "setup-accounts") return <Frame title="Connect automatically" text="Optional. Builds can then push and deploy with your own accounts. You can leave this running and go on."><Guide enabled={hutch} onChange={setHutch} /></Frame>;
+  if (page === "setup-tools") return (
+    <Frame title="See and steer everything" text="These pages come with X-RAY. You find them in the menu on the left and under Connectors.">
+      <ul className="setup-features">{TOOLS.map(([icon, name, about]) => <li key={name}><LinkIcon name={icon} size={20} /><div><b>{name}</b><p className="muted">{about}</p></div></li>)}</ul>
+      <section><h3>Browser automation</h3><HutchSetupStep interactive on={hutch} onChange={setHutch} /></section>
+    </Frame>
+  );
   return <BuildStep app={app} onApp={onApp} />;
 }
 

@@ -267,7 +267,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           const age = (wall - pu.born) / 900;
           if (age < 0 || age > 1) continue;
           livePulse = true;
-          const e = edgeById.get(pu.edgeId);
+          const e = edgeById.get(p.lineOf?.get(pu.edgeId) ?? pu.edgeId);
           if (!e) continue;
           const A = m.get(e.from), B = m.get(e.to);
           const fn = byId.get(e.from);

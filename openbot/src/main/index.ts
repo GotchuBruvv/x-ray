@@ -225,12 +225,12 @@ import { setIpcCallObserver } from "./trusted-ipc";
 import { macShipItDirectory, shipItInstallInProgress } from "./update-install-guard";
 import { UPDATE_INSTALL_TIMEOUT_MS } from "./update-service";
 import { setInitialNativeFrameTheme, setInitialWindowGlass, setWindowAppearance } from "./window-appearance";
-import { XRAY_SCHEME, XrayHost } from "./xray/xray-host";
 import { placeWindowButtons } from "./window-buttons";
 import { configureWindowsGpu, windowsGpuRelaunchArguments } from "./windows-gpu-recovery";
 import { clearWindowsNotifications } from "./windows-notification-history";
 import { restartOutsideWindowsPackage } from "./windows-package-restart";
 import { applyWindowsTaskbarIcon, setWindowTaskbarIdentity, type WindowsTaskbarIdentity } from "./windows-taskbar-icon";
+import { XRAY_SCHEME, XrayHost } from "./xray/xray-host";
 
 guardConsoleOutput([process.stdout, process.stderr], () => {
   if (!app.isPackaged) app.quit();
@@ -1793,6 +1793,7 @@ if (!hasSingleInstanceLock) {
         forwardAccountCreditsChanged: () => forwardAgentEvent(LOCAL_SERVER_ID, { type: "openbot-credits-changed" }),
         prepareForUpdateInstall: ({ staged }) =>
           prepareForUpdateInstall(staged ? SHUTDOWN_DEADLINE_MS : UPDATE_INSTALL_TIMEOUT_MS),
+        mayInstall: xrayAgreesToQuit,
         restartAfterServerDeletion: () => {
           if (app.isPackaged) relaunchApp(app, process.argv.slice(1));
           app.quit();

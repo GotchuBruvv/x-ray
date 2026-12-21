@@ -332,6 +332,7 @@ import {
   type ExternalLinkPreferenceStore,
 } from "./external-link-opener";
 import { feedbackFacts, feedbackSender } from "./feedback";
+import { OPENBOT_VERSION } from "./fork-version";
 import { geminiLiveHost } from "./gemini-live-host";
 import { githubAppConfig } from "./github-connector-config";
 import { GitHubConnectorService } from "./github-connector-service";
@@ -668,8 +669,8 @@ import { windowsGpuChoiceAtStart, windowsGpuRelaunchArguments } from "./windows-
 import { WindowsTopmostKeeper } from "./windows-topmost-keeper";
 import { createWorkflowFileExporter, type WorkflowFileExporter } from "./workflow-file-export";
 import { WorkflowFoldersService } from "./workflow-folders-service";
-import { OPENBOT_VERSION } from "./fork-version";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
+import { installerVersion, xrayInstallerProblem } from "./xray/update-signature";
 
 const logger = createOpenBotLogger("application-services");
 const SETUP_FILE = "openbot-setup-v2.json";
@@ -859,6 +860,7 @@ export interface ApplicationServiceContext {
   forwardWorkflowNotice: (notice: WorkflowNotice) => void;
   forwardAccountCreditsChanged: () => void;
   prepareForUpdateInstall: (install: UpdateInstallPreparation) => Promise<void>;
+  mayInstall: () => Promise<boolean>;
   restartAfterServerDeletion: () => void;
   quitting: () => boolean;
 }
@@ -1325,6 +1327,7 @@ export async function createApplicationServices({
   forwardWorkflowNotice,
   forwardAccountCreditsChanged,
   prepareForUpdateInstall,
+  mayInstall,
   restartAfterServerDeletion,
   quitting,
 }: ApplicationServiceContext): Promise<ApplicationServices> {
@@ -5671,6 +5674,11 @@ export async function createApplicationServices({
     autoDownload: updatePreference.autoDownload,
     earlyAccess: updatePreference.earlyAccess,
     beforeInstall: prepareForUpdateInstall,
+    mayInstall,
+    checkSignature: async (file, version) =>
+      installerVersion(file) === version
+        ? await xrayInstallerProblem(file, version)
+        : "This is not the installer that was offered.",
     ...(app.isPackaged
       ? {
           checkSiblingInstances: () =>

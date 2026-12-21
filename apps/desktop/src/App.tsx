@@ -28,9 +28,9 @@ import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { LinkIcon } from "./components/LinkIcon";
 import { api, embedded, hasBridge, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
-type Tab = "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "graph" | "usage" | "pc" | "connectors" | "phone" | "hardware" | "settings" | "setup-build" | "setup-accounts";
+type Tab = "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "graph" | "usage" | "pc" | "connectors" | "phone" | "hardware" | "settings" | "setup-build" | "setup-tools" | "setup-accounts";
 /** The pages that can stand in a menu; the setup steps are only opened by the first start. */
-type MenuTab = Exclude<Tab, "setup-build" | "setup-accounts">;
+type MenuTab = Exclude<Tab, "setup-build" | "setup-tools" | "setup-accounts">;
 /** Grouped navigation order. Single-digit shortcuts 1-9 follow the first nine items in visual order. */
 const OVERVIEW: [MenuTab, string][] = [["home", "Home"]];
 const HERE: [MenuTab, string][] = [["graph", "Map"]];
@@ -64,12 +64,12 @@ export default function App() {
   const [tab, selectTab] = useState<Tab>(() => (!embedded && TABS.some(([t]) => t === layout.defaultTab) ? layout.defaultTab as Tab : "home"));
   const setTab = (next: Tab) => {
     if (!embedded || !hasBridge) return selectTab(next);
-    void api.hostPage(next === "graph" ? "build" : next === "hardware" ? "pc" : next);
+    void api.hostPage(next === "graph" ? "build" : next === "hardware" ? "pc" : next === "schedule" ? "build-schedule" : next);
   };
   useEffect(() => {
     if (!embedded || !hasBridge) return;
     return api.onPage(page => {
-      selectTab(page === "build" ? "graph" : page);
+      selectTab(page === "build" ? "graph" : page === "build-schedule" ? "schedule" : page);
       if (page === "build") setSide("build");
     });
   }, []);
@@ -522,7 +522,7 @@ export default function App() {
                   if (root) setApp(await api.saveSetup({ ...app.settings, roots: [...app.settings.roots, root] }));
                 } catch (error) { notify(String(error), "error"); }
               } : undefined} saved={saved} live={!!capturing} terms={terms} widgets={layout.homeWidgets} order={layout.homeOrder} onOrder={(homeOrder) => updateLayout({ homeOrder })} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onToggleLive={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={(t) => { setConnTab(t === "guide" ? "guide" : "accounts"); setTab(t === "guide" ? (embedded ? "auto" : "connectors") : t); }} onBuild={openBuild} />}
-              {(tab === "setup-build" || tab === "setup-accounts") && <SetupPages page={tab} app={app} onApp={setApp} />}
+              {(tab === "setup-build" || tab === "setup-tools" || tab === "setup-accounts") && <SetupPages page={tab} app={app} onApp={setApp} />}
               {tab === "usage" && <UsagePage say={notify} />}
               {tab === "pc" && <WholePc say={notify} />}
               {tab === "phone" && <PhonePage app={app} />}
@@ -550,7 +550,7 @@ export default function App() {
             )}
             {hasBridge && <div className="side-tabs" role="group" aria-label="What to show here"><button aria-pressed={side === "details"} onClick={() => setSide("details")}>Details</button><button aria-pressed={side === "build"} onClick={() => setSide("build")}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button></div>}
             {side === "build" && <BuildPane folder={buildIn} openTermId={buildTermId} app={app} terms={terms} say={notify} planHeightPct={layout.planHeightPct} onResizePlan={(planHeightPct) => updateLayout({ planHeightPct })} onStarted={() => { showLive(); void refresh(); }} />}
-            {side === "details" && <Inspector sel={sel} setSel={setSel} state={fp.state as GraphState} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} onError={notify} />}
+            {side === "details" && <Inspector sel={sel} setSel={setSel} state={fp.state as GraphState} proj={fp === paneB ? projB : projA} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} onError={notify} />}
           </aside>
         )}
       </div>

@@ -65,6 +65,10 @@ extraResources:
     to: licenses/X-RAY-ICONS.txt
   - from: ../LICENSE
     to: licenses/X-RAY-LICENSE
+  - from: LICENSE
+    to: licenses/OpenBot-LICENSE
+  - from: NOTICE
+    to: licenses/OpenBot-NOTICE
   - from: resources/managed-skills
     to: managed-skills
   - from: resources/plugin-catalog

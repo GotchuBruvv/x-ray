@@ -57,7 +57,7 @@ export function Hero() {
       <dl className="strip">
         <div><dt>X-RAY</dt><dd>A team of AI bots, and a map of what they do</dd></div>
         <div><dt>Works with</dt><dd>Claude Code · Codex · Antigravity</dd></div>
-        <div><dt>Runs on</dt><dd>Windows · Mac · your phone</dd></div>
+        <div><dt>Runs on</dt><dd>Windows · Mac (earlier version)</dd></div>
         <div><dt>Price</dt><dd>Free for noncommercial use</dd></div>
       </dl>
       <canvas ref={canvas} className="recorder" aria-hidden="true" />

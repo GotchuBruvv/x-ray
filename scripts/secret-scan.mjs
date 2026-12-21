@@ -30,13 +30,23 @@ function highEntropy(line) {
   return false;
 }
 
+// The fork of OpenBot in openbot/ has thousands of names such as task-list and many made-up keys in its tests, so there the
+// scan looks for whole keys of known kinds. These files hold public or made-up ones and were read by hand.
+const forkRules = [
+  ["private key", /BEGIN (?:[A-Z0-9-]+ )*PRIVATE KEY-----(?:\\n|\s*)[A-Za-z0-9+/]{40,}/],
+  ["API key", /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}/],
+  ["payment key", /\b[rs]k_live_[A-Za-z0-9]{16,}/],
+  ...rules.slice(2, 6),
+];
+const forkKnown = /^openbot\/(?:scripts\/.*(?:-e2e|\.test|-bench)\.ts|packages\/whatsapp\/vendor\/.*|.*\.test\.tsx?|src\/renderer\/src\/preview\/.*)$/;
+
 function report(path, line, reason) {
   console.error('%s', path + ":" + line + " " + reason + " [REDACTED]");
   process.exitCode = 1;
 }
 
 function scan(path, all) {
-  if (/(?:^|\/)\.env(?:\..*)?$|\.(?:pem|pfx|key|db|sqlite3?)(?:-(?:wal|shm|journal))?$/i.test(path)) {
+  if (/(?:^|\/)\.env(?:\..*)?$|\.(?:pem|pfx|p12|key|db|sqlite3?)(?:-(?:wal|shm|journal))?$/i.test(path)) {
     return report(path, 1, "sensitive file");
   }
   // Read the index directly for commits, even when the working copy differs.
@@ -49,6 +59,11 @@ function scan(path, all) {
   const lines = bytes.toString(bytes[0] === 255 && bytes[1] === 254 ? "utf16le" : "utf8").split(/\r?\n/);
   lines.forEach((line, i) => {
     if (test && /fake|example|REDACTED|abcdefghijk/i.test(line)) return;
+    if (path.startsWith("openbot/")) {
+      const known = !forkKnown.test(path) && forkRules.find(([, pattern]) => pattern.test(line));
+      if (known) report(path, i + 1, known[0]);
+      return;
+    }
     const rule = rules.find(([, pattern]) => pattern.test(line));
     if (rule) report(path, i + 1, rule[0]);
     else if (highEntropy(line)) report(path, i + 1, "high-entropy assignment");
@@ -65,9 +80,6 @@ try {
   const files = all ? git("ls-files", "-z") :
     git("diff", "--cached", "--name-only", "--diff-filter=ACMRT", "-z");
   for (const path of files.toString().split("\0").filter(Boolean)) {
-    // The fork of OpenBot is full of made-up keys in its tests and of names like task-list. Its real key formats were
-    // checked by hand when it was added, and its environment files are left out.
-    if (path.startsWith("openbot/") && !/(?:^|\/)\.env(?:\.|$)|\.(?:pem|pfx|p12|key)$/i.test(path)) continue;
     try {
       scan(path, all);
     } catch {

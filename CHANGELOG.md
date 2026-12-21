@@ -10,10 +10,11 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 - X-RAY's Home, Build, Usage and Whole PC are in the same menu, which can be collapsed and expanded. Accounts, Automatic setup, Browser profiles and Browser automation are pages in Connectors.
 - **Share the work equally:** choose the models that help, also several of one app, and the lead gives each about the same number of tasks, up to 12 at once.
 - **IDE mode in colour:** highlighting for 17 languages, tabs, line numbers, file icons and the state of each file in Git.
-- The first start explains Build, lets you choose folders and connects your accounts automatically.
-- Bots drawn as pixels with an outline in their own colour, a new mark, and a Dynamic Island with teeth.
+- The first start explains Build and the other pages of X-RAY, lets you choose folders and switch Hutch on or off, and connects your accounts automatically.
+- **A switch for Hutch in Settings,** under Live view, Hutch & folders. When it is off, new builds and Automatic setup do not use it.
+- Bots drawn as pixels, with stepped edges in their own colour and black eyes, robot hands in the same style, a new mark, and a Dynamic Island with teeth.
 ### Removed
-- The page **AI apps**. Importing files and the Claude Code hook are in Settings, under Live view & folders.
+- The page **AI apps**. Importing files and the Claude Code hook are in Settings, under Live view, Hutch & folders.
 - X-RAY's own phone page is not in this version. Phones connect with OpenBot's app, which needs an OpenBot account.
 - The pages **Files**, **Web & programs** and **Steps**. The map and its details panel show the same activity.
 ### Changed

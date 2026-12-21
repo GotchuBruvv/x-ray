@@ -24,8 +24,43 @@ function element(name: string, attributes: Record<string, string | number>): SVG
   return node;
 }
 
+/** A pixel is either there or not, so that the edge of a bot goes in steps instead of a smooth line. */
+function hardEdge(source: string, result: string): SVGElement {
+  const transfer = element("feComponentTransfer", { in: source, result });
+  transfer.append(element("feFuncA", { type: "discrete", tableValues: "0 1" }));
+  return transfer;
+}
+
+/** The eyes become black. They are white in the drawing: all three channels are high there, and not in the coloured body. */
+function eyes(grow: number): SVGElement[] {
+  const channel = (index: number, result: string): SVGElement => {
+    const row = [0, 1, 2].map((other) => (other === index ? 1 : 0)).join(" ");
+    return element("feColorMatrix", {
+      in: "colourSamples",
+      type: "matrix",
+      values: `${row} 0 0 ${row} 0 0 ${row} 0 0 0 0 0 1 0`,
+      result,
+    });
+  };
+  return [
+    channel(0, "red"),
+    channel(1, "green"),
+    channel(2, "blue"),
+    element("feBlend", { in: "red", in2: "green", mode: "darken", result: "lower" }),
+    element("feBlend", { in: "lower", in2: "blue", mode: "darken", result: "lowest" }),
+    // the lowest channel becomes the opacity of ink: nothing below 0.68, everything above 0.75
+    element("feColorMatrix", {
+      in: "lowest",
+      type: "matrix",
+      values: "0 0 0 0 .02 0 0 0 0 .02 0 0 0 0 .02 14 0 0 0 -9.5",
+      result: "eyeSamples",
+    }),
+    element("feMorphology", { in: "eyeSamples", operator: "dilate", radius: grow, result: "eyes" }),
+  ];
+}
+
 /**
- * Grey, then one sample for each cell of the grid, then an ordered dither to three tones of ink and bone. It works on
+ * Grey, then one sample for each cell of the grid, then an ordered dither to three tones of bone, with eyes of ink. It works on
  * the drawn bot, so the bots keep their shapes, faces and movements.
  */
 function ditherFilter(id: string, cell: number): SVGElement {
@@ -40,7 +75,7 @@ function ditherFilter(id: string, cell: number): SVGElement {
   const size = BAYER.length * cell;
   const middle = Math.floor(cell / 2);
   const grow = Math.max(1, middle);
-  const tones = "0.03 0.5 0.95";
+  const tones = "0.4 0.68 0.95";
   filter.append(
     element("feColorMatrix", {
       in: "SourceGraphic",
@@ -51,7 +86,10 @@ function ditherFilter(id: string, cell: number): SVGElement {
     element("feFlood", { x: middle, y: middle, width: 1, height: 1, "flood-color": "#fff", result: "point" }),
     element("feOffset", { in: "point", x: 0, y: 0, width: cell, height: cell, dx: 0, dy: 0, result: "pointCell" }),
     element("feTile", { in: "pointCell", result: "points" }),
-    element("feComposite", { in: "grey", in2: "points", operator: "in", result: "samples" }),
+    element("feComposite", { in: "grey", in2: "points", operator: "in", result: "softSamples" }),
+    hardEdge("softSamples", "samples"),
+    element("feComposite", { in: "SourceGraphic", in2: "points", operator: "in", result: "softColours" }),
+    hardEdge("softColours", "colourSamples"),
     element("feMorphology", { in: "samples", operator: "dilate", radius: grow, result: "pixels" }),
     element("feImage", { href: thresholds(cell), x: 0, y: 0, width: size, height: size, result: "bayerCell" }),
     element("feTile", { in: "bayerCell", result: "bayer" }),
@@ -61,8 +99,8 @@ function ditherFilter(id: string, cell: number): SVGElement {
       operator: "arithmetic",
       k1: 0,
       k2: 1,
-      k3: 0.34,
-      k4: -0.17,
+      k3: 0.28,
+      k4: -0.14,
       result: "mixed",
     }),
   );
@@ -71,9 +109,10 @@ function ditherFilter(id: string, cell: number): SVGElement {
     levels.append(element(channel, { type: "discrete", tableValues: tones }));
   filter.append(
     levels,
-    element("feComposite", { in: "tones", in2: "pixels", operator: "in", result: "bot" }),
+    element("feComposite", { in: "tones", in2: "pixels", operator: "in", result: "body" }),
+    ...eyes(grow),
+    element("feComposite", { in: "eyes", in2: "body", operator: "over", result: "bot" }),
     // the outline keeps the colour of the bot, in the same pixels
-    element("feComposite", { in: "SourceGraphic", in2: "points", operator: "in", result: "colourSamples" }),
     element("feMorphology", { in: "colourSamples", operator: "dilate", radius: grow, result: "colourPixels" }),
     element("feColorMatrix", { in: "colourPixels", type: "saturate", values: 1.35, result: "colour" }),
     element("feMorphology", { in: "pixels", operator: "erode", radius: cell, result: "inside" }),
@@ -87,6 +126,7 @@ function ditherFilter(id: string, cell: number): SVGElement {
 export function addDitherFilters(): void {
   const holder = element("svg", { width: 0, height: 0, "aria-hidden": "true" });
   holder.style.position = "absolute";
-  holder.append(ditherFilter("xray-dither-2", 2), ditherFilter("xray-dither-3", 3));
+  // odd sizes only: the pixels are grown evenly from their middle
+  holder.append(...[3, 5, 7].map((cell) => ditherFilter(`xray-dither-${cell}`, cell)));
   document.body.append(holder);
 }

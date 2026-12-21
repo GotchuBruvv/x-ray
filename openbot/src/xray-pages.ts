@@ -1,5 +1,19 @@
 /** X-RAY's own pages inside this app, shared by the main process, the preload and the renderer. */
-export const XRAY_PAGES = ["home", "build", "usage", "pc", "accounts", "auto", "profiles", "hutch", "settings", "setup-build", "setup-accounts"] as const;
+export const XRAY_PAGES = [
+  "home",
+  "build",
+  "usage",
+  "pc",
+  "accounts",
+  "auto",
+  "profiles",
+  "hutch",
+  "settings",
+  "build-schedule",
+  "setup-build",
+  "setup-tools",
+  "setup-accounts",
+] as const;
 export type XrayPage = (typeof XRAY_PAGES)[number];
 
 export const XRAY_CHANNELS = {

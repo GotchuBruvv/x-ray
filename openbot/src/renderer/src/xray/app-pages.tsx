@@ -48,6 +48,6 @@ export function addXrayPages(): void {
       page("profiles", "Browser profiles"),
       page("hutch", "Browser automation"),
     ],
-    settings: [page("settings", "Live view & folders")],
+    settings: [page("settings", "Live view, Hutch & folders")],
   });
 }

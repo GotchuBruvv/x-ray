@@ -389,7 +389,7 @@ interface DesktopAnalyticsEvents {
   analytics_preference_changed: { enabled: false };
 }
 
-type OnboardingStep = "existing" | "choose" | "plan" | "computer" | "build" | "accounts" | "language";
+type OnboardingStep = "existing" | "choose" | "plan" | "computer" | "build" | "tools" | "accounts" | "language";
 type OnboardingPath = "free" | "plan" | "existing";
 type AttachmentKind = "image" | "document" | "spreadsheet" | "zip" | "other";
 const ATTACHMENT_KINDS: readonly AttachmentKind[] = ["image", "document", "spreadsheet", "zip", "other"];
@@ -730,7 +730,7 @@ const PROPERTY_ENUMS: Readonly<Record<string, readonly string[]>> = {
   currency: BILLING_CURRENCIES,
   direction: ["up", "down"],
   outcome: ["completed", "cancelled"],
-  step: ["existing", "choose", "plan", "computer", "build", "accounts", "language"],
+  step: ["existing", "choose", "plan", "computer", "build", "tools", "accounts", "language"],
   path: ["free", "plan", "existing"],
   connector: ["slack", "discord", "telegram", "whatsapp", "github", "onepassword", "bitwarden", "protonpass"],
   permission: ["screen-recording", "accessibility"],

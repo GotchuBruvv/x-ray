@@ -5,7 +5,7 @@ import { Icon, ProviderIcon } from "./Icon";
 import { nodeIcon } from "../lib/iconKey";
 import { FileActions, nodePath } from "./FileActions";
 import type { XEvent } from "@xray/schema";
-import { agentNodeId, ts, type GraphState, type GNode, type GEdge } from "@xray/graph";
+import { agentNodeId, ts, type GraphState, type GNode, type GEdge, type Projection } from "@xray/graph";
 import { agentColor, nodeColor } from "../lib/colors";
 import type { Recording } from "../lib/usePane";
 
@@ -74,13 +74,15 @@ interface Props {
   sel: Selection;
   setSel: (s: Selection) => void;
   state: GraphState;
+  /** what the map shows: its groups and joined lines are not in the state itself */
+  proj?: Projection;
   rec: Recording | null;
   playhead: number;
   onJump: (t: number) => void;
   onError?: (m: string) => void;
 }
 
-export function Inspector({ sel, setSel, state, rec, playhead, onJump, onError }: Props) {
+export function Inspector({ sel, setSel, state, proj, rec, playhead, onJump, onError }: Props) {
   const upTo = rec?.tl.upTo(playhead) ?? [];
   const pickEvent = (id: string) => setSel({ kind: "event", id });
 
@@ -151,9 +153,10 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump, onError }
   }
 
   if (sel?.kind === "edge") {
-    const e = state.edges.get(sel.id) ?? findMergedEdge(state, sel.id);
+    const e = state.edges.get(sel.id) ?? proj?.edges.find((x) => x.id === sel.id) ?? findMergedEdge(state, sel.id);
     if (!e) return <Overview state={state} events={upTo} setSel={setSel} />;
-    const from = state.nodes.get(e.from), to = state.nodes.get(e.to);
+    const shown = (id: string) => state.nodes.get(id) ?? proj?.nodes.find((x) => x.id === id);
+    const from = shown(e.from), to = shown(e.to);
     const evs = e.evidence.map((id) => rec?.byId.get(id)).filter((x): x is XEvent => !!x);
     return (
       <div>
@@ -180,6 +183,8 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump, onError }
   if (sel?.kind === "node") {
     const n = state.nodes.get(sel.id);
     if (!n) {
+      const group = proj?.groups?.get(sel.id), node = group && proj!.nodes.find((x) => x.id === sel.id);
+      if (group && node) return <GroupInfo node={node} members={group.map((id) => state.nodes.get(id)).filter((x): x is GNode => !!x)} setSel={setSel} />;
       if (sel.id.startsWith("dir:")) return <DirInfo id={sel.id} state={state} />;
       if (sel.id.startsWith("procs:")) return <ProcGroupInfo id={sel.id} state={state} />;
       return <Overview state={state} events={upTo} setSel={setSel} />;
@@ -268,6 +273,23 @@ function findMergedEdge(s: GraphState, id: string): GEdge | undefined {
   // collapsed-directory edges are projections; fall back to the first underlying edge with same verb
   const [from, verb] = id.split("|");
   return [...s.edges.values()].find((e) => e.from === from && e.verb === verb);
+}
+
+/** What a group of the simple map stands for. */
+function GroupInfo({ node, members, setSel }: { node: GNode; members: GNode[]; setSel: (s: Selection) => void }) {
+  const list = [...members].sort((a, b) => b.lastAt - a.lastAt);
+  return (
+    <div>
+      <div className="insp-head"><div className="kicker">Group</div><h2>{node.label}</h2><p>{node.sublabel}</p></div>
+      <div className="insp-sec">
+        <dl className="kv"><dt>Stands for</dt><dd>{node.children}</dd><dt>First</dt><dd>{t(node.firstAt)}</dd><dt>Last</dt><dd>{t(node.lastAt)}</dd></dl>
+        <p className="muted" style={{ fontSize: 11.5, marginBottom: 0 }}>Double-click the group on the map to open it there.</p>
+      </div>
+      <div className="insp-sec"><h5>In this group</h5>
+        <div className="ev-list">{list.slice(0, 200).map((n) => <button type="button" key={n.id} className="ev-item" onClick={() => setSel({ kind: "node", id: n.id })}><span className="t">{t(n.lastAt)}</span><span className="d">{n.label}{n.sublabel && n.type !== "file" ? ` · ${n.sublabel}` : ""}</span></button>)}</div>
+      </div>
+    </div>
+  );
 }
 
 function DirInfo({ id, state }: { id: string; state: GraphState }) {

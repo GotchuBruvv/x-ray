@@ -83,11 +83,17 @@ function startingOutsideOwnMount(Updater: typeof AppImageUpdater): typeof AppIma
 
 let appImageUpdater: AppImageUpdater | null = null;
 
-function offeredVersion(adapter: object): string | null {
-  const offer: unknown = "updateInfoAndProvider" in adapter ? adapter.updateInfoAndProvider : null;
-  const info: unknown = typeof offer === "object" && offer !== null && "info" in offer ? offer.info : null;
-  const version: unknown = typeof info === "object" && info !== null && "version" in info ? info.version : null;
-  return typeof version === "string" ? version : null;
+/** electron-updater keeps its offer in a protected field. */
+interface OfferHolder {
+  updateInfoAndProvider: { info?: { version?: string } } | null;
+}
+
+function holdsOffer(adapter: UpdateAdapter): adapter is UpdateAdapter & OfferHolder {
+  return "updateInfoAndProvider" in adapter;
+}
+
+function offeredVersion(adapter: UpdateAdapter): string | null {
+  return holdsOffer(adapter) ? (adapter.updateInfoAndProvider?.info?.version ?? null) : null;
 }
 
 export async function loadElectronUpdater(): Promise<UpdateAdapter | null> {
@@ -155,6 +161,10 @@ interface UpdateServiceOptions {
   autoDownload: boolean;
   earlyAccess?: boolean;
   beforeInstall: (install: UpdateInstallPreparation) => Promise<void>;
+  /** Says what is wrong with a downloaded installer, or null. */
+  checkSignature?: ((file: string, version: string) => Promise<string | null>) | undefined;
+  /** Asks before anything is prepared, for example when a build still runs. */
+  mayInstall?: (() => Promise<boolean>) | undefined;
   stageInstall?(): Effect.Effect<void, UpdateOperationFailure>;
   checkSiblingInstances?: (() => Effect.Effect<readonly OpenBotSiblingInstance[], SiblingScanFailed>) | undefined;
   currentUid?: number | undefined;
@@ -335,7 +345,24 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       if (!this.#isDownloadLive()) return;
       this.#activeDownload = null;
       this.#keepDownloadedFile(info.downloadedFile);
-      this.#markReady(info.version);
+      const { checkSignature } = this.#options;
+      if (!checkSignature) {
+        this.#markReady(info.version);
+        return;
+      }
+      // a file from the cache of electron-updater never went through its own check, so every file is checked here
+      const generation = this.#downloadGeneration;
+      void checkSignature(info.downloadedFile ?? "", info.version)
+        .catch(() => "The signature of this update could not be checked.")
+        .then((problem) => {
+          if (generation !== this.#downloadGeneration || this.#teardownCommitted) return;
+          if (problem === null) {
+            this.#markReady(info.version);
+            return;
+          }
+          logUpdateFailure("The update is not X-RAY's own.", new Error(problem));
+          this.#setError("download_failed", problem);
+        });
     });
     this.#updater.on("error", (error: Error) => {
       if (this.#operation === "install" && this.#installHandedOver && this.#isInstallLive()) {
@@ -821,6 +848,13 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       if (this.#managedByHost) return yield* new UpdateOperationFailure({ cause: new Error(MANAGED_HOST_MESSAGE) });
       if (!this.#canInstall() || this.#installStarted)
         return yield* new UpdateOperationFailure({ cause: new Error(sourceText("error.update.notReady")) });
+      const { mayInstall } = this.#options;
+      if (mayInstall) {
+        // before the shutdown is committed and its time limit starts, so that "no" leaves everything as it was
+        const agreed = yield* Effect.promise(() => mayInstall().catch(() => false));
+        if (!agreed || !this.#canInstall() || this.#installStarted)
+          return yield* new UpdateOperationFailure({ cause: new Error("A build still runs, so the update waits.") });
+      }
       const generation = ++this.#installGeneration;
       this.#activeInstall = generation;
       this.#installStarted = true;

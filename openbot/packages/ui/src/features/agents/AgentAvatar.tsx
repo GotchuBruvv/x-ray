@@ -413,6 +413,7 @@ function GeneratedAvatar(props: {
       data-avatar="generated"
       data-mood={props.mood}
       data-breathe={flatBreathe()}
+      data-pixel={pixelSize(size())}
       aria-hidden="true"
     >
       <Show when={flat()} fallback={<Show when={plushReady()}>{plushAvatar()}</Show>}>
@@ -440,6 +441,12 @@ function GeneratedAvatar(props: {
       </Show>
     </span>
   );
+}
+
+/** X-RAY draws the bots in pixels. A larger bot gets larger ones, so that it has about as many at any size. */
+function pixelSize(size: number | undefined): "small" | "middle" | "large" {
+  if (size === undefined || size < 52) return "small";
+  return size < 110 ? "middle" : "large";
 }
 
 function randomHoverFace(previous: HoverFace | null, resting: ExpressionId): HoverFace {

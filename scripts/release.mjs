@@ -110,7 +110,7 @@ try {
 
   // 6. Verify
   run("pnpm typecheck");
-  run("pnpm secret-scan");
+  run("node scripts/secret-scan.mjs --all");
   run("pnpm --filter ./apps/web build");
 
   // 7. Commit and push main
@@ -138,6 +138,8 @@ try {
     `- **Windows:** \`X-RAY-${newVer}-win-x64.exe\` (${exeMb}). From alpha.6 or later you can update inside the app.`,
     `- **Browser extension:** \`X-RAY-browser-extension.zip\`.`,
     `- **Phone & website:** https://x-ray-steel.vercel.app/#download`,
+    ``,
+    `The app contains a changed version of OpenBot under the PolyForm Noncommercial License 1.0.0: free for noncommercial use. The licence texts are in the installed app under resources/licenses and in openbot/LICENSE.`,
     ``,
     `### SHA-256`,
     "```",

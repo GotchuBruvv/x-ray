@@ -629,7 +629,11 @@ export interface Filters {
 }
 
 export interface LaidNode extends GNode { x: number; y: number; r: number; column: number; collapsed?: boolean }
-export interface Projection { nodes: LaidNode[]; edges: GEdge[]; hidden: number; width: number; height: number }
+export interface Projection {
+  nodes: LaidNode[]; edges: GEdge[]; hidden: number; width: number; height: number;
+  /** on the simple map: which things a group stands for, and which line stands for a relation */
+  groups?: Map<string, string[]>; lineOf?: Map<string, string>;
+}
 
 const COLUMN: Record<NodeType, number> = {
   agent: 0, unattributed: 0, process: 1, tool: 1, artifact: 1, file: 2, directory: 2, repo: 2, host: 3, web: 3,
@@ -655,7 +659,7 @@ const verbRank = (v: string) => { const i = VERB_RANK.indexOf(v); return i < 0 ?
  * The simple map: one node for the files of a folder, for an agent's programs, tools and pages, and for the addresses of
  * one owner, and one line between two nodes. A group opens when its id is in `expanded`. Runs in one pass over the lists.
  */
-function simplify(nodes: GNode[], edges: GEdge[], expanded?: Set<string>): { nodes: GNode[]; edges: GEdge[] } {
+function simplify(nodes: GNode[], edges: GEdge[], expanded?: Set<string>): { nodes: GNode[]; edges: GEdge[]; groups: Map<string, string[]>; lineOf: Map<string, string> } {
   const source = new Map<string, string>();
   for (const e of edges) if (!source.has(e.to)) source.set(e.to, e.from);
   const groups = new Map<string, GNode[]>();
@@ -684,11 +688,12 @@ function simplify(nodes: GNode[], edges: GEdge[], expanded?: Set<string>): { nod
       meta: { group: many, failed, writes, ...(owner ? { about: "" } : {}) },
     });
   }
-  const lines = new Map<string, GEdge>();
+  const lines = new Map<string, GEdge>(), lineOf = new Map<string, string>();
   for (const e of edges) {
     const from = into.get(e.from) ?? e.from, to = into.get(e.to) ?? e.to;
     if (from === to) continue;
     const id = `${from}|${to}`, m = lines.get(id);
+    lineOf.set(e.id, id);
     if (!m) { lines.set(id, { ...e, id, from, to, evidence: e.evidence }); continue; }
     m.count += e.count; m.firstAt = Math.min(m.firstAt, e.firstAt);
     if (e.lastAt >= m.lastAt) { m.lastAt = e.lastAt; m.lastStatus = e.lastStatus; }
@@ -696,7 +701,7 @@ function simplify(nodes: GNode[], edges: GEdge[], expanded?: Set<string>): { nod
     if (CONF_RANK[e.confidence] > CONF_RANK[m.confidence]) m.confidence = e.confidence;
     if (m.evidence.length < MAX_EVIDENCE) m.evidence = m.evidence.concat(e.evidence).slice(-MAX_EVIDENCE);
   }
-  return { nodes: into.size ? nodes.filter((n) => !into.has(n.id)).concat(made) : nodes, edges: [...lines.values()] };
+  return { nodes: into.size ? nodes.filter((n) => !into.has(n.id)).concat(made) : nodes, edges: [...lines.values()], groups: new Map(made.map((n) => [n.id, groups.get(n.id)!.map((x) => x.id)])), lineOf };
 }
 
 export function project(s: GraphState, f: Filters = {}): Projection {
@@ -806,7 +811,8 @@ export function project(s: GraphState, f: Filters = {}): Projection {
     edges = [...merged.values()];
   }
 
-  if (f.simple) ({ nodes, edges } = simplify(nodes, edges, f.expanded));
+  const simple = f.simple ? simplify(nodes, edges, f.expanded) : null;
+  if (simple) ({ nodes, edges } = simple);
 
   if (q) {
     const match = new Set(nodes.filter((n) => n.label.toLowerCase().includes(q) || (n.sublabel ?? "").toLowerCase().includes(q)).map((n) => n.id));
@@ -857,7 +863,7 @@ export function project(s: GraphState, f: Filters = {}): Projection {
       laid.push({ ...n, x: colX[ci], y: top + i * rowH[ci], r, column: ci, collapsed: n.type === "directory" });
     });
   });
-  return { nodes: laid, edges, hidden, width: 1160, height };
+  return { nodes: laid, edges, hidden, width: 1160, height, ...(simple ? { groups: simple.groups, lineOf: simple.lineOf } : {}) };
 }
 
 // ---------------------------------------------------------------- lanes & comparison
