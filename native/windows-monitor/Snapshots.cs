@@ -96,7 +96,7 @@ sealed class Snapshots
             b.Append(",\"events\":[").Append(string.Join(",", d.Value.procs.Select(p => $"[{(p.started ? 1 : 0)},{p.at},{p.pid},{p.parent},{Json.Str(Path.GetFileName(p.image))},{p.exit}]"))).Append("],\"lost\":").Append(d.Value.lost);
         }
 
-        // [name, title, state, pid, start type]
+        // [name, title, state, pid, start type, 1 when it did not come with Windows]
         if (round % 5 == 0 && services == null) services = Task.Run(Services);
         if (services is { IsCompleted: true }) { if (services.Status == TaskStatus.RanToCompletion) b.Append(",\"services\":[").Append(services.Result).Append(']'); services = null; }
         round++;
@@ -133,9 +133,9 @@ sealed class Snapshots
     static string Services()
     {
         var rows = new List<string>();
-        using var q = new ManagementObjectSearcher("SELECT Name, DisplayName, State, ProcessId, StartMode FROM Win32_Service");
+        using var q = new ManagementObjectSearcher("SELECT Name, DisplayName, State, ProcessId, StartMode, PathName, ServiceType FROM Win32_Service");
         foreach (ManagementObject m in q.Get())
-            using (m) rows.Add($"[{Json.Str((string)m["Name"])},{Json.Str(m["DisplayName"] as string ?? "")},{Json.Str(m["State"] as string ?? "")},{Convert.ToInt32(m["ProcessId"] ?? 0)},{Json.Str(m["StartMode"] as string ?? "")}]");
+            using (m) rows.Add($"[{Json.Str((string)m["Name"])},{Json.Str(m["DisplayName"] as string ?? "")},{Json.Str(m["State"] as string ?? "")},{Convert.ToInt32(m["ProcessId"] ?? 0)},{Json.Str(m["StartMode"] as string ?? "")},{(ServiceActions.Added(m["PathName"] as string, m["ServiceType"] as string) ? 1 : 0)}]");
         return string.Join(",", rows);
     }
 }

@@ -6,7 +6,7 @@ import { join } from "node:path";
 export const STATES = ["todo", "doing", "done", "blocked"] as const;
 export type ItemState = (typeof STATES)[number];
 export interface Item { id: string; text: string; state: ItemState; who: string; note: string }
-export interface Progress { now: string; goals: Item[]; tasks: Item[]; at: number }
+export interface Progress { now: string; /** what the next lead has to know */ notes: string; goals: Item[]; tasks: Item[]; at: number }
 
 const DIR = ".xray", FILE = "progress.json", MAX = 256 * 1024;
 export const progressPath = (folder: string) => join(folder, DIR, FILE);
@@ -29,7 +29,7 @@ export function parseProgress(raw: string, at = 0): Progress | null {
       return [{ id, text, state: STATES.includes(x?.state) ? x.state : "todo", who: line(x?.who, 60), note: line(x?.note, 400) }];
     });
   };
-  return { now: line(o.now, 300), goals: items(o.goals, "G"), tasks: items(o.tasks, "T"), at };
+  return { now: line(o.now, 300), notes: line(o.notes, 4000), goals: items(o.goals, "G"), tasks: items(o.tasks, "T"), at };
 }
 
 /** Always makes a new file and moves it into place, so a link that a project left here is replaced and never written through. */
@@ -48,11 +48,11 @@ export function startProgress(folder: string, goals: string[], tasks: string[] =
   if (plan) place(dir, "build.json", JSON.stringify(plan, null, 2));
   const before = resume ? readProgress(folder) : null;
   if (before) {
-    place(dir, FILE, JSON.stringify({ now: "Picking up where it stopped", goals: before.goals, tasks: before.tasks }, null, 2));
+    place(dir, FILE, JSON.stringify({ now: "Picking up where it stopped", notes: before.notes, goals: before.goals, tasks: before.tasks }, null, 2));
     return { ...before, now: "Picking up where it stopped" };
   }
-  const p: Progress = { now: "Starting", goals: goals.map((text, i) => ({ id: `G${i + 1}`, text, state: "todo", who: "", note: "" })), tasks: tasks.map((text, i) => ({ id: `T${i + 1}`, text, state: "todo", who: "", note: "" })), at: Date.now() };
-  place(dir, FILE, JSON.stringify({ now: p.now, goals: p.goals, tasks: p.tasks }, null, 2));
+  const p: Progress = { now: "Starting", notes: "", goals: goals.map((text, i) => ({ id: `G${i + 1}`, text, state: "todo", who: "", note: "" })), tasks: tasks.map((text, i) => ({ id: `T${i + 1}`, text, state: "todo", who: "", note: "" })), at: Date.now() };
+  place(dir, FILE, JSON.stringify({ now: p.now, notes: p.notes, goals: p.goals, tasks: p.tasks }, null, 2));
   return p;
 }
 
@@ -65,6 +65,12 @@ export function readProgress(folder: string): Progress | null {
     const s = fstatSync(fd);
     return s.size > MAX ? null : parseProgress(readFileSync(fd, "utf8"), s.mtimeMs);
   } catch { return null; } finally { if (fd !== undefined) closeSync(fd); }
+}
+
+/** Leaves the end of a lead's terminal for whoever carries on. */
+export function leaveTerminal(folder: string, text: string) {
+  const dir = join(folder, DIR);
+  if (!lstatSync(dir).isSymbolicLink()) place(dir, "last-terminal.txt", text);
 }
 
 /** The plan of the last build in a folder, as it was written. The caller checks it like any other plan. */
@@ -92,8 +98,9 @@ export function watchProgress(folder: string, onChange: (p: Progress) => void): 
 export const PROGRESS_RULES = [
   "PROGRESS",
   `Keep ${DIR}/${FILE} true to what is really happening. The person watches it, so update it when you finish planning, when a task starts, and when it ends. Write the whole file each time, as plain JSON:`,
-  '{"now": "one short sentence about what is happening", "goals": [{"id": "G1", "text": "...", "state": "todo", "note": ""}], "tasks": [{"id": "T1", "text": "...", "state": "doing", "who": "Codex", "note": ""}]}',
+  '{"now": "one short sentence about what is happening", "notes": "what another AI must know to carry on without you", "goals": [{"id": "G1", "text": "...", "state": "todo", "note": ""}], "tasks": [{"id": "T1", "text": "...", "state": "doing", "who": "Codex", "note": ""}]}',
   '- "state" is todo, doing, done or blocked. Use done only after you checked it. For blocked, say why in "note".',
+  "- Keep \"notes\" ready for a sudden handover, because your limit can run out at any moment: decisions and why, branches and worktrees, what is half done and the next step. No passwords or keys.",
   "- Keep the goals the person wrote, with their ids and words. You may split the work into as many tasks as you need.",
   "- The person can add goals and tasks while you work. They arrive here as messages. Add each one to the file with the id it came with, then fit it into the plan.",
 ];

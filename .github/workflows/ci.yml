@@ -30,6 +30,24 @@ jobs:
           dotnet-version: 8.0.x
       - run: dotnet test native/windows-collector
       - run: dotnet build -c Release native/windows-monitor
+      - name: Change and delete a service made for this test, and refuse one that belongs to Windows
+        shell: pwsh
+        run: |
+          $helper = Resolve-Path native/windows-monitor/bin/Release/net48/xray-monitor.exe
+          New-Item -ItemType Directory C:/xray-dummy | Out-Null
+          New-Service XRayDummy -BinaryPathName '"C:\xray-dummy\none.exe" -x' -StartupType Automatic | Out-Null
+          function Expect($code, $what, $name) { & $helper service $what $name; if ($LASTEXITCODE -ne $code) { throw "$what ${name}: $LASTEXITCODE instead of $code" } else { "$what ${name}: $code as expected" } }
+          Expect 0 stop XRayDummy
+          Expect 0 disable XRayDummy
+          if ((Get-Service XRayDummy).StartType -ne 'Disabled') { throw 'not turned off' }
+          Expect 0 enable XRayDummy
+          if ((Get-Service XRayDummy).StartType -ne 'Manual') { throw 'not allowed again' }
+          Expect 10 disable Spooler
+          Expect 11 delete XRayMissing
+          Expect 13 delete "x' OR '1'='1"
+          Expect 0 delete XRayDummy
+          if (Get-Service XRayDummy -ErrorAction SilentlyContinue) { throw 'still there' }
+          exit 0
 
   web:
     runs-on: ubuntu-latest

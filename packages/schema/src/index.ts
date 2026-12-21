@@ -264,5 +264,5 @@ export const IMAGE_PROVIDER: Record<string, Provider> = {
 export function providerForImage(image: string | undefined | null): Provider | null {
   if (!image) return null;
   const base = image.replace(/^.*[\\/]/, "").toLowerCase();
-  return IMAGE_PROVIDER[base] ?? null;
+  return IMAGE_PROVIDER[base] ?? (base.endsWith(".exe") ? null : IMAGE_PROVIDER[`${base}.exe`] ?? null); // macOS and Linux leave the .exe out
 }

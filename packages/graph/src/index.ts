@@ -193,7 +193,7 @@ function ensureActor(s: GraphState, e: XEvent, t: number): GNode {
   if (isOwnNote(e)) return { id: "xray", type: "unattributed", label: "X-RAY", provider: null, firstAt: t, lastAt: t, count: 1, meta: {} }; // never drawn
   const id = agentNodeId(e, s);
   if (id === "unattributed") {
-    return upsertNode(s, id, () => ({ id, type: "unattributed", label: "Unknown", sublabel: "Windows did not say who", provider: null }), t);
+    return upsertNode(s, id, () => ({ id, type: "unattributed", label: "Unknown", sublabel: "the system did not say who", provider: null }), t);
   }
   const owner = s.nodes.get(id);
   const n = upsertNode(s, id, () => ({

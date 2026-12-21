@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { GraphState } from "@xray/graph";
 import { api, hasBridge } from "../lib/api";
+import { FILES_APP, MAC } from "../lib/os";
 import { DiffButton } from "./DiffButton";
 
 /** Full path of a file on the map, or of the folder a group of files stands for. Null when there is nothing to open. */
@@ -27,10 +28,10 @@ export function FileActions({ path, folder = false, demo = false }: { path: stri
     const r = await api.revealPath(path).catch(() => null);
     setNote(r === "shown" ? "" : r === "gone" ? "It was moved or deleted. Opened the closest folder that is left." : "X-RAY can only open folders it is allowed to watch. You can add this one in Settings.");
   };
-  const copy = () => navigator.clipboard.writeText(path.replace(/\//g, "\\")).then(() => setNote("Path copied."), () => setNote("Could not copy the path."));
+  const copy = () => navigator.clipboard.writeText(MAC ? path : path.replace(/\//g, "\\")).then(() => setNote("Path copied."), () => setNote("Could not copy the path."));
   return (
     <div className="actions">
-      <button className="btn small" onClick={() => void reveal()}>{folder ? "Open folder" : "Show in Explorer"}</button>
+      <button className="btn small" onClick={() => void reveal()}>{folder ? "Open folder" : `Show in ${FILES_APP}`}</button>
       {!folder && <DiffButton path={path} />}
       <button className="btn small" onClick={() => void copy()}>Copy path</button>
       {note && <p className="note-line" role="status">{note}</p>}

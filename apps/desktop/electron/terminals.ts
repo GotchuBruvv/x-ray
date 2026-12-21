@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import type { IPty } from "node-pty";
 import { watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
@@ -15,6 +16,10 @@ const KEEP = 400_000; // characters kept per terminal, so it can be shown again 
 
 /** Finds a program on PATH. npm installs programs as small scripts: those are started through node, never through a shell. */
 export function findProgram(name: string, path = process.env.PATH ?? ""): { file: string; before: string[] } | null {
+  if (process.platform !== "win32") {
+    for (const d of path.split(delimiter)) if (isAbsolute(d)) try { const f = join(d, name); accessSync(f, constants.X_OK); if (statSync(f).isFile()) return { file: f, before: [] }; } catch { /* not here */ }
+    return null;
+  }
   // In the order Windows itself would look, and never in a folder given relative to where we happen to be.
   for (const d of path.split(delimiter).map((x) => x.replace(/^"|"$/g, "")).filter((x) => isAbsolute(x) && !x.startsWith("\\\\"))) {
     if (existsSync(join(d, `${name}.exe`))) return { file: join(d, `${name}.exe`), before: [] };
@@ -27,7 +32,22 @@ export function findProgram(name: string, path = process.env.PATH ?? ""): { file
   return null;
 }
 
-/** The terminals inside X-RAY. Each one is a real Windows console with one program in it. */
+/**
+ * Apps opened from the Dock get a very short PATH. This asks the user's own shell for the real one, once, so that programs
+ * installed with Homebrew, npm or an installer script are found.
+ */
+export function macPath(home: string): Promise<void> {
+  if (process.platform !== "darwin") return Promise.resolve();
+  const usual = [join(home, ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+  const shell = /^\/[\w/.-]+$/.test(process.env.SHELL ?? "") ? process.env.SHELL! : "/bin/zsh";
+  return new Promise((done) => execFile(shell, ["-ilc", 'printf "<<%s>>" "$PATH"'], { timeout: 5000 }, (_e, out) => {
+    const own = /<<([^>]*)>>/.exec(String(out ?? ""))?.[1].split(":") ?? [];
+    process.env.PATH = [...new Set([...own, ...(process.env.PATH ?? "").split(":"), ...usual])].filter((d) => isAbsolute(d)).join(":");
+    done();
+  }));
+}
+
+/** The terminals inside X-RAY. Each one is a real console with one program in it. */
 export class Terminals {
   private all = new Map<string, Term>();
   private count = 0;
@@ -122,7 +142,7 @@ export async function listModels(agent: string, home: string): Promise<{ id: str
   return (await agy(["models"])).flatMap((l) => { const [id, name] = l.split("\t"); return name && /^[\w.:-]+$/.test(id) ? [{ id, name: name.trim() }] : []; }).slice(0, 60);
 }
 
-/** Antigravity's own report of what is left. It asks Google, so it only runs when the user presses the button. */
+/** Antigravity's own report of what is left. It asks Google. */
 export async function antigravityLimits(): Promise<{ name: string; left: number; resetsAt: number }[]> {
   return (await agy(["usage"])).flatMap((l) => {
     const [group, name, left, at] = l.split("\t"), pct = /^(\d+(?:\.\d+)?)%$/.exec(left ?? "");
@@ -131,7 +151,14 @@ export async function antigravityLimits(): Promise<{ name: string; left: number;
 }
 
 function output(p: { file: string; before: string[] }, args: string[], timeout: number): Promise<string> {
-  return new Promise((done) => execFile(p.file, [...p.before, ...args], { windowsHide: true, timeout, maxBuffer: 1 << 20 }, (_e, out, err) => done(`${out ?? ""}${err ?? ""}`)));
+  return new Promise((done) => execFile(p.file, [...p.before, ...args], { windowsHide: true, timeout, cwd: homedir(), maxBuffer: 1 << 20 }, (_e, out, err) => done(`${out ?? ""}${err ?? ""}`)));
+}
+
+/** Claude Code's own answer to /usage. It uses no tokens, and settings, hooks and extensions of the user are left out. */
+export async function askClaude(): Promise<string> {
+  const p = findProgram("claude");
+  if (!p) return "";
+  try { return String(JSON.parse(await output(p, ["-p", "/usage", "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--output-format", "json"], 40_000)).result ?? ""); } catch { return ""; }
 }
 
 async function agy(args: string[]): Promise<string[]> {

@@ -10,7 +10,7 @@ import { filterVisit } from "./browserFilter.ts";
 export const BROWSER_PORT = 47615;
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
 const PAIR_MS = 120_000, MAX_ATTEMPTS = 5, MAX_BROWSERS = 5, MAX_BODY = 8 * 1024, MAX_PER_MINUTE = 120;
-const ORIGIN = /^(chrome-extension:\/\/[a-p]{32}|moz-extension:\/\/[0-9a-f-]{36})$/;
+const ORIGIN = /^(chrome-extension:\/\/[a-p]{32}|moz-extension:\/\/[0-9a-f-]{36}|safari-web-extension:\/\/[0-9A-Fa-f-]{36})$/;
 
 export interface PairedBrowser { id: string; name: string; pairedAt: string }
 interface Stored extends PairedBrowser { origin: string; tokenHash: string }

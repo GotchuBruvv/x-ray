@@ -1,3 +1,4 @@
+import { FILES_APP, MAC, SYSTEM } from "../lib/os";
 import { useModalFocus } from "../lib/useModalFocus";
 import { Icon, ProviderIcon } from "./Icon";
 import { fileIcon, nodeIcon } from "../lib/iconKey";
@@ -46,7 +47,7 @@ export function FilesView({ state, setSel, sel }: { state: GraphState; setSel: (
   return (
     <div className="view">
       <h2>Files</h2>
-      <p className="lede">Files your agents touched in the folders X-RAY watches. Click one for details, or to find it in Explorer. Reads are listed only when the agent reports them.</p>
+      <p className="lede">Files your agents touched in the folders X-RAY watches. Click one for details, or to find it in {FILES_APP}. Reads are listed only when the agent reports them.</p>
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
         <div className="seg">
           {(["writes", "reads", "lines"] as const).map((m) => <button key={m} aria-pressed={metric === m} onClick={() => setMetric(m)}>{m === "lines" ? "changed lines" : m}</button>)}
@@ -400,7 +401,7 @@ export function HardwareView({ app, events, state }: { app: AppState | null; eve
   return (
     <div className="view">
       <h2>AI computer use</h2>
-      <p className="lede">Processor and memory use for the whole computer, and for each agent’s own program where Windows reports it.</p>
+      <p className="lede">Processor and memory use for the whole computer, and for each agent’s own program where {SYSTEM} reports it.</p>
       <div className="stat-grid" style={{ marginBottom: 12 }}>
         <div className="stat"><div className="v">{app?.sys ? app.sys.cpuPct.toFixed(1) + "%" : "—"}</div><div className="l">Processor, whole computer</div></div>
         <div className="stat"><div className="v">{app?.sys ? bytes(app.sys.memUsed) : "—"}</div><div className="l">Memory in use, of {app?.sys ? bytes(app.sys.memTotal) : "—"}</div></div>
@@ -473,8 +474,8 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
           <div className="note">It asks GitHub for the newest version number and sends nothing about you.</div>
         </div>
         <div className="card">
-          <h3>Start with Windows</h3>
-          <div className="note">Opens X-RAY when you sign in. Only for your Windows account.</div>
+          <h3>Start with {MAC ? "your Mac" : "Windows"}</h3>
+          <div className="note">Opens X-RAY when you sign in. Only for your own account.</div>
           <div className="row" style={{ marginTop: 10 }}>
             <button className="btn small" onClick={async () => { const r = await api.setStartup(!app?.settings.launchAtLogin); setNote(r.note || (r.verified ? "Startup entry registered and verified." : r.requested ? "Requested, but the OS did not confirm it — status pending." : "Startup entry removed.")); refresh(); }}>{app?.settings.launchAtLogin ? "Disable" : "Enable"}</button>
             <span className={"badge " + (app?.startup.verified ? "ok" : app?.startup.requested ? "limited" : "")}>{app?.startup.verified ? "verified" : app?.startup.requested ? "pending / not verified" : "off"}</span>

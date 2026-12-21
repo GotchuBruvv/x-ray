@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import type { PcView } from "@xray/engine";
 import type { GEdge, LaidNode, NodeType, Projection } from "@xray/graph";
+import { SYSTEM } from "../lib/os";
 import { GraphCanvas } from "./GraphCanvas";
 import { size } from "./WholePc";
 
@@ -33,7 +34,7 @@ export function layPc(v: PcView, show: Show, find = "", max = 70): Projection {
   const put = (id: string, type: NodeType, label: string, column: number, i: number, count: number, x: Partial<LaidNode>) => nodes.push({
     id, type, label, provider: null, firstAt: v.since, lastAt: 0, count: 1, meta: {}, r: 11, column, x: [0, services.length ? 430 : 0, services.length ? 860 : 430][column], y: ((i + 0.5) * height) / count, ...x });
   const link = (from: string, to: string, verb: GEdge["verb"], x: Partial<GEdge> = {}) => edges.push({ id: `${from}|${verb}|${to}`, from, to, verb, count: 1, firstAt: v.since, lastAt: 0, lastStatus: "observed", confidence: "exact", classification: "os-observed", evidence: [], ...x });
-  services.forEach(({ s, app }, i) => { put(`svc:${app}|${s}`, "tool", s, 0, i, services.length, { sublabel: "Windows service" }); link(`svc:${app}|${s}`, `app:${app}`, "OBSERVED_IN"); });
+  services.forEach(({ s, app }, i) => { put(`svc:${app}|${s}`, "tool", s, 0, i, services.length, { sublabel: `${SYSTEM} service` }); link(`svc:${app}|${s}`, `app:${app}`, "OBSERVED_IN"); });
   apps.forEach((a, i) => put(`app:${a.key}`, "process", a.processes.length > 1 ? `${a.title} ×${a.processes.length}` : a.title, 1, i, apps.length, {
     provider: a.provider as LaidNode["provider"], lastAt: a.cpu >= 1 || a.netIn + a.netOut > 1000 ? v.at : 0, sublabel: `${a.cpu.toFixed(1)}% · ${size(a.mem)}${a.totalIn + a.totalOut ? ` · ${size(a.totalIn + a.totalOut)}` : ""}`, meta: { image: a.program } }));
   places.forEach(([id, s], i) => {

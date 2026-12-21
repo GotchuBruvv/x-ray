@@ -1,0 +1,48 @@
+name: Mac app
+# Tests X-RAY on a real Mac, builds the app for both kinds of Mac, opens it and takes pictures.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["mac/**"]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      # npm leaves this program without the right to run, and every terminal needs it
+      - run: chmod +x node_modules/.pnpm/node-pty@*/node_modules/node-pty/prebuilds/darwin-*/spawn-helper
+      - run: pnpm test
+      - run: node apps/mobile/build-web.mjs
+      - run: pnpm --filter @xray/extension build && pnpm --filter @xray/desktop build
+      - run: npx electron-builder --mac --publish never --config electron-builder.yml
+        working-directory: apps/desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Open the finished app
+        run: |
+          codesign --verify --deep --strict "$(ls -d apps/desktop/release/mac-arm64/X-RAY.app)" && echo "seal is intact"
+          mkdir -p shots
+          node apps/desktop/scripts/check-packed.mjs apps/desktop/release/mac-arm64/X-RAY.app/Contents/MacOS/X-RAY shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
+      - run: cd apps/desktop/release && ls -la && shasum -a 256 *.dmg *.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: X-RAY-mac
+          path: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+            apps/desktop/release/*.blockmap
+            apps/desktop/release/latest-mac.yml
+          if-no-files-found: error

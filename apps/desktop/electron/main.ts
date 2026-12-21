@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, session } from "electron";
-import { join, resolve, isAbsolute, extname, sep, dirname } from "node:path";
+import { join, resolve, isAbsolute, extname, sep, dirname , basename } from "node:path";
 import { existsSync, writeFileSync, statSync, lstatSync, realpathSync } from "node:fs";
 import { open, lstat } from "node:fs/promises";
 import { importArtifacts, IMPORT_EXTENSIONS, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, type ArtifactFile } from "@xray/engine";
@@ -8,10 +8,11 @@ import { createHash } from "node:crypto";
 import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
 import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { revealTarget } from "./fileReveal.ts";
-import { accounts, antigravityLimits, findProgram, listModels, Terminals } from "./terminals.ts";
-import { agentsIn, BUILDERS, brief, checkPlan, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, readUsage, type BuildParts } from "@xray/engine";
+import { macPath, accounts, plainText, findProgram, listModels, Terminals } from "./terminals.ts";
+import { agentsIn, BUILDERS, brief, checkPlan, lastPlan, leaveTerminal, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Updates } from "./updates.ts";
+import { FULL, LimitWatch, nextLead, worst } from "./limits.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
 import { parseEvent, type XEvent } from "@xray/schema";
@@ -79,6 +80,7 @@ declare const MONITOR_FILES: Record<string, string>; // filled in by the build
 const monitorExe = app.isPackaged ? join(process.resourcesPath, "monitor", "xray-monitor.exe") : resolve(appRoot, "../../native/windows-monitor/bin/Release/net48/xray-monitor.exe");
 let terminals: Terminals | null = null;
 let updates: Updates | null = null;
+let limits: LimitWatch | null = null;
 const codexWrapper = app.isPackaged ? join(process.resourcesPath, "adapters", "codex", "xray-codex.mjs") : resolve(appRoot, "../../adapters/codex/xray-codex.mjs");
 const extensionDir = app.isPackaged ? join(process.resourcesPath, "browser-extension") : resolve(appRoot, "../extension/dist");
 const hookScript = resolve(appRoot, app.isPackaged ? "adapters/claude-code/xray-hook.mjs" : "../../adapters/claude-code/xray-hook.mjs");
@@ -88,8 +90,7 @@ function createWindow() {
     width: 1560, height: 960, minWidth: 1100, minHeight: 680,
     backgroundColor: "#050505",
     title: "X-RAY",
-    titleBarStyle: "hidden",
-    titleBarOverlay: { color: "#050505", symbolColor: "#F2F2EE", height: 40 },
+    ...(process.platform === "darwin" ? { titleBarStyle: "hidden" as const, trafficLightPosition: { x: 14, y: 12 } } : { titleBarStyle: "hidden" as const, titleBarOverlay: { color: "#050505", symbolColor: "#F2F2EE", height: 40 } }),
     show: false,
     webPreferences: {
       preload: join(__dirname, "preload.cjs"),
@@ -423,15 +424,15 @@ function registerIpc() {
   handle("xray:buildAgents", () => accounts());
   handle("xray:buildModels", (a: unknown) => { if (!BUILDERS.includes(a as never)) throw new Error("Invalid agent"); return listModels(a as string, homedir()); });
   handle("xray:buildPreview", (raw: unknown) => brief(planIn(raw), parts()));
-  const launch = async (plan: BuildPlan) => {
+  const launch = async (plan: BuildPlan, agreed = false) => {
     const { program, args } = leadCommand(plan, parts()), found = findProgram(program);
     if (!found) throw new Error("X-RAY could not find that agent on this computer. Install it, sign in once, then try again.");
     for (const w of plan.workers) if (!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy" }[w.agent])) throw new Error("One of the workers is not installed. Take it off the list.");
     terms.room();
     if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
-    if (plan.freedom === "edits" && win) {
+    if (plan.freedom === "edits" && win && !agreed) {
       const names = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" };
-      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Start building", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${names[plan.lead.agent]} change files here without asking?`, detail: `${plan.folder}\n\n${plan.workers.length ? `It may also start ${plan.workers.map((w) => names[w.agent]).join(" and ")}.` : "It works alone."}` });
+      const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Start building", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${names[plan.lead.agent]} change files here without asking?`, detail: `${plan.folder}\n\n${plan.workers.length ? `It may also start ${plan.workers.map((w) => names[w.agent]).join(" and ")}.` : "It works alone."}${plan.autoSwitch && plan.workers.length ? " When its limit is used up, one of them takes over by itself with the same permission." : ""}` });
       if (response !== 0) return null;
     }
     if (service.state === "stopped") { await service.start(); refreshTray(); pushStatus(); }
@@ -454,14 +455,67 @@ function registerIpc() {
     if (t.exit === null) {
       const { response } = await dialog.showMessageBox(win, { type: "question", title: "X-RAY", buttons: ["Hand over", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${names[next]} carry on?`, detail: `${names[old]} stops now, with every worker it started. ${names[next]} reads the goals and tasks and continues with what is left.` });
       if (response !== 0) return null;
+    }
+    return handOver(t.id, next);
+  });
+  /** Ends a build's lead if it still runs, leaves its last words for the next one, and starts that one. */
+  const handOver = async (id: string, next: Builder, agreed = false) => {
+    const t = terms.get(id);
+    if (!t?.plan) throw new Error("That build cannot be continued.");
+    if (t.exit === null) {
       const me = (await service.pc.list()).find((p) => p[0] === t.pid);
       if (me) await service.pc.act("stop", t.pid, me[3]);
       terms.kill(t.id);
       for (let i = 0; i < 50 && terms.get(t.id)?.exit === null; i++) await new Promise((r) => setTimeout(r, 100));
       if (terms.get(t.id)?.exit === null) throw new Error("It did not stop. Try again in a moment.");
     }
-    const same = next === old, workers = t.plan.workers.filter((w) => w.agent !== next);
-    return launch(checkPlan({ ...t.plan, resume: true, lead: same ? t.plan.lead : { agent: next, model: "", effort: t.plan.lead.effort }, workers }));
+    try { leaveTerminal(t.folder, plainText(terms.text(t.id).text).slice(-20_000)); } catch { /* the progress file is enough */ }
+    const same = next === t.plan.lead.agent, old = t.plan.lead.agent, helpers = t.plan.workers.filter((w) => w.agent !== next);
+    // the old lead can still help later, once its limit starts again
+    if (!same && !helpers.some((w) => w.agent === old)) helpers.push({ agent: old, model: t.plan.lead.model, job: "any" });
+    return launch(checkPlan({ ...t.plan, resume: true, lead: same ? t.plan.lead : { agent: next, model: t.plan.workers.find((w) => w.agent === next)?.model ?? "", effort: t.plan.lead.effort }, workers: helpers }), agreed);
+  };
+  const moving = new Set<string>(), stuck = new Set<string>();
+  /** Switches the lead of a build whose user asked for it, when its limit is used up. */
+  const watchLeads = async () => {
+    for (const t of terms.list()) {
+      if (t.exit !== null || !t.plan?.autoSwitch || moving.has(t.id)) continue;
+      const lead = t.plan.lead.agent, used = worst(limits!.now, lead);
+      if (!(used !== null && used >= FULL) && !t.spent) continue;
+      const left = t.progress && [...t.progress.goals, ...t.progress.tasks].some((x) => x.state !== "done");
+      if (!left && t.progress?.tasks.length) continue; // nothing to hand over
+      const next = nextLead(limits!.now, lead, t.plan.workers.map((w) => w.agent));
+      if (!next) { if (!stuck.has(t.id)) { stuck.add(t.id); toWin("xray:switched", { from: t.title, to: null, id: null }); } continue; }
+      moving.add(t.id);
+      try { const id = await handOver(t.id, next, true); toWin("xray:switched", { from: t.title, to: terms.get(id ?? "")?.title ?? null, id }); }
+      catch { moving.delete(t.id); }
+    }
+  };
+  limits = new LimitWatch((l) => { toWin("xray:limitsNow", l); if (!l.checking) void watchLeads(); }, () => terms.list().some((t) => t.exit === null && t.plan?.autoSwitch));
+  const spentCheck = setInterval(() => void watchLeads(), 5_000);
+  spentCheck.unref();
+  handle("xray:pcInstalled", (path: unknown) => {
+    if (!isStr(path, 1024) || !isAbsolute(path)) return null;
+    if (process.platform === "darwin") return /^(\/Applications|\/Users\/[^/]+\/Applications)\/[^/]+\.app$/.test(path) ? { name: basename(path, ".app"), publisher: "" } : null;
+    return service.pc.installed(path);
+  });
+  handle("xray:pcUninstall", async (path: unknown) => {
+    if (!isStr(path, 1024) || !isAbsolute(path) || !win) throw new Error("Invalid request");
+    const mac = process.platform === "darwin";
+    const found = mac ? (/^(\/Applications|\/Users\/[^/]+\/Applications)\/[^/]+\.app$/.test(path) && !app.getPath("exe").startsWith(`${path}/`) ? { name: basename(path, ".app"), publisher: "" } : null) : await service.pc.installed(path);
+    if (!found) return "unknown";
+    const { response } = await dialog.showMessageBox(win, { type: "warning", title: "X-RAY", buttons: [mac ? "Move to Trash" : "Open its uninstaller", "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: `Remove ${found.name}?`, detail: mac ? `It goes to the Trash, and you can put it back from there.\n\n${path}` : `X-RAY opens the program's own uninstaller, which asks you again before it removes anything.${found.publisher ? `\n\nMade by ${found.publisher}` : ""}\n${path}` });
+    if (response !== 0) return "cancelled";
+    if (mac) return shell.trashItem(path).then(() => "ok", () => "failed");
+    return service.pc.uninstall(path);
+  });
+  handle("xray:pcService", async (o: unknown) => {
+    const { what, name } = (o ?? {}) as { what?: unknown; name?: unknown }, s = service.pc.current().services.find((x) => x.name === name);
+    if ((what !== "stop" && what !== "disable" && what !== "enable" && what !== "delete") || !s || !s.added || !win) return "refused";
+    const ask = { stop: ["Stop it", `Stop ${s.title}?`, "Programs that need it may stop working until it starts again."], disable: ["Turn it off", `Keep ${s.title} from starting?`, "It no longer starts by itself or when a program asks for it. You can allow it again here."], enable: ["Allow it", `Let ${s.title} start again?`, "It starts when a program asks for it."],
+      delete: ["Delete it", `Delete ${s.title} for good?`, "This cannot be undone. The program it belongs to may stop working and would have to be installed again. Turning it off is safer."] }[what];
+    const { response } = await dialog.showMessageBox(win, { type: "warning", title: "X-RAY", buttons: [ask[0], "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: ask[1], detail: `${ask[2]}\n\nWindows then asks for administrator rights.\nName in Windows: ${s.name}` });
+    return response === 0 ? service.pc.service(what, s.name) : "cancelled";
   });
   let shellAllowed = false;
   handle("xray:termShell", async (folder: unknown) => {
@@ -471,7 +525,7 @@ function registerIpc() {
       if (response !== 0) return null;
       shellAllowed = true;
     }
-    return terms.open({ title: "Terminal", agent: null, folder: authorizedRoot(folder), file: join(process.env.SystemRoot ?? "C:\\Windows", "System32\\WindowsPowerShell\\v1.0\\powershell.exe"), args: ["-NoLogo"], env: { XRAY_DATA_DIR: service.dataDir } });
+    return terms.open({ title: "Terminal", agent: null, folder: authorizedRoot(folder), ...(process.platform === "win32" ? { file: join(process.env.SystemRoot ?? "C:\\Windows", "System32\\WindowsPowerShell\\v1.0\\powershell.exe"), args: ["-NoLogo"] } : { file: "/bin/zsh", args: ["-l"] }), env: { XRAY_DATA_DIR: service.dataDir } });
   });
   handle("xray:terms", () => terms.list());
   handle("xray:termText", (id: unknown) => terms.text(termId(id)));
@@ -503,7 +557,7 @@ function registerIpc() {
     return what === "stop" ? "ok" : r;
   });
   handle("xray:usage", (since: unknown) => { if (typeof since !== "number" || !(since > Date.now() - 40 * 864e5)) throw new Error("Invalid period"); return readUsage({ since }); });
-  handle("xray:antigravityLimits", () => antigravityLimits());
+  handle("xray:limits", () => limits!.want());
   handle("xray:runningAgents", async () => agentsIn(await service.pc.list()).filter((a) => a.pid !== process.pid));
   handle("xray:pcView", () => service.pc.current());
   handle("xray:pcStart", (admin: unknown) => { if (!isBool(admin) || quitting) throw new Error("Invalid request"); return service.pc.start(admin); });
@@ -623,6 +677,7 @@ app.whenReady().then(async () => {
   });
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
+  await macPath(homedir());
   service = new XRayService(join(app.getPath("userData"), "data"), hookScript, monitorExe, MONITOR_FILES);
   const phone = app.isPackaged ? join(process.resourcesPath, "phone") : resolve(appRoot, "dist-phone");
   if (existsSync(join(phone, "index.html"))) service.phoneDir = phone;

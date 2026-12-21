@@ -5,11 +5,12 @@ import "@xterm/xterm/css/xterm.css";
 import type { BuildPlan, Builder, Item, Worker } from "@xray/engine";
 import { api, type Account, type AppState, type TermInfo } from "../lib/api";
 import { ProviderIcon } from "./Icon";
+import { LimitBars } from "./LimitBars";
 
 const AGENTS: [Builder, string][] = [["claude-code", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]];
 const KEY = "build.plan";
 const FRESH: BuildPlan = {
-  folder: "", goal: "", goals: [], tasks: [], resume: false, lead: { agent: "claude-code", model: "", effort: "" },
+  folder: "", goal: "", goals: [], tasks: [], resume: false, autoSwitch: true, lead: { agent: "claude-code", model: "", effort: "" },
   workers: [{ agent: "codex", model: "", job: "any" }, { agent: "antigravity", model: "", job: "check" }], atOnce: 2, crossCheck: true, branch: true, freedom: "ask",
 };
 function remembered(): BuildPlan {
@@ -22,6 +23,7 @@ const known = () => { try { return !!localStorage.getItem(KEY); } catch { return
 /** The right-hand pane for building: choose who does what, start, then follow and steer it in the terminal. */
 export function BuildPane({ app, terms, say, onStarted }: { app: AppState | null; terms: TermInfo[]; say: (m: string) => void; onStarted: () => void }) {
   const [open, setOpen] = useState<string>(() => terms.at(-1)?.id ?? "new");
+  useEffect(() => api.onSwitched((s) => { if (s.id) setOpen(s.id); say(s.to ? `${s.from} used up its limit. ${s.to} carries on.` : `${s.from} used up its limit, and no helper has enough left. The build waits, and you can continue it later.`); }), []);
   const shown = terms.some((t) => t.id === open) ? open : "new";
   return (
     <div className="build">
@@ -105,7 +107,11 @@ function Plan({ app, say, onOpen }: { app: AppState | null; say: (m: string) => 
         {p.workers.length > 0 && <div className="line"><span>Workers at once</span><div className="seg">{[1, 2, 3, 4].map((n) => <button key={n} aria-pressed={p.atOnce === n} onClick={() => change({ atOnce: n })}>{n}</button>)}</div></div>}
         {p.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.crossCheck} onChange={() => change({ crossCheck: !p.crossCheck })} /><span className={"check " + (p.crossCheck ? "on" : "")} aria-hidden="true" />A different AI checks every change</label>}
         <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.branch} onChange={() => change({ branch: !p.branch })} /><span className={"check " + (p.branch ? "on" : "")} aria-hidden="true" />Keep the work on its own Git branch</label>
+        {p.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.autoSwitch} onChange={() => change({ autoSwitch: !p.autoSwitch })} /><span className={"check " + (p.autoSwitch ? "on" : "")} aria-hidden="true" />Switch by itself when the lead has used 99% of its limit</label>}
+        {p.workers.length > 0 && p.autoSwitch && <p className="muted">The helper with the most left becomes the lead and gets the tasks, the notes and the last terminal text.</p>}
       </fieldset>
+
+      <div><b>What is left</b><LimitBars small agents={[...new Set([p.lead.agent, ...plan.workers.map((w) => w.agent)])]} /></div>
 
       {err && <p className="callout err" role="alert">{err}</p>}
       <div className="actions">
@@ -160,6 +166,7 @@ function Term({ info, say, onOpen, onClose }: { onOpen: (id: string) => void; in
           : <div className="actions"><span className="muted">Ended</span><button className="btn small" onClick={() => { void api.termClose(info.id); onClose(); }}>Close</button></div>}</div>
       {builds && <section className="plan-pane" aria-label="Progress">
         <div className="plan-now"><b>{share}%</b><div><div className="bar" role="img" aria-label={`${share}% done`}><i style={{ width: `${share}%` }} /></div><p aria-live="polite">{!on ? (share === 100 ? "Finished" : "It ended before everything was done") : p?.now === "Starting" ? "Starting. If it asks something below, such as whether you trust this folder, answer it there." : p?.now || "Reading the project"}</p></div></div>
+        {info.plan && <LimitBars small agents={[...new Set([info.plan.lead.agent, ...info.plan.workers.map((w) => w.agent)])]} />}
         <div className="seg" role="tablist" aria-label="Plan">{([["goals", `Goals ${done(goals)}/${goals.length}`], ["tasks", `Tasks ${done(tasks)}/${tasks.length}`]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={list === k} aria-pressed={list === k} onClick={() => setList(k)}>{l}</button>)}</div>
         <Items key={list} kind={list === "goals" ? "goal" : "task"} items={list === "goals" ? goals : tasks} asked={info.asked.filter((a) => a.note === (list === "goals" ? "goal" : "task"))} on={on} id={info.id} say={say} typed={() => { say("It is typed in the terminal below. Press Enter there to send it."); term.current?.focus(); }} />
         {(info.spent || !on) && share < 100 && <div className="callout">{info.spent ? <><b>{info.title} seems to have used up its limit.</b> </> : null}Another AI can carry on with what is left.</div>}

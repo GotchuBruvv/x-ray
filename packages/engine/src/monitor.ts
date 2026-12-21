@@ -5,6 +5,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describeDestination } from "@xray/graph";
 import { providerForImage } from "@xray/schema";
+import { macAct, macApp, macProcesses, MacSnapshots } from "./mac.ts";
 
 /** One line from native/windows-monitor (Snapshots.cs). Lists are positional to keep a second of a busy computer small. */
 export interface Snapshot {
@@ -24,8 +25,8 @@ export interface Snapshot {
   /** 1 started / 0 closed, time, pid, parent, program, exit code (administrator only) */
   events?: [0 | 1, number, number, number, string, number][];
   lost?: number;
-  /** name, title, state, pid, start type */
-  services?: [string, string, string, number, string][];
+  /** name, title, state, pid, start type, 1 when it did not come with Windows */
+  services?: [string, string, string, number, string, (0 | 1)?][];
 }
 
 export interface PcProcess { pid: number; parent: number; start: number; cpu: number; mem: number; paused: boolean }
@@ -34,7 +35,7 @@ export interface PcApp {
   cpu: number; mem: number; disk: number; netIn: number; netOut: number; totalIn: number; totalOut: number; services: string[];
 }
 export interface PcSite { app: string; address: string; port: number; udp: boolean; name: string | null; owner: string | null; about: string | null; local: boolean; open: boolean; in: number; out: number; lastAt: number }
-export interface PcService { name: string; title: string; state: string; pid: number; mode: string }
+export interface PcService { name: string; title: string; state: string; pid: number; mode: string; /** may be changed: it did not come with the system */ added: boolean }
 export interface PcFile { app: string; path: string; read: number; written: number; lastAt: number }
 export interface PcEvent { at: number; started: boolean; pid: number; program: string; by: string | null; exit: number }
 export interface PcView {
@@ -52,6 +53,7 @@ const WINDOWS: Record<string, string> = {
   "wmiprvse.exe": "Windows system information", "unsecapp.exe": "Windows system information replies", "searchindexer.exe": "Windows search", "spoolsv.exe": "Printing", "audiodg.exe": "Windows sound", "dllhost.exe": "Windows helper", "wudfhost.exe": "Device drivers", "lsaiso.exe": "Windows sign-in protection",
 };
 
+const POWERSHELL = join(process.env.SystemRoot ?? "C:\\Windows", "System32\\WindowsPowerShell\\v1.0\\powershell.exe");
 const MAX_SITES = 4000, MAX_FILES = 4000, MAX_EVENTS = 400, HISTORY = 180;
 const plainPath = (p: string) => p.replace(/^\\\\\?\\/, "");
 
@@ -78,7 +80,7 @@ export class PcModel {
     const live = new Set(s.procs.map((p) => p[0]));
     for (const pid of this.info.keys()) if (!live.has(pid)) this.info.delete(pid);
     for (const [pid, path, title] of s.info) this.info.set(pid, { path: plainPath(path), title });
-    if (s.services) v.services = s.services.map(([name, title, state, pid, mode]) => ({ name, title: title || name, state, pid, mode })).sort((a, b) => a.title.localeCompare(b.title));
+    if (s.services) v.services = s.services.map(([name, title, state, pid, mode, added]) => ({ name, title: title || name, state, pid, mode, added: added === 1 })).sort((a, b) => a.title.localeCompare(b.title));
     const hosted = new Map<number, string[]>();
     for (const x of v.services) if (x.pid) hosted.set(x.pid, [...(hosted.get(x.pid) ?? []), x.title]);
 
@@ -205,6 +207,7 @@ export class PcMonitor {
 
   async start(admin: boolean): Promise<void> {
     this.stop();
+    if (process.platform === "darwin") return this.startMac();
     if (process.platform !== "win32" || !existsSync(this.exe)) return this.set(blank("off", "This part of X-RAY is missing. Install X-RAY again."));
     if (admin && !this.untouched()) return this.set(blank("off", "The helper is not the one this version of X-RAY came with, so it was not given administrator rights. Install X-RAY again."));
     const run = ++this.run, token = randomBytes(24).toString("hex"), name = `xray-${randomBytes(16).toString("hex")}`;
@@ -218,7 +221,7 @@ export class PcMonitor {
     const args = ["watch", "--pipe", name, "--token", token, "--parent", String(process.pid)];
     if (admin) {
       // The path and arguments travel as data, never as part of the command.
-      const p = spawn(join(process.env.SystemRoot ?? "C:\\Windows", "System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
+      const p = spawn(POWERSHELL,
         ["-NoProfile", "-NonInteractive", "-Command", "try { Start-Process -FilePath $env:XRAY_EXE -ArgumentList $env:XRAY_ARGS -Verb RunAs -WindowStyle Hidden -ErrorAction Stop } catch { exit 5 }"],
         { windowsHide: true, stdio: "ignore", env: { ...process.env, XRAY_EXE: this.exe, XRAY_ARGS: args.join(" ") } });
       p.on("error", () => fail("Could not ask for administrator rights."));
@@ -228,6 +231,18 @@ export class PcMonitor {
       p.on("error", () => fail("Could not start the helper."));
       p.on("exit", (code) => { if (code) fail("The helper stopped by itself."); });
     }
+  }
+
+  private startMac() {
+    const run = ++this.run, model = this.model = new PcModel(), from = new MacSnapshots();
+    this.set(blank("starting"));
+    const look = async () => {
+      if (run !== this.run) return;
+      const began = Date.now();
+      try { const s = await from.take(); if (run === this.run && s.procs.length) this.set(model.add(s)); } catch { /* the next look may work */ }
+      if (run === this.run) setTimeout(() => void look(), Math.max(500, 2000 - (Date.now() - began))).unref();
+    };
+    void look();
   }
 
   private listen(s: Socket, token: string, run: number, fail: (why: string) => void) {
@@ -274,16 +289,38 @@ export class PcMonitor {
   }
 
   /** Every program, without the cost of a whole snapshot: pid, parent, program, started, memory, paused. */
-  list(): Promise<[number, number, string, number, number, 0 | 1][]> {
+  async list(): Promise<[number, number, string, number, number, 0 | 1][]> {
+    if (process.platform === "darwin") return (await macProcesses()).map((p) => [p.pid, p.parent, p.name, p.start, p.mem, p.paused ? 1 : 0]);
     return new Promise((done) => execFile(this.exe, ["list"], { windowsHide: true, timeout: 15_000, maxBuffer: 16 << 20 }, (err, out) => { try { done(err ? [] : JSON.parse(out)); } catch { done([]); } }));
   }
 
   /** Name and place of a program, from Windows. Null when it is gone. */
-  who(pid: number, started: number): Promise<{ name: string; path: string } | null> {
+  async who(pid: number, started: number): Promise<{ name: string; path: string } | null> {
+    if (process.platform === "darwin") { const p = (await macProcesses()).find((x) => x.pid === pid && x.start === started); return p ? { name: macApp(p.path).title || p.name, path: p.path } : null; }
     return new Promise((done) => execFile(this.exe, ["who", String(pid), String(started)], { windowsHide: true, timeout: 15_000 }, (err, out) => { try { done(err ? null : JSON.parse(out)); } catch { done(null); } }));
   }
 
+  /** The installed program a file belongs to. Null when X-RAY is not certain. */
+  installed(path: string): Promise<{ name: string; publisher: string } | null> {
+    return new Promise((done) => execFile(this.exe, ["installed", path], { windowsHide: true, timeout: 15_000 }, (err, out) => { try { done(err ? null : JSON.parse(out)); } catch { done(null); } }));
+  }
+  /** Starts the program's own uninstaller, which asks its own questions. */
+  uninstall(path: string): Promise<"ok" | "unknown" | "cancelled" | "failed"> {
+    return new Promise((done) => execFile(this.exe, ["uninstall", path], { windowsHide: true, timeout: 120_000 }, (err, out) => { const r = String(out).trim(); done(!err && /^(ok|unknown|cancelled)$/.test(r) ? r as "ok" : "failed"); }));
+  }
+  /** Changes one Windows service. Windows asks for administrator rights first. */
+  service(what: "stop" | "disable" | "enable" | "delete", name: string): Promise<"ok" | "refused" | "gone" | "denied" | "cancelled" | "failed"> {
+    if (process.platform !== "win32" || !/^[\w .$@()+{}-]{1,256}$/.test(name) || !this.untouched()) return Promise.resolve("failed");
+    return new Promise((done) => {
+      const p = spawn(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", "try { $p = Start-Process -FilePath $env:XRAY_EXE -ArgumentList $env:XRAY_ARGS -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop; exit $p.ExitCode } catch { exit 5 }"],
+        { windowsHide: true, stdio: "ignore", env: { ...process.env, XRAY_EXE: this.exe, XRAY_ARGS: `service ${what} "${name}"` } });
+      p.on("error", () => done("failed"));
+      p.on("exit", (code) => done(({ 0: "ok", 5: "cancelled", 10: "refused", 11: "gone", 12: "denied" } as const)[code as 0] ?? "failed"));
+    });
+  }
+
   act(what: ProcessAction, pid: number, started: number): Promise<"ok" | "partly" | "denied" | "refused" | "gone" | "failed"> {
+    if (process.platform === "darwin") return macAct(what, pid, started).catch(() => "failed" as const);
     return new Promise((done) => execFile(this.exe, [what, String(pid), String(started), "--keep", String(process.pid)], { windowsHide: true, timeout: 15_000 }, (err, out) => {
       const r = out.trim();
       done(err || !/^(ok|partly|denied|refused|gone)$/.test(r) ? "failed" : r as "ok");

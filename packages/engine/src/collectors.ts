@@ -5,6 +5,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { join, dirname } from "node:path";
 import { makeEvent, parseEvent, providerForImage, type Provider, type XEvent } from "@xray/schema";
 import { parseClaudeHook, shortPath } from "./adapters.ts";
+import { macConnections, macProcesses } from "./mac.ts";
 
 export type Emit = (e: XEvent) => void;
 
@@ -179,7 +180,7 @@ export class FsWatchCollector {
         resource: { type: "file", id: full, display: rel.replace(/\\/g, "/") },
         operation: { status: "observed", bytes },
         evidence: matched?.source === "etw" ? { classification: "os-observed", confidence: "probable", reason: matched.evidence.reason }
-          : busy ? { classification: "inferred", confidence: "ambiguous", reason: "changed while this agent's command was the only one running; Windows did not say who changed it" }
+          : busy ? { classification: "inferred", confidence: "ambiguous", reason: "changed while this agent's command was the only one running; the system did not say who changed it" }
           : matched
           ? { classification: "inferred", confidence: "probable", reason: `watcher change matched ${matched.source} event ${matched.event_id} for same path within 3s` }
           : { classification: "os-observed", confidence: "unknown", reason: "filesystem watcher reports the change but not which process made it" },
@@ -254,7 +255,27 @@ export class ProcessSampler {
   constructor(private emit: Emit, private device = "local", private intervalMs = 2000, private siteName: (ip: string) => string | null = () => null) {}
 
   start() {
-    if (process.platform !== "win32") { this.status.state = "error"; this.status.detail = "process sampler implemented for Windows only"; return; }
+    if (process.platform === "darwin") {
+      let busy = false;
+      const look = async () => {
+        if (busy) return; // a slow answer must not pile up
+        busy = true;
+        try {
+          const [procs, conns] = await Promise.all([macProcesses(), macConnections()]);
+          if (!this.timer) return;
+          this.onSnapshot(JSON.stringify({
+            procs: procs.map((p) => ({ ProcessId: p.pid, ParentProcessId: p.parent, Name: p.name, t: p.start })), tcp: conns.map((c) => ({ p: c.pid, ra: c.address, rp: c.port, lp: c.local })),
+            perf: procs.filter((p) => providerForImage(p.name)).map((p) => ({ Id: p.pid, CPU: p.cpu, WS: p.mem })),
+          }));
+        } finally { busy = false; }
+      };
+      this.timer = setInterval(() => void look(), this.intervalMs);
+      void look();
+      this.status.state = "limited";
+      this.status.detail = `sampling every ${this.intervalMs / 1000}s`;
+      return;
+    }
+    if (process.platform !== "win32") { this.status.state = "error"; this.status.detail = "programs can be watched on Windows and macOS only"; return; }
     this.ps = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", PS_LOOP], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
     this.ps.stdout!.setEncoding("utf8");
     this.ps.stdout!.on("data", (d: string) => {
@@ -275,6 +296,7 @@ export class ProcessSampler {
   stop() {
     this.status.state = "stopped";
     if (this.timer) clearInterval(this.timer);
+    this.timer = null;
     this.ps?.kill();
     this.ps = null;
   }

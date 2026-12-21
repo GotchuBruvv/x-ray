@@ -10,5 +10,6 @@ export * from "./export.ts";
 export * from "./fixture.ts";
 export * from "./usage.ts";
 export * from "./monitor.ts";
+export * from "./mac.ts";
 export * from "./build.ts";
 export * from "./progress.ts";

@@ -54,7 +54,22 @@ contextBridge.exposeInMainWorld("xray", {
   termAct: (id: string, what: string) => invoke("xray:termAct", { id, what }),
   termClose: (id: string) => invoke("xray:termClose", id),
   usage: (since: number) => invoke("xray:usage", since),
-  antigravityLimits: () => invoke("xray:antigravityLimits"),
+  limits: () => invoke("xray:limits"),
+  pcInstalled: (path: string) => invoke("xray:pcInstalled", path),
+  pcUninstall: (path: string) => invoke("xray:pcUninstall", path),
+  pcService: (what: string, name: string) => invoke("xray:pcService", { what, name }),
+  onLimits: (fn: (v: unknown) => void) => {
+    if (typeof fn !== "function") throw new TypeError("listener must be a function");
+    const h = (_: unknown, v: unknown) => fn(v);
+    ipcRenderer.on("xray:limitsNow", h);
+    return () => ipcRenderer.removeListener("xray:limitsNow", h);
+  },
+  onSwitched: (fn: (v: unknown) => void) => {
+    if (typeof fn !== "function") throw new TypeError("listener must be a function");
+    const h = (_: unknown, v: unknown) => fn(v);
+    ipcRenderer.on("xray:switched", h);
+    return () => ipcRenderer.removeListener("xray:switched", h);
+  },
   runningAgents: () => invoke("xray:runningAgents"),
   onTerm: (fn: (id: string, data: string, end: number) => void) => {
     if (typeof fn !== "function") throw new TypeError("listener must be a function");

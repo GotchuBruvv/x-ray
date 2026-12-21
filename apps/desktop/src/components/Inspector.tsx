@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { api } from "../lib/api";
+import { SYSTEM } from "../lib/os";
 import { Icon, ProviderIcon } from "./Icon";
 import { nodeIcon } from "../lib/iconKey";
 import { FileActions, nodePath } from "./FileActions";
@@ -27,7 +28,7 @@ const LINK: Record<string, [string, string]> = {
   READS: ["read", "read by"], WRITES: ["changed", "changed by"], SPAWNS: ["started", "started by"], CONNECTS_TO: ["connected to", "connection from"],
   CALLS: ["used", "used by"], SEARCHES: ["searched", "searched by"], VISITS: ["opened", "opened by"], OPENS: ["opened", "opened by"], MODIFIES: ["changed", "changed by"], TOUCHES: ["touched", "touched by"], PRODUCES: ["made", "made by"], REPORTS_PLAN: ["planned", "planned by"], OBSERVED_IN: ["seen in", "seen with"], RETURNED: ["found", "found by"],
 };
-const KNOWN: Record<string, string> = { "provider-reported": "Told by the agent", "os-observed": "Seen by Windows", "browser-observed": "Seen in the browser", inferred: "Worked out", fixture: "Made up" };
+const KNOWN: Record<string, string> = { "provider-reported": "Told by the agent", "os-observed": `Seen by ${SYSTEM}`, "browser-observed": "Seen in the browser", inferred: "Worked out", fixture: "Made up" };
 
 function Conf({ c }: { c: string }) {
   return <span className={"conf " + c} title={`attribution confidence: ${c}`}><i />{c}</span>;
@@ -352,7 +353,7 @@ function Overview({ state, events, setSel }: { state: GraphState; events: XEvent
         <div className="insp-sec" key={a.id} role="button" tabIndex={0} onClick={() => setSel({ kind: "node", id: a.id })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "node", id: a.id }); } }} style={{ cursor: "pointer" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
             <ProviderIcon provider={a.provider} live={a.status === "running"} color={agentColor(a.id, a.provider)} size={22} />
-            <b style={{ whiteSpace: "nowrap" }}>{a.label}</b> <span className="mono faint" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{a.sessionId?.startsWith("os:") ? "seen by Windows" : a.sessionId?.startsWith("browser:") ? "browser tabs" : a.sessionId?.slice(0, 8)}</span>
+            <b style={{ whiteSpace: "nowrap" }}>{a.label}</b> <span className="mono faint" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{a.sessionId?.startsWith("os:") ? `seen by ${SYSTEM}` : a.sessionId?.startsWith("browser:") ? "browser tabs" : a.sessionId?.slice(0, 8)}</span>
             <span className="spacer" style={{ flex: 1 }} />
             <span className="state-chip">{a.meta.current_tool ? `running ${a.meta.current_tool}` : a.status === "ended" ? "ended" : `${a.count} events`}</span>
           </div>

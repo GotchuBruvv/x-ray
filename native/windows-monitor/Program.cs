@@ -13,6 +13,8 @@ using System.Threading;
 ///   once                                           (one snapshot on stdout, for tests)
 ///   who PID STARTED                                (its name and place)
 ///   stop|pause|resume|slow|normal PID STARTED --keep PID  (one action on one program, never elevated by X-RAY)
+///   installed PATH / uninstall PATH                (finds the program a file belongs to; starts its own uninstaller)
+///   service stop|disable|enable|delete NAME        (needs administrator rights; refuses what came with Windows)
 /// </summary>
 static class Program
 {
@@ -39,6 +41,12 @@ static class Program
                     // pid, parent, program, started, memory, paused
                     Console.WriteLine("[" + string.Join(",", System.Linq.Enumerable.Select(Native.Processes(), p => $"[{p.Pid},{p.Parent},{Json.Str(p.Name)},{p.Start},{p.Memory},{(p.Paused ? 1 : 0)}]")) + "]");
                     return 0;
+                case "installed":
+                    var e = Programs.Find(args[1]);
+                    Console.WriteLine(e == null ? "null" : "{\"name\":" + Json.Str(e.Name) + ",\"publisher\":" + Json.Str(e.Publisher) + "}");
+                    return 0;
+                case "uninstall": Console.WriteLine(Programs.Uninstall(args[1])); return 0;
+                case "service": return ServiceActions.Run(args[1], args[2]);
                 case "who": Console.WriteLine(Actions.Who(int.Parse(args[1]), long.Parse(args[2]))); return 0;
                 default: Console.Error.WriteLine("See Program.cs for usage."); return 2;
             }

@@ -11,6 +11,7 @@ import { BuildPane } from "./components/BuildPane";
 import { UsagePage } from "./components/UsagePage";
 import { WholePc } from "./components/WholePc";
 import { Steps } from "./components/Steps";
+import { MAC } from "./lib/os";
 import { Home } from "./components/Home";
 import { MapFilter, type Certainty } from "./components/MapFilter";
 import { NodeMenu } from "./components/NodeMenu";
@@ -240,7 +241,7 @@ export default function App() {
         </div>
         <div className="spacer" />
         <UpdateNotice app={app} />
-        <button className="search-trigger" onClick={() => setPalette(true)}>Search <span className="spacer" /> <kbd>Ctrl K</kbd></button>
+        <button className="search-trigger" onClick={() => setPalette(true)}>Search <span className="spacer" /> <kbd>{MAC ? "⌘ K" : "Ctrl K"}</kbd></button>
         {hasBridge && (
           <button className={"btn " + (capturing ? "record" : "primary")} onClick={toggleCapture} disabled={!app?.settings.firstRunDone}>
             {capturing && <span className="dot live" />}{capturing ? "Stop recording" : "Start recording"}

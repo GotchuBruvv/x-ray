@@ -20,6 +20,8 @@ export interface PairRequest extends RemoteDevice { fingerprint: string }
 export interface RemoteOffer { qrPayload: string; expiresAt: number; qrSvg: string }
 
 export type { RunningAgent } from "@xray/engine";
+export interface Limit { agent: import("@xray/engine").Builder; name: string; used: number; resetsAt: number; seenAt: number }
+export interface Limits { list: Limit[]; at: number; checking: boolean; silent: import("@xray/engine").Builder[] }
 export interface Account { id: string; name: string; found: boolean; signedIn: boolean | null; plan: string; canLead: boolean }
 export interface TermInfo { plan: import("@xray/engine").BuildPlan | null; spent: boolean; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
 
@@ -48,7 +50,14 @@ interface Bridge {
   onTerm(fn: (id: string, data: string, end: number) => void): () => void;
   onTerms(fn: (t: TermInfo[]) => void): () => void;
   usage(since: number): Promise<import("@xray/engine").UsageReport>;
-  antigravityLimits(): Promise<{ name: string; left: number; resetsAt: number }[]>;
+  /** what is left of each AI's limit; keeps being checked once a minute while this is called now and then */
+  limits(): Promise<Limits>;
+  onLimits(fn: (l: Limits) => void): () => void;
+  /** a build changed its lead by itself; `to` is null when nobody was left to take over */
+  onSwitched(fn: (s: { from: string; to: string | null; id: string | null }) => void): () => void;
+  pcInstalled(path: string): Promise<{ name: string; publisher: string } | null>;
+  pcUninstall(path: string): Promise<"ok" | "unknown" | "cancelled" | "failed">;
+  pcService(what: "stop" | "disable" | "enable" | "delete", name: string): Promise<"ok" | "refused" | "gone" | "denied" | "cancelled" | "failed">;
   runningAgents(): Promise<import("@xray/engine").RunningAgent[]>;
   programIcon(name: string): Promise<string | null>;
   pcView(): Promise<import("@xray/engine").PcView>;

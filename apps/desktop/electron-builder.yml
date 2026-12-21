@@ -1,4 +1,4 @@
-# Unsigned Windows build (no code-signing certificate yet — see ROADMAP #4).
+# Unsigned builds for Windows and macOS (no code-signing certificates yet, see ROADMAP).
 appId: app.xray.desktop
 productName: X-RAY
 copyright: Copyright (c) 2026 X-RAY contributors
@@ -10,12 +10,9 @@ files:
   - dist-electron/**/*
   - package.json
   - "!**/*.map"
-  - "!node_modules/node-pty/prebuilds/{darwin,linux,win32-arm64}*/**"
   - "!node_modules/node-pty/{deps,src,third_party,scripts}/**"
   - "!**/*.pdb"
 extraResources:
-  - from: ../../native/windows-monitor/bin/Release/net48
-    to: monitor
   - from: ../extension/dist
     to: browser-extension
   - from: src/icons/NOTICE.txt
@@ -32,6 +29,11 @@ asarUnpack:
 npmRebuild: false
 nodeGypRebuild: false
 win:
+  files:
+    - "!node_modules/node-pty/prebuilds/{darwin,linux,win32-arm64}*/**"
+  extraResources:
+    - from: ../../native/windows-monitor/bin/Release/net48
+      to: monitor
   target:
     - target: nsis
       arch: [x64]
@@ -48,6 +50,23 @@ nsis:
   shortcutName: X-RAY
   deleteAppDataOnUninstall: false
 artifactName: "X-RAY-${version}-win-${arch}.${ext}"
+mac:
+  files:
+    - "!node_modules/node-pty/prebuilds/win32*/**"
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  icon: build/icon-mac.png
+  category: public.app-category.developer-tools
+  minimumSystemVersion: "13.0"
+  identity: "-" # sealed on the build machine, not verified by Apple
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  artifactName: "X-RAY-${version}-mac-${arch}.${ext}"
+dmg:
+  title: X-RAY
 publish:
   provider: github
   owner: GotchuBruvv

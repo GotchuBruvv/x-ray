@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { PcApp, PcSite, PcView, ProcessAction } from "@xray/engine";
 import { api } from "../lib/api";
 import { programIcon } from "../lib/iconKey";
+import { MAC, SYSTEM } from "../lib/os";
 import { Icon } from "./Icon";
 import { PcMap } from "./PcMap";
 
@@ -9,8 +10,8 @@ export const size = (n: number) => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >
 const rate = (n: number) => n < 50 ? "" : size(n) + "/s";
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour12: false });
 const RESULT: Record<string, string> = {
-  ok: "", partly: "Some parts of it could not be changed.", denied: "Windows did not allow that. It may belong to Windows or to another user.",
-  refused: "X-RAY will not do that to a program Windows needs, or to itself.", gone: "It has already closed.", failed: "That did not work.",
+  ok: "", partly: "Some parts of it could not be changed.", denied: `${SYSTEM} did not allow that. It may belong to the system or to another user.`,
+  refused: "X-RAY will not do that to a program the system needs, or to itself.", gone: "It has already closed.", failed: "That did not work.",
 };
 
 /** Asks first when it would stop or freeze something. The question itself is a Windows dialog, not part of this page. */
@@ -53,16 +54,16 @@ export function WholePc({ say }: { say: (m: string) => void }) {
         <h2>Whole PC</h2>
         <p className="lede">See everything this computer is doing right now, not just your AI: every program and service, what each one connects to, and how much it uses.</p>
         <div className="pc-start">
-          <section>
+          {!MAC && <section>
             <h3>Everything</h3>
             <ul><li>Bytes each program sends and receives, per site</li><li>Site names, such as github.com</li><li>Files being read and written</li><li>Every program that starts or closes</li></ul>
             <button className="btn primary" disabled={busy} onClick={() => void api.pcStart(true)}>{now?.state === "asking" ? "Waiting for Windows…" : "Turn on as administrator"}</button>
             <p className="muted">Windows asks for your permission each time.</p>
-          </section>
+          </section>}
           <section>
             <h3>Basics</h3>
             <ul><li>Programs, services and connections</li><li>Processor, memory and disk use</li><li>Who owns each address</li></ul>
-            <button className="btn" disabled={busy} onClick={() => void api.pcStart(false)}>{now?.state === "starting" ? "Starting…" : "Turn on without"}</button>
+            <button className="btn" disabled={busy} onClick={() => void api.pcStart(false)}>{now?.state === "starting" ? "Starting…" : MAC ? "Turn on" : "Turn on without"}</button>
             <p className="muted">No permission needed.</p>
           </section>
         </div>
@@ -85,10 +86,10 @@ export function WholePc({ say }: { say: (m: string) => void }) {
     <div className="view">
       <div className="pc-head">
         <h2>Whole PC</h2>
-        <span className="badge">{now.admin ? "Everything" : "Basics"}</span>
+        {!MAC && <span className="badge">{now.admin ? "Everything" : "Basics"}</span>}
         <span className="spacer" />
         <button className="btn small" aria-pressed={!!held} onClick={() => setHeld(held ? null : structuredClone(v))}>{held ? "Continue" : "Hold still"}</button>
-        {!now.admin && <button className="btn small" onClick={() => void api.pcStart(true)}>See everything</button>}
+        {!now.admin && !MAC && <button className="btn small" onClick={() => void api.pcStart(true)}>See everything</button>}
         <button className="btn small" onClick={() => { setHeld(null); void api.pcStop(); }}>Turn off</button>
       </div>
       {now.problem && <p className="callout warn">{now.problem}</p>}
@@ -132,12 +133,13 @@ export function WholePc({ say }: { say: (m: string) => void }) {
 
       {tab === "services" && (
         <table className="data pc">
-          <thead><tr><th>Service</th><th>State</th><th>Starts</th><th>Name in Windows</th></tr></thead>
+          <thead><tr><th>Service</th><th>State</th><th>Starts</th><th>Name in {SYSTEM}</th>{!MAC && <th />}</tr></thead>
           <tbody>{now.services.filter((s) => has(s.title, s.name)).sort((a, b) => Number(b.state === "Running") - Number(a.state === "Running")).map((s) => (
-            <tr key={s.name}><td><b>{s.title}</b></td><td>{s.state === "Running" ? "Running" : <span className="faint">{s.state}</span>}</td><td>{{ Auto: "With Windows", Manual: "When needed", Disabled: "Never" }[s.mode] ?? s.mode}</td><td className="mono">{s.name}</td></tr>
+            <tr key={s.name}><td><b>{s.title}</b></td><td>{s.state === "Running" ? "Running" : <span className="faint">{s.state}</span>}</td><td>{{ Auto: "With Windows", Manual: "When needed", Disabled: "Never" }[s.mode] ?? s.mode}</td><td className="mono">{s.name}</td>{!MAC && <td><ServiceButtons s={s} say={say} /></td>}</tr>
           ))}</tbody>
         </table>
       )}
+      {tab === "services" && !MAC && <p className="muted">Services without buttons came with Windows. X-RAY leaves those alone.</p>}
 
       {tab === "files" && (
         <table className="data pc">
@@ -171,11 +173,22 @@ function merge(sites: PcSite[]): PcSite[] {
   return [...out.values()].sort((a, b) => Number(b.open) - Number(a.open) || b.in + b.out - a.in - a.out || b.lastAt - a.lastAt);
 }
 
+const SERVICE: Record<string, string> = { ok: "Done. The list updates in a few seconds.", refused: "That service belongs to Windows, so X-RAY leaves it alone.", gone: "It is not there any more.", denied: "Windows did not allow that.", failed: "That did not work." };
+function ServiceButtons({ s, say }: { s: PcView["services"][number]; say: (m: string) => void }) {
+  if (!s.added) return null;
+  const go = async (what: "stop" | "disable" | "enable" | "delete") => { const r = await api.pcService(what, s.name).catch(() => "failed"); if (r !== "cancelled") say(SERVICE[r] ?? SERVICE.failed); };
+  return <div className="actions end">{s.state === "Running" && <button className="btn small" onClick={() => void go("stop")}>Stop</button>}
+    <button className="btn small" onClick={() => void go(s.mode === "Disabled" ? "enable" : "disable")}>{s.mode === "Disabled" ? "Allow" : "Turn off"}</button><button className="btn small danger" onClick={() => void go("delete")}>Delete</button></div>;
+}
+
 function AppMore({ a, sites, say }: { a: PcApp; sites: PcSite[]; say: (m: string) => void }) {
   // act on the processes that were started by something else: the helper then takes everything they started along
   const own = new Set(a.processes.map((p) => p.pid)), tops = a.processes.filter((p) => !own.has(p.parent));
   const paused = a.processes.every((p) => p.paused);
   const all = async (what: ProcessAction) => { for (const p of tops) await act(what, p.pid, p.start, say); };
+  const [installed, setInstalled] = useState<{ name: string } | null>(null);
+  useEffect(() => { let on = true; setInstalled(null); if (a.path) void api.pcInstalled(a.path).then((x) => { if (on) setInstalled(x); }).catch(() => {}); return () => { on = false; }; }, [a.path]);
+  const remove = async () => { const r = await api.pcUninstall(a.path).catch(() => "failed"); if (r === "ok") say(MAC ? "Moved to the Trash." : "Its uninstaller is open."); else if (r !== "cancelled") say("X-RAY could not find a safe way to remove it. Use the system settings instead."); };
   const near = merge(sites.filter((s) => !s.local)).slice(0, 12);
   return (
     <div className="pc-app">
@@ -186,12 +199,13 @@ function AppMore({ a, sites, say }: { a: PcApp; sites: PcSite[]; say: (m: string
           <button className="btn small" onClick={() => void all("slow")}>Give it less processor</button>
           <button className="btn small" onClick={() => void all("normal")}>Back to normal</button>
         </> : <span className="muted">It runs as {tops.length} separate copies. Choose one below.</span>}
+        {installed && <button className="btn small danger" onClick={() => void remove()}>{MAC ? "Move to Trash" : "Uninstall"} {installed.name}</button>}
       </div>
       {a.path && <div className="mono muted pc-path">{a.path}</div>}
       <div className="pc-cols">
         <div><h4>Connected to</h4>{near.length ? near.map((s) => <div key={s.address + s.port} className="pc-line"><span className="mono">{siteLabel(s)}</span><span className="mono muted">{s.in + s.out ? size(s.in + s.out) : s.open ? "now" : ""}</span></div>) : <p className="muted">Nothing on the internet.</p>}</div>
         <div><h4>Running parts</h4>{a.processes.slice(0, 40).map((p) => <div key={p.pid} className="pc-line"><span className="mono">{p.pid}{p.paused ? " paused" : ""}</span><span className="mono muted">{p.cpu.toFixed(1)}% · {size(p.mem)}</span>{tops.length > 1 && tops.includes(p) && <button className="btn small danger" onClick={() => void act("stop", p.pid, p.start, say)}>Stop</button>}</div>)}</div>
-        {a.services.length > 0 && <div><h4>Windows services</h4>{a.services.map((s) => <div key={s} className="pc-line">{s}</div>)}</div>}
+        {a.services.length > 0 && <div><h4>Services</h4>{a.services.map((s) => <div key={s} className="pc-line">{s}</div>)}</div>}
       </div>
     </div>
   );

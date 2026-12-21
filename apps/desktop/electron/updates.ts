@@ -1,4 +1,4 @@
-import { app, net } from "electron";
+import { app, net, shell } from "electron";
 import { readFile } from "node:fs/promises";
 import { isOurs } from "./updateKey.ts";
 import { autoUpdater } from "electron-updater";
@@ -55,6 +55,8 @@ export class Updates {
 
   async download() {
     if (this.info.state !== "available" && !(this.info.state === "error" && this.info.version)) return;
+    // macOS only lets an app replace itself when Apple has verified its developer, so there the user downloads it
+    if (process.platform === "darwin") return void shell.openExternal(`https://github.com/GotchuBruvv/x-ray/releases/tag/v${this.info.version}`);
     this.set({ state: "downloading", percent: 0, problem: "" });
     await autoUpdater.downloadUpdate().catch(() => {});
   }
