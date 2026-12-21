@@ -1,7 +1,9 @@
+import { Connectors, NO_ONE } from "../apps/desktop/electron/connectors";
+import { hider } from "../apps/desktop/electron/terminals";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { describe as suite, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { accountEnv, checkAccount, choose, cleanProfiles, projectUses, SERVICES, type Profile, type Service } from "../packages/engine/src/connectors.ts";
 
 let base: string, folder: string;
@@ -68,7 +70,7 @@ it("honours explicit picks, key priority, ties and known mismatches", () => {
   const active = { signedIn: true, owns: ["org"], who: "", problem: "" };
   const accounts = { a: active, b: { ...active, owns: ["repo"] } };
   expect(choose([], [a, b], {}, { github: "b" })).toEqual({ github: { profile: b, why: "picked" } });
-  expect(choose([use], [a, b], accounts, { github: "gone" }).github).toEqual({ profile: a, why: "matched" });
+  expect(choose([use], [a, b], accounts, { github: "gone" }).github).toEqual({ profile: null, why: "none" });
   expect(choose([use], [a, b], { a: active, b: active }, {}).github).toEqual({ profile: null, why: "ambiguous" });
   expect(choose([{ ...use, keys: [] }], [a], accounts, {}).github?.why).toBe("only");
   expect(choose([use], [a], { a: { ...active, owns: [] } }, {}).github?.why).toBe("only");
@@ -124,3 +126,23 @@ it("distinguishes failed sign-in from network errors", async () => {
   expect(result.signedIn).toBeNull();
   expect(result.problem.length > 0 && !result.problem.includes(token)).toBe(true);
 });
+
+suite("in the app", () => {
+  const safe = { on: () => true, lock: (t: string) => Buffer.from(t).toString("base64"), open: (t: string) => Buffer.from(t, "base64").toString() };
+  it("hides a secret in the terminal, also when it arrives in pieces", async () => {
+    let out = ""; const put = hider(["tok_1234567890"], (d) => { out += d; });
+    put("a tok_1234567890 b tok_12"); put("34567890 c"); put(" tok_"); await new Promise((r) => setTimeout(r, 350)); put("x");
+    expect(out).toBe("a [hidden] b [hidden] c tok_x");
+  });
+  it("never uses a saved profile that pretends to be a GitHub account, and refuses a build without a clear account", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "xray-conn-")), project = join(dir, "p");
+    mkdirSync(join(project, "supabase", ".temp"), { recursive: true }); writeFileSync(join(project, "supabase", ".temp", "project-ref"), "abcdefghijklmnopqrst");
+    writeFileSync(join(dir, "connectors.json"), JSON.stringify({ profiles: [{ id: "gh-alice", service: "cloudflare", name: "alice", kind: "token" }, 5], tokens: { x: 3 }, picked: { a: { github: 4 } } }));
+    const c = new Connectors(dir, safe); (c as unknown as { check: () => Promise<void> }).check = async () => {};
+    expect(c.get("gh-alice")).toBeNull();
+    await expect(c.envFor(project)).rejects.toThrow(/Supabase/);
+    c.pick(project, "supabase", NO_ONE); expect((await c.envFor(project)).env).toEqual({});
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+

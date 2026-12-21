@@ -47,6 +47,22 @@ export function macPath(home: string): Promise<void> {
   }));
 }
 
+/** Blanks out secrets in text that arrives in pieces. An end that could be the start of a secret waits for the next piece, or a moment. */
+export function hider(secrets: string[], show: (text: string) => void): (piece: string) => void {
+  const all = secrets.filter((s) => s.length >= 8);
+  if (!all.length) return show;
+  let held = "", timer: ReturnType<typeof setTimeout> | undefined;
+  return (piece) => {
+    clearTimeout(timer);
+    let text = held + piece; held = "";
+    for (const s of all) text = text.split(s).join("[hidden]");
+    let keep = 0;
+    for (const s of all) for (let n = Math.min(s.length - 1, text.length); n > keep; n--) if (text.endsWith(s.slice(0, n))) { keep = n; break; }
+    if (keep) { held = text.slice(-keep); text = text.slice(0, -keep); timer = setTimeout(() => { const h = held; held = ""; if (h) show(h.length >= 8 ? "[hidden]" : h); }, 300); }
+    if (text) show(text);
+  };
+}
+
 /** The terminals inside X-RAY. Each one is a real console with one program in it. */
 export class Terminals {
   private all = new Map<string, Term>();
@@ -65,22 +81,24 @@ export class Terminals {
   /** Throws when another terminal cannot be opened, before anything was changed for it. */
   room() { if (this.closing) throw new Error("X-RAY is closing."); if (this.running >= 8) throw new Error("Eight terminals are open already. Close one first."); }
 
-  open(o: { title: string; agent: string | null; folder: string; plan?: BuildPlan; file: string; args: string[]; env?: Record<string, string>; cols?: number; rows?: number }): string {
+  open(o: { title: string; agent: string | null; folder: string; plan?: BuildPlan; file: string; args: string[]; env?: Record<string, string>; /** inherited variables it must not get */ clear?: string[]; /** blanked out wherever they appear in the terminal */ secrets?: string[]; cols?: number; rows?: number }): string {
     this.room();
     const { spawn } = require("node-pty") as typeof import("node-pty");
     // What X-RAY itself was started with must not change how the agents behave.
     const env = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v !== undefined && !/^(ELECTRON_|XRAY_|CLAUDE_CODE|CLAUDECODE|NODE_OPTIONS)/i.test(k))) as Record<string, string>;
-    for (const k of Object.keys(o.env ?? {})) for (const old of Object.keys(env)) if (old.toLowerCase() === k.toLowerCase()) delete env[old]; // Windows has "Path" and "PATH" as one
+    for (const k of [...(o.clear ?? []), ...Object.keys(o.env ?? {})]) for (const old of Object.keys(env)) if (old.toLowerCase() === k.toLowerCase()) delete env[old]; // Windows has "Path" and "PATH" as one
     const pty = spawn(o.file, o.args, { name: "xterm-256color", cols: o.cols ?? 100, rows: o.rows ?? 30, cwd: o.folder, env: { ...env, ...o.env }, useConpty: true });
     const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], heard: Date.now(), plan: o.plan ?? null, spent: false, waitUntil: null, pty, text: "", end: 0, pending: "" };
     this.all.set(t.id, t);
-    pty.onData((d) => {
+    const show = (d: string) => {
       t.text = (t.text + d).slice(-KEEP);
       t.end += d.length; t.heard = Date.now();
       if (o.agent && !t.spent && SPENT.test(plainText(t.text.slice(-3000)))) { t.spent = true; this.changed(); }
       t.pending += d;
       t.timer ??= setTimeout(() => { t.timer = undefined; const p = t.pending; t.pending = ""; this.send(t.id, p, t.end); }, 16);
-    });
+    };
+    const hide = hider(o.secrets ?? [], show);
+    pty.onData(hide);
     if (o.agent) t.unwatch = watchProgress(o.folder, (p) => { t.progress = p; this.changed(); });
     pty.onExit(({ exitCode }) => { t.exit = exitCode; setTimeout(() => t.unwatch?.(), 2000); this.changed(); });
     this.changed();

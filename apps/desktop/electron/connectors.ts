@@ -15,6 +15,9 @@ export interface ConnectorView {
 interface Saved { profiles: Profile[]; tokens: Record<string, string>; picked: Record<string, Partial<Record<Service, string>>> }
 
 const TOOL: Partial<Record<Service, string>> = { github: "gh", vercel: "vercel", cloudflare: "wrangler", supabase: "supabase" };
+/** The person decided that a project uses no account of a service. */
+export const NO_ONE = "-";
+const VARIABLES: Record<Service, string[]> = { github: ["GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR"], vercel: ["VERCEL_TOKEN", "XRAY_VERCEL_DIR"], cloudflare: ["CLOUDFLARE_API_TOKEN", "CF_API_TOKEN"], supabase: ["SUPABASE_ACCESS_TOKEN"], hostinger: ["HOSTINGER_API_TOKEN"] };
 const key = (folder: string) => folder.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 
 /** The accounts a person uses for their projects. Signing in happens in each service's own program; pasted tokens are kept encrypted by the system. */
@@ -28,7 +31,7 @@ export class Connectors {
   constructor(private dir: string, private safe: Safe) {
     try {
       const o = JSON.parse(readFileSync(join(dir, "connectors.json"), "utf8")), text = (x: unknown): x is string => typeof x === "string";
-      this.saved.profiles = cleanProfiles(o.profiles).filter((p) => p.kind !== "own");
+      this.saved.profiles = cleanProfiles(o.profiles).filter((p) => p.kind !== "own" && !/^(gh|own)-/.test(p.id)); // those names stand for what is found on the computer
       for (const p of this.saved.profiles) if (text(o.tokens?.[p.id])) this.saved.tokens[p.id] = o.tokens[p.id];
       for (const [f, x] of Object.entries(o.picked ?? {})) this.saved.picked[f] = Object.fromEntries(Object.entries(x as object).filter(([s, id]) => SERVICES.includes(s as Service) && text(id)));
     } catch { /* nothing saved yet */ }
@@ -44,7 +47,7 @@ export class Connectors {
     return p ? new Promise((done) => { const c = execFile(p.file, [...p.before, ...args], { windowsHide: true, timeout: 15_000, maxBuffer: 4 << 20, cwd: homedir(), env: { ...process.env, ...env } }, (e, out) => done({ code: e ? 1 : 0, out: String(out ?? "") })); c.stdin?.on("error", () => {}); c.stdin?.end(); }) : Promise.resolve(null);
   };
   private async token(p: Profile): Promise<string | undefined> {
-    if (p.id.startsWith("gh-")) return (await this.run("gh", ["auth", "token", "--hostname", "github.com", "--user", p.name]))?.out.trim() || undefined;
+    if (p.id.startsWith("gh-") && p.service === "github") return (await this.run("gh", ["auth", "token", "--hostname", "github.com", "--user", p.name]))?.out.trim() || undefined;
     const locked = this.saved.tokens[p.id];
     try { return locked ? this.safe.open(locked) : undefined; } catch { return undefined; }
   }
@@ -65,13 +68,13 @@ export class Connectors {
   }
 
   private uses(folder: string) {
-    const uses = projectUses(folder), picked = this.saved.picked[key(folder)] ?? {};
-    return { uses, picks: choose(uses, this.all(), this.accounts, picked) };
+    const all = this.saved.picked[key(folder)] ?? {}, uses = projectUses(folder).filter((u) => all[u.service] !== NO_ONE), picked = Object.fromEntries(Object.entries(all).filter(([, id]) => id !== NO_ONE));
+    return { all, uses, picks: choose(uses, this.all(), this.accounts, picked) };
   }
   view(folders: string[]): ConnectorView {
     const projects = folders.map((folder) => {
-      const { uses, picks } = this.uses(folder);
-      return { folder, uses: SERVICES.flatMap((service) => { const u = uses.find((x) => x.service === service), c = picks[service]; return u || c ? [{ service, found: u?.found ?? "", from: u?.from ?? "", profile: c?.profile?.id ?? null, why: c?.why ?? "none" }] : []; }) };
+      const { all, uses, picks } = this.uses(folder);
+      return { folder, uses: SERVICES.flatMap((service): ConnectorView["projects"][number]["uses"] => { if (all[service] === NO_ONE) return [{ service, found: projectUses(folder).find((x) => x.service === service)?.found ?? "", from: "", profile: null, why: "unused" }]; const u = uses.find((x) => x.service === service), c = picks[service]; return u || c ? [{ service, found: u?.found ?? "", from: u?.from ?? "", profile: c?.profile?.id ?? null, why: c?.why ?? "none" }] : []; }) };
     });
     const none: ConnectorAccount = { signedIn: null, who: "", owns: [], problem: "" };
     return { projects, tools: { gh: !!findProgram("gh"), vercel: !!findProgram("vercel") }, safe: this.safe.on(), at: this.at,
@@ -107,27 +110,33 @@ export class Connectors {
   }
   pick(folder: string, service: Service, id: string | null) {
     const x = this.saved.picked[key(folder)] ??= {};
-    if (id === null) delete x[service]; else { if (this.get(id)?.service !== service) throw new Error("That account is not there any more."); x[service] = id; }
+    if (id === null) delete x[service]; else if (id === NO_ONE) x[service] = id; else { if (this.get(id)?.service !== service) throw new Error("That account is not there any more."); x[service] = id; }
     this.save();
   }
 
   /** What a terminal of this project gets, so that every tool in it uses the right account. Nothing on the computer is switched. */
-  async envFor(folder: string): Promise<{ env: Record<string, string>; words: string[] }> {
-    if (!this.at) await this.check();
-    const env: Record<string, string> = {}, words: string[] = [], NAME: Record<Service, string> = { github: "GitHub", vercel: "Vercel", cloudflare: "Cloudflare", supabase: "Supabase", hostinger: "Hostinger" };
+  async envFor(folder: string): Promise<{ env: Record<string, string>; words: string[]; secrets: string[]; clear: string[] }> {
+    await this.check();
+    const env: Record<string, string> = {}, words: string[] = [], secrets: string[] = [], clear: string[] = [], NAME: Record<Service, string> = { github: "GitHub", vercel: "Vercel", cloudflare: "Cloudflare", supabase: "Supabase", hostinger: "Hostinger" };
     for (const [service, c] of Object.entries(this.uses(folder).picks)) {
-      if (!c?.profile) continue;
-      Object.assign(env, accountEnv(c.profile, this.place(c.profile), await this.token(c.profile)));
+      // Never fall back to whoever happens to be signed in: that could be the wrong account.
+      const missing = `This project uses ${NAME[service as Service]}, but it is not clear with which account. Choose one in Connectors, or "Use no account".`;
+      if (!c?.profile || this.accounts[c.profile.id]?.signedIn !== true) throw new Error(missing);
+      const token = c.profile.kind === "token" ? await this.token(c.profile) : undefined;
+      if (c.profile.kind === "token" && !token) throw new Error(missing);
+      if (token) secrets.push(token);
+      if (c.profile.kind !== "own") clear.push(...VARIABLES[service as Service]);
+      Object.assign(env, accountEnv(c.profile, this.place(c.profile), token));
       words.push(`${NAME[service as Service]}: ${this.accounts[c.profile.id]?.who || c.profile.name}`);
     }
     const cli = env.XRAY_VERCEL_DIR ? findProgram("vercel") : null;
     if (cli) { // the Vercel CLI takes its folder only as an option, so a small command of the same name adds it
-      const bin = join(this.dir, "connectors", "bin"), start = [cli.file, ...cli.before].map((x) => `"${x}"`).join(" ");
+      const bin = join(this.dir, "connectors", "bin"), start = [cli.file, ...cli.before];
       mkdirSync(bin, { recursive: true });
-      if (process.platform === "win32") writeFileSync(join(bin, "vercel.cmd"), `@${start} --global-config "%XRAY_VERCEL_DIR%" %*\r\n`);
-      writeFileSync(join(bin, "vercel"), `#!/bin/sh\nexec ${start.replace(/\\/g, "/")} --global-config "$XRAY_VERCEL_DIR" "$@"\n`, { mode: 0o755 });
+      if (process.platform === "win32") writeFileSync(join(bin, "vercel.cmd"), `@${start.map((x) => `"${x.replace(/%/g, "%%")}"`).join(" ")} --global-config "%XRAY_VERCEL_DIR%" %*\r\n`);
+      writeFileSync(join(bin, "vercel"), `#!/bin/sh\nexec ${start.map((x) => `'${x.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`).join(" ")} --global-config "$XRAY_VERCEL_DIR" "$@"\n`, { mode: 0o755 });
       env.PATH = bin + delimiter + (process.env.PATH ?? "");
     }
-    return { env, words };
+    return { env, words, secrets, clear };
   }
 }

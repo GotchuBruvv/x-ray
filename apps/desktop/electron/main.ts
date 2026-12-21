@@ -483,6 +483,8 @@ function registerIpc() {
   handle("xray:buildAgents", () => accounts());
   handle("xray:buildModels", (a: unknown) => { if (!BUILDERS.includes(a as never)) throw new Error("Invalid agent"); return listModels(a as string, homedir()); });
   handle("xray:buildPreview", (raw: unknown) => brief(planIn(raw), parts()));
+  /** Leads that the person stopped or paused: X-RAY leaves them alone. */
+  const stopped = new Set<string>(), paused = new Set<string>();
   /** Leads that the person stopped or that another one has replaced: nothing starts them again. */
   const replaced = new Set<string>();
   /** Folders where a build is just being started or handed over, so that two can never begin side by side. */
@@ -508,7 +510,7 @@ function registerIpc() {
     return found;
   };
   const launch = async (plan: BuildPlan, agreed = false, first = true) => {
-    const mine = plan.outside ? await connectors.envFor(plan.folder) : { env: {}, words: [] }, { found, args } = ready(plan, mine.words);
+    const mine = plan.outside ? await connectors.envFor(plan.folder) : { env: {}, words: [], secrets: [], clear: [] }, { found, args } = ready(plan, mine.words);
     terms.room();
     if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
     const earlier = first ? await earlierOf(plan) : []; // on a hand-over they are in the folder already
@@ -523,7 +525,7 @@ function registerIpc() {
     startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, plan.resume, earlierTasks(earlier));
     if (earlier.length) leaveNote(plan.folder, "earlier.md", earlierText(earlier).slice(0, 400_000));
     if (plan.autoSwitch) { limits!.want(); leaveLimits(plan.folder); }
-    const id = terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]), ...mine.env } });
+    const id = terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]), ...mine.env }, clear: mine.clear, secrets: mine.secrets });
     // this folder belongs to the new build now, so nothing that waited here may start again
     for (const t of terms.list()) if (t.id !== id && normPath(t.folder) === normPath(plan.folder)) { replaced.add(t.id); terms.set(t.id, { waitUntil: null }); terms.close(t.id); } // its last words are in the project now
     return id;
@@ -534,7 +536,7 @@ function registerIpc() {
     if (!isStr(folder)) return null;
     const root = authorizedRoot(folder), progress = readProgress(root);
     // The plan lies in the project, so it is checked like any other, and it never decides how freely the next one may work.
-    try { return progress ? { progress, plan: { ...checkPlan({ ...(lastPlan(root) as object), folder: root }), resume: true, planFirst: true, sessions: [], freedom: "ask" } } : null; } catch { return null; }
+    try { return progress ? { progress, plan: { ...checkPlan({ ...(lastPlan(root) as object), folder: root }), resume: true, planFirst: true, sessions: [], freedom: "ask", auto: false, outside: false, browser: false } } : null; } catch { return null; }
   });
   /** Earlier work of any AI app in a folder the user chose. Only titles and counts go to the window. */
   handle("xray:sessions", async (folder: unknown) => {
@@ -561,7 +563,7 @@ function registerIpc() {
     return handOver(t.id, next, t.exit === null);
   });
   /** Ends a build's lead with everything it started, leaves its last words for the next one, and starts that one. */
-  const handOver = (id: string, next: Builder, agreed = false, change: Partial<BuildPlan> = {}) => {
+  const handOver = (id: string, next: Builder, agreed = false, change: Partial<BuildPlan> = {}, byItself = false) => {
     const t = terms.get(id);
     if (!t?.plan) throw new Error("That build cannot be continued.");
     const old = t.plan.lead.agent, same = next === old, helpers = t.plan.workers.filter((w) => w.agent !== next);
@@ -570,7 +572,8 @@ function registerIpc() {
     const begun = t.progress?.tasks.some((x) => x.state !== "todo" && !/^E\d/.test(x.id)); // work on the agreed plan has started
     const plan = checkPlan({ ...t.plan, resume: true, planFirst: t.plan.planFirst && !begun, ...change, lead: same ? t.plan.lead : { agent: next, model: t.plan.workers.find((w) => w.agent === next)?.model ?? "", effort: t.plan.lead.effort }, workers: helpers });
     return alone(t.folder, async () => {
-      ready(plan); // nothing is stopped before the next one is known to be there
+      const still = () => { if (byItself && (stopped.has(t.id) || paused.has(t.id))) throw new Error("It was stopped."); };
+      still(); ready(plan); // nothing is stopped before the next one is known to be there
       if (t.exit === null) {
         const all = await service.pc.list(), me = all.find((p) => p[0] === t.pid);
         if (!me) throw new Error("X-RAY could not see what the old lead started, so nothing was changed. Try again.");
@@ -585,6 +588,7 @@ function registerIpc() {
         if (terms.get(t.id)?.exit === null || await left()) throw new Error("Something the old lead started is still running, so nobody else was started. Stop it, then continue.");
       }
       try { leaveNote(t.folder, "last-terminal.txt", redactString(plainText(terms.text(t.id).text)).slice(-20_000)); } catch { /* the progress file is enough */ }
+      still();
       return launch(plan, agreed, false);
     });
   };
@@ -598,24 +602,28 @@ function registerIpc() {
     return handOver(t.id, t.plan.lead.agent, true, { auto: on, planFirst: false, ...(on ? { autoSwitch: true } : {}) });
   });
   /** Builds that work on their own and stopped early: how often they were started again without getting any further. */
-  const again = new Map<string, { state: string; times: number }>(), ended = new Set<string>();
+  const again = new Map<string, { done: number; times: number; starts: number[] }>(), ended = new Set<string>();
   /** Starts a lead again that ended its turn, or quit, before the goal was reached. */
   const keepGoing = async (t: ReturnType<typeof terms.list>[number]): Promise<void> => {
-    if (!t.plan?.auto || !t.progress || ended.has(t.id) || t.waitUntil !== null) return;
+    if (!t.plan?.auto || !t.progress || ended.has(t.id) || stopped.has(t.id) || paused.has(t.id) || t.waitUntil !== null) return;
     const items = [...t.progress.goals, ...t.progress.tasks], key = normPath(t.folder);
     const tell = (what: "done" | "blocked" | "stuck") => { ended.add(t.id); again.delete(key); toWin("xray:goal", { id: t.id, title: t.title, what }); };
     if (items.length && items.every((x) => x.state === "done")) return tell("done");
     if (items.length && items.every((x) => x.state === "done" || x.state === "blocked")) return tell("blocked");
     if (t.exit === null) {
-      if (terms.silent(t.id) < 5 * 60_000 || Date.now() - t.progress.at < 5 * 60_000) return;
+      // While an app works, its terminal shows a running clock. Silence means that it has ended its turn.
+      const quiet = Math.min(terms.silent(t.id), Date.now() - t.progress.at);
+      if (quiet < 5 * 60_000) return;
       const all = await service.pc.list(), tree = new Set([t.pid]);
       for (let grew = true; grew;) { grew = false; for (const p of all) if (tree.has(p[1]) && !tree.has(p[0])) { tree.add(p[0]); grew = true; } }
-      if (!all.length || all.some((p) => p[0] !== t.pid && tree.has(p[0]) && /^(claude|codex|agy)(\.exe)?$/i.test(p[2]))) return; // a worker is still busy
+      // Something it started later, such as a worker or a test, is still running: wait longer. Helpers that came up with it do not count.
+      if (!all.length || quiet < 30 * 60_000 && all.some((p) => p[0] !== t.pid && tree.has(p[0]) && p[3] > t.startedAt + 90_000)) return;
     }
-    const state = JSON.stringify(items.map((x) => [x.id, x.state])), was = again.get(key), times = was?.state === state ? was.times + 1 : 1;
-    if (times > 3) return tell("stuck");
-    again.set(key, { state, times });
-    const id = await handOver(t.id, t.plan.lead.agent, true);
+    // Only finished work counts as getting further, and there is a limit for every few hours.
+    const done = items.filter((x) => x.state === "done").length, was = again.get(key), times = was && done <= was.done ? was.times + 1 : 1, starts = [...(was?.starts ?? []).filter((x) => x > Date.now() - 3 * 3600_000), Date.now()];
+    if (times > 3 || starts.length > 15) return tell("stuck");
+    again.set(key, { done, times, starts });
+    const id = await handOver(t.id, t.plan.lead.agent, true, {}, true);
     toWin("xray:switched", { from: t.title, to: t.title, id, at: 0 });
   };
   const failed = new Map<string, number>();
@@ -629,12 +637,13 @@ function registerIpc() {
         const plan = t.plan;
         if (!plan?.autoSwitch || (t.exit !== null && t.waitUntil === null && (!plan.auto || replaced.has(t.id))) || (failed.get(t.id) ?? 0) > Date.now()) continue;
         const now = limits!.now, all = [plan.lead, ...plan.workers];
+        if (stopped.has(t.id) || paused.has(t.id)) continue;
         if (t.waitUntil === null && !usedUp(now, plan.lead, t.startedAt)) { await keepGoing(t).catch(() => { failed.set(t.id, Date.now() + 5 * 60_000); }); continue; }
         const items = t.progress ? [...t.progress.goals, ...t.progress.tasks] : [];
         if (items.length && items.every((x) => x.state === "done")) continue; // nothing is left to do
         const next = nextLead(now, plan.lead.agent, plan.workers) ?? (t.waitUntil !== null && (worst(now, plan.lead.agent, plan.lead.model) ?? (t.waitUntil > 0 && Date.now() > t.waitUntil ? 0 : 100)) < FULL - 3 ? plan.lead.agent : null);
         if (!next) { const at = freeAgain(now, all) || Math.max(0, t.waitUntil ?? 0); if (t.waitUntil === null) toWin("xray:switched", { from: t.title, to: null, id: null, at }); terms.set(t.id, { waitUntil: at }); continue; }
-        try { const id = await handOver(t.id, next, true); toWin("xray:switched", { from: t.title, to: terms.get(id ?? "")?.title ?? null, id, at: 0 }); }
+        try { const id = await handOver(t.id, next, true, {}, true); toWin("xray:switched", { from: t.title, to: terms.get(id ?? "")?.title ?? null, id, at: 0 }); }
         catch (e) { failed.set(t.id, Date.now() + 5 * 60_000); terms.set(t.id, { waitUntil: -1 }); toWin("xray:switched", { from: t.title, to: null, id: null, at: 0, problem: (e as Error).message }); }
       }
     } finally { watching = false; }
@@ -708,8 +717,10 @@ function registerIpc() {
       const { response } = await dialog.showMessageBox(win, { type: "warning", title: "X-RAY", buttons: ["Stop it", "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: `Stop ${t.title}?`, detail: `It closes at once, with every worker it started. Files it already changed stay as they are.\n\n${t.folder}` });
       if (response !== 0) return "cancelled";
     }
+    if (what === "stop") stopped.add(t.id);
     const me = (await service.pc.list()).find((p) => p[0] === t.pid);
     const r = me ? await service.pc.act(what, t.pid, me[3]) : "gone";
+    if (r === "ok" || r === "partly") { if (what === "pause") paused.add(t.id); if (what === "resume") paused.delete(t.id); }
     if (what === "stop") { replaced.add(t.id); terms.kill(t.id); terms.set(t.id, { waitUntil: null }); }
     return what === "stop" ? "ok" : r;
   });
@@ -732,6 +743,10 @@ function registerIpc() {
         message: `${what === "stop" ? "Stop" : "Pause"} ${name}?`, detail: `${what === "stop" ? "It closes at once, with everything it started. Unsaved work in it is lost." : "It freezes, with everything it started, until you press Resume."}\n\n${target.path || `Process ${o.pid}`}`,
       });
       if (response !== 0) return "cancelled";
+    }
+    if (what !== "slow" && what !== "normal") for (const t of terms.list()) { // a lead stopped or paused from here must stay that way
+      const lead = t.pid === o.pid || (await service.pc.list()).some((p) => p[0] === o.pid && p[1] === t.pid && /^(claude|codex|agy)(\.exe)?$/i.test(p[2]));
+      if (lead) { if (what === "stop") stopped.add(t.id); else if (what === "pause") paused.add(t.id); else paused.delete(t.id); }
     }
     return service.pc.act(what, o.pid as number, o.start as number);
   });

@@ -51,3 +51,6 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 | T45 | Earlier sessions of Claude Code, Codex, Antigravity, Gemini CLI | claude | done | tests/sessions.test.ts; Gemini CLI only from its documented format |
 | T46 | Plan first, tour, version in the title bar | claude | done | real run with Codex: plan, change, go, built |
 | T47 | Website: new message, steps for every device | claude | done | apps/web |
+| T48 | Connector profiles, project detection, account checks | codex | done | packages/engine/src/connectors.ts; reviewed and merged by claude |
+| T49 | Connectors page, encrypted tokens, accounts for builds, Hutch installer | claude | done | reviewed by codex; Hutch itself not run |
+| T50 | Work on its own until the goal is reached | claude | done | real run with Codex: goal reached in 78 s without a question; restarts tried in the app |

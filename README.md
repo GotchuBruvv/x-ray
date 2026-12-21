@@ -11,7 +11,7 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Platform: Windows and macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F2F2EE?style=flat-square&labelColor=050505">
-  <img alt="Tests: 254 passing" src="https://img.shields.io/badge/tests-254%20passing-F2F2EE?style=flat-square&labelColor=050505">
+  <img alt="Tests: 271 passing" src="https://img.shields.io/badge/tests-271%20passing-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-F2F2EE?style=flat-square&labelColor=050505">
 </p>
@@ -36,21 +36,25 @@
 
 | | |
 |---|---|
-| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.7/X-RAY-0.1.0-alpha.7-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
-| **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.7/X-RAY-0.1.0-alpha.7-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.7/X-RAY-0.1.0-alpha.7-mac-x64.dmg), macOS 13 or later. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. New: the Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
-| **Android** | Turn on **Your phone** in X-RAY's settings and scan the code. It opens in Chrome; **Add to Home screen** keeps it. There is also an [APK](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.7/X-RAY-phone.apk) (test build). |
+| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-0.1.0-alpha.8-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
+| **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-0.1.0-alpha.8-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-0.1.0-alpha.8-mac-x64.dmg), macOS 13 or later. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. New: the Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
+| **Android** | Turn on **Your phone** in X-RAY's settings and scan the code. It opens in Chrome; **Add to Home screen** keeps it. There is also an [APK](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-phone.apk) (test build). |
 | **iPhone** | Scan the same code with the camera, open it in Safari, then **Share, Add to Home Screen**. |
-| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.7/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connections**. |
+| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.8/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **AI apps**. |
 | **Safari** | The same zip through **Settings, Developer, Add Temporary Extension**. It lasts a day at most, and hasn't been tested. |
 
-Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.7).
+Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.8).
 
 ## Build with several AIs
 
 1. **Open a project.** X-RAY finds what Claude Code, Codex, Antigravity or Gemini CLI already did there, even halfway through, and you pick the sessions to carry on from. Their task lists become the progress bar.
 2. **Agree on the plan.** One AI leads. It writes goals and tasks, changes nothing, and waits. Start it, add something, or ask for another plan.
 3. **Let them work side by side.** The lead gives each task to the AI that suits it, and a different one checks it. Everything runs in a real terminal beside the map, on your own accounts. Add goals and tasks at any time.
-4. **It passes the work on.** X-RAY checks every limit once a minute. When the lead has used 98%, the helper with the most left takes over with the goals, tasks, notes and the end of the terminal. When nobody has any left, the build waits for the first limit to start again.
+4. **It passes the work on.** X-RAY checks every limit once a minute. When the lead has used 95%, the helper with the most left takes over with the goals, tasks, notes and the end of the terminal. When nobody has any left, the build waits for the first limit to start again.
+
+**Or let it work on its own.** One switch, before or during a build: the lead decides everything itself, writes down why, and is started again when it stops early, until every goal is done. The safety checks of each AI app stay on.
+
+**With the right accounts.** Connectors shows your GitHub, Vercel, Cloudflare, Supabase and Hostinger accounts. X-RAY reads from the project which one it belongs to, and gives a build that account if you allow it to push and deploy. Nothing on the computer is switched. Claude Code and Codex can also use a separate Chrome through [Hutch](https://github.com/AbuCTF/Hutch).
 
 X-RAY never goes around a limit, never answers a permission question for you, and has to stay open while they work.
 
@@ -216,7 +220,7 @@ The script creates a throwaway project. It launches X-RAY with an isolated profi
 <details>
 <summary><b>Connect Claude Code (hook adapter)</b></summary>
 
-Go to **Connections → Claude Code → Preview setup**. X-RAY shows the exact JSON it will append to `<project>/.claude/settings.local.json`, keeps your existing hooks and writes a backup first. The hook ([`adapters/claude-code/xray-hook.mjs`](adapters/claude-code/xray-hook.mjs)) **fails open**: it never blocks, approves or denies a tool call, makes no remote calls and exits within 1.5 s. Prompt text is never stored; only its length is.
+Go to **AI apps → Claude Code → Preview setup**. X-RAY shows the exact JSON it will append to `<project>/.claude/settings.local.json`, keeps your existing hooks and writes a backup first. The hook ([`adapters/claude-code/xray-hook.mjs`](adapters/claude-code/xray-hook.mjs)) **fails open**: it never blocks, approves or denies a tool call, makes no remote calls and exits within 1.5 s. Prompt text is never stored; only its length is.
 </details>
 
 <details>

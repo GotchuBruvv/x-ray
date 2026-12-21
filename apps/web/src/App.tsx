@@ -19,17 +19,20 @@ const SHOTS = [
 
 const BUILD = [
   ['Open a project', 'X-RAY finds what Claude Code, Codex, Antigravity or Gemini CLI already did there, even halfway through. Pick the sessions to carry on from.'],
-  ['Agree on the plan', 'One AI leads. It shows you its goals and tasks and waits. Start it, add something, or ask for another plan.'],
+  ['Agree on the plan', 'One AI leads. It shows you its goals and tasks and waits. Start it, add something, or ask for another plan. Or switch on “Work on its own”, and nobody asks you anything until the goal is reached.'],
   ['Let them work side by side', 'The lead gives each task to the AI that suits it. Another one checks the result. You can add tasks at any time.'],
-  ['Pass it on at 98%', 'When one reaches its limit, the next takes over with the same list, notes and context. It only stops when all of them are used up, and goes on when the first limit starts again.'],
+  ['Pass it on at 95%', 'When one gets close to its limit, the next takes over with the same list, notes and context. It only stops when all of them are used up, and goes on when the first limit starts again.'],
 ];
 const MORE = [
   ['Whole PC', 'Every program, service and connection on your computer, and what each one uses. Uninstall what you don’t need.'],
   ['Live limits', 'How much is left of every AI’s limit, checked each minute, and how many tokens each model used.'],
+  ['Connectors', 'All your GitHub, Vercel, Cloudflare, Supabase and Hostinger accounts in one place. X-RAY sees which project belongs to which.'],
+  ['Its own browser', 'Claude Code and Codex can use a separate Chrome during a build, with Hutch. Sign-ins and CAPTCHAs are handed to you.'],
   ['Steps', 'Everything an agent did, in order and in plain words.'],
   ['Your phone', 'Scan a code and watch from anywhere. Encrypted all the way, and it can only look.'],
   ['Your browser', 'An extension shows which pages your AI opens, only in the tabs you choose.'],
   ['Find the file', 'Click a file on the map to see what changed or to find it on your computer.'],
+  ['Up to date', 'The version stands beside the name, and a short tour shows what is new after each update.'],
 ];
 
 const LEVELS = [

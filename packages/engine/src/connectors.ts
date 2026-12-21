@@ -124,6 +124,7 @@ export function choose(uses: ProjectUse[], profiles: Profile[], accounts: Record
     const available = profiles.filter(p => p.service === service);
     const pick = available.find(p => p.id === picked[service]);
     if (pick) { result[service] = { profile: pick, why: "picked" }; continue; }
+    if (picked[service]) { result[service] = { profile: null, why: "none" }; continue; } // the chosen one is gone: never take another by itself
     const active = available.filter(p => accounts[p.id]?.signedIn === true);
     const hints = use?.keys ?? [];
     for (const key of hints) {

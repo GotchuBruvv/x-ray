@@ -4,6 +4,16 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.8] - 2026-12-21
+### Added
+- **Work on its own.** One switch at the top of Build, also during a build. The lead makes every decision, notes the reasons and goes on until all goals are done or only things are left that need you. A lead that stops early is started again, up to three times without progress. Each AI app keeps its own safety checks.
+- **Connectors.** Accounts for GitHub, Vercel, Cloudflare, Supabase and Hostinger, several for each. X-RAY reads from the project's files which account it belongs to and shows it; you can choose another. Tokens are stored encrypted by the system. The sign-in on the computer is never switched.
+- **Push and deploy, if you allow it,** with the accounts of the project and no others.
+- **A browser for builds** with [Hutch](https://github.com/AbuCTF/Hutch), installed on request in X-RAY's own folder. Claude Code and Codex can use it. Sign-ins, codes and CAPTCHAs are handed to you.
+### Changed
+- The next AI takes over at 95% of a limit (it was 98%).
+- The page "Connections" is now called "AI apps".
+
 ## [0.1.0-alpha.7] - 2026-12-21
 ### Added
 - **Carry on from earlier work.** Open a project and X-RAY finds the sessions Claude Code, Codex, Antigravity and Gemini CLI had there, already during setup. The ones you pick go to the lead: what you asked, task lists, changed files and last answers. Their tasks start the progress bar.

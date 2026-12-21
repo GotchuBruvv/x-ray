@@ -10,8 +10,8 @@ const WHO = [
   { id: 'antigravity', name: 'Antigravity', lead: [[196, 242]], help: [[34, 88], [120, 170]], from: 4, full: 242, reset: 999 },
 ] as const;
 const TASKS = [18, 40, 58, 84, 110, 131, 152, 178, 205, 226, 270, 290];
-const NOTE: [number, string][] = [[0, 'Claude Code leads. Codex and Antigravity work beside it.'], [96, 'Claude Code reached 98%. Codex takes over with the same list.'], [196, 'Codex reached 98%. Antigravity takes over.'], [242, 'Every limit is used up. X-RAY waits for the first one to start again.'], [262, 'Claude Code has a new limit and carries on.']];
-const used = (w: (typeof WHO)[number], t: number) => t >= w.reset ? Math.min(98, (t - w.reset) * 0.5) : Math.min(98, w.from + (98 - w.from) * (t / w.full) ** 1.15);
+const NOTE: [number, string][] = [[0, 'Claude Code leads. Codex and Antigravity work beside it.'], [96, 'Claude Code reached 95%. Codex takes over with the same list.'], [196, 'Codex reached 95%. Antigravity takes over.'], [242, 'Every limit is used up. X-RAY waits for the first one to start again.'], [262, 'Claude Code has a new limit and carries on.']];
+const used = (w: (typeof WHO)[number], t: number) => t >= w.reset ? Math.min(95, (t - w.reset) * 0.5) : Math.min(95, w.from + (95 - w.from) * (t / w.full) ** 1.15);
 const at = (m: number) => `${(m / LEN) * 100}%`;
 
 export function Relay() {

@@ -33,9 +33,10 @@ export function ConnectorsPage({ say, onTerminal }: { say: (m: string) => void; 
       <ul className="conn-projects">{v.projects.map((p) => (
         <li key={p.folder}><div><strong>{last(p.folder)}</strong><span className="mono muted">{p.folder}</span></div>
           <div className="conn-uses">{!p.uses.length && <span className="muted">No online service found in this project.</span>}
-            {p.uses.map((u) => <label key={u.service} data-open={!u.profile || undefined}><Mark s={u.service} /><span><b>{u.found || SERVICES.find((s) => s.id === u.service)!.name}</b>
-              <select aria-label={`${SERVICES.find((s) => s.id === u.service)!.name} account for ${last(p.folder)}`} value={u.why === "picked" ? u.profile ?? "" : ""} onChange={(e) => void pick(p.folder, u.service, e.target.value)}>
-                <option value="">{u.profile && u.why !== "picked" ? `${who(v.profiles.find((x) => x.id === u.profile)!)} (automatic)` : u.why === "ambiguous" ? "Several fit: choose one" : u.why === "picked" ? "Choose automatically" : "No matching account"}</option>
+            {p.uses.map((u) => <label key={u.service} data-open={(!u.profile && u.why !== "unused") || undefined}><Mark s={u.service} /><span><b>{u.found || SERVICES.find((s) => s.id === u.service)!.name}</b>
+              <select aria-label={`${SERVICES.find((s) => s.id === u.service)!.name} account for ${last(p.folder)}`} value={u.why === "picked" ? u.profile ?? "" : u.why === "unused" ? "-" : ""} onChange={(e) => void pick(p.folder, u.service, e.target.value)}>
+                <option value="">{u.profile && u.why !== "picked" ? `${who(v.profiles.find((x) => x.id === u.profile)!)} (automatic)` : u.why === "ambiguous" ? "Several fit: choose one" : u.why === "picked" || u.why === "unused" ? "Choose automatically" : "No matching account"}</option>
+                <option value="-">Use no account</option>
                 {people(u.service).map((x) => <option key={x.id} value={x.id}>{who(x)}</option>)}</select></span></label>)}
           </div></li>))}</ul>
 
