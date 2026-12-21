@@ -43,19 +43,24 @@ function ConnFeedback({ tone, text, onDismiss }: { tone: FeedbackTone; text: str
 }
 
 /** Connectors hub: Accounts, MCP servers, AI providers, Browser profiles, and Marketplace. */
-export function ConnectorsPage({ say, onTerminal, first = "accounts", only, app }: { only?: "accounts" | "browser"; app?: AppState | null; say: (m: string) => void; onTerminal: () => void; /** the section that is open at first */ first?: "accounts" | "guide" }) {
+export function ConnectorsPage({ say, onTerminal, first = "accounts", only, app, onAuto }: { /** one of the four parts on a page of its own */ only?: "accounts" | "auto" | "profiles" | "hutch"; app?: AppState | null; onAuto?: () => void; say: (m: string) => void; onTerminal: () => void; /** the section that is open at first */ first?: "accounts" | "guide" }) {
   const [enabled, setEnabled] = useState(false);
   const [tab, setTab] = useState<ConnTab>(first);
 
-  if (only === "browser") return (
+  if (only) return (
     <div className="view connectors">
-      <h2>Browser profiles</h2>
-      <ProfilesTab say={say} />
-      <div className="card"><HutchSetupStep interactive on={enabled} onChange={setEnabled} /></div>
-      <BrowserCard enabled={app?.settings.browserEnabled ?? false} status={app?.collectors.find(c => c.id === "browser")} />
+      {only === "accounts" && <><h2>Accounts</h2><p className="lede">GitHub, Vercel, Cloudflare, Supabase and Hostinger, and which project uses which account.</p><AccountsTab say={say} onTerminal={onTerminal} onAuto={() => onAuto?.()} /></>}
+      {only === "auto" && <><h2>Automatic setup</h2><Guide enabled={enabled} onChange={setEnabled} /></>}
+      {only === "profiles" && <><h2>Browser profiles</h2><ProfilesTab say={say} /></>}
+      {only === "hutch" && <>
+        <h2>Browser automation</h2>
+        <p className="lede">Builds use Hutch, a separate Chrome with its own profiles, for work on websites. The browser extension shows on the map which pages your AI opens in your own browser.</p>
+        <div className="card"><HutchSetupStep interactive on={enabled} onChange={setEnabled} /></div>
+        <BrowserCard enabled={app?.settings.browserEnabled ?? false} status={app?.collectors.find(c => c.id === "browser")} />
+      </>}
     </div>
   );
-  const tabs = only ? CONN_TABS.filter(([id]) => id === "accounts" || id === "guide") : CONN_TABS;
+  const tabs = CONN_TABS;
   const onTabKey = (e: React.KeyboardEvent, idx: number) => {
     let next = -1;
     if (e.key === "ArrowRight") next = (idx + 1) % tabs.length;
@@ -71,8 +76,8 @@ export function ConnectorsPage({ say, onTerminal, first = "accounts", only, app 
 
   return (
     <div className="view connectors">
-      <div className="pc-head"><h2>{only ? "Accounts" : "Connectors"}</h2></div>
-      {!only && <p className="lede">Manage service accounts, MCP servers, AI provider keys, browser profiles, and directory apps in one place.</p>}
+      <div className="pc-head"><h2>Connectors</h2></div>
+      <p className="lede">Manage service accounts, MCP servers, AI provider keys, browser profiles, and directory apps in one place.</p>
       <div className="hub-tabs" role="tablist" aria-label="Connector sections">
         {tabs.map(([id, label], idx) => (
           <button

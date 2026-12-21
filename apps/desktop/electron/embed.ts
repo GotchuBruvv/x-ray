@@ -1,6 +1,6 @@
 import type { BrowserWindow, WebContents } from "electron";
 
-export type EmbedPage = "home" | "build" | "usage" | "pc" | "accounts" | "browser" | "settings" | "setup-build" | "setup-accounts";
+export type EmbedPage = "home" | "build" | "usage" | "pc" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "setup-build" | "setup-accounts";
 
 export interface XrayHost {
   parent(): BrowserWindow | null;

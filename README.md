@@ -39,7 +39,7 @@
 | **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-mac-x64.dmg), macOS 13 or later. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. New: the Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
 | **Android** | Up to alpha.11: turn on **Phone** in the left menu and scan the code. From alpha.12 on, phones connect with OpenBot's app under **Settings, Mobile Connect**, which needs an OpenBot account. The older [APK](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-phone.apk) works with alpha.11. |
 | **iPhone** | OpenBot's app, in the same way. |
-| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.11/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Marketplace, Browser setup**. |
+| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.11/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connectors, Browser automation**. |
 | **Safari** | The same zip through **Settings, Developer, Add Temporary Extension**. It lasts a day at most, and hasn't been tested. |
 
 Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.11).
@@ -76,7 +76,7 @@ You need no account. An OpenBot account is only for what runs on OpenBot's serve
 
 **Visual map or IDE mode, always live.** A toggle in the workspace bar switches between **Visual map** and **IDE mode** (a VS Code-style project explorer, read-only file preview, and one-click **Open in VS Code**). The map shows live activity and never saves it. Panels and timelines are draggable and resizable, the sidebar collapses, and Home widgets are configurable.
 
-**Accounts, browser and Hutch.** In the Marketplace, under **Accounts** and **Browser setup**.
+**Accounts, browser and Hutch.** Four pages of their own in **Connectors**: Accounts, Automatic setup, Browser profiles, Browser automation.
 - **Hutch by default:** Claude Code and Codex builds use [Hutch](https://github.com/AbuCTF/Hutch) as their default browser engine unless your goal names another tool such as Playwright. It installs automatically into X-RAY's own folder.
 - **Automatic account setup:** X-RAY finds the tokens that are on this computer. For the rest, Claude Code or Codex, with the model you choose, finds its way through each website in a separate Chrome, one checked step at a time. X-RAY takes the new token itself, checks it and stores it encrypted; the assistant never sees it. If you allow it, X-RAY also reads sign-in codes from your own Gmail. Passwords, passkeys and CAPTCHAs stay with you.
 - **Browser profiles:** link Chrome, Edge, Brave or Safari profiles with X-RAY's own random token and a separate Hutch session. X-RAY reads no cookies or passwords.

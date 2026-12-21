@@ -28,7 +28,7 @@ import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { LinkIcon } from "./components/LinkIcon";
 import { api, embedded, hasBridge, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
-type Tab = "accounts" | "browser" | "home" | "schedule" | "graph" | "usage" | "pc" | "connectors" | "phone" | "hardware" | "settings" | "setup-build" | "setup-accounts";
+type Tab = "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "graph" | "usage" | "pc" | "connectors" | "phone" | "hardware" | "settings" | "setup-build" | "setup-accounts";
 /** The pages that can stand in a menu; the setup steps are only opened by the first start. */
 type MenuTab = Exclude<Tab, "setup-build" | "setup-accounts">;
 /** Grouped navigation order. Single-digit shortcuts 1-9 follow the first nine items in visual order. */
@@ -40,7 +40,7 @@ const SYSTEM: [MenuTab, string][] = [["settings", "Settings"]];
 /** pages with the details panel beside them */
 const PANEL = new Set<Tab>(["graph"]);
 const TABS: [MenuTab, string][] = embedded
-  ? [["home", "Home"], ["graph", "Build"], ["usage", "Usage"], ["pc", "Whole PC"], ["accounts", "Accounts"], ["browser", "Browser"], ...CONNECT, ...SYSTEM]
+  ? [["home", "Home"], ["graph", "Build"], ["usage", "Usage"], ["pc", "Whole PC"], ["accounts", "Accounts"], ["auto", "Automatic setup"], ["profiles", "Browser profiles"], ["hutch", "Browser automation"], ...CONNECT, ...SYSTEM]
   : [...OVERVIEW, ...HERE, ...MONITOR, ...CONNECT, ...SYSTEM];
 
 type ToastTone = "info" | "ok" | "error";
@@ -361,7 +361,7 @@ export default function App() {
         aria-current={tab === t && !(t === "graph" && side === "build") ? "page" : undefined}
         onClick={() => { setTab(t); if (t === "graph") setSide("details"); }}
       >
-        <LinkIcon name={t === "browser" ? "profiles" : t} />{!railCollapsed && <span className="nav-label">{l}</span>}
+        <LinkIcon name={t === "auto" ? "guide" : t === "hutch" ? "screen" : t} />{!railCollapsed && <span className="nav-label">{l}</span>}
         {!railCollapsed && shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
       </button>
     );
@@ -521,12 +521,12 @@ export default function App() {
                   const root = await api.pickRoot();
                   if (root) setApp(await api.saveSetup({ ...app.settings, roots: [...app.settings.roots, root] }));
                 } catch (error) { notify(String(error), "error"); }
-              } : undefined} saved={saved} live={!!capturing} terms={terms} widgets={layout.homeWidgets} order={layout.homeOrder} onOrder={(homeOrder) => updateLayout({ homeOrder })} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onToggleLive={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={(t) => { setConnTab(t === "guide" ? "guide" : "accounts"); setTab(t === "guide" ? (embedded ? "accounts" : "connectors") : t); }} onBuild={openBuild} />}
+              } : undefined} saved={saved} live={!!capturing} terms={terms} widgets={layout.homeWidgets} order={layout.homeOrder} onOrder={(homeOrder) => updateLayout({ homeOrder })} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onToggleLive={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={(t) => { setConnTab(t === "guide" ? "guide" : "accounts"); setTab(t === "guide" ? (embedded ? "auto" : "connectors") : t); }} onBuild={openBuild} />}
               {(tab === "setup-build" || tab === "setup-accounts") && <SetupPages page={tab} app={app} onApp={setApp} />}
               {tab === "usage" && <UsagePage say={notify} />}
               {tab === "pc" && <WholePc say={notify} />}
               {tab === "phone" && <PhonePage app={app} />}
-              {(tab === "accounts" || tab === "browser") && <ConnectorsPage key={tab} only={tab} app={app} say={notify} onTerminal={openBuild} first={connTab} />}
+              {(tab === "accounts" || tab === "auto" || tab === "profiles" || tab === "hutch") && <ConnectorsPage key={tab} only={tab} app={app} say={notify} onTerminal={openBuild} onAuto={() => setTab("auto")} />}
               {tab === "connectors" && <ConnectorsPage say={notify} onTerminal={openBuild} first={connTab} />}
               {tab === "schedule" && <SchedulePage app={app} say={notify} />}
               {tab === "hardware" && <HardwareView app={app} events={eventsUpTo} state={fp.state} />}
