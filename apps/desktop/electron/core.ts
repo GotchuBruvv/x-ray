@@ -1,3 +1,4 @@
+import { projectGit } from "./projectGit.ts";
 import { setupGuide, type SetupHost } from "./setupGuide.ts";
 import { createHub } from "./hub.ts";
 import { RECIPES } from "./setupSteps.ts";
@@ -15,12 +16,12 @@ import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { revealTarget } from "./fileReveal.ts";
 import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
 import { macPath, accounts, plainText, findProgram, listModels, Terminals } from "./terminals.ts";
-import { earlierTasks, earlierText, leaveNote, type EarlierText, type Installed, agentsIn, BUILDERS, brief, checkPlan, editItem, moveItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, readUsage, type BuildParts } from "@xray/engine";
+import { earlierTasks, earlierText, leaveNote, type EarlierText, type Installed, agentsIn, BUILDERS, brief, checkPlan, switchLead, editItem, moveItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
 import { Connectors } from "./connectors.ts";
-import { freeAgain, FULL, LimitWatch, nextLead, usedUp, worst } from "./limits.ts";
+import { freeAgain, FULL, LimitWatch, nextModel, usedUp, worst } from "./limits.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
 import { parseEvent, redactString, type XEvent } from "@xray/schema";
@@ -466,6 +467,13 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (normPath(realTarget) !== normPath(realRoot) && !isSubPath(realTarget, realRoot)) throw new Error("Path escapes watched root.");
       return { root: realRoot, rel: parts.join("/"), target: realTarget };
     };
+    handle("xray:projectGit", async (folder: unknown) => {
+      const { root } = safeProjectTarget(folder, "", true);
+      const git = findProgram("git");
+      if (!git || git.before.length) return [];
+      const states = await projectGit(git.file, root).catch(() => []);
+      return states.filter(([rel]) => !rel.split("/").some(part => SKIP_NAMES.has(part) || SECRET_FILE.test(part)));
+    });
     handle("xray:projectTree", (o: unknown) => {
       const { folder, sub = "" } = (o ?? {}) as { folder?: unknown; sub?: unknown };
       const { rel, target } = safeProjectTarget(folder, sub, true);
@@ -592,7 +600,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return { ...p, folder };
     };
     handle("xray:buildAgents", () => accounts());
-    handle("xray:buildModels", (a: unknown) => { if (!BUILDERS.includes(a as never)) throw new Error("Invalid agent"); return listModels(a as string, homedir()); });
+    handle("xray:buildModels", (a: unknown) => { if (!BUILDERS.includes(a as never)) throw new Error("Invalid agent"); return listModels(a as string, homedir()).then(list => list.filter(m => isModel(m.id) && m.id)); });
     handle("xray:buildPreview", (raw: unknown) => brief(planIn(raw), parts()));
     /** Leads that the person stopped or paused: X-RAY leaves them alone. */
     const stopped = new Set<string>(), paused = new Set<string>();
@@ -611,7 +619,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const ready = (plan: BuildPlan, accounts: string[] = []) => {
       const { program, args } = leadCommand(plan, { ...parts(), accounts }), found = findProgram(program);
       if (!found) throw new Error(`X-RAY could not find ${NAMES[plan.lead.agent]} on this computer. Install it, sign in once, then try again.`);
-      for (const w of plan.workers) if (!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy" }[w.agent])) throw new Error(`${NAMES[w.agent]} is not installed. Take it off the list.`);
+      for (const agent of new Set(plan.workers.map(w => w.agent))) if (!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy" }[agent])) throw new Error(`${NAMES[agent]} is not installed. Take it off the list.`);
       return { found, args };
     };
     const earlierOf = async (plan: BuildPlan) => {
@@ -625,7 +633,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       terms.room();
       if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
       const earlier = first ? await earlierOf(plan) : []; // on a hand-over they are in the folder already
-      const inside = plan.workers.map((w) => NAMES[w.agent]).join(" and ");
+      const inside = [...new Set(plan.workers.map(w => NAMES[w.agent]))].join(" and ");
       if (plan.fullPermissions && !agreed && !parent()) throw new Error("Open X-RAY to confirm full permissions.");
       if ((plan.fullPermissions || plan.freedom === "edits" || earlier.length) && parent() && !agreed) {
         const free = plan.freedom === "edits";
@@ -696,11 +704,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const handOver = (id: string, next: Builder, agreed = false, change: Partial<BuildPlan> = {}, byItself = false, model?: string) => {
       const t = terms.get(id);
       if (!t?.plan) throw new Error("That build cannot be continued.");
-      const old = t.plan.lead.agent, same = next === old, helpers = t.plan.workers.filter((w) => w.agent !== next);
-      // the old lead can still help later, once its limit starts again
-      if (!same && helpers.length < 6 && !helpers.some((w) => w.agent === old)) helpers.push({ agent: old, model: t.plan.lead.model, job: "any" });
+      const old = t.plan.lead;
+      const chosen = model ?? (next === old.agent ? old.model : t.plan.workers.find(w => w.agent === next)?.model ?? "");
       const begun = t.progress?.tasks.some((x) => x.state !== "todo" && !/^E\d/.test(x.id)); // work on the agreed plan has started
-      const plan = checkPlan({ ...t.plan, resume: true, planFirst: t.plan.planFirst && !begun, ...change, lead: { agent: next, model: model ?? (same ? t.plan.lead.model : t.plan.workers.find((w) => w.agent === next)?.model ?? ""), effort: t.plan.lead.effort }, workers: helpers });
+      const plan = checkPlan({ ...t.plan, resume: true, planFirst: t.plan.planFirst && !begun, ...change, ...switchLead(t.plan, next, chosen) });
       return alone(t.folder, async () => {
         const still = () => { if (byItself && (stopped.has(t.id) || paused.has(t.id))) throw new Error("It was stopped."); };
         still(); ready(plan); // nothing is stopped before the next one is known to be there
@@ -771,9 +778,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
           if (t.waitUntil === null && !usedUp(now, plan.lead, t.startedAt)) { await keepGoing(t).catch(() => { failed.set(t.id, Date.now() + 5 * 60_000); }); continue; }
           const items = t.progress ? [...t.progress.goals, ...t.progress.tasks] : [];
           if (items.length && items.every((x) => x.state === "done")) continue; // nothing is left to do
-          const next = nextLead(now, plan.lead.agent, plan.workers) ?? (t.waitUntil !== null && (worst(now, plan.lead.agent, plan.lead.model) ?? (t.waitUntil > 0 && Date.now() > t.waitUntil ? 0 : 100)) < FULL - 3 ? plan.lead.agent : null);
+          const next = nextModel(now, plan.workers.filter(w => w.agent !== plan.lead.agent || w.model !== plan.lead.model)) ?? (t.waitUntil !== null && (worst(now, plan.lead.agent, plan.lead.model) ?? (t.waitUntil > 0 && Date.now() > t.waitUntil ? 0 : 100)) < FULL - 3 ? plan.lead : null);
           if (!next) { const at = freeAgain(now, all) || Math.max(0, t.waitUntil ?? 0); if (t.waitUntil === null) toWin("xray:switched", { from: t.title, to: null, id: null, at }); terms.set(t.id, { waitUntil: at }); continue; }
-          try { const id = await handOver(t.id, next, true, {}, true); toWin("xray:switched", { from: t.title, to: terms.get(id ?? "")?.title ?? null, id, at: 0 }); }
+          try { const id = await handOver(t.id, next.agent, true, {}, true, next.model); toWin("xray:switched", { from: t.title, to: terms.get(id ?? "")?.title ?? null, id, at: 0 }); }
           catch (e) { failed.set(t.id, Date.now() + 5 * 60_000); terms.set(t.id, { waitUntil: -1 }); toWin("xray:switched", { from: t.title, to: null, id: null, at: 0, problem: (e as Error).message }); }
         }
       } finally { watching = false; }

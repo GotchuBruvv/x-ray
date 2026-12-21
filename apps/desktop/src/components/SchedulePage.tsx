@@ -1,6 +1,7 @@
 // Schedule page UI modelled on OpenBot (https://github.com/CopilotKit/openbot), MIT License, Copyright (c) 2026 CopilotKit
 import { useEffect, useState } from "react";
-import type { AppState } from "../lib/api";
+import { selectTeam, ShareSwitch, WorkerPicker, type Team, type Models } from "./WorkerPicker";
+import { api, type AppState } from "../lib/api";
 import { getHub, plainErr, type Schedule, type ScheduleInput, type When } from "../lib/hub";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -229,7 +230,7 @@ export function SchedulePage({ app, say }: { app: AppState | null; say: (m: stri
                     <button
                       type="button"
                       className="btn ghost small"
-                      onClick={() => { setErr(""); setEditing({ id: s.id, name: s.name, folder: s.folder, goal: s.goal, lead: s.lead, when: s.when, on: s.on }); }}
+                      onClick={() => { setErr(""); setEditing(s); }}
                     >
                       Edit
                     </button>
@@ -283,6 +284,13 @@ function ScheduleEditor({
   const [folder, setFolder] = useState(initial.folder || roots[0] || "");
   const [goal, setGoal] = useState(initial.goal);
   const [lead, setLead] = useState(initial.lead || "claude-code");
+  const [model, setModel] = useState(initial.leadModel ?? "");
+  const [models, setModels] = useState<Models>({});
+  const [team, setTeam] = useState<Team>(() => selectTeam({ workers: initial.workers ?? [], atOnce: initial.atOnce ?? 1, shareEqually: initial.shareEqually }, lead, model));
+  const change = (patch: Partial<Team>) => setTeam({ ...team, ...patch });
+  useEffect(() => {
+    for (const { id } of LEAD_OPTIONS) void api.buildModels(id).then(list => setModels(m => ({ ...m, [id]: list }))).catch(() => {});
+  }, []);
   const [on, setOn] = useState(initial.on);
   const [every, setEvery] = useState<When["every"]>(initial.when.every);
   const [onceAt, setOnceAt] = useState(initial.when.every === "once" ? toInputValue(initial.when.at) : defaultOnceValue());
@@ -326,7 +334,7 @@ function ScheduleEditor({
       name: name.trim(),
       folder,
       goal: goal.trim(),
-      lead,
+      lead, leadModel: model, ...team,
       when: previewWhen,
       on,
     });
@@ -370,12 +378,22 @@ function ScheduleEditor({
 
       <label className="field">
         <span>Which AI leads</span>
-        <select className="btn small" value={lead} onChange={(e) => setLead(e.target.value)}>
+        <select className="btn small" value={lead} onChange={(e) => { setLead(e.target.value); setModel(""); setTeam(selectTeam(team, e.target.value, "")); }}>
           {LEAD_OPTIONS.map((l) => (
             <option key={l.id} value={l.id}>{l.name}</option>
           ))}
         </select>
       </label>
+      <label className="field">Lead model
+        <select className="btn small" value={model} onChange={e => { setModel(e.target.value); setTeam(selectTeam(team, lead, e.target.value)); }}>
+          <option value="">Its usual model</option>
+          {model && !models[lead]?.some(m => m.id === model) && <option>{model}</option>}
+          {models[lead]?.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </select>
+      </label>
+      <ShareSwitch team={team} change={change} />
+      <WorkerPicker team={team} agent={lead} model={model} models={models} change={change} />
+
 
       <fieldset className="hub-fieldset">
         <legend>When</legend>

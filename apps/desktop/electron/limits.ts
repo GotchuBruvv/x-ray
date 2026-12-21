@@ -51,8 +51,12 @@ export function usedUp(l: Limits, who: Who, since: number, now = Date.now()): bo
 }
 /** Who carries on: the helper with the most left. Unknown counts as half used. Null when nobody has enough. */
 export function nextLead(l: Limits, lead: Builder, helpers: Who[], now = Date.now()): Builder | null {
-  const free = helpers.filter((w) => w.agent !== lead).map((w) => ({ a: w.agent, used: worst(l, w.agent, w.model, now) ?? 50 })).filter((x) => x.used < FULL - 3).sort((x, y) => x.used - y.used);
-  return free[0]?.a ?? null;
+  return nextModel(l, helpers.filter(w => w.agent !== lead), now)?.agent ?? null;
+}
+
+export function nextModel(l: Limits, helpers: Who[], now = Date.now()): Who | null {
+  const free = helpers.map((w) => ({ w, used: worst(l, w.agent, w.model, now) ?? 50 })).filter((x) => x.used < FULL - 3).sort((x, y) => x.used - y.used);
+  return free[0]?.w ?? null;
 }
 /** When the first of them can work again. 0 when that is not known. */
 export function freeAgain(l: Limits, all: Who[], now = Date.now()): number {

@@ -21,8 +21,14 @@ export interface TokenService { id: string; name: string; url: string }
 export interface TokenWait { profile: string; service: string; state: "waiting" | "saved" | "refused" | "ended"; until: number; note: string }
 
 export type When = { every: "once"; at: string } | { every: "hour"; minute: number } | { every: "day"; time: string } | { every: "weekdays"; time: string } | { every: "week"; days: number[]; time: string } | { every: "month"; day: number; time: string };
-export interface Schedule { id: string; name: string; folder: string; goal: string; lead: string; when: When; on: boolean; next: string | null; runs: { at: string; state: "started" | "missed" | "failed"; note: string }[] }
-export type ScheduleInput = Pick<Schedule, "name" | "folder" | "goal" | "lead" | "when" | "on"> & { id?: string };
+export interface ScheduleTeam {
+  leadModel?: string;
+  workers?: import("./build.ts").Worker[];
+  atOnce?: number;
+  shareEqually?: boolean;
+}
+export interface Schedule extends ScheduleTeam { id: string; name: string; folder: string; goal: string; lead: string; when: When; on: boolean; next: string | null; runs: { at: string; state: "started" | "missed" | "failed"; note: string }[] }
+export type ScheduleInput = ScheduleTeam & Pick<Schedule, "name" | "folder" | "goal" | "lead" | "when" | "on"> & { id?: string };
 
 export type HutchState = { state: "ready" | "installing" | "missing" | "failed"; note: string; /** used for builds unless the goal names another tool */ on: boolean };
 

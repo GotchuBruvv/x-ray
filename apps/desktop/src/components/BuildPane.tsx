@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
-import type { BuildPlan, Builder, EarlierSession, Item, ItemState, Worker } from "@xray/engine";
+import type { BuildPlan, Builder, EarlierSession, Item, ItemState } from "@xray/engine";
 import { api, type Account, type AppState, type TermInfo } from "../lib/api";
 import { ProviderIcon } from "./Icon";
+import { taskCounts } from "../../../../packages/engine/src/team";
+import { selectTeam, ShareSwitch, WorkerPicker, type Models } from "./WorkerPicker";
 import { LimitBars } from "./LimitBars";
 import { ResizeHandle } from "./ResizeHandle";
 
@@ -60,7 +62,7 @@ function remembered(): ExtPlan {
   }
 }
 
-type Models = Record<string, { id: string; name: string }[]>;
+
 const known = () => { try { return !!localStorage.getItem(KEY); } catch { return false; } };
 const plain = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "");
 const CYCLE_STATE: Record<ItemState, ItemState> = { todo: "doing", doing: "done", blocked: "doing", done: "todo" };
@@ -110,7 +112,7 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
   const move = (to: string) => { if (to !== folder) change({ folder: to, sessions: [], ...(p.resume ? { resume: false, goal: "", goals: [], tasks: [] } : {}) }); };
   const goal = p.goal.trim() || (p.sessions.length ? CARRY_ON : "");
   const left = last ? [...last.progress.goals, ...last.progress.tasks].filter((x) => x.state !== "done").length : 0;
-  const change = (x: Partial<ExtPlan>) => { setP({ ...p, ...x }); setPreview(""); };
+  const change = (x: Partial<ExtPlan>) => { const next = { ...p, ...x }; setP({ ...next, ...selectTeam(next, next.lead.agent, next.lead.model) }); setPreview(""); };
   useEffect(() => {
     void api.buildAgents().then((all) => {
       setFound(all);
@@ -120,11 +122,9 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
     }).catch(() => {});
     for (const [a] of AGENTS) void api.buildModels(a).then((m) => setModels((x) => ({ ...x, [a]: m }))).catch(() => {});
   }, []);
-  const plan: ExtPlan = { ...p, goal, folder, workers: p.workers.filter((w) => !missing(w.agent)) };
-  const worker = (a: Builder) => p.workers.find((w) => w.agent === a);
-  const setWorker = (a: Builder, x: Partial<Worker> | null) => change({ workers: AGENTS.flatMap(([id]) => id === a ? (x ? [{ agent: a, model: "", job: "any" as const, ...worker(a), ...x }] : []) : worker(id) ?? []) });
+  const plan: ExtPlan = { ...p, goal, folder, ...selectTeam(p, p.lead.agent, p.lead.model, p.workers.filter(w => !missing(w.agent))) };
   const pick = (a: Builder, value: string, set: (m: string) => void, label: string) => (
-    <select className="btn small" aria-label={label} value={value} onChange={(e) => set(e.target.value)}><option value="">Its usual model</option>{(models[a] ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+    <select className="btn small" aria-label={label} value={value} onChange={(e) => set(e.target.value)}><option value="">Its usual model</option>{value && !models[a]?.some(m => m.id === value) && <option>{value}</option>}{(models[a] ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
   );
   const start = async () => {
     setBusy(true); setErr("");
@@ -137,7 +137,8 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
       <h2>Build</h2>
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={p.auto} aria-label="Work on its own" onClick={() => change({ auto: !p.auto, ...(!p.auto ? { autoSwitch: true } : {}) })}><i /></button><div><b>Work on its own</b><p className="muted">It makes every decision itself and goes on until the goal is reached, without asking you. It starts again when it stops early.</p></div></div>
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={!!p.yesMode} aria-label="Yes mode" onClick={() => change({ yesMode: !p.yesMode })}><i /></button><div><b>Yes mode</b><p className="muted">Answers ordinary interactive prompts (folder trust, plan approval, y/n) automatically. Never answers passwords, sign-ins, codes, CAPTCHAs, or delete prompts.</p></div></div>
-      {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { const { lead, workers, browser } = p; setP({ ...FRESH, ...last!.plan, lead, workers, browser, folder, fullPermissions: false }); }}>Continue it</button></div></div>}
+      <ShareSwitch team={plan} change={change} />
+      {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { setP({ ...FRESH, ...last!.plan, browser: p.browser, folder, fullPermissions: false }); }}>Continue it</button></div></div>}
       {p.resume && <div className="callout"><b>Continuing the last build.</b> It keeps the goals and tasks that are already there. Choose who carries on below.<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => setP({ ...p, resume: false, goal: "", goals: [], tasks: [] })}>Start something new instead</button></div></div>}
       <label className="field"><span>Where?</span>
         <div className="actions">{roots.length > 0 && <select className="btn small grow" value={folder} onChange={(e) => move(e.target.value)}>{roots.map((r) => <option key={r} value={r}>{r}</option>)}</select>}
@@ -156,19 +157,13 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
       </fieldset>
 
       <fieldset><legend>Who may it use?</legend>
-        <p className="muted">The lead decides which of them does what. You can still switch to any installed agent or model later.</p>
-        {AGENTS.map(([a, l]) => { const w = worker(a); return (
-          <div key={a} className="worker">
-            <label className="filter-row"><input type="checkbox" className="sr-only" checked={!!w && !missing(a)} disabled={!!missing(a)} onChange={() => setWorker(a, w ? null : {})} /><span className={"check " + (w && !missing(a) ? "on" : "")} aria-hidden="true" /><ProviderIcon provider={a} size={20} />{l}<span className="muted">{about(a)}</span></label>
-            {w && !missing(a) && <div className="actions">{pick(a, w.model, (model) => setWorker(a, { model }), `Model for ${l}`)}<select className="btn small" aria-label={`Work for ${l}`} value={w.job} onChange={(e) => setWorker(a, { job: e.target.value as Worker["job"] })}><option value="any">Any work</option><option value="build">Building</option><option value="check">Testing and checking</option></select></div>}
-          </div>); })}
+        <WorkerPicker team={plan} agent={p.lead.agent} model={p.lead.model} models={models} change={change} missing={missing} about={about} />
         {!!found?.some((x) => !x.canLead && x.found) && <p className="muted">Also found: {found.filter((x) => !x.canLead && x.found).map((x) => x.name).join(", ")}. X-RAY can watch {found.filter((x) => !x.canLead && x.found).length === 1 ? "it" : "them"}, but not give {found.filter((x) => !x.canLead && x.found).length === 1 ? "it" : "them"} work yet.</p>}
       </fieldset>
 
       <fieldset><legend>How?</legend>
         {!p.auto && <div className="line"><span>May it change files?</span><div className="seg"><button aria-pressed={p.freedom === "ask"} onClick={() => change({ freedom: "ask" })}>Ask me first</button><button aria-pressed={p.freedom === "edits"} onClick={() => change({ freedom: "edits" })}>Yes</button></div></div>}
-        {p.workers.length > 0 && <div className="line"><span>Workers at once</span><div className="seg">{[1, 2, 3, 4].map((n) => <button key={n} aria-pressed={p.atOnce === n} onClick={() => change({ atOnce: n })}>{n}</button>)}</div></div>}
-        {p.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.crossCheck} onChange={() => change({ crossCheck: !p.crossCheck })} /><span className={"check " + (p.crossCheck ? "on" : "")} aria-hidden="true" />A different AI checks every change</label>}
+        {!plan.shareEqually && plan.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.crossCheck} onChange={() => change({ crossCheck: !p.crossCheck })} /><span className={"check " + (p.crossCheck ? "on" : "")} aria-hidden="true" />A different AI checks every change</label>}
         {!p.auto && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.planFirst} onChange={() => change({ planFirst: !p.planFirst })} /><span className={"check " + (p.planFirst ? "on" : "")} aria-hidden="true" />Show me the plan before anything is changed</label>}
         <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.outside} onChange={() => change({ outside: !p.outside })} /><span className={"check " + (p.outside ? "on" : "")} aria-hidden="true" />May push and deploy this project with the accounts chosen in Connectors</label>
         {p.lead.agent !== "antigravity" && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.browser} onChange={() => { const next = !p.browser; try { localStorage.setItem(BROWSER_PREF, next ? "1" : "0"); } catch { /* ignore */ } change({ browser: next }); }} /><span className={"check " + (p.browser ? "on" : "")} aria-hidden="true" />Uses Hutch for browser work</label>}
@@ -204,8 +199,8 @@ function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
   const [filter, setFilter] = useState<FilterMode>("all");
   const [prefs, setPrefs] = useState<{ basis: BasisMode; sort: SortMode }>(loadProgressPrefs);
   const [models, setModels] = useState<Models>({});
-  const [next, setNext] = useState<Builder>(() => info.plan?.workers.find((w) => w.agent !== info.agent)?.agent ?? "codex");
-  const [nextModel, setNextModel] = useState("");
+  const [next, setNext] = useState<Builder>(() => info.plan?.workers[0]?.agent ?? "codex");
+  const [nextModel, setNextModel] = useState(info.plan?.workers[0]?.model ?? "");
   const [moving, setMoving] = useState(false);
   const [pendingAdds, setPendingAdds] = useState<{ id: string; kind: "goal" | "task"; text: string }[]>([]);
   const on = info.exit === null;
@@ -219,8 +214,6 @@ function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
   useEffect(() => {
     for (const [a] of AGENTS) void api.buildModels(a).then((m) => setModels((x) => ({ ...x, [a]: m }))).catch(() => {});
   }, []);
-
-  useEffect(() => { setNextModel(""); }, [next]);
 
   // Drop optimistic adds once they show up in progress.json or info.asked.
   useEffect(() => {
@@ -263,7 +256,7 @@ function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
     }
     setMoving(true);
     try {
-      const id = await api.buildHandOver(info.id, next, nextModel || undefined);
+      const id = await api.buildHandOver(info.id, next, nextModel);
       if (id) onOpen(id);
     } catch (e) { say(plain(e)); }
     finally { setMoving(false); }
@@ -354,6 +347,10 @@ function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
             <div className="auto-row small"><button type="button" className="switch" role="switch" aria-checked={yesMode} aria-label="Yes mode" disabled={moving || typeof api.buildYesMode !== "function"} onClick={() => void toggleYes()}><i /></button><span>{yesMode ? "Yes mode on" : "Yes mode"}</span></div>
           </div>
         )}
+        {info.plan?.shareEqually && <div className="model-counts" aria-label="Tasks done out of total">
+          <span className="muted">Done / total</span>
+          {taskCounts(info.plan, p?.tasks ?? []).map(row => <span key={row.name}>{row.name} <b>{row.done}/{row.total}</b></span>)}
+        </div>}
         {info.plan && <LimitBars small agents={[...new Set<Builder>([info.plan.lead.agent, ...info.plan.workers.map((w) => w.agent)])]} />}
         {info.waitUntil === -1 && <div className="callout warn"><b>Nobody could take over.</b> X-RAY tries again every few minutes. You can also continue it yourself below.</div>}
         {info.waitUntil !== null && info.waitUntil >= 0 && <div className="callout"><b>Every limit is used up.</b> {info.waitUntil ? `The first one starts again at ${clock(info.waitUntil)}, and X-RAY then goes on by itself. Keep it open.` : "X-RAY goes on by itself when one of them has room again. Keep it open."}</div>}
@@ -385,11 +382,16 @@ function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
         {info.plan && (
           <div className="actions">
             <span className="muted">{on ? "Switch to" : "Continue with"}</span>
-            <select className="btn small" aria-label="Who carries on" value={next} onChange={(e) => setNext(e.target.value as Builder)}>
+            <select className="btn small" aria-label="Who carries on" value={next} onChange={(e) => {
+              const agent = e.target.value as Builder;
+              setNext(agent);
+              setNextModel(info.plan?.workers.find(w => w.agent === agent)?.model ?? "");
+            }}>
               {AGENTS.map(([a, l]) => <option key={a} value={a}>{l}{a === info.agent ? " (current)" : ""}</option>)}
             </select>
             <select className="btn small" aria-label="Model to switch to" value={nextModel} onChange={(e) => setNextModel(e.target.value)}>
               <option value="">Its usual model</option>
+              {nextModel && !models[next]?.some(m => m.id === nextModel) && <option>{nextModel}</option>}
               {(models[next] ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
             <button className={"btn small" + (info.spent || !on ? " primary" : "")} disabled={moving} onClick={() => void handOver()}>{moving ? "Switching..." : on ? "Switch / Hand over" : "Continue"}</button>

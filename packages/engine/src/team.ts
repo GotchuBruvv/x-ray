@@ -1,0 +1,21 @@
+import type { BuildPlan, Builder, Worker } from "./build.ts";
+import type { Item } from "./progress.ts";
+
+export const NAME: Record<Builder, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" };
+
+type Model = Pick<Worker, "agent" | "model">;
+export const modelName = (w: Model) => `${NAME[w.agent]} (${w.model || "usual model"})`;
+
+export function taskCounts(plan: BuildPlan, tasks: Item[]) {
+  const counts = new Map([plan.lead, ...plan.workers].map(w => {
+    const name = modelName(w);
+    return [name, { name, done: 0, total: 0 }];
+  }));
+  for (const task of tasks) {
+    const row = counts.get(task.who);
+    if (!row) continue;
+    row.total++;
+    if (task.state === "done") row.done++;
+  }
+  return [...counts.values()];
+}

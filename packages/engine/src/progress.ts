@@ -26,7 +26,7 @@ export function parseProgress(raw: string, at = 0): Progress | null {
       if (!id || seen.has(id)) id = `${letter}${i + 1}`;
       if (seen.has(id)) id = `${letter}${i + 1}-${seen.size}`;
       seen.add(id);
-      return [{ id, text, state: STATES.includes(x?.state) ? x.state : "todo", who: line(x?.who, 60), note: line(x?.note, 400) }];
+      return [{ id, text, state: STATES.includes(x?.state) ? x.state : "todo", who: line(x?.who, 100), note: line(x?.note, 400) }];
     });
   };
   return { now: line(o.now, 300), ask: o.ask === "plan" ? "plan" : "", notes: line(o.notes, 4000), goals: items(o.goals, "G"), tasks: items(o.tasks, "T"), at };
@@ -147,13 +147,15 @@ export function watchProgress(folder: string, onChange: (p: Progress) => void): 
   return () => clearInterval(t);
 }
 
-export const PROGRESS_RULES = [
+export const progressRules = (who = "Codex") => [
   "PROGRESS",
   `Keep ${DIR}/${FILE} true to what is really happening. The person watches it, so update it when you finish planning, when a task starts, and when it ends. Write the whole file each time, as plain JSON:`,
-  '{"now": "one short sentence about what is happening", "notes": "what another AI must know to carry on without you", "goals": [{"id": "G1", "text": "...", "state": "todo", "note": ""}], "tasks": [{"id": "T1", "text": "...", "state": "doing", "who": "Codex", "note": ""}]}',
+  `{"now": "one short sentence about what is happening", "notes": "what another AI must know to carry on without you", "goals": [{"id": "G1", "text": "...", "state": "todo", "note": ""}], "tasks": [{"id": "T1", "text": "...", "state": "doing", "who": ${JSON.stringify(who)}, "note": ""}]}`,
   '- "ask" is "plan" only while you wait for the person to agree to your plan. Leave it out otherwise.',
   '- "state" is todo, doing, done or blocked. Use done only after you checked it. For blocked, say why in "note".',
   "- Keep \"notes\" ready for a sudden handover, because your limit can run out at any moment: decisions and why, branches and worktrees, what is half done and the next step. No passwords or keys.",
   "- Keep the goals the person wrote, with their ids and words. You may split the work into as many tasks as you need.",
   "- The person can add goals and tasks while you work. They arrive here as messages. Add each one to the file with the id it came with, then fit it into the plan.",
 ];
+
+export const PROGRESS_RULES = progressRules();
