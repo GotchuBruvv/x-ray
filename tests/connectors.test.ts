@@ -1,0 +1,126 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { accountEnv, checkAccount, choose, cleanProfiles, projectUses, SERVICES, type Profile, type Service } from "../packages/engine/src/connectors.ts";
+
+let base: string, folder: string;
+beforeEach(() => {
+  base = mkdtempSync(join(tmpdir(), "xray-connect-"));
+  folder = join(base, "project");
+  mkdirSync(folder);
+});
+afterEach(() => rmSync(base, { recursive: true, force: true }));
+function put(file: string, text: string) {
+  const path = join(folder, file);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+const remote = (url: string) => '[remote "origin"]\n url = ' + url;
+it.each(["https://github.com/O/R", "https://person:private@github.com/O/R.git", "git@github.com:O/R.git",
+  "ssh://git@github.com/O/R", "git@github.com-work:O/R.git"])("reads GitHub remote %# without credentials", url => {
+  put(".git/config", '[remote "first"]\n url = git@github.com:a/b\n' + remote(url));
+  expect(projectUses(folder)).toEqual([{ service: "github", found: "O/R", keys: ["o"], from: ".git/config" }]);
+});
+it("resolves the shared config and first remote of a worktree", () => {
+  put(".git", "gitdir: ../main/.git/worktrees/test\n");
+  put("../main/.git/worktrees/test/commondir", "../..");
+  put("../main/.git/config", '[remote "upstream"]\n url = git@github.com:One/Repo.git');
+  expect(projectUses(folder)[0]?.found).toBe("One/Repo");
+});
+it("keeps matching keys in order and preserves comments inside strings", () => {
+  put(".vercel/repo.json", '{"orgId":"Team","projectId":"Project","projectName":"App"}');
+  put("wrangler.jsonc", '{ /* test */ "name":"a//b", // next\n "account_id":"ABC", }');
+  put("supabase/config.toml", 'project_id = "local"');
+  put("hostinger.json", '{"domain":"My.Site"}');
+  expect(projectUses(folder).map(u => [u.service, u.found, u.keys])).toEqual([
+    ["vercel", "App", ["team", "project"]], ["cloudflare", "a//b", ["abc"]],
+    ["supabase", "local", []], ["hostinger", "My.Site", ["my.site"]]
+  ]);
+  put("wrangler.toml", "name = 'worker'");
+  put("supabase/config.toml", 'project_id = "abcdefghijklmnopqrst"');
+  expect(projectUses(folder).slice(1, 3).map(u => u.keys)).toEqual([[], ["abcdefghijklmnopqrst"]]);
+  put("supabase/.temp/project-ref", "Ref\n");
+  expect(projectUses(folder)[2].keys).toEqual(["ref"]);
+});
+it("skips links, oversized files and malformed settings", () => {
+  put("../outside/project.json", '{"orgId":"Other"}');
+  symlinkSync(join(base, "outside"), join(folder, ".vercel"), "junction");
+  put("wrangler.json", '{"name":false,"account_id":[]}');
+  put("wrangler.toml", "name='big'\n" + " ".repeat(262144));
+  put("supabase/config.toml", "project_id = 123");
+  expect(projectUses(folder)).toEqual([]);
+  expect(projectUses(join(folder, "missing"))).toEqual([]);
+});
+
+function profile(service: Service, kind: Profile["kind"] = "own", id = "a"): Profile {
+  return { service, kind, id, name: "Work" };
+}
+const a = profile("github"), b = profile("github", "folder", "b");
+it("validates and limits stored profiles", () => {
+  expect(cleanProfiles(null)).toEqual([]);
+  expect(cleanProfiles([null, {}, { ...a, id: 1 }, { ...a, name: false }, { ...a, name: "a\n" },
+    { ...a, kind: "cli" }, { ...a, service: "other" }, { ...a, id: "A" }, a, a, b])).toEqual([a, b]);
+  expect(cleanProfiles(Array.from({ length: 65 }, (_, i) => ({ ...a, id: String(i) })))).toHaveLength(60);
+});
+it("honours explicit picks, key priority, ties and known mismatches", () => {
+  const use = { service: a.service, found: "", from: "", keys: ["org", "repo"] };
+  const active = { signedIn: true, owns: ["org"], who: "", problem: "" };
+  const accounts = { a: active, b: { ...active, owns: ["repo"] } };
+  expect(choose([], [a, b], {}, { github: "b" })).toEqual({ github: { profile: b, why: "picked" } });
+  expect(choose([use], [a, b], accounts, { github: "gone" }).github).toEqual({ profile: a, why: "matched" });
+  expect(choose([use], [a, b], { a: active, b: active }, {}).github).toEqual({ profile: null, why: "ambiguous" });
+  expect(choose([{ ...use, keys: [] }], [a], accounts, {}).github?.why).toBe("only");
+  expect(choose([use], [a], { a: { ...active, owns: [] } }, {}).github?.why).toBe("only");
+  expect(choose([use], [a, b], { a: { ...active, signedIn: false }, b: { ...active, owns: ["other"] } }, {}).github)
+    .toEqual({ profile: null, why: "none" });
+});
+
+const fake = (...out: string[]) => ({
+  dir: "cfg", run: vi.fn(async (_program: string, _args: string[], _env: Record<string, string>) => ({ code: 0, out: out.shift() ?? "" })),
+  fetch: async () => { throw Error("offline"); }
+});
+it("isolates CLI configs and handles missing tools", async () => {
+  const gh = fake("Me", "Team\nTwo");
+  expect((await checkAccount(b, gh)).owns).toEqual(["me", "team", "two"]);
+  expect(gh.run.mock.calls[0]).toEqual(["gh", ["api", "user", "--jq", ".login"], { GH_CONFIG_DIR: "cfg" }]);
+  expect(await checkAccount(a, { ...fake(), run: async () => null })).toMatchObject({ signedIn: null, problem: "The GitHub CLI is not installed." });
+  const v = fake('notice\n{"user":{"id":"U"}}\nend', '{"teams":[{"id":"T","slug":"Slug"}]}');
+  expect((await checkAccount(profile("vercel", "folder"), v)).owns).toEqual(["u", "t", "slug"]);
+  expect(v.run.mock.calls[1][1]).toEqual(["api", "/v2/teams?limit=100", "--global-config", "cfg"]);
+  expect((await checkAccount(profile("cloudflare"), fake("old version"))).signedIn).toBe(true);
+  expect((await checkAccount(profile("cloudflare"), fake('{"authenticated":false}'))).signedIn).toBe(false);
+  expect((await checkAccount(profile("supabase"), fake('[{"ref":"ABC"}]'))).owns).toContain("abc");
+});
+const token = "ExampleCredential";
+it("checks each API using injected fetch and filters echoed credentials", async () => {
+  const replies = {
+    github: [{ login: "Me" }, [{ login: "Group" }, { login: token }]],
+    vercel: [{ user: { username: "Me" } }, { teams: [{ slug: "Group" }] }],
+    cloudflare: [{ result: [{ id: "Group", name: token }] }],
+    supabase: [[{ id: "Ref" }], [{ name: "Group" }]],
+    hostinger: [[{ domain: "Group" }]]
+  };
+  for (const service of SERVICES) {
+    const p = profile(service, "token");
+    const result = await checkAccount(p, { ...fake(), token, fetch: async (_, init) => {
+      if (new Headers(init?.headers).get("authorization") !== "Bearer " + token) throw Error();
+      return Response.json(replies[service].shift());
+    } });
+    expect(JSON.stringify(result).toLowerCase().includes(token.toLowerCase())).toBe(false);
+    expect(result.owns.includes("group")).toBe(true);
+    expect(Object.values(accountEnv(p, "", token))[0] === token).toBe(true);
+  }
+  expect(accountEnv(a, "cfg")).toEqual({});
+  expect(accountEnv(profile("vercel", "folder"), "cfg")).toEqual({ XRAY_VERCEL_DIR: "cfg" });
+});
+it("distinguishes failed sign-in from network errors", async () => {
+  const p = profile("github", "token");
+  for (const status of [401, 403]) {
+    const result = await checkAccount(p, { ...fake(), token, fetch: async () => new Response(token, { status }) });
+    expect(result.signedIn).toBe(false);
+  }
+  const result = await checkAccount(p, { ...fake(), token, fetch: async () => { throw Error(token); } });
+  expect(result.signedIn).toBeNull();
+  expect(result.problem.length > 0 && !result.problem.includes(token)).toBe(true);
+});

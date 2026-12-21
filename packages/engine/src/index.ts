@@ -14,3 +14,4 @@ export * from "./mac.ts";
 export * from "./build.ts";
 export * from "./progress.ts";
 export * from "./sessions.ts";
+export * from "./connectors.ts";
