@@ -1015,3 +1015,14 @@ button.stat:hover { border-color: var(--text); }
   .embedded .main.stacked-inspector .center { grid-column: 1; grid-row: 1; }
   .embedded .main.stacked-inspector .inspector { grid-column: 1; grid-row: 2; }
 }
+
+/* the two steps in the first start of the app around X-RAY */
+.setup-page { display: grid; align-content: start; gap: 20px; }
+.setup-page h2, .setup-page .lede { margin: 0; }
+.setup-page h3 { margin: 0 0 8px; font: 400 22px/1 var(--display); }
+.setup-features { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.setup-features li { display: flex; gap: 12px; padding: 14px; background: var(--bg); }
+.setup-features p { margin: 4px 0 0; }
+.setup-agents { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.setup-agents > span { display: inline-flex; align-items: center; gap: 8px; }
+.setup-live { display: flex; align-items: center; gap: 8px; margin-top: 12px; cursor: pointer; }

@@ -10,6 +10,7 @@ import { Timeline } from "./components/Timeline";
 import { Inspector, type Selection } from "./components/Inspector";
 import { HardwareView, SettingsView } from "./components/Views";
 import { BuildPane } from "./components/BuildPane";
+import { SetupPages } from "./components/SetupPages";
 import { UsagePage } from "./components/UsagePage";
 import { WholePc } from "./components/WholePc";
 import { MAC } from "./lib/os";
@@ -27,16 +28,18 @@ import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { LinkIcon } from "./components/LinkIcon";
 import { api, embedded, hasBridge, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
-type Tab = "accounts" | "browser" | "home" | "schedule" | "graph" | "usage" | "pc" | "connectors" | "phone" | "hardware" | "settings";
+type Tab = "accounts" | "browser" | "home" | "schedule" | "graph" | "usage" | "pc" | "connectors" | "phone" | "hardware" | "settings" | "setup-build" | "setup-accounts";
+/** The pages that can stand in a menu; the setup steps are only opened by the first start. */
+type MenuTab = Exclude<Tab, "setup-build" | "setup-accounts">;
 /** Grouped navigation order. Single-digit shortcuts 1-9 follow the first nine items in visual order. */
-const OVERVIEW: [Tab, string][] = [["home", "Home"]];
-const HERE: [Tab, string][] = [["graph", "Map"]];
-const MONITOR: [Tab, string][] = [["usage", "Usage"], ["pc", "Whole PC"], ["hardware", "AI computer use"]];
-const CONNECT: [Tab, string][] = [["connectors", "Connectors"], ["schedule", "Schedule"], ["phone", "Phone"]];
-const SYSTEM: [Tab, string][] = [["settings", "Settings"]];
+const OVERVIEW: [MenuTab, string][] = [["home", "Home"]];
+const HERE: [MenuTab, string][] = [["graph", "Map"]];
+const MONITOR: [MenuTab, string][] = [["usage", "Usage"], ["pc", "Whole PC"], ["hardware", "AI computer use"]];
+const CONNECT: [MenuTab, string][] = [["connectors", "Connectors"], ["schedule", "Schedule"], ["phone", "Phone"]];
+const SYSTEM: [MenuTab, string][] = [["settings", "Settings"]];
 /** pages with the details panel beside them */
 const PANEL = new Set<Tab>(["graph"]);
-const TABS: [Tab, string][] = embedded
+const TABS: [MenuTab, string][] = embedded
   ? [["home", "Home"], ["graph", "Build"], ["usage", "Usage"], ["pc", "Whole PC"], ["accounts", "Accounts"], ["browser", "Browser"], ...CONNECT, ...SYSTEM]
   : [...OVERVIEW, ...HERE, ...MONITOR, ...CONNECT, ...SYSTEM];
 
@@ -341,8 +344,8 @@ export default function App() {
   const autoCollapsed = !isMobileNav && winW <= 1120;
   const railCollapsed = !isMobileNav && (layout.sidebarCollapsed || autoCollapsed);
   /** The menu leaves out what the person hid, but never the page that is open. */
-  const shown = (pages: [Tab, string][]) => pages.filter(([t]) => t === tab || !layout.hiddenPages.includes(t));
-  const link = ([t, l]: [Tab, string]) => {
+  const shown = (pages: [MenuTab, string][]) => pages.filter(([t]) => t === tab || !layout.hiddenPages.includes(t));
+  const link = ([t, l]: [MenuTab, string]) => {
     const idx = TABS.findIndex(([x]) => x === t);
     const shortcut = idx >= 0 && idx < 9 ? String(idx + 1) : undefined;
     return (
@@ -516,6 +519,7 @@ export default function App() {
                   if (root) setApp(await api.saveSetup({ ...app.settings, roots: [...app.settings.roots, root] }));
                 } catch (error) { notify(String(error), "error"); }
               } : undefined} saved={saved} live={!!capturing} terms={terms} widgets={layout.homeWidgets} order={layout.homeOrder} onOrder={(homeOrder) => updateLayout({ homeOrder })} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onToggleLive={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={(t) => { setConnTab(t === "guide" ? "guide" : "accounts"); setTab(t === "guide" ? (embedded ? "accounts" : "connectors") : t); }} onBuild={openBuild} />}
+              {(tab === "setup-build" || tab === "setup-accounts") && <SetupPages page={tab} app={app} onApp={setApp} />}
               {tab === "usage" && <UsagePage say={notify} />}
               {tab === "pc" && <WholePc say={notify} />}
               {tab === "phone" && <PhonePage app={app} />}
