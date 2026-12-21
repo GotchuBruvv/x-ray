@@ -56,3 +56,7 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 | T50 | Work on its own until the goal is reached | claude | done | real run with Codex: goal reached in 78 s without a question; restarts tried in the app |
 | T51 | Builds on the phone, read-only | codex | done | packages/remote/src/builds.ts; reviewed by claude |
 | T52 | Control builds from an allowed phone | codex | done | reviewed by claude; tried end to end with a phone-sized browser and a running build |
+
+### Guided desktop setup and dashboard
+
+Connector checks and guided setup depend on T48. Dashboard and integration checks complete on build/guided-setup. Live authorization remains user-operated.

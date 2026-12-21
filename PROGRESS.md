@@ -56,3 +56,7 @@
 | 20:45 | v0.1.0-alpha.8 published for Windows and Mac, website updated. The Intel Mac app passed its check; still no Apple silicon machine at GitHub. |
 | 21:20 | Codex wrote builds and build control for the phone; Claude reviewed both, limited hand-over to approved helpers, and tried pause, resume, hand over, stop and revoke with a paired phone-sized browser and a running build. |
 | 21:30 | v0.1.0-alpha.9 published for Windows, Mac and Android, website and phone page updated. |
+
+### Desktop onboarding and dashboard, 2026-12-21
+
+Added model-ordered Hutch handoffs and connector rechecks, grouped navigation and responsive settings. Claude Code was at 98% so Antigravity handled dashboard work and reviewed setup. Build, type checks and secret scan passed. Standalone tests passed 308 with 3 skipped. HookBridge exceeded its timing threshold once during a concurrent build. Hutch walkthrough used simulated accounts. Live sign-in and settings persistence remain unverified.
