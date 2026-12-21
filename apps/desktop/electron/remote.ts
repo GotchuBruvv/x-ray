@@ -6,11 +6,17 @@ import { decode, encode, isRoom, keyPair, token, type Notice, type Status } from
 import type { XEvent } from "@xray/schema";
 
 export function lanAddress(interfaces = networkInterfaces()) {
-  for (const entries of Object.values(interfaces)) {
+  let best = "", score = -1;
+  for (const [name, entries] of Object.entries(interfaces)) {
     for (const { family, internal, address } of entries ?? []) {
-      if (family === "IPv4" && !internal && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(address)) return address;
+      if (family === "IPv4" && !internal && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(address)) {
+        const virtual = /vEthernet|docker|wsl|vbox|virtualbox|vmware|hyper-v|virtual|^br-|^tun|^tap/i.test(name) || /^(172\.17|192\.168\.56)\./.test(address);
+        const priority = virtual ? 0 : /wi-?fi|ethernet|^en|^eth|^wl/i.test(name) ? 2 : 1;
+        if (priority > score) { best = address; score = priority; }
+      }
     }
   }
+  if (best) return best;
   throw new Error("Connect to a private IPv4 network first");
 }
 

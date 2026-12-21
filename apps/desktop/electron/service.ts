@@ -150,7 +150,9 @@ export class XRayService {
     else this.devices().revoke(id);
   }
 
+  private remoteFailed = false;
   remoteOffer() {
+    if (!this.link && (this.settings.remoteEnabled || this.remoteFailed)) throw new Error("Remote could not start listening. Check your Wi-Fi connection and whether port 47616 is available, then restart Remote.");
     if (!this.link) throw new Error("Remote is disabled");
     const { qrPayload, webLink, offer } = this.link.createPairingOffer();
     return { qrPayload: webLink ?? qrPayload, expiresAt: offer.expires };
@@ -167,6 +169,7 @@ export class XRayService {
       if (this.closing) return;
       if (!enabled) {
         await this.stopRemote();
+        this.remoteFailed = false;
         this.saveSettings({ remoteEnabled: false });
         return;
       }
@@ -184,9 +187,11 @@ export class XRayService {
         });
         this.link = server;
         await server.start();
+        this.remoteFailed = false;
         if (!this.settings.remoteEnabled) this.saveSettings({ remoteEnabled: true });
       } catch (err) {
         await this.stopRemote();
+        this.remoteFailed = true;
         this.settings.remoteEnabled = false;
         throw err;
       }

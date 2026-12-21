@@ -2,7 +2,7 @@ import { closeSync, constants, existsSync, rmSync, fstatSync, lstatSync, mkdirSy
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
-/** What the lead of a build says about its own work. It keeps this file up to date; X-RAY only reads it after creating it. */
+/** What the lead of a build says about its own work. It keeps this file up to date between edits by the user. */
 export const STATES = ["todo", "doing", "done", "blocked"] as const;
 export type ItemState = (typeof STATES)[number];
 export interface Item { id: string; text: string; state: ItemState; who: string; note: string }
@@ -69,6 +69,50 @@ export function readProgress(folder: string): Progress | null {
     const s = fstatSync(fd);
     return s.size > MAX ? null : parseProgress(readFileSync(fd, "utf8"), s.mtimeMs);
   } catch { return null; } finally { if (fd !== undefined) closeSync(fd); }
+}
+
+const rank = { doing: 0, todo: 1, blocked: 2, done: 3 };
+export function sortItems(items: Item[]): Item[] {
+  return [...items].sort((a, b) => rank[a.state] - rank[b.state]);
+}
+
+function updateItem(folder: string, kind: "goal" | "task", itemId: string, change: (item: Item, p: Progress) => boolean): Progress | null {
+  if (kind !== "goal" && kind !== "task" || typeof itemId !== "string" || !itemId.trim() || itemId.length > 12) return null;
+  const p = readProgress(folder);
+  if (!p) return null;
+  const item = (kind === "goal" ? p.goals : p.tasks).find((x) => x.id === itemId);
+  if (!item || !change(item, p)) return null;
+  const dir = join(folder, DIR);
+  const text = JSON.stringify({ now: p.now, ask: p.ask, notes: p.notes, goals: sortItems(p.goals), tasks: sortItems(p.tasks) }, null, 2);
+  try {
+    if (Buffer.byteLength(text) > MAX || !lstatSync(dir).isDirectory() || lstatSync(progressPath(folder)).mtimeMs !== p.at) return null;
+    place(dir, FILE, text);
+    return readProgress(folder);
+  } catch { return null; }
+}
+
+export function editItem(folder: string, kind: "goal" | "task", itemId: string, patch: { text?: string; state?: ItemState }): Progress | null {
+  const { text, state } = patch;
+  if (text === undefined && state === undefined || state !== undefined && !STATES.includes(state)) return null;
+  if (text !== undefined && (typeof text !== "string" || !text.trim() || text.length > 400 || /[\0-\x1f\x7f]/.test(text))) return null;
+  return updateItem(folder, kind, itemId, (item) => {
+    if (text !== undefined) item.text = text.trim();
+    if (state !== undefined) item.state = state;
+    return true;
+  });
+}
+
+export function moveItem(folder: string, from: "goal" | "task", itemId: string): Progress | null {
+  return updateItem(folder, from, itemId, (item, p) => {
+    const goal = from === "goal", source = goal ? p.goals : p.tasks, target = goal ? p.tasks : p.goals;
+    if (target.length >= 300) return false;
+    const ids = new Set([...source, ...target].map((x) => x.id)), prefix = goal ? "T" : "G";
+    let n = 1;
+    while (ids.has(prefix + n)) n++;
+    source.splice(source.indexOf(item), 1);
+    target.push({ ...item, id: prefix + n });
+    return true;
+  });
 }
 
 /** Leaves something for the agents beside the progress file: the end of the last terminal, earlier sessions, what is left of each limit. */

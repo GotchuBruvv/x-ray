@@ -60,7 +60,7 @@ export function freeAgain(l: Limits, all: Who[], now = Date.now()): number {
   return at.length ? Math.min(...at) : 0;
 }
 
-/** Asks each app what is left: at most once a minute, and only while somebody looks at it or a build needs it. */
+/** Asks each app what is left: about every 5 seconds, and only while somebody looks at it or a build needs it. */
 export class LimitWatch {
   now: Limits = { list: [], at: 0, checking: false, silent: [] };
   private wantedUntil = 0;
@@ -75,7 +75,7 @@ export class LimitWatch {
 
   private async look() {
     if (this.fake) { this.now = { list: this.fake(), at: Date.now(), checking: false, silent: [] }; return this.changed(this.now); }
-    if (this.now.checking || Date.now() - this.now.at < 58_000) return;
+    if (this.now.checking || Date.now() - this.now.at < 4_500) return;
     this.now = { ...this.now, checking: true };
     this.changed(this.now);
     const seenAt = Date.now(), old = this.now.list, silent: Builder[] = [];

@@ -14,6 +14,15 @@ export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )
 export const ASKING = /do you (want to (proceed|make|create|allow|run)|trust (the|this))|trust this folder\?|would you like to run|requires permission to|yes, i trust|allow (this|once|command)\b|\[y\/n\]|\(y\/n\)/i;
 export const plainText = (s: string) => s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g, " ").replace(/\s+/g, " ");
 
+export function yesModeReply(output: string): string | null {
+  const clean = output.slice(-4000).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "").trim();
+  const tail = plainText(clean), prompt = plainText(clean.split(/[\r\n]/).pop() ?? "").trim();
+  if (/password|passphrase|otp|2fa|verification[\s_-]*code|captcha|sign[\s_-]*in|login|api[\s_-]*key|token|sudo|delete|force[\s_-]*push/i.test(tail)) return null;
+  if (/(?:\[y\/n\]|\(y\/n\)|do you want to proceed\?)\s*:?$/i.test(tail)) return "y\r";
+  if (/^(?:[>??]\s*)?(?:(?:do you |yes, i )?trust this folder\??|press enter(?: to continue)?|go\. the plan is fine(?:, start with it)?)\.?$/i.test(prompt)) return "\r";
+  return null;
+}
+
 const KEEP = 400_000; // characters kept per terminal, so it can be shown again after switching pages
 
 /** Finds a program on PATH. npm installs programs as small scripts: those are started through node, never through a shell. */
@@ -96,6 +105,19 @@ export class Terminals {
   /** Throws when another terminal cannot be opened, before anything was changed for it. */
   room() { if (this.closing) throw new Error("X-RAY is closing."); if (this.running >= 8) throw new Error("Eight terminals are open already. Close one first."); }
 
+  private settle(t: Term) {
+    clearTimeout(t.settled);
+    t.settled = setTimeout(() => {
+      if (t.exit !== null || this.closing) return;
+      const reply = t.plan?.yesMode === true && yesModeReply(t.text);
+      if (reply) {
+        try { t.pty.write(reply); } catch { /* terminal closed */ }
+      }
+      const asks = !reply && ASKING.test(plainText(t.text.slice(-1800)));
+      if (asks !== t.asking) { t.asking = asks; this.changed(); }
+    }, 1500);
+  }
+
   open(o: { title: string; agent: string | null; folder: string; plan?: BuildPlan; file: string; args: string[]; env?: Record<string, string>; /** inherited variables it must not get */ clear?: string[]; /** blanked out wherever they appear in the terminal */ secrets?: string[]; cols?: number; rows?: number }): string {
     this.room();
     const { spawn } = require("node-pty") as typeof import("node-pty");
@@ -109,7 +131,7 @@ export class Terminals {
       t.text = (t.text + d).slice(-KEEP);
       t.end += d.length; t.heard = Date.now();
       if (o.agent && !t.spent && SPENT.test(plainText(t.text.slice(-3000)))) { t.spent = true; this.changed(); }
-      if (o.agent) { clearTimeout(t.settled); t.settled = setTimeout(() => { const asks = t.exit === null && ASKING.test(plainText(t.text.slice(-1800))); if (asks !== t.asking) { t.asking = asks; this.changed(); } }, 1500); }
+      if (o.agent) this.settle(t);
       t.pending += d;
       t.timer ??= setTimeout(() => { t.timer = undefined; const p = t.pending; t.pending = ""; this.send(t.id, p, t.end); }, 16);
     };
@@ -128,10 +150,17 @@ export class Terminals {
   tell(id: string, message: string) {
     const t = this.all.get(id), text = message.replace(/[\0-\x1f\x7f-\x9f]+/g, " ").trim();
     if (!t || !t.agent || t.exit !== null || !text) throw new Error("That build has ended.");
+    clearTimeout(t.settled);
     t.pty.write(`\x1b[200~${text} \x1b[201~`);
   }
   /** Changes what X-RAY remembers about a build. */
-  set(id: string, x: { plan?: BuildPlan; waitUntil?: number | null }) { const t = this.all.get(id); if (!t) return; if (x.waitUntil !== undefined && x.waitUntil === t.waitUntil && !x.plan) return; Object.assign(t, x); this.changed(); }
+  set(id: string, x: { plan?: BuildPlan; progress?: Progress; waitUntil?: number | null }) {
+    const t = this.all.get(id);
+    if (!t || (x.waitUntil !== undefined && x.waitUntil === t.waitUntil && !x.plan && !x.progress)) return;
+    if (x.plan?.yesMode && !t.plan?.yesMode) this.settle(t);
+    Object.assign(t, x);
+    this.changed();
+  }
   add(id: string, kind: "goal" | "task", text: string) {
     const t = this.all.get(id);
     if (!t) throw new Error("That build has ended.");
@@ -142,7 +171,7 @@ export class Terminals {
   }
   drop(id: string, item: Item) { this.tell(id, `Please drop ${item.id} (${item.text}). Stop any work on it, leave the rest as it is, and take it out of the progress file.`); }
 
-  write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) t.pty.write(data); }
+  write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { clearTimeout(t.settled); t.pty.write(data); } }
   resize(id: string, cols: number, rows: number) { const t = this.all.get(id); if (t && t.exit === null) try { t.pty.resize(cols, rows); } catch { /* it is just closing */ } }
   get(id: string) { return this.list().find((t) => t.id === id) ?? null; }
   kill(id: string) { const t = this.all.get(id); if (t && t.exit === null) try { t.pty.kill(); } catch { /* already gone */ } }
