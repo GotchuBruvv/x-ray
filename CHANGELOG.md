@@ -3,6 +3,8 @@
 All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
 
 ## [Unreleased]
+### Changed
+- The Android app is signed with X-RAY's own key instead of a public test key. Remove an older copy once before installing this one; after that, updates install over it.
 
 ## [0.1.0-alpha.9] - 2026-12-21
 ### Added
