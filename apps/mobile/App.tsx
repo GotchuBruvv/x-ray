@@ -798,8 +798,8 @@ function BuildView({ data }: { data: Builds | null }) {
     {!data.builds.length && <Text style={s.bodyMuted}>No build is open.</Text>}
     {data.builds.map((b, index) => (
       <View key={b.id + "-" + index} style={s.card}>
-        <Text accessibilityRole="header" style={s.subtitle}>{b.title} ? {b.project}</Text>
-        <Text style={s.kicker}>{b.running ? "RUNNING" : "STOPPED"}{b.auto ? " ? AUTO" : ""}</Text>
+        <Text accessibilityRole="header" style={s.subtitle}>{b.title} · {b.project}</Text>
+        <Text style={s.kicker}>{b.running ? "RUNNING" : "STOPPED"}{b.auto ? " · ON ITS OWN" : ""}</Text>
         <Text style={[s.statVal, { fontSize: 42, lineHeight: 48 }]} accessibilityLabel={b.share + "% done"}>{b.share}%</Text>
         <View style={{ backgroundColor: faint, height: 6 }}>
           <View style={{ backgroundColor: white, height: 6, width: `${b.share}%` }} />
@@ -815,8 +815,8 @@ function BuildView({ data }: { data: Builds | null }) {
             {!b[kind].length && <Text style={s.bodyMuted}>None yet</Text>}
             {b[kind].map((item, i) => (
               <Text key={i} style={s.bodyMuted}>
-                <Text style={{ color: white }}>{item.state === "todo" ? "To do" : item.state} ? </Text>
-                {item.text}{item.who ? " ? " + item.who : ""}
+                <Text style={{ color: white }}>{({ todo: "To do", doing: "Working on it", done: "Done", blocked: "Stuck" })[item.state]} · </Text>
+                {item.text}{item.who ? " · " + item.who : ""}
               </Text>
             ))}
           </View>
@@ -826,8 +826,8 @@ function BuildView({ data }: { data: Builds | null }) {
     {!!data.limits.length && <View style={s.card}>
       <Text accessibilityRole="header" style={s.kicker}>LIMITS</Text>
       {data.limits.map((l, i) => (
-        <Text key={i} style={s.bodyMuted}>{l.agent} ? {l.name} ? {Math.round(l.used)}% used
-          {l.resetsAt ? " ? Resets " + when(l.resetsAt) : ""}
+        <Text key={i} style={s.bodyMuted}>{({ "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" } as Record<string, string>)[l.agent] ?? l.agent} · {l.name} · {Math.round(l.used)}% used
+          {l.resetsAt ? " · starts again " + when(l.resetsAt) : ""}
         </Text>
       ))}
     </View>}
