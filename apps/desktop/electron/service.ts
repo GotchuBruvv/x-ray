@@ -82,6 +82,7 @@ export class XRayService {
   phoneDir?: string;
   correlator = new FileCorrelator();
   captureId: string | null = null;
+  liveOnly = true;
   state: CaptureState = "stopped";
   private listeners: ((b: XEvent[]) => void)[] = [];
   private gitTimer: ReturnType<typeof setInterval> | null = null;
@@ -254,22 +255,47 @@ export class XRayService {
     if (this.bridge.status.state !== "running") await this.bridge.start();
   }
 
-  async start(): Promise<void> {
+  setRecordMode(record: boolean) {
+    const nextLiveOnly = !record;
+    if (this.starting) throw new Error("Capture is starting. Try again in a moment.");
+    if (this.state === "stopped") {
+      this.liveOnly = nextLiveOnly;
+      return;
+    }
+    if (this.liveOnly === nextLiveOnly) return;
+    // Flush queued events under the OLD mode and captureId before changing persistence state.
+    this.ingest?.flush();
+    if (record && !this.captureId) {
+      const id = this.store.startCapture(`Capture ${new Date().toLocaleString()}`, "live");
+      this.captureId = id;
+      this.liveOnly = false;
+    } else if (!record && this.captureId) {
+      this.store.endCapture();
+      this.captureId = null;
+      this.liveOnly = true;
+    } else {
+      this.liveOnly = nextLiveOnly;
+    }
+  }
+
+  async start(opts?: { liveOnly?: boolean }): Promise<void> {
     if (this.state !== "stopped" || this.starting) return;
     this.starting = true;
     try {
+      if (opts?.liveOnly !== undefined) this.liveOnly = opts.liveOnly;
       const roots = this.settings.roots.filter((r) => existsSync(r)).map((r) => resolve(r));
       this.ingest = new Ingestor({ roots, excludeProviders: DEFAULTS.providers.filter((p) => !this.settings.providers.includes(p)) }, { flushMs: 150, maxQueue: 20_000 });
       this.ingest.onBatch((batch) => {
-        if (!this.captureId) return;
-        try { this.store.append(batch, this.captureId); } catch (err) { console.error("store append failed", err); }
+        if (!this.liveOnly && this.captureId) {
+          try { this.store.append(batch, this.captureId); } catch (err) { console.error("store append failed", err); }
+        }
         if (this.link) {
           this.link.broadcast(batch);
           for (const notice of this.activity.ingest(batch)) this.link.notify(notice);
         }
         for (const l of this.listeners) l(batch);
       });
-      this.captureId = this.store.startCapture(`Capture ${new Date().toLocaleString()}`, "live");
+      this.captureId = this.liveOnly ? null : this.store.startCapture(`Capture ${new Date().toLocaleString()}`, "live");
       this.ingest.start();
       await this.startBridge();
       this.fs = new FsWatchCollector(roots, (e) => this.ingest?.push(e), this.correlator, (p) => roots.find((r) => isWithinRoot(p, r))?.split(/[\\/]/).pop() ?? null);
@@ -300,8 +326,9 @@ export class XRayService {
     this.sampler?.stop();
     if (this.gitTimer) { clearInterval(this.gitTimer); this.gitTimer = null; }
     this.ingest?.push(makeEvent({ kind: "adapter.status", source: "xray", resource: { type: "none", id: "capture", display: "capture" }, operation: { status: "observed", detail: "capture stopped by user" }, evidence: { classification: "os-observed", confidence: "exact", reason: "user action" } }));
+    this.ingest?.flush();
     this.ingest?.stop();
-    this.store.endCapture();
+    if (this.captureId) this.store.endCapture();
     this.activity = new RemoteActivity();
     this.captureId = null;
     this.ingest = null;

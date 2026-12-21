@@ -18,6 +18,7 @@ import { PhonePage } from "./components/PhonePage";
 import { ConnectorsPage } from "./components/ConnectorsPage";
 import { SchedulePage } from "./components/SchedulePage";
 import { Tour } from "./components/Tour";
+import { IdeView } from "./components/IdeView";
 import type { Page } from "./lib/news";
 import { Home } from "./components/Home";
 import { MapFilter, type Certainty } from "./components/MapFilter";
@@ -150,6 +151,31 @@ export default function App() {
   const projB = useMemo(() => project(paneB.state, filters), [paneB.state, paneB.state.eventCount, filters, secondary?.version]);
 
   const capturing = app?.capture.state && app.capture.state !== "stopped";
+  const [recordToDisk, setRecordToDisk] = useState(false);
+  const [buildMode, setBuildMode] = useState<"visual" | "ide">(() => {
+    try { return localStorage.getItem("build.mode") === "ide" ? "ide" : "visual"; } catch { return "visual"; }
+  });
+  useEffect(() => {
+    if (app?.capture.liveOnly !== undefined) setRecordToDisk(!app.capture.liveOnly);
+  }, [app?.capture.liveOnly]);
+  const changeBuildMode = (m: "visual" | "ide") => {
+    setBuildMode(m);
+    try { localStorage.setItem("build.mode", m); } catch { /* ignore */ }
+  };
+  const changeRecordMode = async (record: boolean) => {
+    setRecordToDisk(record);
+    if (!hasBridge || typeof api.setRecordMode !== "function") return;
+    try {
+      const next = await api.setRecordMode(record);
+      setApp(next);
+      if (record) notify("Live events are saved for replay.");
+      else { notify("Switched to live-only mode. Live events are not saved for replay."); setCaptures(await api.captures()); }
+    } catch (e) {
+      setRecordToDisk(app?.capture.liveOnly === undefined ? !record : !app.capture.liveOnly);
+      try { setApp(await api.getState()); } catch { /* ignore */ }
+      notify(String((e as Error).message));
+    }
+  };
   const [buildIn, setBuildIn] = useState<string>(), [buildTermId, setBuildTermId] = useState<string | null | undefined>(undefined), fresh = useRef(false);
   const openBuild = (folder?: string, termId?: string) => {
     if (typeof termId === "string") setBuildTermId(termId);
@@ -171,8 +197,16 @@ export default function App() {
   const showLive = () => { setPrimaryId("live"); setSel(null); paneA.setLive(true); setTab("graph"); };
   const toggleCapture = async () => {
     try {
-      if (capturing) { setApp(await api.stopCapture()); notify("Recording saved. You can open it from Home."); setCaptures(await api.captures()); }
-      else { setApp(await api.startCapture()); showLive(); notify("Recording. Use your AI agents as usual."); }
+      if (capturing) {
+        const hadCapture = !!app?.capture.captureId;
+        setApp(await api.stopCapture());
+        if (hadCapture) { notify("Recording saved. You can open it from Home."); setCaptures(await api.captures()); }
+        else notify("Live view stopped. Live events were not saved for replay.");
+      } else {
+        setApp(await api.startCapture({ liveOnly: !recordToDisk }));
+        showLive();
+        notify(recordToDisk ? "Recording to disk. Use your AI agents as usual." : "Showing live map only. Live events are not saved for replay.");
+      }
     } catch (e) { notify(String((e as Error).message)); }
   };
 
@@ -249,7 +283,7 @@ export default function App() {
     ];
     for (const n of s.nodes.values()) cmds.push({ id: "n-" + n.id, label: n.label, hint: `${n.type}${n.sublabel ? " · " + n.sublabel : ""}`, iconName: nodeIcon(n), icon: "·", run: () => { setTab("graph"); setSel({ kind: "node", id: n.id }); setTimeout(() => zoomTo(n.id), 60); } });
     return cmds;
-  }, [fp.state, fp.state.eventCount, frec.id, captures, split, capturing]);
+  }, [fp.state, fp.state.eventCount, frec.id, captures, split, capturing, recordToDisk]);
 
   const agents = [...fp.state.nodes.values()].filter((n) => n.type === "agent" || n.type === "unattributed").sort((a, b) => (a.type === "unattributed" ? 1 : b.type === "unattributed" ? -1 : a.label.localeCompare(b.label)));
   const projects = useMemo(() => new Set(frec.tl.events.map((e) => e.project_id).filter(Boolean) as string[]), [frec.version, frec.id]);
@@ -262,7 +296,7 @@ export default function App() {
 
   const filterButton = <MapFilter agents={agents} projects={[...projects]} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents} hiddenTypes={hiddenTypes} setHiddenTypes={setHiddenTypes} sure={minConf} setSure={setMinConf} project={search} setProject={setSearch} />;
   const row = frec.kind === "capture" ? captures.find((c) => c.id === frec.id) : undefined;
-  const place = frec.isDemo ? "Demo" : frec.kind === "live" ? (capturing ? "Live" : "Not recording") : row ? new Date(row.started_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : frec.label;
+  const place = frec.isDemo ? "Demo" : frec.kind === "live" ? (capturing ? (recordToDisk ? "Recording" : "Live only") : "Idle") : row ? new Date(row.started_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : frec.label;
   const closeRecording = () => { setPrimaryId("live"); setSel(null); paneA.setLive(true); setTab(capturing ? "graph" : "home"); };
   const SHORT: Record<string, string> = {
     Home: "Hm", Build: "Bd", Map: "Mp", Steps: "St", Files: "Fi", "Web & programs": "Wb",
@@ -289,7 +323,8 @@ export default function App() {
         <button className="search-trigger" onClick={() => setPalette(true)}>Search <span className="spacer" /> <kbd>{MAC ? "⌘ K" : "Ctrl K"}</kbd></button>
         {hasBridge && (
           <button className={"btn " + (capturing ? "record" : "primary")} onClick={toggleCapture} disabled={!app?.settings.firstRunDone}>
-            {capturing && <span className="dot live" />}{capturing ? "Stop recording" : "Start recording"}
+            {capturing && <span className="dot live" />}
+            {capturing ? (recordToDisk ? "Stop recording" : "Stop live") : (recordToDisk ? "Start recording" : "Show live")}
           </button>
         )}
       </header>
@@ -322,7 +357,31 @@ export default function App() {
 
         <section className="center">
           {tab === "graph" ? (
-            <div className={"panes " + (split ? "split" : "")}>
+            <div className="workspace-col">
+              <div className="workspace-bar" role="group" aria-label="Workspace mode and capture">
+                <div className="seg" role="group" aria-label="View mode">
+                  <button type="button" aria-pressed={buildMode === "visual"} onClick={() => changeBuildMode("visual")}>Visual map</button>
+                  <button type="button" aria-pressed={buildMode === "ide"} onClick={() => changeBuildMode("ide")}>IDE mode</button>
+                </div>
+                {hasBridge && (
+                  <div className="seg" role="group" aria-label="Live or record">
+                    <button type="button" aria-pressed={!recordToDisk} onClick={() => void changeRecordMode(false)}>Live only</button>
+                    <button type="button" aria-pressed={recordToDisk} onClick={() => void changeRecordMode(true)}>Record</button>
+                  </div>
+                )}
+                <span className="spacer" />
+                <span className="muted workspace-note">{recordToDisk ? "Live events are saved for replay." : "Live events are not saved for replay."}</span>
+              </div>
+              {buildMode === "ide" ? (
+                <IdeView
+                  roots={app?.settings.roots ?? []}
+                  folder={buildIn ?? app?.settings.roots[0] ?? ""}
+                  onFolder={setBuildIn}
+                  onVisual={() => changeBuildMode("visual")}
+                  say={notify}
+                />
+              ) : (
+                <div className={"panes " + (split ? "split" : "")}>
               <GraphPane focusOn={focusOn} pane={paneA} timelineHeight={layout.timelineHeight} onResizeTimeline={(timelineHeight) => updateLayout({ timelineHeight })} tools={<>{filterButton}<button className="btn small" aria-pressed={split} onClick={() => setSplit(!split)} title="Ctrl+\">Side by side</button></>} rec={primary} proj={projA} label={primary.kind === "live" ? (paneA.live ? "LIVE" : "LIVE · paused") : primary.isDemo ? "DEMO" : "REPLAY"} focused={focus === "a"} onFocus={() => setFocus("a")}
                 sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents}
                 capturing={!!capturing} firstRun={!app?.settings.firstRunDone} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
@@ -350,10 +409,12 @@ export default function App() {
                   </div>
                 </div></div></div></div>
               ))}
+                </div>
+              )}
             </div>
           ) : (
             <div style={{ minHeight: 0, display: "grid" }}>
-              {tab === "home" && <Home app={app} captures={captures} recording={!!capturing} terms={terms} widgets={layout.homeWidgets} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onRecord={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={setTab} onBuild={openBuild} />}
+              {tab === "home" && <Home app={app} captures={captures} recording={!!capturing && !!app?.capture.captureId} terms={terms} widgets={layout.homeWidgets} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onRecord={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={setTab} onBuild={openBuild} />}
               {tab === "usage" && <UsagePage say={notify} />}
               {tab === "pc" && <WholePc say={notify} />}
               {tab === "steps" && <Steps key={frec.id} events={eventsUpTo} state={fp.state} version={frec.version} live={fp.live} sel={sel} setSel={setSel} />}

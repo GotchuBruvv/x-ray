@@ -11,7 +11,7 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Platform: Windows and macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-F2F2EE?style=flat-square&labelColor=050505">
-  <img alt="Tests: 287 passing" src="https://img.shields.io/badge/tests-287%20passing-F2F2EE?style=flat-square&labelColor=050505">
+  <img alt="Tests: 304 passing" src="https://img.shields.io/badge/tests-304%20passing-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-F2F2EE?style=flat-square&labelColor=050505">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-F2F2EE?style=flat-square&labelColor=050505">
 </p>
@@ -50,13 +50,20 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 1. **Open a project.** X-RAY finds what Claude Code, Codex, Antigravity or Gemini CLI already did there, even halfway through, and you pick the sessions to carry on from. Their task lists become the progress bar.
 2. **Agree on the plan.** One AI leads. It writes goals and tasks, changes nothing, and waits. Start it, add something, or ask for another plan.
 3. **Let them work side by side.** The lead gives each task to the AI that suits it, and a different one checks it. Everything runs in a real terminal beside the map, on your own accounts. Add goals and tasks at any time.
-4. **It passes the work on.** X-RAY checks every limit once a minute. When the lead has used 95%, the helper with the most left takes over with the goals, tasks, notes and the end of the terminal. When nobody has any left, the build waits for the first limit to start again.
+4. **It passes the work on.** X-RAY checks every limit every 5 seconds. When the lead has used 95%, the helper with the most left takes over with the goals, tasks, notes and the end of the terminal. You can also switch mid-build to any installed agent or model, edit goals and tasks inline, auto-sort by status, and shift items between goals and tasks. When nobody has any left, the build waits for the first limit to start again.
 
-**Or let it work on its own.** One switch, before or during a build: the lead decides everything itself, writes down why, and is started again when it stops early, until every goal is done. The safety checks of each AI app stay on.
+**Or let it work on its own.** Switch on **Work on its own** or **Yes mode** (which auto-answers ordinary interactive prompts like folder trust and plan confirmation while still stopping for passwords, sign-ins, codes, CAPTCHAs, `sudo`, or delete prompts). An explicit opt-in **Full permissions** switch is available per build behind a confirmation dialog.
 
-**With the right accounts.** Connectors shows your GitHub, Vercel, Cloudflare, Supabase and Hostinger accounts. X-RAY reads from the project which one it belongs to, and gives a build that account if you allow it to push and deploy. Nothing on the computer is switched. Claude Code and Codex can also use a separate Chrome through [Hutch](https://github.com/AbuCTF/Hutch).
+**Visual map or IDE mode, live only or recorded.** A toggle in the workspace bar switches between **Visual map** and **IDE mode** (a VS Code-style project explorer, read-only file preview, and one-click **Open in VS Code**). Choose **Live only** so live events aren't saved for replay, or **Record** to save events for replay. Panels and timelines are draggable and resizable, the sidebar collapses, and Home widgets are configurable.
 
-X-RAY never goes around a limit, never answers a permission question for you, and has to stay open while they work.
+**Connectors hub, Marketplace, Schedule, and Hutch.**
+- **Hutch by default:** Claude Code and Codex builds use [Hutch](https://github.com/AbuCTF/Hutch) as their default browser engine unless your goal names another tool such as Playwright. It installs automatically into X-RAY's own folder.
+- **Connectors tabs:** Manage **Accounts** (GitHub, Vercel, Cloudflare, Supabase, Hostinger), custom **MCP servers** (HTTPS/loopback HTTP or direct stdio with encrypted env-var secrets), **AI providers** (OpenBot's provider list, presets, and opt-in build keys), **Browser profiles** (links Chrome, Edge, Brave, or Safari profiles with X-RAY's own random token and isolated Hutch session without reading cookies or passwords), and **Marketplace** (OpenBot's popular apps/categories plus the public MCP registry).
+- **Schedule:** Run builds automatically once, hourly, daily, on weekdays, on chosen days of the week, or monthly while X-RAY is open. Missed runs while closed are marked missed and never run late.
+
+**What's new on `feat/hub` (upcoming `v0.1.0-alpha.10`):** The features above are implemented and verified on branch `feat/hub` (304 passing tests). The download links above still point to the latest published installer (`v0.1.0-alpha.9`).
+
+X-RAY never goes around a limit, never reads cookies or saved passwords from your browser profiles, and has to stay open while agents work.
 
 ## Why
 

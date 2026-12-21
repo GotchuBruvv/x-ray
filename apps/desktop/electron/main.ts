@@ -193,7 +193,7 @@ function snapshotState() {
   const login = app.getLoginItemSettings();
   return {
     settings: service.settings,
-    capture: { state: service.state, captureId: service.captureId },
+    capture: { state: service.state, captureId: service.captureId, liveOnly: service.liveOnly },
     collectors: service.collectors(),
     stats: service.stats(),
     sys: service.sys,
@@ -421,9 +421,96 @@ function registerIpc() {
     refreshTray();
     return snapshotState();
   });
-  handle("xray:startCapture", async () => {
+  handle("xray:startCapture", async (opts: unknown) => {
     if (!service.settings.firstRunDone) throw new Error("complete setup first");
-    await service.start(); refreshTray(); return snapshotState();
+    const liveOnly = (opts as { liveOnly?: unknown } | null)?.liveOnly;
+    await service.start(typeof liveOnly === "boolean" ? { liveOnly } : undefined);
+    refreshTray();
+    return snapshotState();
+  });
+  handle("xray:setRecordMode", (record: unknown) => {
+    if (!isBool(record)) throw new Error("Invalid recording mode");
+    service.setRecordMode(record);
+    refreshTray();
+    return snapshotState();
+  });
+  const SKIP_NAMES = new Set([".git", "node_modules", ".xray", "dist", "dist-electron", ".DS_Store"]);
+  const SECRET_FILE = /(^\.env($|\.)|^\.npmrc$|^\.netrc$|\.(pem|key|p12|pfx|sqlite\d*|db)$|^id_(rsa|ed25519|ecdsa)|credentials)/i;
+  const safeProjectTarget = (folder: unknown, rawRel: unknown, allowEmpty: boolean) => {
+    const root = authorizedRoot(folder);
+    const realRoot = realpathSync.native(root);
+    if (rawRel === undefined && allowEmpty) return { root: realRoot, rel: "", target: realRoot };
+    if (typeof rawRel !== "string" || rawRel.length > 500 || rawRel.includes("\0") || isAbsolute(rawRel)) throw new Error("Invalid path");
+    if (rawRel === "") {
+      if (allowEmpty) return { root: realRoot, rel: "", target: realRoot };
+      throw new Error("Invalid path");
+    }
+    const parts = rawRel.replace(/\\/g, "/").split("/");
+    for (const part of parts) {
+      if (!part || part === "." || part === ".." || /[:\r\n]/.test(part) || /[. ]$/.test(part) || SKIP_NAMES.has(part)) {
+        throw new Error("Path is not allowed in IDE view.");
+      }
+    }
+    if (SECRET_FILE.test(parts[parts.length - 1])) throw new Error("Sensitive files are hidden in IDE view.");
+    let cur = realRoot;
+    for (const part of parts) {
+      cur = join(cur, part);
+      const st = lstatSync(cur);
+      if (st.isSymbolicLink()) throw new Error("Symbolic links are not followed in IDE view.");
+    }
+    const realTarget = realpathSync.native(cur);
+    if (normPath(realTarget) !== normPath(realRoot) && !isSubPath(realTarget, realRoot)) throw new Error("Path escapes watched root.");
+    return { root: realRoot, rel: parts.join("/"), target: realTarget };
+  };
+  handle("xray:projectTree", (o: unknown) => {
+    const { folder, sub = "" } = (o ?? {}) as { folder?: unknown; sub?: unknown };
+    const { rel, target } = safeProjectTarget(folder, sub, true);
+    if (!isRealDirectory(target)) throw new Error("Folder is not a directory.");
+    const entries: { name: string; rel: string; dir: boolean }[] = [];
+    for (const dirent of readdirSync(target, { withFileTypes: true })) {
+      if (entries.length >= 200) break;
+      if (SKIP_NAMES.has(dirent.name) || dirent.isSymbolicLink() || /[. ]$/.test(dirent.name)) continue;
+      if (!dirent.isDirectory() && SECRET_FILE.test(dirent.name)) continue;
+      const childRel = rel ? `${rel}/${dirent.name}` : dirent.name;
+      entries.push({ name: dirent.name, rel: childRel, dir: dirent.isDirectory() });
+    }
+    return entries.sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
+  });
+  handle("xray:projectFile", async (o: unknown) => {
+    const { folder, rel } = (o ?? {}) as { folder?: unknown; rel?: unknown };
+    const { rel: safeRel, target } = safeProjectTarget(folder, rel, false);
+    const MAX_PREVIEW = 100_000;
+    const fh = await open(target, "r");
+    try {
+      const st = await fh.stat();
+      if (!st.isFile()) throw new Error("Only regular files can be opened.");
+      const toRead = Math.min(st.size, MAX_PREVIEW + 1);
+      const buf = Buffer.alloc(toRead);
+      const { bytesRead } = await fh.read(buf, 0, toRead, 0);
+      const truncated = bytesRead > MAX_PREVIEW || st.size > MAX_PREVIEW;
+      return { rel: safeRel, content: buf.subarray(0, Math.min(bytesRead, MAX_PREVIEW)).toString("utf8"), truncated, size: st.size };
+    } finally {
+      await fh.close();
+    }
+  });
+  handle("xray:openInVsCode", async (folder: unknown) => {
+    const root = realpathSync.native(authorizedRoot(folder));
+    const winCandidates = process.platform === "win32"
+      ? [
+          join(process.env.LOCALAPPDATA ?? "", "Programs", "Microsoft VS Code", "Code.exe"),
+          join(process.env.ProgramFiles ?? "", "Microsoft VS Code", "Code.exe"),
+        ].filter((p) => p && existsSync(p))
+      : [];
+    const direct = winCandidates[0];
+    const code = direct ? { file: direct, before: [] as string[] } : findProgram("code");
+    if (!code) throw new Error("VS Code was not found on this computer.");
+    const { spawn } = await import("node:child_process");
+    await new Promise<void>((res, rej) => {
+      const child = spawn(code.file, [...code.before, root], { shell: false, detached: true, stdio: "ignore", windowsHide: true });
+      child.once("error", () => rej(new Error("Could not launch VS Code.")));
+      child.once("spawn", () => { child.unref(); res(); });
+    });
+    return true;
   });
   handle("xray:stopCapture", () => { service.stop(); refreshTray(); return snapshotState(); });
   handle("xray:captures", () => service.store.captures());
