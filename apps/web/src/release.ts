@@ -1,7 +1,7 @@
 /** Change these four together for each release. */
 export const VERSION = '0.1.0-alpha.7';
 export const SIZE = '121 MB';
-export const SHA256 = '96eb3d847196272e8372bbdba2ad3ab20c2e5c4c613f0ba348dff7af411672dc';
+export const SHA256 = 'a8b377779eb91fa70cd0786af8f47bfb4cd4734c75b8f99610fa3669dd0bee03';
 export const REPO = 'https://github.com/GotchuBruvv/x-ray';
 export const RELEASE_PAGE = `${REPO}/releases/tag/v${VERSION}`;
 export const DOWNLOAD_URL = `${REPO}/releases/download/v${VERSION}/X-RAY-${VERSION}-win-x64.exe`;

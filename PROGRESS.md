@@ -47,3 +47,7 @@
 - Codex: OK throughout, no limit hit.
 - Antigravity: mostly OK. Headless runs sometimes auto-deny `read_file` regardless of grants (cause unknown; only `read_file`/`write_file` are valid grant actions, and commands auto-run under the turbo preset). When blocked, the work is reassigned.
 - Claude: orchestrator.
+| 19:30 | Mac port, live limits, automatic hand-over and removal of programs and services finished. Codex reviewed them (15 findings, all handled). A test with a dummy service on CI found a crash on quoted service paths; fixed. |
+| 19:45 | Owner asked for: carrying on from earlier sessions of any AI app, plan approval, working on until every limit is used up, a tour, and the version in the title bar. Built. A real run with Codex planned, changed the plan, waited, then built and tested a small module. The hand-over chain (Codex, Antigravity, wait, Codex) was tried in the app with made-up limit numbers. |
+| 19:55 | Second Codex review: 12 findings, all fixed, among them that X-RAY no longer presses Enter for a plan answer. GitHub had no free Apple silicon machine at first; the Intel one passed all tests. |
+| 20:00 | The first alpha.7 installer was 800 MB because a packaging rule included the whole folder. Caught before release and fixed (127 MB). |
