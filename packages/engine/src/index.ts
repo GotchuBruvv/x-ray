@@ -8,3 +8,4 @@ export * from "./collectors.ts";
 export * from "./integrations.ts";
 export * from "./export.ts";
 export * from "./fixture.ts";
+export * from "./usage.ts";
