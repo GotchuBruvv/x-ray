@@ -18,8 +18,14 @@ Open the project in a compatible Expo SDK 58 client. The Expo development QR lau
 
 ## Privacy and limits
 
-The phone shares the pure protocol module with Node. Expo Crypto supplies secure randomness. SecureStore holds the phone secret (the public key is derived), desktop public key and endpoint after approval. Events stay in memory, capped at 5,000. The desktop controls redaction and sharing. No cloud relay, background push, remote control or sample data is included.
+The phone shares the pure protocol module with Node. Expo Crypto supplies secure randomness. SecureStore holds the phone secret (the public key is derived), desktop public key and endpoint after approval. Events stay in memory, capped at 5,000. The desktop controls redaction and sharing. The web version saves pairing in browser storage. Only pair a trusted device. Away from home uses the optional relay. Build control requires separate permission on the computer.
 
 The app allows private, link-local and loopback IPv4 literals. Use a LAN address on physical phones. A changed endpoint requires unpairing and a fresh offer. Android permits cleartext transport for ws:// at the app level. Application data is encrypted by TweetNaCl. Protect QR links and the clipboard. See the [threat model](../../docs/REMOTE.md).
 
 Web is a session-only preview without persistent credentials. Browser camera, Web Crypto and mixed-content restrictions can affect pairing. Use localhost for development. Device permissions, Wi-Fi isolation or firewalls may block access.
+
+## Desktop view
+
+From the workspace root, run `node apps/mobile/build-web.mjs` before starting the desktop app to update the local phone site. Pair once in Phone and keep X-RAY open to reconnect automatically.
+
+Open Desktop on the paired phone. Select Share screen beside that device on the computer and approve only after hiding private information. This shows the entire primary display, including notifications. It is view-only. Stop in the desktop dialog or leave the phone tab. A share lasts up to five minutes and does not resume automatically. For keyboard and mouse access, the Chrome Remote Desktop button opens a separate service requiring its own setup.

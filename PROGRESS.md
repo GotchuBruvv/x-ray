@@ -60,3 +60,5 @@
 ### Desktop onboarding and dashboard, 2026-12-21
 
 Added model-ordered Hutch handoffs and connector rechecks, grouped navigation and responsive settings. Claude Code was at 98% so Antigravity handled dashboard work and reviewed setup. Build, type checks and secret scan passed. Standalone tests passed 308 with 3 skipped. HookBridge exceeded its timing threshold once during a concurrent build. Hutch walkthrough used simulated accounts. Live sign-in and settings persistence remain unverified.
+
+U2 and U3 added connector icons, one-step phone pairing, trusted reconnect, startup connector checks and locally approved desktop viewing. Full input uses an external provider. Tests passed 309 with 3 skipped. Device approval and live capture remain untested.

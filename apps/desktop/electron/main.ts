@@ -605,6 +605,8 @@ function registerIpc() {
   /** Gives the lead and its workers X-RAY's own recorder for this run only. No file in the project or in the user's settings is changed. */
   const safe: Safe = { on: () => safeStorage.isEncryptionAvailable(), lock: (t) => safeStorage.encryptString(t).toString("base64"), open: (t) => safeStorage.decryptString(Buffer.from(t, "base64")) };
   const connectors = new Connectors(service.dataDir, safe);
+  // Refresh existing authorizations without opening sign-in prompts or delaying startup.
+  if (service.settings.firstRunDone) void connectors.check().catch(() => {});
   const roots = () => service.settings.roots;
   handle("xray:connectors", async (again: unknown) => { const v = connectors.view(roots()); if (again === true || !v.at) await connectors.check(); return { ...connectors.view(roots()), browser: !!hub.command() }; });
   const SERVICES = ["github", "vercel", "cloudflare", "supabase", "hostinger"];

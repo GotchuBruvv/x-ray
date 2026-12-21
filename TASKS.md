@@ -60,3 +60,5 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 ### Guided desktop setup and dashboard
 
 Connector checks and guided setup depend on T48. Dashboard and integration checks complete on build/guided-setup. Live authorization remains user-operated.
+
+U2 and U3 implemented on build/guided-setup. A real paired device is needed for the final end-to-end screen test.

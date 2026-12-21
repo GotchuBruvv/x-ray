@@ -677,7 +677,7 @@ export default function App() {
                 <>
                   <Text style={s.kicker}>CONNECT YOUR COMPUTER</Text>
                   <Text style={s.bodyMuted}>
-                    Open Phone in X-RAY on your computer and choose Pair a phone. Scan the QR code or paste the link here. Compare the six digits before approving. This phone reconnects automatically.
+                    Open Phone in X-RAY on your computer and choose Enable and pair a phone, or Pair a phone if already enabled. Scan the QR code or paste the link here. Compare the six digits before approving. This phone reconnects automatically.
                   </Text>
                   {scan && permission?.granted ? (
                     <View style={{ gap: 10 }}>
@@ -763,7 +763,7 @@ export default function App() {
                     </Text>
                     {!native && (
                       <Text style={[s.mono, { color: muted }]}>
-                        Web preview · keys last only for this browser session.
+                        Use a trusted browser. This device saves your pairing for automatic reconnect.
                       </Text>
                     )}
                   </View>
@@ -833,7 +833,7 @@ export default function App() {
                     </Text>
                     {!native && (
                       <Text style={[s.mono, { color: muted }]}>
-                        Web preview · credentials are not persisted after reload.
+                        This browser remembers your pairing. Unpair before sharing this device.
                       </Text>
                     )}
                   </View>
