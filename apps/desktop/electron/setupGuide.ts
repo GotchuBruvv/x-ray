@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { SERVICES, findTokens, type Service, type SetupLine, type SetupState } from "@xray/engine";
 import { findProgram, listModels } from "./terminals.ts";
 import { openHutch, type Browser } from "./hutchClient.ts";
-import { RECIPES, PROBE, MAIL_LIST, MAIL_URL, whoseTurn, tokensIn, outline, control, checkedStep, stepPrompt, newestCode, type Probe, type Recipe } from "./setupSteps.ts";
+import { RECIPES, PROBE, MAIL_LIST, MAIL_URL, onSite, whoseTurn, tokensIn, outline, control, checkedStep, stepPrompt, newestCode, type Probe, type Recipe } from "./setupSteps.ts";
 
 export interface SetupRequest { agent: "claude-code" | "codex"; model: string; services: Service[]; session: string; find: boolean; mail: boolean }
 /** The part of the connectors that setup needs. */
@@ -13,7 +13,7 @@ export interface Vault {
   /** whether this computer can keep a token encrypted */
   safeToStore(): boolean;
   who(service: Service): string | null;
-  adopt(service: Service, name: string, token: string, made?: boolean): Promise<{ ok: boolean; who: string; known: boolean }>;
+  adopt(service: Service, name: string, token: string, made?: boolean): Promise<{ ok: boolean; who: string; known: boolean; checked: boolean }>;
 }
 type Ask = (prompt: string, signal: AbortSignal) => Promise<string>;
 const PERSON_WAIT = 15 * 60_000, MAX_STEPS = 30;
@@ -47,7 +47,7 @@ export function askModel(agent: "claude-code" | "codex", model: string, dir: str
   });
 }
 
-export interface Tools { browser: Browser; session: string; ask: Ask; mail: boolean; signal: AbortSignal; say: (state: SetupLine["state"], note: string) => void; adopt: (token: string) => Promise<{ ok: boolean; who: string }>; pause?: (ms: number) => Promise<void>; mailUrl?: (domains: string[]) => string }
+export interface Tools { browser: Browser; session: string; ask: Ask; mail: boolean; signal: AbortSignal; say: (state: SetupLine["state"], note: string) => void; adopt: (token: string) => Promise<{ ok: boolean; who: string; checked: boolean }>; pause?: (ms: number) => Promise<void>; mailUrl?: (domains: string[]) => string }
 
 /** Makes one token at one service. Returns the account, or throws with a sentence for the person. */
 export async function makeToken(service: Service, recipe: Recipe, t: Tools): Promise<string> {
@@ -103,7 +103,7 @@ export async function makeToken(service: Service, recipe: Recipe, t: Tools): Pro
     signal.throwIfAborted();
     const page = await look();
     if (!page.text.trim() && !page.password && !page.code && !page.captcha && empty++ < 20) { step--; await pause(1000); continue; } // still loading
-    const tokens = tokensIn(page, service, pressed).filter(x => !old.has(x));
+    const tokens = onSite(page.url, recipe) ? tokensIn(page, service, pressed).filter(x => !old.has(x)) : []; // never what another site shows
     if (pressed) for (const token of tokens.slice(0, 6)) {
       say("checking", `Checking the new token with ${recipe.name}.`);
       // A token can need a moment before the service knows it everywhere.
@@ -111,6 +111,7 @@ export async function makeToken(service: Service, recipe: Recipe, t: Tools): Pro
         if (i) await pause(2500);
         const a = await t.adopt(token).catch(() => null);
         signal.throwIfAborted();
+        if (a?.ok && !a.checked) throw new Error(`The new token is stored, but ${recipe.name} could not be reached to check it. Press Check again later.`);
         if (a?.ok) return a.who || recipe.name;
       }
       old.add(token);
