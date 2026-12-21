@@ -9,6 +9,8 @@ import { agentColor } from "../lib/colors";
 import type { Recording } from "../lib/usePane";
 import type { Selection } from "./Inspector";
 import { BrowserCard } from "./BrowserCard";
+import { PanelChooser, PANELS } from "./PanelChooser";
+import { FIXED_PAGES, PAGES } from "../lib/layout";
 import { api, type AppState } from "../lib/api";
 
 const bytes = (n: number) => (n > 1e9 ? (n / 1e9).toFixed(2) + " GB" : n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : n > 1e3 ? (n / 1e3).toFixed(1) + " KB" : Math.round(n) + " B");
@@ -330,7 +332,7 @@ export function IntegrationsView({ app, refresh }: { app: AppState | null; refre
   const stateCls = (s: string) => s === "connected" || s === "running" ? "ok" : s === "limited" || s === "detected" ? "limited" : s === "error" ? "err" : s === "permission_required" ? "limited" : "";
   return (
     <div className="view">
-      <h2>Connections</h2>
+      <h2>AI apps</h2>
       <p className="lede">Where X-RAY gets its information, and what each source can and can’t see.</p>
       {msg && <FeedbackBar tone={msg.tone} text={msg.text} onDismiss={() => setMsg(null)} />}
       {loadErr && <FeedbackBar tone="err" text={`Could not load AI app integrations: ${loadErr}`} />}
@@ -465,16 +467,6 @@ export function HardwareView({ app, events, state }: { app: AppState | null; eve
 // ===================================================================== Settings
 
 import type { HomeWidgets, LayoutPrefs } from "../lib/layout";
-
-const HOME_WIDGET_LIST: [keyof HomeWidgets, string][] = [
-  ["actions", "Quick actions"],
-  ["activeBuilds", "Active builds"],
-  ["limits", "Live limits"],
-  ["earlier", "Carry on"],
-  ["schedules", "Upcoming schedules"],
-  ["recordings", "Past recordings"],
-  ["watching", "Watching summary"],
-];
 
 type SettingsArea = "roots" | "retention" | "updates" | "startup" | "appearance" | "layout" | "export";
 type SettingsFeedback = { area: SettingsArea; tone: FeedbackTone; text: string };
@@ -723,27 +715,27 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                     <label className="settings-row-label" htmlFor="settings-default-tab">Start page</label>
                     <div className="settings-row-ctrl">
                       <select id="settings-default-tab" className="btn small" aria-label="Default landing page" value={layout.defaultTab} onChange={(e) => updateLayoutPref({ defaultTab: e.target.value }, "Start page saved.")}>
-                        <option value="home">Home</option>
-                        <option value="graph">Map</option>
-                        <option value="steps">Steps</option>
-                        <option value="usage">Usage</option>
-                        <option value="connectors">Connectors</option>
-                        <option value="schedule">Schedule</option>
+                        {PAGES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                       </select>
                     </div>
                   </div>
                 </div>
                 <div className="settings-subblock">
                   <div className="settings-row-label" style={{ marginBottom: 6 }}>Home panels</div>
-                  <div className="home-widget-toggles">
-                    {HOME_WIDGET_LIST.map(([k, label]) => (
-                      <label key={k} className="filter-row">
-                        <input type="checkbox" className="sr-only" checked={layout.homeWidgets[k]} onChange={() => updateLayoutPref({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } }, `${label} ${layout.homeWidgets[k] ? "hidden" : "shown"} on Home.`)} />
-                        <span className={"check " + (layout.homeWidgets[k] ? "on" : "")} aria-hidden="true" />
-                        <span>{label}</span>
-                      </label>
-                    ))}
+                  <PanelChooser widgets={layout.homeWidgets} order={layout.homeOrder}
+                    onToggle={(k) => updateLayoutPref({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } }, `${PANELS[k]} ${layout.homeWidgets[k] ? "hidden" : "shown"}.`)}
+                    onOrder={(homeOrder) => updateLayoutPref({ homeOrder }, "Order saved.")} />
+                </div>
+                <div className="settings-subblock">
+                  <div className="settings-row-label" style={{ marginBottom: 6 }}>Pages in the menu</div>
+                  <div className="page-chooser">
+                    {PAGES.filter(([id]) => !FIXED_PAGES.includes(id)).map(([id, name]) => { const on = !layout.hiddenPages.includes(id); return (
+                      <label key={id} className="filter-row">
+                        <input type="checkbox" className="sr-only" checked={on} onChange={() => updateLayoutPref({ hiddenPages: on ? [...layout.hiddenPages, id] : layout.hiddenPages.filter((x) => x !== id) }, `${name} ${on ? "left out of the menu" : "is in the menu"}.`)} />
+                        <span className={"check " + (on ? "on" : "")} aria-hidden="true" /><span>{name}</span>
+                      </label>); })}
                   </div>
+                  <p className="muted" style={{ margin: "8px 0 0", fontSize: 12 }}>Search (Ctrl K) still finds every page.</p>
                 </div>
                 <div className="settings-card-foot">
                   {onResetLayout && (

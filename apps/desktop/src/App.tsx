@@ -25,6 +25,7 @@ import { MapFilter, type Certainty } from "./components/MapFilter";
 import { NodeMenu } from "./components/NodeMenu";
 import { Logo, Setup, CommandPalette, type Command } from "./components/Chrome";
 import { Recording, usePane, type PaneView } from "./lib/usePane";
+import { LinkIcon } from "./components/LinkIcon";
 import { api, hasBridge, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
 type Tab = "home" | "schedule" | "graph" | "steps" | "usage" | "pc" | "files" | "network" | "connectors" | "phone" | "integrations" | "hardware" | "settings";
@@ -57,6 +58,7 @@ export default function App() {
   const handleResetLayout = useCallback(() => { setLayout(resetLayout()); }, []);
   const [app, setApp] = useState<AppState | null>(null);
   const [tab, setTab] = useState<Tab>(() => (TABS.some(([t]) => t === layout.defaultTab) ? layout.defaultTab as Tab : "home"));
+  const [connTab, setConnTab] = useState<"accounts" | "guide">("accounts");
   const [sel, setSel] = useState<Selection>(null);
   const [split, setSplit] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -330,15 +332,12 @@ export default function App() {
   const row = frec.kind === "capture" ? captures.find((c) => c.id === frec.id) : undefined;
   const place = frec.isDemo ? "Demo" : frec.kind === "live" ? (capturing ? (recordToDisk ? "Recording" : "Live only") : "Idle") : row ? new Date(row.started_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : frec.label;
   const closeRecording = () => { setPrimaryId("live"); setSel(null); paneA.setLive(true); setTab(capturing ? "graph" : "home"); };
-  const SHORT: Record<string, string> = {
-    Home: "Hm", Build: "Bd", Map: "Mp", Steps: "St", Files: "Fi", "Web & programs": "Wb",
-    Usage: "Us", "Whole PC": "PC", Phone: "Ph", Connectors: "Cn", Schedule: "Sc",
-    "AI apps": "AI", "AI computer use": "CU", Settings: "Sg",
-  };
   const isStacked = winW <= 960;
   const isMobileNav = winW <= 760;
   const autoCollapsed = !isMobileNav && winW <= 1120;
   const railCollapsed = !isMobileNav && (layout.sidebarCollapsed || autoCollapsed);
+  /** The menu leaves out what the person hid, but never the page that is open. */
+  const shown = (pages: [Tab, string][]) => pages.filter(([t]) => t === tab || !layout.hiddenPages.includes(t));
   const link = ([t, l]: [Tab, string]) => {
     const idx = TABS.findIndex(([x]) => x === t);
     const shortcut = idx >= 0 && idx < 9 ? String(idx + 1) : undefined;
@@ -347,18 +346,18 @@ export default function App() {
         key={t}
         type="button"
         className="nav-item"
-        title={railCollapsed ? `${l}${shortcut ? ` (${shortcut})` : ""}` : shortcut ? `${l} (${shortcut})` : l}
+        title={shortcut ? `${l} (${shortcut})` : l}
         aria-label={railCollapsed ? l : undefined}
         aria-current={tab === t && !(t === "graph" && side === "build") ? "page" : undefined}
         onClick={() => { setTab(t); if (t === "graph") setSide("details"); }}
       >
-        <span className="nav-label">{railCollapsed ? (SHORT[l] ?? l.slice(0, 2)) : l}</span>
+        <LinkIcon name={t} />{!railCollapsed && <span className="nav-label">{l}</span>}
         {!railCollapsed && shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
       </button>
     );
   };
   const liveBuild = terms.some((t) => t.exit === null);
-  const sideW = railCollapsed ? 68 : 200;
+  const sideW = railCollapsed ? 60 : 208;
   const maxRight = Math.max(260, winW - sideW - 320);
   const rightW = !PANEL.has(tab) ? 0 : Math.min(maxRight, side === "build" ? layout.buildWidth : layout.inspectorWidth);
   const mainStyle = isMobileNav
@@ -405,7 +404,7 @@ export default function App() {
                 title={autoCollapsed ? "Sidebar auto-compacts on narrower windows" : layout.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
                 onClick={() => updateLayout({ sidebarCollapsed: !layout.sidebarCollapsed })}
               >
-                {railCollapsed ? ">>" : "<< Hide"}
+                <LinkIcon name={railCollapsed ? "expand" : "collapse"} />
               </button>
             </div>
           )}
@@ -416,34 +415,34 @@ export default function App() {
               <button
                 type="button"
                 className="nav-item"
-                title={railCollapsed ? "Build" : "Build"}
+                title="Build"
                 aria-label={railCollapsed ? "Build" : undefined}
                 aria-current={tab === "graph" && side === "build" ? "page" : undefined}
                 onClick={() => openBuild()}
               >
-                <span className="nav-label">{railCollapsed ? "Bd" : "Build"}</span>
+                <LinkIcon name="build" />{!railCollapsed && <span className="nav-label">Build</span>}
                 {liveBuild && <span className="dot live" aria-label="Build running" />}
               </button>
             )}
           </div>
 
-          <div className="nav-group" role="group" aria-labelledby="nav-h-recording">
+          {shown(HERE).length > 0 && <div className="nav-group" role="group" aria-labelledby="nav-h-recording">
             {!railCollapsed && <h4 id="nav-h-recording">{frec.kind === "live" ? "Live" : frec.isDemo ? "Demo" : "This recording"}</h4>}
             {railCollapsed && <div className="nav-group-sep" aria-hidden="true" />}
-            {HERE.map(link)}
-          </div>
+            {shown(HERE).map(link)}
+          </div>}
 
-          <div className="nav-group" role="group" aria-labelledby="nav-h-monitor">
+          {shown(MONITOR).length > 0 && <div className="nav-group" role="group" aria-labelledby="nav-h-monitor">
             {!railCollapsed && <h4 id="nav-h-monitor">Monitor</h4>}
             {railCollapsed && <div className="nav-group-sep" aria-hidden="true" />}
-            {MONITOR.map(link)}
-          </div>
+            {shown(MONITOR).map(link)}
+          </div>}
 
-          <div className="nav-group" role="group" aria-labelledby="nav-h-connect">
+          {shown(CONNECT).length > 0 && <div className="nav-group" role="group" aria-labelledby="nav-h-connect">
             {!railCollapsed && <h4 id="nav-h-connect">Connect</h4>}
             {railCollapsed && <div className="nav-group-sep" aria-hidden="true" />}
-            {CONNECT.map(link)}
-          </div>
+            {shown(CONNECT).map(link)}
+          </div>}
 
           <div className="nav-group nav-group-system" role="group" aria-labelledby="nav-h-system">
             {!railCollapsed && <h4 id="nav-h-system">System</h4>}
@@ -511,14 +510,14 @@ export default function App() {
             </div>
           ) : (
             <div style={{ minHeight: 0, display: "grid" }}>
-              {tab === "home" && <Home app={app} captures={captures} recording={!!capturing && !!app?.capture.captureId} terms={terms} widgets={layout.homeWidgets} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onRecord={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={setTab} onBuild={openBuild} />}
+              {tab === "home" && <Home app={app} captures={captures} recording={!!capturing && !!app?.capture.captureId} terms={terms} widgets={layout.homeWidgets} order={layout.homeOrder} onOrder={(homeOrder) => updateLayout({ homeOrder })} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onRecord={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={(t) => { setConnTab(t === "guide" ? "guide" : "accounts"); setTab(t === "guide" ? "connectors" : t); }} onBuild={openBuild} />}
               {tab === "usage" && <UsagePage say={notify} />}
               {tab === "pc" && <WholePc say={notify} />}
               {tab === "steps" && <Steps key={frec.id} events={eventsUpTo} state={fp.state} version={frec.version} live={fp.live} sel={sel} setSel={setSel} />}
               {tab === "files" && <FilesView state={fp.state} setSel={setSel} sel={sel} />}
               {tab === "network" && <NetworkView state={fp.state} setSel={setSel} />}
               {tab === "phone" && <PhonePage app={app} />}
-              {tab === "connectors" && <ConnectorsPage say={notify} onTerminal={openBuild} />}
+              {tab === "connectors" && <ConnectorsPage say={notify} onTerminal={openBuild} first={connTab} />}
               {tab === "schedule" && <SchedulePage app={app} say={notify} />}
               {tab === "integrations" && <IntegrationsView app={app} refresh={refresh} />}
               {tab === "hardware" && <HardwareView app={app} events={eventsUpTo} state={fp.state} />}
