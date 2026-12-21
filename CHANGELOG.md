@@ -3,6 +3,8 @@
 All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
 
 ## [Unreleased]
+
+## [0.1.0-alpha.4] - 2026-12-21
 ### Changed
 - Replaying very large recordings is smooth: a 50,000-event replay went from about 14 frames per second to the display's full rate.
 - The product is named **X-RAY** everywhere, with no byline. The repository is `x-ray`.
