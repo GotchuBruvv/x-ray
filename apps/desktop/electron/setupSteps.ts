@@ -91,7 +91,11 @@ function dialogOf(shown: string, ref: string): string {
   for (let at = i, level = depth(lines[i]); at >= 0; at--) {
     if (!lines[at].trim() || depth(lines[at]) >= level) continue;
     level = depth(lines[at]);
-    if (/^\s*- '?(alert)?dialog\b/.test(lines[at])) return [lines[at], ...branch(lines, at).filter(l => /^\s*- '?heading\b/.test(l))].join("\n");
+    if (/^\s*- '?(alert)?dialog\b/.test(lines[at])) {
+      // A button that only agrees to something is judged by everything the dialog says.
+      const vague = /"(confirm|ok|okay|yes|continue|proceed|agree|accept|submit|done|i understand)\b[^"]*"/i.test(control(shown, ref));
+      return [lines[at], ...branch(lines, at).filter(l => vague || /^\s*- '?heading\b/.test(l))].join("\n");
+    }
   }
   return "";
 }
