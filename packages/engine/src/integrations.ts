@@ -59,7 +59,15 @@ export async function discoverIntegrations(opts: { claudeHookInstalled?: boolean
     capabilities: ["process tree", "TCP connections (sampled)", "workspace file changes (unattributed unless correlated)"],
     note: "Select exported plans, task lists, walkthroughs or code diffs to import them.",
   });
-  for (const [prov, name, bin] of [["gemini-cli", "Gemini CLI", "gemini"], ["opencode", "OpenCode", "opencode"], ["ollama", "Ollama", "ollama"]] as const) {
+  const openCode = await which("opencode");
+  cards.push({
+    provider: "opencode", name: "OpenCode", executable: openCode ? redactHome(openCode, home) : null, version: null,
+    state: !openCode ? "not_installed" : opts.bridgeRunning ? "limited" : "detected",
+    integration: "opencode run --format json wrapper", dataSource: "provider-reported + OS-observed",
+    capabilities: ["sessions", "tool results and errors", "edit/write paths", "reported token usage", "process tree", "TCP connections (sampled)"],
+    note: "Use adapters/opencode/xray-opencode.mjs run with the bridge running. Tool starts may arrive at completion. Schema tested only. Interactive sessions are OS-level only.",
+  });
+  for (const [prov, name, bin] of [["gemini-cli", "Gemini CLI", "gemini"], ["ollama", "Ollama", "ollama"]] as const) {
     const p = await which(bin);
     cards.push({ provider: prov, name, executable: p ? redactHome(p, home) : null, version: null, state: p ? "limited" : "not_installed", integration: "OS-level process tree", dataSource: "OS-observed", capabilities: ["process tree", "TCP connections (sampled)"], note: "Adapter SDK manifest only; no provider events yet." });
   }

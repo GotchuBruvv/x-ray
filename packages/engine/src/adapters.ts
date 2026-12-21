@@ -217,3 +217,73 @@ export function parseCodexLine(line: string, st: CodexState, opts: { device_id?:
   }
   return out;
 }
+
+// OpenCode run --format json (v1.19.6 cli/cmd/run.ts).
+export function newOpenCodeState(cwd: string) {
+  return { cwd, sessionId: null as string | null, running: new Set<string>() };
+}
+
+function openCodeTime(value: unknown): string | undefined {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 8.64e15)
+    return new Date(value).toISOString();
+}
+
+export function parseOpenCodeLine(line: string, st: ReturnType<typeof newOpenCodeState>, opts: { device_id?: string; receivedAt?: string } = {}): XEvent[] {
+  let row: Record<string, any>;
+  try { row = JSON.parse(line); } catch { return []; }
+  const part = row?.part;
+  const session = strField(row, "sessionID") ?? strField(part, "sessionID");
+  if (!session || !part || typeof part !== "object" || Array.isArray(part)) return [];
+  const id = redactString(session);
+  const base = {
+    source: "opencode.run-json", device_id: opts.device_id,
+    occurred_at: openCodeTime(row.timestamp) ?? opts.receivedAt,
+    actor: { provider: "opencode" as const, session_id: id },
+    project_id: redactString(st.cwd.split(/[\\/]/).filter(Boolean).pop() ?? ""),
+    evidence: { classification: "provider-reported" as const, confidence: "exact" as const, reason: "OpenCode run --format json" },
+  };
+  const out: XEvent[] = [];
+  function startSession() {
+    if (st.sessionId === id) return;
+    st.sessionId = id;
+    st.running.clear();
+    out.push(makeEvent({ ...base, kind: "session.start", resource: { type: "session", id, display: shortPath(st.cwd) }, operation: { status: "reported" } }));
+  }
+  if (row.type === "step_start") {
+    startSession();
+  } else if (row.type === "step_finish") {
+    const t = part.tokens;
+    const detail = [["input", t?.input], ["output", t?.output], ["reasoning", t?.reasoning],
+      ["cache read", t?.cache?.read], ["cache write", t?.cache?.write], ["total", t?.total]]
+      .filter(([, n]) => Number.isSafeInteger(n) && n >= 0)
+      .map(([label, n]) => label + " " + n + " tok").join(", ");
+    if (!detail) return [];
+    startSession();
+    out.push(makeEvent({ ...base, kind: "usage.reported", resource: { type: "none", id: "usage", display: "usage" }, operation: { status: "reported", detail } }));
+  } else if (row.type === "tool_use") {
+    const name = strField(part, "tool");
+    const call = strField(part, "callID") || strField(part, "id");
+    const status = part.state?.status;
+    if (!name || !call || !["running", "completed", "error"].includes(status)) return [];
+    startSession();
+    const key = redactString(call);
+    const linked = { ...base, links: { tool_use_id: key } };
+    const tool = { ...linked, resource: { type: "tool" as const, id: name, display: name } };
+    // The CLI usually sends only the terminal snapshot, including state.time.start.
+    const start = openCodeTime(part.state.time?.start);
+    if (!st.running.has(key) && (start || status === "running")) {
+      out.push(makeEvent({ ...tool, kind: "tool.start", occurred_at: start ?? base.occurred_at, operation: { status: "reported" } }));
+      st.running.add(key);
+    }
+    if (status === "running") return out;
+    st.running.delete(key);
+    const failed = status === "error";
+    out.push(makeEvent({ ...tool, kind: failed ? "tool.error" : "tool.end", occurred_at: openCodeTime(part.state.time?.end) ?? base.occurred_at, operation: { status: failed ? "error" : "ok" } }));
+    const path = strField(part.state.input, "filePath");
+    if (!failed && path && (name === "edit" || name === "write")) {
+      const abs = isAbsolute(path) ? path : join(st.cwd, path);
+      out.push(makeEvent({ ...linked, kind: "file.write", resource: { type: "file", id: abs, display: shortPath(redactString(abs), st.cwd) }, operation: { status: "reported" } }));
+    }
+  }
+  return out;
+}
