@@ -25,13 +25,20 @@ const IGNORE_DIRS = /(^|[\\/])(node_modules|\.git|\.next|dist|build|out|\.turbo|
 
 const MUTATING_FILE_KINDS = new Set<XEvent["kind"]>(["file.create", "file.write", "file.rename", "file.delete"]);
 
-/** Remembers provider-reported file mutations so watcher events can be merged instead of double-counted. */
+/** Match provider mutations against observations on either side of receipt. */
 export class FileCorrelator {
   private recent = new Map<string, { e: XEvent; t: number }>();
-  constructor(public windowMs = 3000, private maxEntries = 5000) {}
+  private listeners = new Set<Emit>();
+  constructor(public windowMs = 3000, readonly maxEntries = 5000) {}
+  onMutation(listener: Emit) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
   key(p: string) { return p.replace(/\\/g, "/").toLowerCase(); }
   remember(e: XEvent) {
     if (e.resource.type !== "file" || !MUTATING_FILE_KINDS.has(e.kind)) return;
+    if (e.evidence.classification !== "provider-reported" || !e.actor.provider || e.actor.provider === "unknown" ||
+        e.evidence.confidence === "ambiguous" || e.evidence.confidence === "unknown") return;
     const k = this.key(e.resource.id);
     this.recent.delete(k); // refresh insertion order for recency eviction
     this.recent.set(k, { e, t: Date.now() });
@@ -44,6 +51,7 @@ export class FileCorrelator {
         this.recent.delete(oldest);
       }
     }
+    for (const listener of this.listeners) listener(e);
   }
   match(path: string): XEvent | null {
     const r = this.recent.get(this.key(path));
@@ -57,15 +65,18 @@ export class FileCorrelator {
 export class FsWatchCollector {
   status: CollectorStatus = {
     id: "fallback.fs", label: "Workspace file watcher", state: "stopped", detail: "", events: 0, lastEventAt: null,
-    capabilities: ["file.create", "file.write", "file.rename", "file.delete"],
+    capabilities: ["link.inferred", "file.create", "file.write", "file.rename", "file.delete"],
     limitations: ["Reports changes, not reads", "No process identity — attribution only via provider-event correlation", "Bursts may coalesce into one change"],
   };
   private watchers: FSWatcher[] = [];
+  private unmatched = new Map<string, { path: string; at: number; project: string | null }>();
+  private unsubscribe?: () => void;
   private debounce = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(private roots: string[], private emit: Emit, private correlator?: FileCorrelator, private projectOf?: (p: string) => string | null) {}
 
   start() {
+    this.unsubscribe ??= this.correlator?.onMutation((e) => this.linkEarlierChanges(e));
     for (const root of this.roots) {
       if (!existsSync(root)) continue;
       try {
@@ -78,6 +89,31 @@ export class FsWatchCollector {
       }
     }
     if (this.watchers.length) { this.status.state = "limited"; this.status.detail = `watching ${this.watchers.length} root(s)`; }
+  }
+
+  private linkEarlierChanges(provider: XEvent) {
+    const fc = this.correlator!;
+    const now = Date.now();
+    const key = fc.key(provider.resource.id);
+    for (const [id, change] of this.unmatched) {
+      const age = now - change.at;
+      if (age > fc.windowMs) { this.unmatched.delete(id); continue; }
+      if (age < 0 || fc.key(change.path) !== key) continue;
+      this.unmatched.delete(id);
+      this.publish(makeEvent({
+        kind: "link.inferred", source: "fallback.fs", source_version: "fs.watch",
+        source_event_id: `watch-link:${id}`, actor: { ...provider.actor }, project_id: change.project,
+        resource: { ...provider.resource, id: change.path }, links: { path_from: id },
+        operation: { status: "observed", detail: `watcher event ${id} attributed to ${provider.actor.provider} ${provider.event_id}` },
+        evidence: { classification: "inferred", confidence: "probable", reason: `same path reported by provider within ${fc.windowMs} ms` },
+      }));
+    }
+  }
+
+  private publish(e: XEvent) {
+    this.status.events++;
+    this.status.lastEventAt = e.captured_at;
+    this.emit(e);
   }
 
   private onChange(root: string, rel: string, type: string) {
@@ -108,9 +144,11 @@ export class FsWatchCollector {
           ? { classification: "inferred", confidence: "probable", reason: `watcher change matched ${matched.source} event ${matched.event_id} for same path within 3s` }
           : { classification: "os-observed", confidence: "unknown", reason: "filesystem watcher reports the change but not which process made it" },
       });
-      this.status.events++;
-      this.status.lastEventAt = e.captured_at;
-      this.emit(e);
+      if (!matched && this.correlator) {
+        this.unmatched.set(e.event_id, { path: full, at: Date.now(), project: e.project_id });
+        if (this.unmatched.size > this.correlator.maxEntries) this.unmatched.delete(this.unmatched.keys().next().value!);
+      }
+      this.publish(e);
     }, 120));
   }
 
@@ -119,6 +157,9 @@ export class FsWatchCollector {
     this.watchers = [];
     for (const t of this.debounce.values()) clearTimeout(t);
     this.debounce.clear();
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
+    this.unmatched.clear();
     this.status.state = "stopped";
   }
 }

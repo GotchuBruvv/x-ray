@@ -36,7 +36,25 @@ All fields except `links` and optional numeric fields in `operation` are require
 process.start, process.exit, file.open, file.read, file.write, file.create, file.rename, file.delete,
 network.connect, network.close, network.bytes, tool.start, tool.end, tool.error, session.start, session.end,
 plan.reported, search.reported, web.visit.reported, artifact.reported, context.reported, usage.reported,
-git.status, git.diff_summary, resource.sample, capture.gap, adapter.status
+git.status, git.diff_summary, resource.sample, capture.gap, adapter.status, link.inferred
+
+## Correlation
+
+When a provider reports a mutation on the same path within 3 seconds after a
+watcher change, the watcher appends one `link.inferred` per unmatched observation.
+It retains the last 5,000 unmatched changes by default. The link carries the
+provider actor, the scoped watcher file and `inferred` / `probable` evidence.
+For this kind alone, `links.path_from` holds the watcher event ID. The detail is
+`watcher event <id> attributed to <provider> <event id>`. Replay moves the
+observation to the provider edge without counting the link as another file change.
+When the provider arrives first, the watcher records the inference directly.
+
+For Claude Code and Codex, the graph derives a probable `OBSERVED_IN` edge
+from an unclaimed OS root to a session on the same device and provider when
+the process launched from 10 seconds before through 2 seconds after session start.
+The process records the session ID in `meta.linked_session`. Multiple candidates
+set `meta.link_confidence` to `ambiguous` on the session and candidate processes
+and produce no edge. The graph retains separate OS and provider actors.
 
 ## Rules
 - Never key processes on PID alone: process_key = device:pid:start-time.

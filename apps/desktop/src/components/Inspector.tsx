@@ -140,6 +140,7 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
           <div className="kicker">Relation</div>
           <h2><span style={{ color: from ? nodeColor(from) : undefined }}>{from?.label}</span> <span className="mono muted">{e.verb}</span> {to?.label}</h2>
           <div style={{ display: "flex", gap: 6, marginTop: 6 }}><Cls c={e.classification} /> <Conf c={e.confidence} /></div>
+          {e.reason && <p>{e.reason}</p>}
         </div>
         <div className="insp-sec">
           <dl className="kv">

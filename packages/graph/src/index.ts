@@ -35,6 +35,7 @@ export interface GEdge {
   lastStatus: string;
   confidence: Confidence;
   classification: string;
+  reason?: string;
   evidence: string[]; // event ids (capped)
 }
 
@@ -52,7 +53,15 @@ export interface Gap {
   eventId: string;
 }
 
+interface Mutation { event: XEvent; verb: Verb; from: string; previous?: Mutation }
+
 export interface GraphState {
+  mutations: Map<string, Mutation>;
+  watchers: Map<string, XEvent>;
+  pendingLinks: Map<string, XEvent>;
+  roots: Map<string, XEvent>;
+  sessions: Map<string, XEvent>;
+  launchEdges: Set<string>;
   nodes: Map<string, GNode>;
   edges: Map<string, GEdge>;
   conflicts: Conflict[];
@@ -75,6 +84,8 @@ const MAX_EVIDENCE = 40;
 
 export function emptyState(): GraphState {
   return {
+    mutations: new Map(), watchers: new Map(), pendingLinks: new Map(),
+    roots: new Map(), sessions: new Map(), launchEdges: new Set(),
     nodes: new Map(), edges: new Map(), conflicts: [], gaps: [], adapters: new Map(), writers: new Map(),
     eventCount: 0, lastAt: 0, firstAt: 0, seen: new Set(), procOwner: new Map(),
   };
@@ -89,6 +100,9 @@ function checkpointClone(s: GraphState): GraphState {
 
 export function cloneState(s: GraphState): GraphState {
   return {
+    // Mutation chains are immutable, so checkpoints can share their tails.
+    mutations: new Map(s.mutations), watchers: new Map(s.watchers), pendingLinks: new Map(s.pendingLinks),
+    roots: new Map(s.roots), sessions: new Map(s.sessions), launchEdges: new Set(s.launchEdges),
     nodes: new Map([...s.nodes].map(([k, v]) => [k, { ...v, meta: { ...v.meta } }])),
     edges: new Map([...s.edges].map(([k, v]) => [k, { ...v, evidence: [...v.evidence] }])),
     conflicts: s.conflicts.map((c) => ({ ...c, agents: [...c.agents] })),
@@ -184,6 +198,123 @@ export function providerLabel(p: Provider | null): string {
   return p ? LABELS[p] ?? p : "Unknown";
 }
 
+export function sessionLinks(s: GraphState): GEdge[] {
+  return [...s.launchEdges].map(id => s.edges.get(id)!);
+}
+
+// A later root can invalidate a tentative match. Resolve sessions in replay order
+// so an already claimed process is unavailable to subsequent sessions.
+function resolveLaunches(s: GraphState) {
+  for (const id of s.launchEdges) s.edges.delete(id);
+  s.launchEdges.clear();
+  for (const id of [...s.roots.keys(), ...s.sessions.keys()]) {
+    const meta = s.nodes.get(id)!.meta;
+    delete meta.linked_session;
+    delete meta.link_confidence;
+  }
+  // The initial snapshot uses capture time for occurred_at. The sampler
+  // still carries the actual creation time in device:pid:start-time.
+  const roots = [...s.roots].map(([pid, root]) => {
+    const start = root.source === "fallback.process" && root.actor.process_key?.match(/:\d+:(\d+)$/);
+    return { pid, root, at: start ? Number(start[1]) : ts(root) };
+  }).sort((a, b) => a.at - b.at);
+  const used = new Set<string>();
+  let first = 0;
+  for (const [id, session] of [...s.sessions].sort((a, b) => compareEvents(a[1], b[1]))) {
+    const t = ts(session);
+    while (first < roots.length && roots[first].at < t - 10000) first++;
+    const candidates = [];
+    for (let i = first; i < roots.length && roots[i].at <= t + 2000; i++) {
+      const { pid, root } = roots[i];
+      if (!used.has(pid) && root.device_id === session.device_id &&
+          root.actor.provider === session.actor.provider) candidates.push(roots[i]);
+    }
+    if (!candidates.length) continue;
+    const confidence = candidates.length === 1 ? "probable" : "ambiguous";
+    s.nodes.get(id)!.meta.link_confidence = confidence;
+    for (const { pid, root } of candidates) {
+      const meta = s.nodes.get(pid)!.meta;
+      meta.link_confidence = confidence;
+      if (confidence === "ambiguous") continue;
+      used.add(pid);
+      meta.linked_session = session.actor.session_id;
+      const reason = "launch-time proximity";
+      const edge = upsertEdge(s, pid, id, "OBSERVED_IN", {
+        ...session, evidence: { classification: "inferred", confidence, reason },
+      }, Math.max(ts(root), ts(session)));
+      edge.reason = reason;
+      edge.evidence.unshift(root.event_id);
+      s.launchEdges.add(edge.id);
+    }
+  }
+}
+
+function recordLaunch(s: GraphState, id: string, e: XEvent) {
+  const a = e.actor;
+  if (a.provider !== "claude-code" && a.provider !== "codex") return;
+  if (CONF_RANK[e.evidence.confidence] > CONF_RANK.probable) return;
+  if (e.kind === "session.start") {
+    if (!a.session_id || e.evidence.classification !== "provider-reported") return;
+    const prior = s.sessions.get(id);
+    if (prior && compareEvents(prior, e) <= 0) return;
+    s.sessions.set(id, e);
+  } else {
+    if (e.evidence.classification !== "os-observed") return;
+    // The sampler records the tree root in agent_id even when its shell parent is known.
+    if (a.agent_id ? a.agent_id !== (a.process_key ?? e.resource.id) : e.links?.parent_process_key) return;
+    s.roots.set(id, e);
+  }
+  if (s.sessions.size && s.roots.size) resolveLaunches(s);
+}
+
+function applyWatcherLink(s: GraphState, id: string) {
+  const watcher = s.watchers.get(id);
+  const link = s.pendingLinks.get(id);
+  if (!watcher || !link || watcher.resource.id !== link.resource.id) return;
+  s.watchers.delete(id);
+  s.pendingLinks.delete(id);
+  const file = `file:${watcher.resource.id}`;
+  const actor = ensureActor(s, link, ts(watcher));
+  const unknown = s.nodes.get("unattributed")!;
+  if (--unknown.count === 0) s.nodes.delete(unknown.id);
+
+  // Rebuild only this file's mutations. Edge evidence is capped and cannot
+  // recover first/last times, weakest confidence or prior write overlaps.
+  const entries: Mutation[] = [];
+  for (let m = s.mutations.get(file); m; m = m.previous) {
+    s.edges.delete(`${m.from}|${m.verb}|${file}`);
+    entries.push(m.event.event_id === id ? {
+      from: actor.id, verb: m.verb, event: { ...watcher, evidence: link.evidence },
+    } : m);
+  }
+  s.writers.delete(file);
+  s.conflicts = s.conflicts.filter(c => c.fileId !== file);
+  s.mutations.delete(file);
+  for (const { event, from, verb } of entries.sort((a, b) => compareEvents(a.event, b.event))) {
+    recordMutation(s, file, from, verb, event);
+  }
+}
+
+/** Links are emitted within 3 s of the watcher event; anything older than this window can never be linked.
+ *  Eviction is by event time (s.lastAt), so replay stays deterministic, and keeps checkpoints small. */
+export const CORRELATION_RETENTION_MS = 30_000;
+function evictStaleCorrelation(s: GraphState) {
+  const cutoff = s.lastAt - CORRELATION_RETENTION_MS;
+  for (const map of [s.watchers, s.pendingLinks]) {
+    for (const [id, ev] of map) {
+      if (ts(ev) >= cutoff) break; // insertion order follows replay order
+      map.delete(id);
+    }
+  }
+}
+
+function recordMutation(s: GraphState, file: string, from: string, verb: Verb, event: XEvent) {
+  s.mutations.set(file, { event, from, verb, previous: s.mutations.get(file) });
+  if (from !== "unattributed") trackWrite(s, file, s.nodes.get(file)!.label, from, ts(event));
+  const edge = upsertEdge(s, from, file, verb, event, ts(event));
+  if (event.evidence.classification === "inferred") edge.classification = "inferred";
+}
+
 /** Apply one event. Pure w.r.t. inputs other than the mutated state. Returns false if deduplicated. */
 export function applyEvent(s: GraphState, e: XEvent): boolean {
   s.lastEdge = null;
@@ -193,8 +324,18 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
   s.eventCount++;
   if (!s.firstAt || t < s.firstAt) s.firstAt = t;
   if (t > s.lastAt) s.lastAt = t;
+  evictStaleCorrelation(s);
 
   const k = e.kind;
+  if (k === "link.inferred") {
+    const id = e.links?.path_from;
+    if (id && e.actor.provider && e.actor.provider !== "unknown" &&
+        e.evidence.classification === "inferred" && e.evidence.confidence === "probable") {
+      s.pendingLinks.set(id, e);
+      applyWatcherLink(s, id);
+    }
+    return true;
+  }
   if (k === "capture.gap") { s.gaps.push({ at: t, reason: e.operation.detail ?? e.evidence.reason, eventId: e.event_id }); return true; }
   if (k === "adapter.status") { s.adapters.set(e.source, { status: e.operation.status, detail: e.operation.detail ?? "", at: t }); return true; }
 
@@ -202,7 +343,11 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
   const r = e.resource;
 
   switch (k) {
-    case "session.start": actor.status = "running"; actor.meta.cwd = r.display || null; break;
+    case "session.start":
+      actor.status = "running";
+      actor.meta.cwd = r.display || null;
+      recordLaunch(s, actor.id, e);
+      break;
     case "session.end": actor.status = "ended"; break;
     case "process.start": {
       const pk = e.actor.process_key ?? r.id;
@@ -213,6 +358,7 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
       // children of this process inherit attribution
       if (actor.type === "agent" && pk) s.procOwner.set(pk, actor.id);
       if (actor.id !== id) upsertEdge(s, actor.id, id, "SPAWNS", e, t);
+      recordLaunch(s, id, e);
       break;
     }
     case "process.exit": {
@@ -230,11 +376,17 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
       if (verb === "WRITES" || verb === "MODIFIES") {
         f.meta.writes = Number(f.meta.writes ?? 0) + 1;
         if (k === "file.delete") f.status = "ended";
-        if (actor.type === "agent") trackWrite(s, id, f.label, actor.id, t);
-      } else f.meta.reads = Number(f.meta.reads ?? 0) + 1;
+        recordMutation(s, id, actor.id, verb, e);
+        if (actor.type === "unattributed" && e.source === "fallback.fs" && e.evidence.classification === "os-observed") {
+          s.watchers.set(e.event_id, e);
+          applyWatcherLink(s, e.event_id);
+        }
+      } else {
+        f.meta.reads = Number(f.meta.reads ?? 0) + 1;
+        upsertEdge(s, actor.id, id, verb, e, t);
+      }
       if (e.operation.lines_added != null) f.meta.lines_added = Number(f.meta.lines_added ?? 0) + e.operation.lines_added;
       if (e.operation.lines_removed != null) f.meta.lines_removed = Number(f.meta.lines_removed ?? 0) + e.operation.lines_removed;
-      upsertEdge(s, actor.id, id, verb, e, t);
       break;
     }
     case "network.connect": case "network.close": case "network.bytes": {

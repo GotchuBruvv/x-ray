@@ -112,6 +112,11 @@ export class Ingestor {
       if (isSensitivePath(p)) return false;
       if (!inScope(p, this.scope.roots)) return false;
     }
+    // Only inferred file links use an event ID in place of a rename path.
+    if (e.kind === "link.inferred") {
+      return e.resource.type === "file" && e.evidence.classification === "inferred" &&
+        /^[a-zA-Z0-9_-]+$/.test(e.links?.path_from ?? "");
+    }
     if (e.links?.path_from) {
       if (this.scope.allowFixture && e.source === "fixture" && e.evidence.classification === "fixture") return true;
       if (e.links.path_from.startsWith("sensitive:")) return false;
