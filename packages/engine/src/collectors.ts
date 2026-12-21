@@ -131,11 +131,26 @@ interface PerfRow { Id: number; CPU: number | null; WS: number }
 
 const PS_LOOP = `
 $ErrorActionPreference='SilentlyContinue'
+# Stay on one source for the sampler lifetime so changing visibility cannot imply exits.
+$rootsOnly = $false
+$first = $true
 while ($true) {
-  $p = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CreationDate | ForEach-Object { [pscustomobject]@{ ProcessId=$_.ProcessId; ParentProcessId=$_.ParentProcessId; Name=$_.Name; t=[int64]([datetimeoffset]$_.CreationDate).ToUnixTimeMilliseconds() } }
+  if (!$rootsOnly) {
+    $p = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CreationDate | ForEach-Object { [pscustomobject]@{ ProcessId=$_.ProcessId; ParentProcessId=$_.ParentProcessId; Name=$_.Name; t=[int64]([datetimeoffset]$_.CreationDate).ToUnixTimeMilliseconds() } }
+    if ($first -and !$p) { $rootsOnly = $true }
+    $first = $false
+  }
+  if ($rootsOnly) {
+    # Restricted Windows accounts may lack CIM access. No ancestry is inferred.
+    $p = Get-Process | ForEach-Object {
+      $started = $_.StartTime
+      $time = if ($started) { ([datetimeoffset]$started).ToUnixTimeMilliseconds() }
+      [pscustomobject]@{ ProcessId=$_.Id; ParentProcessId=-1; Name=($_.ProcessName + '.exe'); t=$time }
+    }
+  }
   $n = Get-NetTCPConnection -State Established | ForEach-Object { [pscustomobject]@{ p=$_.OwningProcess; ra=$_.RemoteAddress; rp=$_.RemotePort; lp=$_.LocalPort } }
   $f = Get-Process -Name claude,codex,agy,Antigravity,Cursor,ollama,opencode,gemini,'LM Studio' | ForEach-Object { [pscustomobject]@{ Id=$_.Id; CPU=$_.CPU; WS=$_.WorkingSet64 } }
-  $line = [pscustomobject]@{ procs=@($p); tcp=@($n); perf=@($f) } | ConvertTo-Json -Compress -Depth 4
+  $line = [pscustomobject]@{ rootsOnly=$rootsOnly; procs=@($p); tcp=@($n); perf=@($f) } | ConvertTo-Json -Compress -Depth 4
   [Console]::Out.WriteLine($line)
   [Console]::Out.Flush()
   $null = [Console]::In.ReadLine()
@@ -185,9 +200,11 @@ export class ProcessSampler {
 
   /** Exposed for tests. */
   onSnapshot(line: string) {
-    let snap: { procs?: ProcRow[]; tcp?: TcpRow[]; perf?: PerfRow[] } | null;
+    let snap: { rootsOnly?: boolean; procs?: ProcRow[]; tcp?: TcpRow[]; perf?: PerfRow[] } | null;
     try { snap = JSON.parse(line); } catch { return; }
     if (!snap || typeof snap !== "object") return;
+    const sourceVersion = snap.rootsOnly ? "get-process" : "cim-poll";
+    if (snap.rootsOnly) this.status.detail = "CIM unavailable. Sampling recognized AI executables only, without descendants.";
     const procs = (Array.isArray(snap.procs) ? snap.procs : []).filter(
       (p) => p && typeof p.ProcessId === "number" && typeof p.ParentProcessId === "number" && typeof p.Name === "string" && typeof p.t === "number" && Number.isFinite(p.t),
     );
@@ -228,7 +245,7 @@ export class ProcessSampler {
       if (this.known.has(key)) continue;
       const parent = byPid.get(p.ppid);
       this.emitE(makeEvent({
-        kind: "process.start", source: "fallback.process", source_version: "cim-poll", device_id: this.device,
+        kind: "process.start", source: "fallback.process", source_version: sourceVersion, device_id: this.device,
         source_event_id: `proc:${key}:start`,
         occurred_at: this.first ? now : new Date(Number(key.split(":").pop())).toISOString(),
         actor: { provider: p.provider, process_key: key, session_id: `os:${p.provider}`, agent_id: p.rootKey },
@@ -237,13 +254,13 @@ export class ProcessSampler {
         evidence: p.root
           ? { classification: "os-observed", confidence: "exact", reason: `executable ${p.name} identifies ${p.provider}${this.first ? " (already running when capture started; earlier history unknown)" : ""}` }
           : { classification: "os-observed", confidence: "probable", reason: `descendant of ${p.provider} process tree (parent ${parent?.Name ?? p.ppid})` },
-        links: { pid: p.pid, ppid: p.ppid, image: p.name, parent_process_key: parent ? `${this.device}:${parent.ProcessId}:${parent.t}` : null },
+        links: { pid: p.pid, ppid: snap.rootsOnly ? null : p.ppid, image: p.name, parent_process_key: parent ? `${this.device}:${parent.ProcessId}:${parent.t}` : null },
       }));
     }
     for (const [key, p] of this.known) {
       if (current.has(key)) continue;
       this.emitE(makeEvent({
-        kind: "process.exit", source: "fallback.process", source_version: "cim-poll", device_id: this.device, source_event_id: `proc:${key}:exit`,
+        kind: "process.exit", source: "fallback.process", source_version: sourceVersion, device_id: this.device, source_event_id: `proc:${key}:exit`,
         actor: { provider: p.provider, process_key: key, session_id: `os:${p.provider}`, agent_id: p.rootKey },
         resource: { type: "process", id: key, display: p.name }, operation: { status: "observed" },
         evidence: { classification: "os-observed", confidence: "exact", reason: "process no longer present in snapshot (exit time accurate to sampling interval)" },

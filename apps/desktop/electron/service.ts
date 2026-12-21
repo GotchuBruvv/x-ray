@@ -8,6 +8,9 @@ import {
   isClaudeHookInstalled, type CollectorStatus, type IntegrationCard,
 } from "@xray/engine";
 
+import { JsonTrustedDeviceStore, RemoteServer, type PairRequest } from "@xray/remote";
+import { desktopKeys, lanAddress, RemoteActivity } from "./remote.ts";
+
 export interface Settings {
   firstRunDone: boolean;
   roots: string[];
@@ -89,6 +92,76 @@ export class XRayService {
     this.bridge = new HookBridge(dataDir, (e) => this.ingest?.push(e), this.correlator, "local");
   }
 
+  private link?: RemoteServer;
+  private trust?: JsonTrustedDeviceStore;
+  private activity = new RemoteActivity();
+  private transition = Promise.resolve();
+  private closing = false;
+  onPairRequest?: (request: Omit<PairRequest, "pk">) => void;
+
+  private devices() {
+    return this.trust ??= new JsonTrustedDeviceStore(join(this.dataDir, "remote-devices.json"));
+  }
+
+  remoteDevices() {
+    return this.devices().list().map(({ pk, deviceName }) => ({ id: pk, deviceName }));
+  }
+
+  remoteRevoke(id: string) {
+    if (this.link) this.link.revoke(id);
+    else this.devices().revoke(id);
+  }
+
+  remoteOffer() {
+    if (!this.link) throw new Error("Remote is disabled");
+    const { qrPayload, offer } = this.link.createPairingOffer();
+    return { qrPayload, expiresAt: offer.expires };
+  }
+
+  remoteDecide(id: string, approve: boolean) {
+    if (!this.link) throw new Error("Remote is disabled");
+    if (approve) this.link.approve(id);
+    else this.link.reject(id);
+  }
+
+  remoteEnable(enabled: boolean) {
+    const next = this.transition.then(async () => {
+      if (this.closing) return;
+      if (!enabled) {
+        await this.stopRemote();
+        this.saveSettings({ remoteEnabled: false });
+        return;
+      }
+      if (this.link) return;
+      try {
+        const host = lanAddress();
+        const server = new RemoteServer({
+          host, port: 0, device: "X-RAY Desktop", keys: desktopKeys(this.dataDir), store: this.devices(),
+        });
+        server.on("pairRequest", ({ id, deviceName, fingerprint }) => {
+          if (this.link === server && this.onPairRequest) this.onPairRequest({ id, deviceName, fingerprint });
+          else server.reject(id);
+        });
+        this.link = server;
+        await server.start();
+        if (!this.settings.remoteEnabled) this.saveSettings({ remoteEnabled: true });
+      } catch (err) {
+        await this.stopRemote();
+        this.settings.remoteEnabled = false;
+        throw err;
+      }
+    });
+    this.transition = next.catch(() => {});
+    return next;
+  }
+
+  private async stopRemote() {
+    const server = this.link;
+    this.link = undefined;
+    this.activity = new RemoteActivity();
+    await server?.stop();
+  }
+
   private settingsPath() { return join(this.dataDir, "settings.json"); }
   loadSettings(): Settings {
     try { return sanitizeSettings(JSON.parse(readFileSync(this.settingsPath(), "utf8").replace(/^\uFEFF/, ""))); } catch { return { ...DEFAULTS }; }
@@ -113,6 +186,10 @@ export class XRayService {
       this.ingest.onBatch((batch) => {
         if (!this.captureId) return;
         try { this.store.append(batch, this.captureId); } catch (err) { console.error("store append failed", err); }
+        if (this.link) {
+          this.link.broadcast(batch);
+          for (const notice of this.activity.ingest(batch)) this.link.notify(notice);
+        }
         for (const l of this.listeners) l(batch);
       });
       this.captureId = this.store.startCapture(`Capture ${new Date().toLocaleString()}`, "live");
@@ -148,6 +225,7 @@ export class XRayService {
     this.ingest?.push(makeEvent({ kind: "adapter.status", source: "xray", resource: { type: "none", id: "capture", display: "capture" }, operation: { status: "observed", detail: "capture stopped by user" }, evidence: { classification: "os-observed", confidence: "exact", reason: "user action" } }));
     this.ingest?.stop();
     this.store.endCapture();
+    this.activity = new RemoteActivity();
     this.captureId = null;
     this.ingest = null;
     this.state = "stopped";
@@ -189,6 +267,11 @@ export class XRayService {
       });
       this.lastCpu = now;
       this.sys = { cpuPct: total ? Math.round((1 - idle / total) * 1000) / 10 : 0, memUsed: os.totalmem() - os.freemem(), memTotal: os.totalmem(), at: Date.now() };
+      this.link?.setStatus({
+        collectors: this.collectors().map(c => c.id + ": " + c.state),
+        capture: this.state,
+        samples: this.activity.samples(),
+      });
       cb(this.sys, this.gpu);
     };
     this.sysTimer = setInterval(tick, 2000);
@@ -211,11 +294,14 @@ export class XRayService {
     return { stored: this.store.count(), ingest: this.ingest?.stats ?? null };
   }
 
-  shutdown() {
+  async shutdown() {
+    this.closing = true;
     this.stop();
     this.bridge.stop();
     if (this.sysTimer) { clearInterval(this.sysTimer); this.sysTimer = null; }
     if (this.gpuTimer) { clearInterval(this.gpuTimer); this.gpuTimer = null; }
     this.store.close();
+    await this.transition;
+    await this.stopRemote();
   }
 }

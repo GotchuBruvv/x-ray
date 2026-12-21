@@ -294,7 +294,7 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
   return true;
 }
 
-function trackWrite(s: GraphState, fileId: string, label: string, agentId: string, t: number) {
+export function trackWrite(s: Pick<GraphState, "writers" | "conflicts">, fileId: string, label: string, agentId: string, t: number) {
   let w = s.writers.get(fileId);
   if (!w) { w = new Map(); s.writers.set(fileId, w); }
   w.set(agentId, t);

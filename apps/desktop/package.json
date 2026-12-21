@@ -16,7 +16,9 @@
   "dependencies": {
     "@xray/schema": "workspace:*",
     "@xray/graph": "workspace:*",
-    "@xray/engine": "workspace:*"
+    "@xray/engine": "workspace:*",
+    "@xray/remote": "workspace:*",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "electron": "^45.8.2",
@@ -26,6 +28,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0"
+    "@types/react-dom": "^19.2.0",
+    "@types/qrcode": "^1.5.5"
   }
 }
