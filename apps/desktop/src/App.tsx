@@ -143,6 +143,24 @@ export default function App() {
   const seekEnd = useRef(false);
   useEffect(() => {
     window.__xraySmoke = () => { seekEnd.current = true; void loadDemo(); };
+    // dev-only UI automation (driven by main's XRAY_AUTO) for reproducible docs screenshots
+    (window as any).__xrayAuto = (cmd: string) => {
+      const [op, arg = "", arg2 = ""] = cmd.split(":");
+      const latest = captures.filter((c) => c.event_count > 0)[0];
+      const seek = (p: PaneView, frac: number) => { p.setPlaying(false); p.setPlayhead(p.start + (p.end - p.start) * frac); setFitSignal((x) => x + 1); };
+      if (op === "open") void (arg === "demo" ? loadDemo() : latest && loadCapture(latest.id, "a"));
+      else if (op === "split") { if (arg === "demo") void (async () => { const r = new Recording("demo", "Demo · synthetic", "demo"); r.add(await api.demo()); recs.current.set("demo", r); setSecondaryId("demo"); setSplit(true); })(); else if (latest) void loadCapture(latest.id, "b"); }
+      else if (op === "seek") seek(paneA, Number(arg));
+      else if (op === "seekb") seek(paneB, Number(arg));
+      else if (op === "tab") setTab(arg as Tab);
+      else if (op === "fit") setFitSignal((x) => x + 1);
+      else if (op === "focus") setFocus(arg === "b" ? "b" : "a");
+      else if (op === "play") { paneA.setSpeed(Number(arg) || 1); paneA.setPlaying(true); }
+      else if (op === "select" && arg === "conflict") { const c = fp.state.conflicts[0]; if (c) setSel({ kind: "node", id: c.fileId }); }
+      else if (op === "select" && arg === "agent") { const n = [...fp.state.nodes.values()].find((x) => x.type === "agent" && x.provider === arg2 && !x.sessionId?.startsWith("os:")); if (n) setSel({ kind: "node", id: n.id }); }
+      else if (op === "select" && arg === "event") { const e = frec.tl.events.find((x) => x.kind === arg2); if (e) setSel({ kind: "event", id: e.event_id }); }
+      else if (op === "clear") setSel(null);
+    };
   });
   useEffect(() => {
     // runs with a fresh pane closure after the demo recording is mounted

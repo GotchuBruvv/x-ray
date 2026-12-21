@@ -400,6 +400,20 @@ app.whenReady().then(async () => {
   if (service.settings.firstRunDone && service.settings.captureOnLaunch) { await service.start(); refreshTray(); }
   void service.refreshIntegrations();
   if (SMOKE) runSmoke();
+  // Dev-only UI automation for docs screenshots: XRAY_AUTO="open:latest;wait:1500;seek:1;shot:C:/x.png;tab:files;shot:...;quit"
+  if (!app.isPackaged && process.env.XRAY_AUTO) {
+    const steps = process.env.XRAY_AUTO.split(";").map((s) => s.trim()).filter(Boolean);
+    setTimeout(async () => {
+      for (const s of steps) {
+        try {
+          if (s.startsWith("wait:")) await new Promise((r) => setTimeout(r, Number(s.slice(5)) || 500));
+          else if (s.startsWith("shot:")) { const img = await win!.webContents.capturePage(); writeFileSync(s.slice(5), img.toPNG()); console.log("SHOT_OK " + s.slice(5)); }
+          else if (s === "quit") { quitting = true; app.quit(); return; }
+          else await win!.webContents.executeJavaScript(`window.__xrayAuto && window.__xrayAuto(${JSON.stringify(s)})`);
+        } catch (e) { console.error("AUTO_FAIL", s, e); }
+      }
+    }, 4000);
+  }
   // Scripted live screenshots for docs/QA: XRAY_SHOTS="ms:path,ms:path" captures the real live view at those offsets.
   if (process.env.XRAY_SHOTS) {
     for (const spec of process.env.XRAY_SHOTS.split(",")) {
