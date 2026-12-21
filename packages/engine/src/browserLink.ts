@@ -129,7 +129,7 @@ export class BrowserLink {
   /** The extension already filters; filtering again here means the same URL rules apply at ingestion. */
   private toEvent(body: Record<string, unknown>): XEvent | null {
     if (typeof body.url !== "string" || body.url.length > 4000) return null;
-    const visit = filterVisit(body.url, "", body.searchWords !== false);
+    const visit = filterVisit(body.url, typeof body.title === "string" ? body.title.slice(0, 1000) : "", body.searchWords !== false);
     if (!visit) return null;
     const provider = PROVIDERS.includes(body.agent as Provider) && body.agent !== "unknown" ? (body.agent as Provider) : null;
     const search = visit.kind === "search";

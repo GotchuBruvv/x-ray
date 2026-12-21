@@ -14,7 +14,7 @@ X-RAY must be capturing for pages to be recorded.
 
 ## What is shared
 
-The extension sends the scheme, host and path, plus optional search words on supported engines. It omits titles, fragments and other query parameters. It does not read page content, forms or cookies. Private windows are disabled. Both ends skip known sensitive sites and URL patterns. **Private hosts, paths and searches can still get through.**
+The extension sends the scheme, host and path, plus optional search words on supported engines. It sends the page title unless the title contains an email address, a long number or something that looks like a key. Fragments and other query parameters are never sent. It does not read page content, forms or cookies. Private windows are disabled. Both ends skip known sensitive sites and URL patterns. **Private hosts, paths and searches can still get through.**
 
 - A watched tab includes links and scripted windows it opens in new tabs, recursively. Stopping or closing the source ends those inherited watches.
 - A watched group includes every member, even tabs you add manually. Links outside that group are excluded unless the source is individually watched.

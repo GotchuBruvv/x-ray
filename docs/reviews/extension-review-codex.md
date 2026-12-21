@@ -31,3 +31,11 @@ The original path rule blocked [MDN password input](https://developer.mozilla.or
 Used the repository-pinned pnpm 11.22.0 through npx because pnpm was absent from PATH. Installation succeeded. Vitest passed 190 tests in 21 files. Root TypeScript, extension typecheck and both extension and desktop builds passed.
 
 tests/browser-link.test.ts:9 uses synthetic URLs and an ephemeral loopback server. tests/browser-worker.test.ts:9 mocks Chrome events and storage, including a module reload. The Chromium executable expected by apps/extension/e2e.mjs:3 was unavailable. No real Chrome or Edge permission prompts, worker suspension, session restore, prerender activation, event ordering, badge updates, OS credential isolation or packaged desktop behavior were verified. A worker suspension can lose debounce timers. Missed lifecycle events or simultaneous tab changes may still leave inconsistent state. No live sensitive sites or real user data were used.
+
+## Changes at merge (Claude)
+
+- **Titles restored.** Describing each page is the purpose of the feature. A title is dropped when it contains an email address, a long number or a key-like value, and never sent for searches. Names in titles can still get through; the documentation says so.
+- **Filter narrowed.** Matching words such as "token", "reset" and "health" anywhere in an address or search blocked `git-scm.com/docs/git-reset`, `npmjs.com/package/@types/node` and "jwt refresh token". Private words now have to be a whole path part, documentation sites are exempt for non-sign-in words, and secrets are found by their shape. Tests cover both directions.
+- **Pairing codes** are cancelled when the settings card closes.
+- **Accepted risk:** another program running as the same user could take the port while X-RAY is closed. Such a program can already read X-RAY's database and the browser's own history, so authenticating the listener would add little. Documented.
+- The real-browser test was run after these changes.

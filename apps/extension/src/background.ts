@@ -2,7 +2,7 @@ import { filterVisit } from "../../../packages/engine/src/browserFilter.ts";
 import { AGENTS, type Agent, type LinkState, type Request, type State, type Watching } from "./shared.ts";
 
 const BASE = "http://127.0.0.1:47615";
-const SETTLE_MS = 900; // debounce navigation updates
+const SETTLE_MS = 900; // titles usually arrive just after the page finishes loading
 
 const watching = async (): Promise<Watching> => ((await chrome.storage.session.get("watchingV2")).watchingV2 as Watching | undefined) ?? { tabs: {}, groups: {}, members: {}, parents: {} };
 const token = async () => (await chrome.storage.local.get("token")).token as string | undefined;
@@ -72,7 +72,7 @@ async function report(tabId: number) {
   const watched = agentFor(await watching(), tab); // checked again here: it may have been switched off meanwhile
   if (!watched) return;
   const words = await searchWords();
-  const visit = filterVisit(tab.url, "", words);
+  const visit = filterVisit(tab.url, tab.title ?? "", words);
   if (!visit) return;
   const key = `last:${tabId}`, seen = visit.query ?? visit.url;
   if ((await chrome.storage.session.get(key))[key] === seen) return;
@@ -84,7 +84,7 @@ async function report(tabId: number) {
       await token() !== t || await searchWords() !== words || start !== revision) return;
   // Only the search words are put back; every other part of the address after "?" stays in the browser.
   const url = visit.query ? `${visit.url}?${new URLSearchParams({ [visit.url.includes("startpage") ? "query" : "q"]: visit.query })}` : visit.url;
-  const res = await call("/visit", { url, agent: watched.agent, searchWords: words }, t);
+  const res = await call("/visit", { url, title: visit.title, agent: watched.agent, searchWords: words }, t);
   if (start !== revision) return;
   if (res?.status === 401) return disconnect();
   if (!res?.json.recorded) return;
