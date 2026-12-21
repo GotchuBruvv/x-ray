@@ -3,6 +3,7 @@ import type { Lane } from "@xray/graph";
 import { agentColor, withAlpha } from "../lib/colors";
 import { iconBitmap, onIconsChanged } from "../lib/icons";
 import { scrubTimeFromX, segmentTolerance } from "../lib/playback";
+import { ResizeHandle } from "./ResizeHandle";
 
 export const SPEEDS = [1, 2, 3, 4, 5, 10, 20];
 
@@ -22,6 +23,8 @@ interface Props {
   onStep: (dir: -1 | 1) => void;
   onSelectEvent: (eventId: string) => void;
   gaps: { at: number; dur: number }[];
+  panelHeight?: number;
+  onResizeHeight?: (h: number) => void;
 }
 
 const fmt = (t: number) => {
@@ -153,7 +156,18 @@ export function Timeline(p: Props) {
   const scrubbing = useRef<{ startX: number; moved: boolean } | null>(null);
 
   return (
-    <div className="timeline">
+    <div className={"timeline" + (p.onResizeHeight ? " with-resize" : "")}>
+      {p.onResizeHeight && (
+        <ResizeHandle
+          direction="horizontal"
+          label="Timeline height"
+          value={p.panelHeight ?? 190}
+          min={92}
+          max={420}
+          invert
+          onChange={p.onResizeHeight}
+        />
+      )}
       <div className="transport" role="toolbar" aria-label="Replay controls">
         <button className="icon-btn" aria-label="Step back one event" onClick={() => p.onStep(-1)} title="Previous event (←)">
           <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 1v10M11 1L4 6l7 5z" fill="currentColor" stroke="currentColor" strokeWidth="1.2" /></svg>
@@ -178,7 +192,7 @@ export function Timeline(p: Props) {
           </button>
         )}
       </div>
-      <div className="lanes-scroll">
+      <div className="lanes-scroll" style={p.panelHeight ? { maxHeight: p.panelHeight, height: Math.min(height, p.panelHeight) } : undefined}>
       <canvas
         ref={ref}
         className="lanes-canvas"

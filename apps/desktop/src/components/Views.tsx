@@ -428,7 +428,22 @@ export function HardwareView({ app, events, state }: { app: AppState | null; eve
 
 // ===================================================================== Settings
 
-export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: AppState | null; refresh: () => void; events: XEvent[]; isDemo: boolean; onTheme: (k: string, v: string) => void }) {
+import type { HomeWidgets, LayoutPrefs } from "../lib/layout";
+
+const HOME_WIDGET_LIST: [keyof HomeWidgets, string][] = [
+  ["actions", "Quick actions"],
+  ["activeBuilds", "Active builds"],
+  ["limits", "Live limits"],
+  ["earlier", "Carry on"],
+  ["schedules", "Upcoming schedules"],
+  ["recordings", "Past recordings"],
+  ["watching", "Watching summary"],
+];
+
+export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, onLayout, onResetLayout, say }: {
+  app: AppState | null; refresh: () => void; events: XEvent[]; isDemo: boolean; onTheme: (k: string, v: string) => void;
+  layout?: LayoutPrefs; onLayout?: (patch: Partial<LayoutPrefs>) => void; onResetLayout?: () => void; say?: (m: string) => void;
+}) {
   const [exp, setExp] = useState<{ format: string; content: string } | null>(null);
   const modal = useModalFocus<HTMLDivElement>(!!exp);
   const [publicDemo, setPublicDemo] = useState(true);
@@ -448,6 +463,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [exp]);
+  const report = (e: unknown) => { const m = String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, ""); setNote(m); say?.(m); };
   return (
     <div className="view">
       <h2>Settings</h2>
@@ -456,19 +472,33 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
         <div className="card">
           <h3>Folders to watch</h3>
           <div className="note">X-RAY never records files outside these folders.</div>
-          <div style={{ marginTop: 8 }}>{(app?.settings.roots ?? []).map((r) => <div key={r} className="root-chip">{r}</div>)}</div>
-          <button className="btn small" style={{ marginTop: 8 }} onClick={async () => { const p = await api.pickRoot(); if (p && app) { await api.saveSetup({ ...app.settings, roots: [...app.settings.roots, p] }); refresh(); } }}>Add folder…</button>
+          <div style={{ marginTop: 8 }}>{(app?.settings.roots ?? []).map((r) => (
+            <div key={r} className="root-chip">
+              <span>{r}</span>
+              {(app?.settings.roots.length ?? 0) > 1 && (
+                <button className="btn ghost small" aria-label={`Remove ${r}`} onClick={async () => {
+                  if (!app) return;
+                  try { await api.saveSetup({ ...app.settings, roots: app.settings.roots.filter((x) => x !== r) }); refresh(); setNote(`Removed ${r}.`); }
+                  catch (e) { report(e); }
+                }}>x</button>
+              )}
+            </div>
+          ))}</div>
+          <button className="btn small" style={{ marginTop: 8 }} onClick={async () => {
+            try { const p = await api.pickRoot(); if (p && app && !app.settings.roots.includes(p)) { await api.saveSetup({ ...app.settings, roots: [...app.settings.roots, p] }); refresh(); setNote(`Added ${p}.`); } }
+            catch (e) { report(e); }
+          }}>Add folder...</button>
           <div className="note">Changes apply to your next recording.</div>
         </div>
         <BrowserCard enabled={app?.settings.browserEnabled ?? false} status={app?.collectors.find((c) => c.id === "browser")} />
         <div className="card">
           <h3>Updates</h3>
-          <div className="note">You have version {app?.version}. {({ checking: "Looking for a new one…", current: "It is the newest.", available: `Version ${app?.update?.version} is ready to download.`, downloading: `Downloading, ${app?.update?.percent}%.`, ready: "The new version is ready. X-RAY closes and opens again to install it.", error: app?.update?.problem } as Record<string, string | undefined>)[app?.update?.state ?? ""] ?? ""}</div>
+          <div className="note">You have version {app?.version}. {({ checking: "Looking for a new one...", current: "It is the newest.", available: `Version ${app?.update?.version} is ready to download.`, downloading: `Downloading, ${app?.update?.percent}%.`, ready: "The new version is ready. X-RAY closes and opens again to install it.", error: app?.update?.problem } as Record<string, string | undefined>)[app?.update?.state ?? ""] ?? ""}</div>
           <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-            {app?.update?.state === "available" ? <button className="btn small primary" onClick={() => void api.updateGet()}>Download it</button> : app?.update?.state === "ready" ? <button className="btn small primary" onClick={() => void api.updateInstall()}>Restart to update</button>
-              : <button className="btn small" disabled={app?.update?.state === "checking" || app?.update?.state === "downloading"} onClick={() => void api.updateCheck()}>Check for updates</button>}
+            {app?.update?.state === "available" ? <button className="btn small primary" onClick={() => void api.updateGet().catch(report)}>Download it</button> : app?.update?.state === "ready" ? <button className="btn small primary" onClick={() => void api.updateInstall().catch(report)}>Restart to update</button>
+              : <button className="btn small" disabled={app?.update?.state === "checking" || app?.update?.state === "downloading"} onClick={() => void api.updateCheck().catch(report)}>Check for updates</button>}
           </div>
-          <label className="filter-row" style={{ position: "relative", padding: "10px 0 0", justifyContent: "flex-start", gap: 10 }}><input type="checkbox" className="sr-only" checked={app?.settings.autoUpdate ?? true} onChange={(e) => void api.updateAuto(e.target.checked)} /><span className={"check " + (app?.settings.autoUpdate ?? true ? "on" : "")} aria-hidden="true" />Check by itself every few hours</label>
+          <label className="filter-row" style={{ position: "relative", padding: "10px 0 0", justifyContent: "flex-start", gap: 10 }}><input type="checkbox" className="sr-only" checked={app?.settings.autoUpdate ?? true} onChange={(e) => void api.updateAuto(e.target.checked).catch(report)} /><span className={"check " + (app?.settings.autoUpdate ?? true ? "on" : "")} aria-hidden="true" />Check by itself every few hours</label>
           <div className="note">It asks GitHub for the newest version number and sends nothing about you.</div>
           <button className="btn small" style={{ marginTop: 10 }} onClick={() => window.dispatchEvent(new Event("xray:tour"))}>Show the tour again</button>
         </div>
@@ -476,21 +506,21 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
           <h3>Start with {MAC ? "your Mac" : "Windows"}</h3>
           <div className="note">Opens X-RAY when you sign in. Only for your own account.</div>
           <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn small" onClick={async () => { const r = await api.setStartup(!app?.settings.launchAtLogin); setNote(r.note || (r.verified ? "Startup entry registered and verified." : r.requested ? "Requested, but the OS did not confirm it — status pending." : "Startup entry removed.")); refresh(); }}>{app?.settings.launchAtLogin ? "Disable" : "Enable"}</button>
+            <button className="btn small" onClick={async () => { try { const r = await api.setStartup(!app?.settings.launchAtLogin); setNote(r.note || (r.verified ? "Startup entry registered and verified." : r.requested ? "Requested, but the OS did not confirm it." : "Startup entry removed.")); refresh(); } catch (e) { report(e); } }}>{app?.settings.launchAtLogin ? "Disable" : "Enable"}</button>
             <span className={"badge " + (app?.startup.verified ? "ok" : app?.startup.requested ? "limited" : "")}>{app?.startup.verified ? "verified" : app?.startup.requested ? "pending / not verified" : "off"}</span>
           </div>
-          {note && <div className="note">{note}</div>}
+          {note && <div className="note" role="status">{note}</div>}
         </div>
         <div className="card">
           <h3>Keep recordings</h3>
           <div className="note">Older recordings are deleted first, after this many days or at 500 MB.</div>
           <div className="row" style={{ marginTop: 8 }}>
-            <select className="btn small" aria-label="Retention period" value={app?.settings.retentionDays ?? 7} onChange={async (e) => { await api.setRetention(Number(e.target.value)); refresh(); }}>
+            <select className="btn small" aria-label="Retention period" value={app?.settings.retentionDays ?? 7} onChange={async (e) => { try { await api.setRetention(Number(e.target.value)); refresh(); setNote(`Keeping recordings for ${e.target.value} days.`); } catch (e2) { report(e2); } }}>
               {[1, 3, 7, 14, 30].map((d) => <option key={d} value={d}>{d} days</option>)}
             </select>
             <span className="mono muted">{app?.stats.stored ?? 0} events stored</span>
           </div>
-          <button className="btn small danger" style={{ marginTop: 10 }} onClick={async () => { await api.purge(); refresh(); }}>Delete all recordings…</button>
+          <button className="btn small danger" style={{ marginTop: 10 }} onClick={async () => { try { if (!(await api.purge())) return; refresh(); setNote("Deleted all recordings."); } catch (e) { report(e); } }}>Delete all recordings...</button>
         </div>
         <div className="card">
           <h3>Appearance</h3>
@@ -498,6 +528,37 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme }: { app: A
           <div className="row" style={{ marginTop: 8 }}><span className="muted">Contrast</span><div className="seg" role="group" aria-label="Contrast"><button aria-pressed={contrast === "normal"} onClick={() => setOpt("contrast", "normal")}>Normal</button><button aria-pressed={contrast === "high"} onClick={() => setOpt("contrast", "high")}>High</button></div></div>
           <div className="row" style={{ marginTop: 8 }}><span className="muted">Motion</span><div className="seg" role="group" aria-label="Motion"><button aria-pressed={motion === "full"} onClick={() => setOpt("motion", "full")}>Full</button><button aria-pressed={motion === "reduced"} onClick={() => setOpt("motion", "reduced")}>Reduced</button></div></div>
         </div>
+        {layout && onLayout && (
+          <div className="card">
+            <h3>Layout & dashboard</h3>
+            <div className="row" style={{ marginTop: 8 }}><span className="muted">Density</span><div className="seg" role="group" aria-label="Density"><button aria-pressed={layout.density === "comfortable"} onClick={() => onLayout({ density: "comfortable" })}>Comfortable</button><button aria-pressed={layout.density === "compact"} onClick={() => onLayout({ density: "compact" })}>Compact</button></div></div>
+            <div className="row" style={{ marginTop: 8 }}><span className="muted">Map detail</span><div className="seg" role="group" aria-label="Map detail"><button aria-pressed={layout.mapDetail === "compact"} onClick={() => onLayout({ mapDetail: "compact" })}>Compact</button><button aria-pressed={layout.mapDetail === "balanced"} onClick={() => onLayout({ mapDetail: "balanced" })}>Balanced</button><button aria-pressed={layout.mapDetail === "detailed"} onClick={() => onLayout({ mapDetail: "detailed" })}>Detailed</button></div></div>
+            <div className="row" style={{ marginTop: 8 }}><span className="muted">Sidebar</span><div className="seg" role="group" aria-label="Sidebar"><button aria-pressed={!layout.sidebarCollapsed} onClick={() => onLayout({ sidebarCollapsed: false })}>Open</button><button aria-pressed={layout.sidebarCollapsed} onClick={() => onLayout({ sidebarCollapsed: true })}>Compact</button></div></div>
+            <div className="row" style={{ marginTop: 8 }}><span className="muted">Start page</span>
+              <select className="btn small" aria-label="Default landing page" value={layout.defaultTab} onChange={(e) => onLayout({ defaultTab: e.target.value })}>
+                <option value="home">Home</option>
+                <option value="graph">Map</option>
+                <option value="steps">Steps</option>
+                <option value="usage">Usage</option>
+                <option value="connectors">Connectors</option>
+                <option value="schedule">Schedule</option>
+              </select>
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <div className="muted" style={{ fontSize: 11.5, marginBottom: 6 }}>Home panels</div>
+              <div className="home-widget-toggles">
+                {HOME_WIDGET_LIST.map(([k, label]) => (
+                  <label key={k} className="filter-row">
+                    <input type="checkbox" className="sr-only" checked={layout.homeWidgets[k]} onChange={() => onLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} />
+                    <span className={"check " + (layout.homeWidgets[k] ? "on" : "")} aria-hidden="true" />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            {onResetLayout && <button className="btn small" style={{ marginTop: 10 }} onClick={onResetLayout}>Reset layout & sizes</button>}
+          </div>
+        )}
         <div className="card">
           <h3>Export</h3>
           <div className="note">Save what you are looking at as a report. You see it before anything is saved.</div>

@@ -2,16 +2,43 @@ import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
-import type { BuildPlan, Builder, EarlierSession, Item, Worker } from "@xray/engine";
+import type { BuildPlan, Builder, EarlierSession, Item, ItemState, Worker } from "@xray/engine";
 import { api, type Account, type AppState, type TermInfo } from "../lib/api";
 import { ProviderIcon } from "./Icon";
 import { LimitBars } from "./LimitBars";
+import { ResizeHandle } from "./ResizeHandle";
 
 const AGENTS: [Builder, string][] = [["claude-code", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]];
 const KEY = "build.plan";
 const BROWSER_KEY = "build.browser.v1";
-const FRESH: BuildPlan = {
-  folder: "", goal: "", goals: [], tasks: [], resume: false, autoSwitch: true, planFirst: true, auto: false, outside: false, browser: true, sessions: [], lead: { agent: "claude-code", model: "", effort: "" },
+const PROGRESS_PREF_KEY = "build.progress.v1";
+
+type SortMode = "status" | "original" | "todo-first";
+type BasisMode = "all" | "goals" | "tasks";
+type FilterMode = "all" | "active" | "todo" | "blocked" | "done";
+
+const ORDER_STATUS: Record<ItemState, number> = { doing: 0, todo: 1, blocked: 2, done: 3 };
+const ORDER_TODO: Record<ItemState, number> = { todo: 0, doing: 1, blocked: 2, done: 3 };
+
+function sortByMode(list: Item[], mode: SortMode): Item[] {
+  if (mode === "original") return list;
+  const order = mode === "todo-first" ? ORDER_TODO : ORDER_STATUS;
+  return list.slice().sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9));
+}
+
+function loadProgressPrefs(): { basis: BasisMode; sort: SortMode } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PROGRESS_PREF_KEY) ?? "null");
+    return {
+      basis: raw?.basis === "goals" || raw?.basis === "tasks" ? raw.basis : "all",
+      sort: raw?.sort === "original" || raw?.sort === "todo-first" ? raw.sort : "status",
+    };
+  } catch { return { basis: "all", sort: "status" }; }
+}
+
+type ExtPlan = BuildPlan & { yesMode?: boolean; fullPermissions?: boolean };
+const FRESH: ExtPlan = {
+  folder: "", goal: "", goals: [], tasks: [], resume: false, autoSwitch: true, planFirst: true, auto: false, outside: false, browser: true, yesMode: false, fullPermissions: false, sessions: [], lead: { agent: "claude-code", model: "", effort: "" },
   workers: [{ agent: "codex", model: "", job: "any" }, { agent: "antigravity", model: "", job: "check" }], atOnce: 2, crossCheck: true, branch: true, freedom: "ask",
 };
 function savedBrowserPref(): boolean {
@@ -20,19 +47,34 @@ function savedBrowserPref(): boolean {
     if (v === "0") return false;
     if (v === "1") return true;
   } catch { /* ignore */ }
-  // Default Hutch on regardless of legacy saved plans that persisted the old default false.
   return true;
 }
-function remembered(): BuildPlan {
-  try { const p = JSON.parse(localStorage.getItem(KEY) ?? "null"); return p && p.lead && Array.isArray(p.workers) ? { ...FRESH, ...p, browser: savedBrowserPref(), goal: "", goals: [], tasks: [], sessions: [], resume: false, auto: false, outside: false } : { ...FRESH, browser: savedBrowserPref() }; } catch { return { ...FRESH, browser: savedBrowserPref() }; }
+function remembered(): ExtPlan {
+  try {
+    const p = JSON.parse(localStorage.getItem(KEY) ?? "null");
+    return p && p.lead && Array.isArray(p.workers)
+      ? { ...FRESH, ...p, browser: savedBrowserPref(), goal: "", goals: [], tasks: [], sessions: [], resume: false, auto: false, outside: false, fullPermissions: false }
+      : { ...FRESH, browser: savedBrowserPref() };
+  } catch {
+    return { ...FRESH, browser: savedBrowserPref() };
+  }
 }
 
 type Models = Record<string, { id: string; name: string }[]>;
 const known = () => { try { return !!localStorage.getItem(KEY); } catch { return false; } };
+const plain = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "");
+const CYCLE_STATE: Record<ItemState, ItemState> = { todo: "doing", doing: "done", blocked: "doing", done: "todo" };
 
 /** The right-hand pane for building: choose who does what, start, then follow and steer it in the terminal. */
-export function BuildPane({ app, terms, say, onStarted, folder }: { /** a project that was just chosen elsewhere */ folder?: string; app: AppState | null; terms: TermInfo[]; say: (m: string) => void; onStarted: () => void }) {
-  const [open, setOpen] = useState<string>(() => terms.at(-1)?.id ?? "new");
+export function BuildPane({ app, terms, say, onStarted, folder, openTermId, planHeightPct = 48, onResizePlan }: {
+  folder?: string; openTermId?: string | null; app: AppState | null; terms: TermInfo[]; say: (m: string) => void; onStarted: () => void;
+  planHeightPct?: number; onResizePlan?: (pct: number) => void;
+}) {
+  const [open, setOpen] = useState<string>(() => openTermId && terms.some((t) => t.id === openTermId) ? openTermId : folder ? "new" : terms.at(-1)?.id ?? "new");
+  useEffect(() => {
+    if (openTermId && terms.some((t) => t.id === openTermId)) setOpen(openTermId);
+    else if (openTermId === null) setOpen("new");
+  }, [openTermId]);
   useEffect(() => api.onSwitched((s) => { if (s.id) setOpen(s.id); say(s.to === s.from ? `${s.from} stopped before the goal was reached, so it starts again.` : s.to ? `${s.from} used up its limit. ${s.to} carries on.` : s.problem ? `${s.from} used up its limit, but nobody could take over. ${s.problem}` : `Every limit is used up.${s.at ? ` The build goes on by itself at ${clock(s.at)}.` : ""}`); }), []);
   useEffect(() => api.onGoal((g) => say(g.what === "done" ? `${g.title} says the goal is reached. Have a look.` : g.what === "blocked" ? `${g.title} did what it could. The rest needs you: see the tasks marked stuck.` : `${g.title} is not getting any further. It may be asking something in the terminal.`)), []);
   const shown = terms.some((t) => t.id === open) ? open : "new";
@@ -42,13 +84,15 @@ export function BuildPane({ app, terms, say, onStarted, folder }: { /** a projec
         <button role="tab" aria-selected={shown === "new"} onClick={() => setOpen("new")}>New build</button>
         {terms.map((t) => <button key={t.id} role="tab" aria-selected={shown === t.id} onClick={() => setOpen(t.id)}><span className={"dot " + (t.exit === null ? "live" : "")} />{t.title}{t.asking && <small className="asks">asks you</small>}</button>)}
       </div>
-      {shown === "new" ? <Plan key={folder} chosen={folder} app={app} say={say} onOpen={(id, build) => { setOpen(id); if (build) onStarted(); }} /> : <Term key={shown} info={terms.find((t) => t.id === shown)!} say={say} onOpen={setOpen} onClose={() => setOpen("new")} />}
+      {shown === "new"
+        ? <Plan key={folder} chosen={folder} app={app} say={say} onOpen={(id, build) => { setOpen(id); if (build) onStarted(); }} />
+        : <Term key={shown} info={terms.find((t) => t.id === shown)!} say={say} onOpen={setOpen} onClose={() => setOpen("new")} planHeightPct={planHeightPct} onResizePlan={onResizePlan} />}
     </div>
   );
 }
 
 function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | null; say: (m: string) => void; onOpen: (id: string, build: boolean) => void }) {
-  const [p, setP] = useState(() => ({ ...remembered(), ...(chosen ? { folder: chosen } : {}) }));
+  const [p, setP] = useState<ExtPlan>(() => ({ ...remembered(), ...(chosen ? { folder: chosen } : {}) }));
   const [models, setModels] = useState<Models>({});
   const [found, setFound] = useState<Account[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,21 +105,22 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
   const missing = (a: Builder) => !!found && (!account(a)?.found || account(a)?.signedIn === false);
   const about = (a: Builder) => { const x = account(a); return !x ? "" : !x.found ? "Not installed" : x.signedIn === false ? "Not signed in" : x.plan || (x.signedIn ? "Signed in" : "Installed"); };
   useEffect(() => { let on = true; setLast(null); if (folder) void api.buildLast(folder).then((l) => { if (on) setLast(l); }).catch(() => {}); return () => { on = false; }; }, [folder]);
- const [earlier, setEarlier] = useState<EarlierSession[]>([]);
+  const [earlier, setEarlier] = useState<EarlierSession[]>([]);
   useEffect(() => { let on = true; setEarlier([]); if (folder) void api.sessions(folder).then((l) => { if (on) setEarlier(l); }).catch(() => {}); return () => { on = false; }; }, [folder]);
-  /** Another project: nothing that belongs to the old one comes along. */
   const move = (to: string) => { if (to !== folder) change({ folder: to, sessions: [], ...(p.resume ? { resume: false, goal: "", goals: [], tasks: [] } : {}) }); };
   const goal = p.goal.trim() || (p.sessions.length ? CARRY_ON : "");
   const left = last ? [...last.progress.goals, ...last.progress.tasks].filter((x) => x.state !== "done").length : 0;
-  const change = (x: Partial<BuildPlan>) => { setP({ ...p, ...x }); setPreview(""); };
-  useEffect(() => { void api.buildAgents().then((all) => {
-    setFound(all);
-    if (known()) return;
-    // first time: whoever is ready leads, and everyone else who is ready may help
-    const ready = all.filter((a) => a.canLead && a.found && a.signedIn !== false).map((a) => a.id as Builder);
-    if (ready.length) setP((x) => ({ ...x, lead: { ...x.lead, agent: ready[0] }, workers: ready.slice(1).map((agent) => ({ agent, model: "", job: "any" as const })) }));
-  }); for (const [a] of AGENTS) void api.buildModels(a).then((m) => setModels((x) => ({ ...x, [a]: m }))); }, []);
-  const plan = { ...p, goal, folder, workers: p.workers.filter((w) => !missing(w.agent)) };
+  const change = (x: Partial<ExtPlan>) => { setP({ ...p, ...x }); setPreview(""); };
+  useEffect(() => {
+    void api.buildAgents().then((all) => {
+      setFound(all);
+      if (known()) return;
+      const ready = all.filter((a) => a.canLead && a.found && a.signedIn !== false).map((a) => a.id as Builder);
+      if (ready.length) setP((x) => ({ ...x, lead: { ...x.lead, agent: ready[0] }, workers: ready.slice(1).map((agent) => ({ agent, model: "", job: "any" as const })) }));
+    }).catch(() => {});
+    for (const [a] of AGENTS) void api.buildModels(a).then((m) => setModels((x) => ({ ...x, [a]: m }))).catch(() => {});
+  }, []);
+  const plan: ExtPlan = { ...p, goal, folder, workers: p.workers.filter((w) => !missing(w.agent)) };
   const worker = (a: Builder) => p.workers.find((w) => w.agent === a);
   const setWorker = (a: Builder, x: Partial<Worker> | null) => change({ workers: AGENTS.flatMap(([id]) => id === a ? (x ? [{ agent: a, model: "", job: "any" as const, ...worker(a), ...x }] : []) : worker(id) ?? []) });
   const pick = (a: Builder, value: string, set: (m: string) => void, label: string) => (
@@ -83,15 +128,16 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
   );
   const start = async () => {
     setBusy(true); setErr("");
-    try { localStorage.setItem(KEY, JSON.stringify({ ...plan, goal: "", goals: [], tasks: [], sessions: [] })); const id = await api.buildStart(plan); if (id) onOpen(id, true); }
-    catch (e) { setErr(String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "")); }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...plan, goal: "", goals: [], tasks: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) onOpen(id, true); }
+    catch (e) { setErr(plain(e)); }
     finally { setBusy(false); }
   };
   return (
     <div className="build-form">
       <h2>Build</h2>
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={p.auto} aria-label="Work on its own" onClick={() => change({ auto: !p.auto, ...(!p.auto ? { autoSwitch: true } : {}) })}><i /></button><div><b>Work on its own</b><p className="muted">It makes every decision itself and goes on until the goal is reached, without asking you. It starts again when it stops early.</p></div></div>
-      {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { const { lead, workers, browser } = p; setP({ ...last!.plan, lead, workers, browser, folder }); }}>Continue it</button></div></div>}
+      <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={!!p.yesMode} aria-label="Yes mode" onClick={() => change({ yesMode: !p.yesMode })}><i /></button><div><b>Yes mode</b><p className="muted">Answers ordinary interactive prompts (folder trust, plan approval, y/n) automatically. Never answers passwords, sign-ins, codes, CAPTCHAs, or delete prompts.</p></div></div>
+      {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { const { lead, workers, browser } = p; setP({ ...FRESH, ...last!.plan, lead, workers, browser, folder, fullPermissions: false }); }}>Continue it</button></div></div>}
       {p.resume && <div className="callout"><b>Continuing the last build.</b> It keeps the goals and tasks that are already there. Choose who carries on below.<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => setP({ ...p, resume: false, goal: "", goals: [], tasks: [] })}>Start something new instead</button></div></div>}
       <label className="field"><span>Where?</span>
         <div className="actions">{roots.length > 0 && <select className="btn small grow" value={folder} onChange={(e) => move(e.target.value)}>{roots.map((r) => <option key={r} value={r}>{r}</option>)}</select>}
@@ -110,7 +156,7 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
       </fieldset>
 
       <fieldset><legend>Who may it use?</legend>
-        <p className="muted">The lead decides which of them does what. Each one runs on your own account and counts towards its limit.</p>
+        <p className="muted">The lead decides which of them does what. You can still switch to any installed agent or model later.</p>
         {AGENTS.map(([a, l]) => { const w = worker(a); return (
           <div key={a} className="worker">
             <label className="filter-row"><input type="checkbox" className="sr-only" checked={!!w && !missing(a)} disabled={!!missing(a)} onChange={() => setWorker(a, w ? null : {})} /><span className={"check " + (w && !missing(a) ? "on" : "")} aria-hidden="true" /><ProviderIcon provider={a} size={20} />{l}<span className="muted">{about(a)}</span></label>
@@ -121,7 +167,6 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
 
       <fieldset><legend>How?</legend>
         {!p.auto && <div className="line"><span>May it change files?</span><div className="seg"><button aria-pressed={p.freedom === "ask"} onClick={() => change({ freedom: "ask" })}>Ask me first</button><button aria-pressed={p.freedom === "edits"} onClick={() => change({ freedom: "edits" })}>Yes</button></div></div>}
-        {!p.auto && p.freedom === "edits" && <p className="muted">It can edit files in the folder and start the workers above without asking. For other commands it still follows its own rules for asking you.</p>}
         {p.workers.length > 0 && <div className="line"><span>Workers at once</span><div className="seg">{[1, 2, 3, 4].map((n) => <button key={n} aria-pressed={p.atOnce === n} onClick={() => change({ atOnce: n })}>{n}</button>)}</div></div>}
         {p.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.crossCheck} onChange={() => change({ crossCheck: !p.crossCheck })} /><span className={"check " + (p.crossCheck ? "on" : "")} aria-hidden="true" />A different AI checks every change</label>}
         {!p.auto && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.planFirst} onChange={() => change({ planFirst: !p.planFirst })} /><span className={"check " + (p.planFirst ? "on" : "")} aria-hidden="true" />Show me the plan before anything is changed</label>}
@@ -129,77 +174,240 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
         {p.lead.agent !== "antigravity" && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.browser} onChange={() => { const next = !p.browser; try { localStorage.setItem(BROWSER_KEY, next ? "1" : "0"); } catch { /* ignore */ } change({ browser: next }); }} /><span className={"check " + (p.browser ? "on" : "")} aria-hidden="true" />Uses Hutch for browser work</label>}
         <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.branch} onChange={() => change({ branch: !p.branch })} /><span className={"check " + (p.branch ? "on" : "")} aria-hidden="true" />Keep the work on its own Git branch</label>
         {p.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.autoSwitch} onChange={() => change({ autoSwitch: !p.autoSwitch })} /><span className={"check " + (p.autoSwitch ? "on" : "")} aria-hidden="true" />Keep going until every AI is used up</label>}
-        {p.workers.length > 0 && p.autoSwitch && <p className="muted">At 95% the lead stops, and the helper with the most left takes over with the goals, tasks, notes and the end of the terminal. When nobody has any left, the build waits for the first limit to start again. X-RAY has to stay open. In a new folder each AI first asks once whether you trust it, and a takeover waits for that answer{p.freedom === "ask" && !p.auto ? ", as it does for every change while \"Ask me first\" is chosen" : ""}.</p>}
+        <label className="filter-row"><input type="checkbox" className="sr-only" checked={!!p.fullPermissions} onChange={() => change({ fullPermissions: !p.fullPermissions })} /><span className={"check " + (p.fullPermissions ? "on" : "")} aria-hidden="true" />Full permissions (skip agent approval prompts for this build)</label>
+        {p.fullPermissions && <p className="callout warn">Passes skip-permission / sandbox-bypass flags for this build only. X-RAY still asks you to confirm before starting.</p>}
+        {p.workers.length > 0 && p.autoSwitch && <p className="muted">At 95% the lead stops, and the helper with the most left takes over with the goals, tasks, notes and the end of the terminal.</p>}
       </fieldset>
 
       <div><b>What is left</b><LimitBars small agents={[...new Set([p.lead.agent, ...plan.workers.map((w) => w.agent)])]} /></div>
 
       {err && <p className="callout err" role="alert">{err}</p>}
       <div className="actions">
-        <button className="btn primary" disabled={busy || !goal || !folder || !!missing(p.lead.agent)} onClick={() => void start()}>{busy ? "Starting…" : p.auto ? "Start on its own" : p.planFirst ? "Make the plan" : p.resume ? "Continue building" : "Start building"}</button>
-        <button className="btn" disabled={!goal || !folder} onClick={async () => { try { setPreview(preview ? "" : await api.buildPreview(plan)); } catch (e) { setErr(String((e as Error).message)); } }}>{preview ? "Hide instructions" : "See its instructions"}</button>
-        <button className="btn" disabled={!folder} onClick={async () => { try { const id = await api.termShell(folder); if (id) onOpen(id, false); } catch (e) { setErr(String((e as Error).message)); } }}>Just a terminal</button>
+        <button className="btn primary" disabled={busy || !goal || !folder || !!missing(p.lead.agent)} onClick={() => void start()}>{busy ? "Starting..." : p.auto ? "Start on its own" : p.planFirst ? "Make the plan" : p.resume ? "Continue building" : "Start building"}</button>
+        <button className="btn" disabled={!goal || !folder} onClick={async () => { try { setPreview(preview ? "" : await api.buildPreview(plan)); } catch (e) { setErr(plain(e)); } }}>{preview ? "Hide instructions" : "See its instructions"}</button>
+        <button className="btn" disabled={!folder} onClick={async () => { try { const id = await api.termShell(folder); if (id) onOpen(id, false); } catch (e) { setErr(plain(e)); } }}>Just a terminal</button>
       </div>
       {preview && <pre className="code">{preview}</pre>}
     </div>
   );
 }
 
-function Term({ info, say, onOpen, onClose }: { onOpen: (id: string) => void; info: TermInfo; say: (m: string) => void; onClose: () => void }) {
+function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
+  onOpen: (id: string) => void; info: TermInfo; say: (m: string) => void; onClose: () => void;
+  planHeightPct: number; onResizePlan?: (pct: number) => void;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
   const [list, setList] = useState<"goals" | "tasks">("goals");
+  const [filter, setFilter] = useState<FilterMode>("all");
+  const [prefs, setPrefs] = useState<{ basis: BasisMode; sort: SortMode }>(loadProgressPrefs);
+  const [models, setModels] = useState<Models>({});
+  const [next, setNext] = useState<Builder>(() => info.plan?.workers.find((w) => w.agent !== info.agent)?.agent ?? "codex");
+  const [nextModel, setNextModel] = useState("");
+  const [moving, setMoving] = useState(false);
+  const [pendingAdds, setPendingAdds] = useState<{ id: string; kind: "goal" | "task"; text: string }[]>([]);
   const on = info.exit === null;
+  const planExt = info.plan as ExtPlan | null;
+  const yesMode = !!planExt?.yesMode;
+
+  useEffect(() => {
+    try { localStorage.setItem(PROGRESS_PREF_KEY, JSON.stringify(prefs)); } catch { /* ignore */ }
+  }, [prefs]);
+
+  useEffect(() => {
+    for (const [a] of AGENTS) void api.buildModels(a).then((m) => setModels((x) => ({ ...x, [a]: m }))).catch(() => {});
+  }, []);
+
+  useEffect(() => { setNextModel(""); }, [next]);
+
+  // Drop optimistic adds once they show up in progress.json or info.asked.
+  useEffect(() => {
+    if (!pendingAdds.length) return;
+    const knownTexts = new Set([
+      ...(info.progress?.goals ?? []).map((x) => x.text),
+      ...(info.progress?.tasks ?? []).map((x) => x.text),
+      ...info.asked.map((x) => x.text),
+    ]);
+    setPendingAdds((prev) => prev.filter((a) => !knownTexts.has(a.text)));
+  }, [info.progress, info.asked]);
+
   useEffect(() => {
     const css = getComputedStyle(document.documentElement), c = (n: string) => css.getPropertyValue(n).trim();
     const t = new Terminal({ fontFamily: '"Geist Mono Variable", Consolas, monospace', fontSize: 12, lineHeight: 1.2, cursorBlink: true, scrollback: 8000, theme: { background: c("--bg"), foreground: c("--text"), cursor: c("--text"), selectionBackground: "#7d7d7866" } });
     term.current = t;
     const fit = new FitAddon();
     t.loadAddon(fit); t.open(box.current!);
-    // What was shown before and what arrives meanwhile are joined by position, so nothing is lost or written twice.
     let at = -1, gone = false; const early: [string, number][] = [];
     const put = (d: string, end: number) => { const fresh = end - at; if (fresh > 0) { t.write(fresh >= d.length ? d : d.slice(-fresh)); at = end; } };
     const off = api.onTerm((id, d, end) => { if (id !== info.id) return; if (at >= 0) put(d, end); else early.push([d, end]); });
     void api.termText(info.id).then((x) => { if (gone) return; t.write(x.text); at = x.end; for (const [d, end] of early) put(d, end); });
     const typed = t.onData((d) => void api.termWrite(info.id, d));
-    // Ctrl+C copies when something is selected and otherwise reaches the program, as in Windows Terminal
     t.attachCustomKeyEventHandler((e) => { if (e.type === "keydown" && e.ctrlKey && !e.altKey && e.code === "KeyC" && t.hasSelection()) { void navigator.clipboard.writeText(t.getSelection()); t.clearSelection(); return false; } return true; });
     const size = () => { if (!box.current?.clientWidth) return; fit.fit(); void api.termResize(info.id, t.cols, t.rows); };
     const ro = new ResizeObserver(size); ro.observe(box.current!);
     size(); t.focus();
     return () => { gone = true; off(); typed.dispose(); ro.disconnect(); t.dispose(); };
   }, [info.id]);
+
   const act = async (what: "stop" | "pause" | "resume") => {
     const r = await api.termAct(info.id, what).catch(() => "failed");
     if (r === "ok" || r === "partly") setPaused(what === "pause"); else if (r !== "cancelled") say("That did not work.");
   };
-  const [next, setNext] = useState<Builder>(() => info.plan?.workers.find((w) => w.agent !== info.agent)?.agent ?? "codex");
-  const [moving, setMoving] = useState(false);
-  const handOver = async () => { setMoving(true); try { const id = await api.buildHandOver(info.id, next); if (id) onOpen(id); } catch (e) { say(String((e as Error).message).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "")); } finally { setMoving(false); } };
+
+  const handOver = async () => {
+    if (next === info.agent && nextModel === (info.plan?.lead.model ?? "")) {
+      say("Choose a different agent or model to switch to.");
+      return;
+    }
+    setMoving(true);
+    try {
+      const id = await api.buildHandOver(info.id, next, nextModel || undefined);
+      if (id) onOpen(id);
+    } catch (e) { say(plain(e)); }
+    finally { setMoving(false); }
+  };
+
+  const toggleYes = async () => {
+    if (typeof api.buildYesMode !== "function") { say("Yes mode is not available in this build."); return; }
+    setMoving(true);
+    try { await api.buildYesMode(info.id, !yesMode); }
+    catch (e) { say(plain(e)); }
+    finally { setMoving(false); }
+  };
+
   const p = info.progress, builds = !!info.agent, auto = !!info.plan?.auto;
-  const setAuto = async () => { setMoving(true); try { const id = await api.buildAuto(info.id, !auto); if (id) onOpen(id); } catch (e) { say(String((e as Error).message).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "")); } finally { setMoving(false); } };
-  const done = (l: Item[]) => l.filter((x) => x.state === "done").length;
+  const setAuto = async () => { setMoving(true); try { const id = await api.buildAuto(info.id, !auto); if (id) onOpen(id); } catch (e) { say(plain(e)); } finally { setMoving(false); } };
   const waits = on && p?.ask === "plan" && !!info.plan?.planFirst;
-  const goals = p?.goals ?? [], tasks = p?.tasks ?? [], share = goals.length + tasks.length ? Math.round(((done(goals) + done(tasks)) / (goals.length + tasks.length)) * 100) : 0;
+
+  const optGoals: Item[] = pendingAdds.filter((a) => a.kind === "goal").map((a) => ({ id: a.id, text: a.text, state: "todo", who: "", note: "Adding..." }));
+  const optTasks: Item[] = pendingAdds.filter((a) => a.kind === "task").map((a) => ({ id: a.id, text: a.text, state: "todo", who: "", note: "Adding..." }));
+  const rawGoals = [...(p?.goals ?? []), ...optGoals];
+  const rawTasks = [...(p?.tasks ?? []), ...optTasks];
+  const goals = sortByMode(rawGoals, prefs.sort);
+  const tasks = sortByMode(rawTasks, prefs.sort);
+
+  const basisItems = prefs.basis === "goals" ? rawGoals : prefs.basis === "tasks" ? rawTasks : [...rawGoals, ...rawTasks];
+  const counts = {
+    done: basisItems.filter((x) => x.state === "done").length,
+    doing: basisItems.filter((x) => x.state === "doing").length,
+    blocked: basisItems.filter((x) => x.state === "blocked").length,
+    todo: basisItems.filter((x) => x.state === "todo").length,
+  };
+  const total = Math.max(0, basisItems.length);
+  const share = total ? Math.round((counts.done / total) * 100) : 0;
+  const pct = (n: number) => (total ? `${(n / total) * 100}%` : "0%");
+
+  const doneCount = (l: Item[]) => l.filter((x) => x.state === "done").length;
+  const activeList = (list === "goals" ? goals : tasks).filter((x) =>
+    filter === "all" ? true : filter === "active" ? x.state === "doing" : x.state === filter
+  );
+  const askedHere = info.asked.filter((a) => a.note === (list === "goals" ? "goal" : "task"));
+
+  const mapPlanDelta = (startVal: number, deltaPx: number) => {
+    const h = wrapRef.current?.clientHeight || 600;
+    const available = Math.max(120, h - 90);
+    return startVal + (deltaPx / available) * 100;
+  };
+
   return (
-    <div className={"term" + (builds ? " with-plan" : "")}>
+    <div
+      ref={wrapRef}
+      className={"term" + (builds ? " with-plan" : "")}
+      style={builds ? { gridTemplateRows: `auto minmax(180px, ${planHeightPct}%) auto minmax(140px, 1fr) auto` } : undefined}
+    >
       <div className="term-head"><span className="mono muted">{info.folder}</span>
         {on ? <div className="actions"><button className="btn small" onClick={() => void act(paused ? "resume" : "pause")}>{paused ? "Resume" : "Pause"}</button><button className="btn small danger" onClick={() => void act("stop")}>Stop</button></div>
           : <div className="actions"><span className="muted">Ended</span><button className="btn small" onClick={() => { void api.termClose(info.id); onClose(); }}>Close</button></div>}</div>
       {builds && <section className="plan-pane" aria-label="Progress">
-        <div className="plan-now"><b>{share}%</b><div><div className="bar" role="img" aria-label={`${share}% done`}><i style={{ width: `${share}%` }} /></div><p aria-live="polite">{!on ? (share === 100 ? "Finished" : "It ended before everything was done") : p?.now === "Starting" ? "Starting. If it asks something below, such as whether you trust this folder, answer it there." : p?.now || "Reading the project"}</p></div></div>
-        {on && info.plan && share < 100 && <div className="auto-row small"><button type="button" className="switch" role="switch" aria-checked={auto} aria-label="Work on its own" disabled={moving} onClick={() => void setAuto()}><i /></button><span>{auto ? "Working on its own until the goal is reached" : "Work on its own from here"}</span></div>}
-        {info.plan && <LimitBars small agents={[...new Set([info.plan.lead.agent, ...info.plan.workers.map((w) => w.agent)])]} />}
+        <div className="plan-now">
+          <b>{share}%</b>
+          <div className="plan-progress-wrap">
+            <div className="bar stacked" role="img" aria-label={`${counts.done} done, ${counts.doing} working, ${counts.blocked} stuck, ${counts.todo} to do`}>
+              <i className="seg-done" style={{ width: pct(counts.done) }} />
+              <i className="seg-doing" style={{ width: pct(counts.doing) }} />
+              <i className="seg-blocked" style={{ width: pct(counts.blocked) }} />
+            </div>
+            <div className="progress-meta">
+              <span className="muted">{counts.done} done · {counts.doing} active · {counts.blocked} stuck · {counts.todo} to do</span>
+              <span className="mono faint">{p?.at ? `updated ${new Date(p.at).toLocaleTimeString([], { hour12: false })}` : ""}</span>
+            </div>
+            <p aria-live="polite">{!on ? (share === 100 && total > 0 ? "Finished" : "It ended before everything was done") : p?.now === "Starting" ? "Starting. If it asks something below, such as whether you trust this folder, answer it there." : p?.now || "Reading the project"}</p>
+          </div>
+        </div>
+        <div className="plan-controls">
+          <div className="seg" role="group" aria-label="Progress counts">
+            {(["all", "goals", "tasks"] as BasisMode[]).map((b) => (
+              <button key={b} type="button" aria-pressed={prefs.basis === b} onClick={() => setPrefs((x) => ({ ...x, basis: b }))}>{b === "all" ? "All" : b === "goals" ? "Goals" : "Tasks"}</button>
+            ))}
+          </div>
+          <select className="btn small" aria-label="Sort order" value={prefs.sort} onChange={(e) => setPrefs((x) => ({ ...x, sort: e.target.value as SortMode }))}>
+            <option value="status">Sort: active first</option>
+            <option value="todo-first">Sort: to do first</option>
+            <option value="original">Sort: original order</option>
+          </select>
+        </div>
+        {on && info.plan && (
+          <div className="build-switches">
+            <div className="auto-row small"><button type="button" className="switch" role="switch" aria-checked={auto} aria-label="Work on its own" disabled={moving} onClick={() => void setAuto()}><i /></button><span>{auto ? "Working on its own" : "Work on its own"}</span></div>
+            <div className="auto-row small"><button type="button" className="switch" role="switch" aria-checked={yesMode} aria-label="Yes mode" disabled={moving || typeof api.buildYesMode !== "function"} onClick={() => void toggleYes()}><i /></button><span>{yesMode ? "Yes mode on" : "Yes mode"}</span></div>
+          </div>
+        )}
+        {info.plan && <LimitBars small agents={[...new Set<Builder>([info.plan.lead.agent, ...info.plan.workers.map((w) => w.agent)])]} />}
         {info.waitUntil === -1 && <div className="callout warn"><b>Nobody could take over.</b> X-RAY tries again every few minutes. You can also continue it yourself below.</div>}
         {info.waitUntil !== null && info.waitUntil >= 0 && <div className="callout"><b>Every limit is used up.</b> {info.waitUntil ? `The first one starts again at ${clock(info.waitUntil)}, and X-RAY then goes on by itself. Keep it open.` : "X-RAY goes on by itself when one of them has room again. Keep it open."}</div>}
-        {on && info.asking && !waits && <div className="callout answer"><b>{info.title} is asking you something.</b><p>Answer it in the terminal below.{auto ? " Each AI asks once whether you trust a new folder, also when it works on its own." : ""}</p></div>}
+        {on && info.asking && !waits && <div className="callout answer"><b>{info.title} is asking you something.</b><p>Answer it in the terminal below.{yesMode ? " Yes mode handles ordinary prompts automatically, never passwords or codes." : ""}</p></div>}
         {waits && <Answer id={info.id} say={say} typed={() => { say("It is typed in the terminal below. Press Enter there to send it."); term.current?.focus(); }} />}
-        <div className="seg" role="tablist" aria-label="Plan">{([["goals", `Goals ${done(goals)}/${goals.length}`], ["tasks", `Tasks ${done(tasks)}/${tasks.length}`]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={list === k} aria-pressed={list === k} onClick={() => setList(k)}>{l}</button>)}</div>
-        <Items key={list} kind={list === "goals" ? "goal" : "task"} items={list === "goals" ? goals : tasks} asked={info.asked.filter((a) => a.note === (list === "goals" ? "goal" : "task"))} on={on} id={info.id} say={say} typed={() => { say("It is typed in the terminal below. Press Enter there to send it."); term.current?.focus(); }} />
-        {(info.spent || !on) && (info.waitUntil ?? -1) < 0 && share < 100 && <div className="callout">{info.spent ? <><b>{info.title} seems to have used up its limit.</b> </> : null}Another AI can carry on with what is left.</div>}
-        {share < 100 && info.plan && <div className="actions"><span className="muted">{on ? "Hand over to" : "Continue with"}</span><select className="btn small" aria-label="Who carries on" value={next} onChange={(e) => setNext(e.target.value as Builder)}>{AGENTS.filter(([a]) => !on || a !== info.agent).map(([a, l]) => <option key={a} value={a}>{l}</option>)}</select><button className={"btn small" + (info.spent || !on ? " primary" : "")} disabled={moving} onClick={() => void handOver()}>{moving ? "Changing over…" : on ? "Hand over" : "Continue"}</button></div>}
+        <div className="plan-list-bar">
+          <div className="seg" role="tablist" aria-label="Plan">
+            {([["goals", `Goals ${doneCount(rawGoals)}/${rawGoals.length}`], ["tasks", `Tasks ${doneCount(rawTasks)}/${rawTasks.length}`]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={list === k} aria-pressed={list === k} onClick={() => setList(k)}>{l}</button>)}
+          </div>
+          <div className="hub-chips" role="group" aria-label="Filter items">
+            {(["all", "active", "todo", "blocked", "done"] as FilterMode[]).map((f) => (
+              <button key={f} type="button" className="btn small" aria-pressed={filter === f} onClick={() => setFilter(f)}>{f}</button>
+            ))}
+          </div>
+        </div>
+        <Items
+          key={list}
+          kind={list === "goals" ? "goal" : "task"}
+          items={activeList}
+          asked={filter === "all" || filter === "todo" ? askedHere : []}
+          on={on}
+          id={info.id}
+          say={say}
+          onOptimisticAdd={(text) => setPendingAdds((prev) => [...prev, { id: `tmp-${Date.now()}`, kind: list === "goals" ? "goal" : "task", text }])}
+          onRevertAdd={(text) => setPendingAdds((prev) => prev.filter((a) => a.text !== text))}
+          typed={() => { term.current?.focus(); }}
+        />
+        {(info.spent || !on) && (info.waitUntil ?? -1) < 0 && share < 100 && <div className="callout">{info.spent ? <><b>{info.title} seems to have used up its limit.</b> </> : null}Another AI or model can carry on with what is left.</div>}
+        {info.plan && (
+          <div className="actions">
+            <span className="muted">{on ? "Switch to" : "Continue with"}</span>
+            <select className="btn small" aria-label="Who carries on" value={next} onChange={(e) => setNext(e.target.value as Builder)}>
+              {AGENTS.map(([a, l]) => <option key={a} value={a}>{l}{a === info.agent ? " (current)" : ""}</option>)}
+            </select>
+            <select className="btn small" aria-label="Model to switch to" value={nextModel} onChange={(e) => setNextModel(e.target.value)}>
+              <option value="">Its usual model</option>
+              {(models[next] ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+            <button className={"btn small" + (info.spent || !on ? " primary" : "")} disabled={moving} onClick={() => void handOver()}>{moving ? "Switching..." : on ? "Switch / Hand over" : "Continue"}</button>
+          </div>
+        )}
       </section>}
+      {builds && onResizePlan && (
+        <ResizeHandle
+          direction="horizontal"
+          label="Plan and terminal split"
+          value={planHeightPct}
+          min={24}
+          max={76}
+          keyStep={4}
+          toValue={mapPlanDelta}
+          onChange={onResizePlan}
+        />
+      )}
       <div className="term-box" ref={box} onKeyDown={(e) => e.stopPropagation()} />
       {on && info.agent && <p className="muted term-hint">Type here to answer it or change its course.</p>}
     </div>
@@ -210,7 +418,6 @@ const clock = (t: number) => new Date(t).toLocaleString([], { weekday: "short", 
 const CARRY_ON = "Finish what the earlier sessions in this project set out to do.";
 const FROM: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity", "gemini-cli": "Gemini CLI" };
 
-/** Work that other sessions already did here. The chosen ones are handed to the lead. */
 function Sessions({ list, chosen, onChange }: { list: EarlierSession[]; chosen: string[]; onChange: (ids: string[]) => void }) {
   const [all, setAll] = useState(false);
   if (!list.length) return null;
@@ -227,10 +434,9 @@ function Sessions({ list, chosen, onChange }: { list: EarlierSession[]; chosen: 
   );
 }
 
-/** The lead has made its plan and waits. Nothing is changed until the person says go. */
 function Answer({ id, say, typed }: { id: string; say: (m: string) => void; typed: () => void }) {
   const [text, setText] = useState(""), [busy, setBusy] = useState(false);
-  const send = async (t: string | null) => { setBusy(true); try { await api.buildAnswer(id, t); setText(""); typed(); } catch (e) { say(String((e as Error).message).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "")); } finally { setBusy(false); } };
+  const send = async (t: string | null) => { setBusy(true); try { await api.buildAnswer(id, t); setText(""); typed(); } catch (e) { say(plain(e)); } finally { setBusy(false); } };
   return (
     <div className="callout answer" role="group" aria-label="The plan is ready"><b>The plan is ready. Is it right?</b><p>Look at the goals and tasks below. Your answer is typed in the terminal, and you send it with Enter.</p>
       <form className="add" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void send(text.trim()); }}><input aria-label="What should be different" value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} placeholder="Add something, or say what should be different" /><button className="btn small" disabled={busy || !text.trim()}>Change it</button></form>
@@ -241,14 +447,119 @@ function Answer({ id, say, typed }: { id: string; say: (m: string) => void; type
 
 const STATE: Record<Item["state"], string> = { todo: "To do", doing: "Working on it", done: "Done", blocked: "Stuck" };
 
-/** Goals or tasks as the lead reports them, and a box to add one while it works. */
-function Items({ kind, items, asked, on, id, say, typed }: { typed: () => void; kind: "goal" | "task"; items: Item[]; asked: Item[]; on: boolean; id: string; say: (m: string) => void }) {
+/** Dynamic goals/tasks: one-click status cycling, dirty-field inline edits, optimistic adds, and goal <-> task shifting. */
+function Items({ kind, items, asked, on, id, say, onOptimisticAdd, onRevertAdd, typed }: {
+  typed: () => void; kind: "goal" | "task"; items: Item[]; asked: Item[]; on: boolean; id: string; say: (m: string) => void;
+  onOptimisticAdd: (text: string) => void; onRevertAdd: (text: string) => void;
+}) {
   const [text, setText] = useState("");
-  const add = async () => { try { await api.buildAdd(id, kind, text); setText(""); typed(); } catch (e) { say(String((e as Error).message).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "")); } };
+  const [editId, setEditId] = useState<string | null>(null);
+  const [orig, setOrig] = useState<{ text: string; state: ItemState }>({ text: "", state: "todo" });
+  const [draftText, setDraftText] = useState("");
+  const [draftState, setDraftState] = useState<ItemState>("todo");
+  const editSeq = useRef(0);
+  const canEdit = typeof api.buildEditItem === "function";
+  const canMove = typeof api.buildMoveItem === "function";
+
+  const add = async () => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    setText("");
+    onOptimisticAdd(trimmed);
+    try {
+      await api.buildAdd(id, kind, trimmed);
+      typed();
+    } catch (e) {
+      onRevertAdd(trimmed);
+      say(plain(e));
+    }
+  };
+
+  const startEdit = (item: Item) => {
+    editSeq.current++;
+    setEditId(item.id);
+    setOrig({ text: item.text, state: item.state });
+    setDraftText(item.text);
+    setDraftState(item.state);
+  };
+
+  const saveEdit = async (itemId: string) => {
+    if (!canEdit) { say("Editing items is not available here."); return; }
+    const trimmed = draftText.trim();
+    if (!trimmed) return;
+    const patch: { text?: string; state?: ItemState } = {};
+    if (trimmed !== orig.text) patch.text = trimmed;
+    if (draftState !== orig.state) patch.state = draftState;
+    if (patch.text === undefined && patch.state === undefined) { setEditId(null); return; }
+    const mySeq = ++editSeq.current;
+    try {
+      await api.buildEditItem(id, kind, itemId, patch);
+      if (editSeq.current === mySeq) setEditId(null);
+      typed();
+    } catch (e) { say(plain(e)); }
+  };
+
+  const cycle = async (item: Item) => {
+    if (!canEdit || item.id.startsWith("tmp-")) return;
+    try {
+      await api.buildEditItem(id, kind, item.id, { state: CYCLE_STATE[item.state] });
+    } catch (e) { say(plain(e)); }
+  };
+
+  const shift = async (itemId: string) => {
+    if (!canMove || itemId.startsWith("tmp-")) return;
+    try {
+      await api.buildMoveItem(id, kind, itemId);
+      typed();
+    } catch (e) { say(plain(e)); }
+  };
+
   return <>
     <ul className="items">
-      {!items.length && !asked.length && <li className="muted">{kind === "goal" ? "No goals yet." : "The lead is still planning. You can already add tasks."}</li>}
-      {items.map((x) => <li key={x.id} data-state={x.state}><i aria-hidden="true" /><div><b>{x.text}</b><span className="muted">{[STATE[x.state], x.who, x.note].filter(Boolean).join(" · ")}</span></div>{on && x.state !== "done" && <button className="btn ghost small" onClick={() => void api.buildDrop(id, x.id).then(typed)}>Drop</button>}</li>)}
+      {!items.length && !asked.length && <li className="muted">{kind === "goal" ? "No matching goals." : "No matching tasks."}</li>}
+      {items.map((x) => {
+        const isTmp = x.id.startsWith("tmp-");
+        return (
+          <li key={x.id} data-state={x.state}>
+            <button
+              type="button"
+              className="state-dot-btn"
+              title={canEdit && !isTmp ? `Click to mark as ${STATE[CYCLE_STATE[x.state]]}` : STATE[x.state]}
+              aria-label={`${x.text}: ${STATE[x.state]}${canEdit && !isTmp ? ". Click to change status" : ""}`}
+              disabled={!canEdit || isTmp}
+              onClick={() => void cycle(x)}
+            >
+              <i aria-hidden="true" />
+            </button>
+            {editId === x.id ? (
+              <form className="item-edit" onSubmit={(e) => { e.preventDefault(); void saveEdit(x.id); }}>
+                <input aria-label="Edit item text" value={draftText} maxLength={400} onChange={(e) => setDraftText(e.target.value)} />
+                <div className="actions">
+                  <select className="btn small" aria-label="Item state" value={draftState} onChange={(e) => setDraftState(e.target.value as ItemState)}>
+                    <option value="doing">Working on it</option>
+                    <option value="todo">To do</option>
+                    <option value="blocked">Stuck</option>
+                    <option value="done">Done</option>
+                  </select>
+                  <button type="submit" className="btn small primary" disabled={!draftText.trim()}>Save</button>
+                  <button type="button" className="btn ghost small" onClick={() => setEditId(null)}>Cancel</button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <div><b>{x.text}</b><span className="muted">{[STATE[x.state], x.who, x.note].filter(Boolean).join(" · ")}</span></div>
+                {!isTmp && (
+                  <div className="item-actions">
+                    {canEdit && <button type="button" className="btn ghost small" onClick={() => startEdit(x)}>Edit</button>}
+                    {canMove && <button type="button" className="btn ghost small" onClick={() => void shift(x.id)}>{kind === "goal" ? "To task" : "To goal"}</button>}
+                    {on && x.state !== "done" && <button type="button" className="btn ghost small" onClick={() => void api.buildDrop(id, x.id).then(typed).catch((e) => say(plain(e)))}>Drop</button>}
+                  </div>
+                )}
+              </>
+            )}
+          </li>
+        );
+      })}
       {asked.map((x) => <li key={x.id} data-state="todo"><i aria-hidden="true" /><div><b>{x.text}</b><span className="muted">Waiting for the lead to pick it up</span></div></li>)}
     </ul>
     {on && <form className="add" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void add(); }}><input aria-label={kind === "goal" ? "New goal" : "New task"} value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === "goal" ? "Add a goal" : "Add a small change, such as: make the title bigger"} maxLength={4000} /><button className="btn small" disabled={!text.trim()}>Add</button></form>}

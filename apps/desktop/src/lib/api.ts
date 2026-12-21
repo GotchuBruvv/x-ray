@@ -47,7 +47,10 @@ interface Bridge {
   buildAuto(id: string, on: boolean): Promise<string | null>;
   /** a build that works on its own has ended: finished, only blocked things left, or no progress after several starts */
   onGoal(fn: (g: { id: string; title: string; what: "done" | "blocked" | "stuck" }) => void): () => void;
-  buildHandOver(id: string, agent: import("@xray/engine").Builder): Promise<string | null>;
+  buildHandOver(id: string, agent: import("@xray/engine").Builder, model?: string): Promise<string | null>;
+  buildYesMode(id: string, on: boolean): Promise<void>;
+  buildEditItem(id: string, kind: "goal" | "task", itemId: string, patch: { text?: string; state?: import("@xray/engine").ItemState }): Promise<void>;
+  buildMoveItem(id: string, from: "goal" | "task", itemId: string): Promise<void>;
   buildModels(agent: string): Promise<{ id: string; name: string }[]>;
   buildPreview(plan: import("@xray/engine").BuildPlan): Promise<string>;
   /** Opens the lead's own app in a terminal and starts recording. Returns the terminal's id. */

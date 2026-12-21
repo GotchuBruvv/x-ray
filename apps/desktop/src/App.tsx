@@ -1,4 +1,6 @@
 import { saveAppearance } from "./lib/appearance";
+import { applyLayoutAttrs, loadLayout, resetLayout, saveLayout, type HomeWidgets, type LayoutPrefs } from "./lib/layout";
+import { ResizeHandle } from "./components/ResizeHandle";
 import { nodeIcon } from "./lib/iconKey";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { XEvent } from "@xray/schema";
@@ -6,7 +8,7 @@ import { project, ts, type NodeType, type Filters, type GraphState } from "@xray
 import { GraphCanvas } from "./components/GraphCanvas";
 import { Timeline } from "./components/Timeline";
 import { Inspector, type Selection } from "./components/Inspector";
-import { FilesView, NetworkView, CompareView, IntegrationsView, HardwareView, SettingsView } from "./components/Views";
+import { FilesView, NetworkView, IntegrationsView, HardwareView, SettingsView } from "./components/Views";
 import { BuildPane } from "./components/BuildPane";
 import { UsagePage } from "./components/UsagePage";
 import { WholePc } from "./components/WholePc";
@@ -24,17 +26,25 @@ import { Logo, Setup, CommandPalette, type Command } from "./components/Chrome";
 import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { api, hasBridge, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
-type Tab = "home" | "schedule" | "graph" | "steps" | "usage" | "pc" | "files" | "network" | "compare" | "connectors" | "phone" | "integrations" | "hardware" | "settings";
+type Tab = "home" | "schedule" | "graph" | "steps" | "usage" | "pc" | "files" | "network" | "connectors" | "phone" | "integrations" | "hardware" | "settings";
 /** Home, then what is in the open recording, then X-RAY itself. The number keys follow this order. */
-const HERE: [Tab, string][] = [["graph", "Map"], ["steps", "Steps"], ["files", "Files"], ["network", "Web & programs"], ["compare", "Compare"]];
+const HERE: [Tab, string][] = [["graph", "Map"], ["steps", "Steps"], ["files", "Files"], ["network", "Web & programs"]];
 const OWN: [Tab, string][] = [["usage", "Usage"], ["pc", "Whole PC"], ["phone", "Phone"], ["connectors", "Connectors"], ["schedule", "Schedule"], ["integrations", "AI apps"], ["hardware", "AI computer use"], ["settings", "Settings"]];
 /** pages with the details panel beside them */
 const PANEL = new Set<Tab>(["graph", "steps", "files", "network"]);
 const TABS: [Tab, string][] = [["home", "Home"], ...HERE, ...OWN];
 
 export default function App() {
+  const [layout, setLayout] = useState<LayoutPrefs>(() => loadLayout());
+  useEffect(() => { applyLayoutAttrs(layout); saveLayout(layout); }, [layout]);
+  const [winW, setWinW] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 1400));
+  useEffect(() => { const onR = () => setWinW(window.innerWidth); window.addEventListener("resize", onR); return () => window.removeEventListener("resize", onR); }, []);
+  const updateLayout = useCallback((patch: Partial<LayoutPrefs>) => {
+    setLayout((prev) => ({ ...prev, ...patch }));
+  }, []);
+  const handleResetLayout = useCallback(() => { setLayout(resetLayout()); }, []);
   const [app, setApp] = useState<AppState | null>(null);
-  const [tab, setTab] = useState<Tab>("home");
+  const [tab, setTab] = useState<Tab>(() => (TABS.some(([t]) => t === layout.defaultTab) ? layout.defaultTab as Tab : "home"));
   const [sel, setSel] = useState<Selection>(null);
   const [split, setSplit] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -128,18 +138,26 @@ export default function App() {
 
   const filters = useMemo<Filters>(() => {
     const allAgents = [...paneA.state.nodes.values(), ...(paneB.state.nodes.values())].filter((n) => n.type === "agent" || n.type === "unattributed").map((n) => n.id);
+    const maxNodes = layout.mapDetail === "compact" ? 160 : layout.mapDetail === "balanced" ? 280 : 450;
+    const collapseThreshold = layout.mapDetail === "compact" ? 6 : layout.mapDetail === "balanced" ? 10 : 16;
     return {
       providers: hiddenAgents.size ? new Set(allAgents.filter((a) => !hiddenAgents.has(a))) : undefined,
-      hiddenTypes, minConfidence: minConf || undefined, search, expanded, maxNodes: 450, collapseThreshold: 14,
+      hiddenTypes, minConfidence: minConf || undefined, search, expanded, maxNodes, collapseThreshold,
     };
-  }, [hiddenAgents, hiddenTypes, minConf, search, expanded, paneA.state, paneA.state.eventCount, paneB.state, paneB.state.eventCount]);
+  }, [hiddenAgents, hiddenTypes, minConf, search, expanded, layout.mapDetail, paneA.state, paneA.state.eventCount, paneB.state, paneB.state.eventCount]);
 
   const projA = useMemo(() => project(paneA.state, filters), [paneA.state, paneA.state.eventCount, filters, primary.version]);
   const projB = useMemo(() => project(paneB.state, filters), [paneB.state, paneB.state.eventCount, filters, secondary?.version]);
 
   const capturing = app?.capture.state && app.capture.state !== "stopped";
-  const [buildIn, setBuildIn] = useState<string>(), fresh = useRef(false);
-  const openBuild = (folder?: string) => { if (typeof folder === "string") setBuildIn(folder); setTab("graph"); setSide("build"); };
+  const [buildIn, setBuildIn] = useState<string>(), [buildTermId, setBuildTermId] = useState<string | null | undefined>(undefined), fresh = useRef(false);
+  const openBuild = (folder?: string, termId?: string) => {
+    if (typeof termId === "string") setBuildTermId(termId);
+    else if (typeof folder === "string") { setBuildIn(folder); setBuildTermId(null); }
+    else setBuildTermId(undefined);
+    setTab("graph");
+    setSide("build");
+  };
   const [tour, setTour] = useState<null | "news" | "all">(null);
   const version = app?.version, setUp = app?.settings.firstRunDone;
   useEffect(() => { // once after the first setup, and once after every update
@@ -246,7 +264,15 @@ export default function App() {
   const row = frec.kind === "capture" ? captures.find((c) => c.id === frec.id) : undefined;
   const place = frec.isDemo ? "Demo" : frec.kind === "live" ? (capturing ? "Live" : "Not recording") : row ? new Date(row.started_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : frec.label;
   const closeRecording = () => { setPrimaryId("live"); setSel(null); paneA.setLive(true); setTab(capturing ? "graph" : "home"); };
-  const link = ([t, l]: [Tab, string]) => <button key={t} className="nav-item" aria-current={tab === t && !(t === "graph" && side === "build") ? "page" : undefined} onClick={() => { setTab(t); if (t === "graph") setSide("details"); }}>{l}<kbd aria-hidden="true">{TABS.findIndex(([x]) => x === t) + 1}</kbd></button>;
+  const SHORT: Record<string, string> = {
+    Home: "Hm", Build: "Bd", Map: "Mp", Steps: "St", Files: "Fi", "Web & programs": "Wb",
+    Usage: "Us", "Whole PC": "PC", Phone: "Ph", Connectors: "Cn", Schedule: "Sc",
+    "AI apps": "AI", "AI computer use": "CU", Settings: "Sg",
+  };
+  const link = ([t, l]: [Tab, string]) => <button key={t} className="nav-item" title={layout.sidebarCollapsed ? l : undefined} aria-label={layout.sidebarCollapsed ? l : undefined} aria-current={tab === t && !(t === "graph" && side === "build") ? "page" : undefined} onClick={() => { setTab(t); if (t === "graph") setSide("details"); }}><span>{layout.sidebarCollapsed ? (SHORT[l] ?? l.slice(0, 2)) : l}</span>{!layout.sidebarCollapsed && <kbd aria-hidden="true">{TABS.findIndex(([x]) => x === t) + 1}</kbd>}</button>;
+  const sideW = layout.sidebarCollapsed ? 68 : 200;
+  const maxRight = Math.max(260, winW - sideW - 300);
+  const rightW = !PANEL.has(tab) ? 0 : Math.min(maxRight, side === "build" ? layout.buildWidth : layout.inspectorWidth);
 
   return (
     <div className="app">
@@ -259,7 +285,7 @@ export default function App() {
           {primary.kind !== "live" && hasBridge && <button className="btn small" onClick={closeRecording}>Close</button>}
         </div>
         <div className="spacer" />
-        <UpdateNotice app={app} />
+        <UpdateNotice app={app} onError={notify} />
         <button className="search-trigger" onClick={() => setPalette(true)}>Search <span className="spacer" /> <kbd>{MAC ? "⌘ K" : "Ctrl K"}</kbd></button>
         {hasBridge && (
           <button className={"btn " + (capturing ? "record" : "primary")} onClick={toggleCapture} disabled={!app?.settings.firstRunDone}>
@@ -268,24 +294,40 @@ export default function App() {
         )}
       </header>
 
-      <div className={"main " + (!PANEL.has(tab) ? "no-inspector" : side === "build" ? "building" : "")}>
+      <div
+        className={"main " + (!PANEL.has(tab) ? "no-inspector" : side === "build" ? "building" : "")}
+        style={{
+          gridTemplateColumns: `${sideW}px minmax(0, 1fr) ${rightW}px`,
+        }}
+      >
         <nav className="side" aria-label="Pages">
+          <div className="side-top">
+            <button
+              type="button"
+              className="btn ghost small side-toggle"
+              aria-label={layout.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={layout.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              onClick={() => updateLayout({ sidebarCollapsed: !layout.sidebarCollapsed })}
+            >
+              {layout.sidebarCollapsed ? ">>" : "<< Hide"}
+            </button>
+          </div>
           {link(TABS[0])}
-          {hasBridge && <button className="nav-item" aria-current={tab === "graph" && side === "build" ? "page" : undefined} onClick={() => openBuild()}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button>}
-          <h4>{frec.kind === "live" ? "Live" : frec.isDemo ? "Demo" : "This recording"}</h4>
+          {hasBridge && <button className="nav-item" title={layout.sidebarCollapsed ? "Build" : undefined} aria-label="Build" aria-current={tab === "graph" && side === "build" ? "page" : undefined} onClick={() => openBuild()}><span>{layout.sidebarCollapsed ? "Bd" : "Build"}</span>{terms.some((t) => t.exit === null) && <span className="dot live" />}</button>}
+          {!layout.sidebarCollapsed && <h4>{frec.kind === "live" ? "Live" : frec.isDemo ? "Demo" : "This recording"}</h4>}
           {HERE.map(link)}
-          <h4>X-RAY</h4>
+          {!layout.sidebarCollapsed && <h4>X-RAY</h4>}
           {OWN.map(link)}
         </nav>
 
         <section className="center">
           {tab === "graph" ? (
             <div className={"panes " + (split ? "split" : "")}>
-              <GraphPane focusOn={focusOn} pane={paneA} tools={<>{filterButton}<button className="btn small" aria-pressed={split} onClick={() => setSplit(!split)} title="Ctrl+\">Side by side</button></>} rec={primary} proj={projA} label={primary.kind === "live" ? (paneA.live ? "LIVE" : "LIVE · paused") : primary.isDemo ? "DEMO" : "REPLAY"} focused={focus === "a"} onFocus={() => setFocus("a")}
+              <GraphPane focusOn={focusOn} pane={paneA} timelineHeight={layout.timelineHeight} onResizeTimeline={(timelineHeight) => updateLayout({ timelineHeight })} tools={<>{filterButton}<button className="btn small" aria-pressed={split} onClick={() => setSplit(!split)} title="Ctrl+\">Side by side</button></>} rec={primary} proj={projA} label={primary.kind === "live" ? (paneA.live ? "LIVE" : "LIVE · paused") : primary.isDemo ? "DEMO" : "REPLAY"} focused={focus === "a"} onFocus={() => setFocus("a")}
                 sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents}
                 capturing={!!capturing} firstRun={!app?.settings.firstRunDone} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
               {split && (secondary ? (
-                <GraphPane focusOn={focusOn} pane={paneB} rec={secondary} proj={projB} label={secondary.isDemo ? "DEMO" : "REPLAY"} focused={focus === "b"} onFocus={() => setFocus("b")}
+                <GraphPane focusOn={focusOn} pane={paneB} timelineHeight={layout.timelineHeight} onResizeTimeline={(timelineHeight) => updateLayout({ timelineHeight })} rec={secondary} proj={projB} label={secondary.isDemo ? "DEMO" : "REPLAY"} focused={focus === "b"} onFocus={() => setFocus("b")}
                   sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents}
                   capturing={false} firstRun={false} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
               ) : (
@@ -311,28 +353,36 @@ export default function App() {
             </div>
           ) : (
             <div style={{ minHeight: 0, display: "grid" }}>
-              {tab === "home" && <Home app={app} captures={captures} recording={!!capturing} onRecord={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={setTab} onBuild={openBuild} />}
+              {tab === "home" && <Home app={app} captures={captures} recording={!!capturing} terms={terms} widgets={layout.homeWidgets} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onRecord={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={setTab} onBuild={openBuild} />}
               {tab === "usage" && <UsagePage say={notify} />}
               {tab === "pc" && <WholePc say={notify} />}
               {tab === "steps" && <Steps key={frec.id} events={eventsUpTo} state={fp.state} version={frec.version} live={fp.live} sel={sel} setSel={setSel} />}
               {tab === "files" && <FilesView state={fp.state} setSel={setSel} sel={sel} />}
               {tab === "network" && <NetworkView state={fp.state} setSel={setSel} />}
-              {tab === "compare" && <CompareView state={fp.state} rec={frec} recordings={[...recs.current.values()]} />}
               {tab === "phone" && <PhonePage app={app} />}
               {tab === "connectors" && <ConnectorsPage say={notify} onTerminal={openBuild} />}
               {tab === "schedule" && <SchedulePage app={app} say={notify} />}
               {tab === "integrations" && <IntegrationsView app={app} refresh={refresh} />}
               {tab === "hardware" && <HardwareView app={app} events={eventsUpTo} state={fp.state} />}
-              {tab === "settings" && <SettingsView app={app} refresh={refresh} events={eventsUpTo} isDemo={frec.isDemo} onTheme={onTheme} />}
+              {tab === "settings" && <SettingsView app={app} refresh={refresh} events={eventsUpTo} isDemo={frec.isDemo} onTheme={onTheme} layout={layout} onLayout={updateLayout} onResetLayout={handleResetLayout} say={notify} />}
             </div>
           )}
         </section>
 
         {(PANEL.has(tab)) && (
           <aside className={"inspector " + side} aria-label={side === "build" ? "Build" : "Details"}>
+            <ResizeHandle
+              direction="vertical"
+              label={side === "build" ? "Build panel width" : "Details panel width"}
+              value={rightW}
+              min={side === "build" ? Math.min(360, maxRight) : Math.min(260, maxRight)}
+              max={side === "build" ? Math.min(920, maxRight) : Math.min(640, maxRight)}
+              invert
+              onChange={(w) => updateLayout(side === "build" ? { buildWidth: w } : { inspectorWidth: w })}
+            />
             {hasBridge && <div className="side-tabs" role="group" aria-label="What to show here"><button aria-pressed={side === "details"} onClick={() => setSide("details")}>Details</button><button aria-pressed={side === "build"} onClick={() => setSide("build")}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button></div>}
-            {side === "build" && <BuildPane folder={buildIn} app={app} terms={terms} say={notify} onStarted={() => { showLive(); void refresh(); }} />}
-            {side === "details" && <Inspector sel={sel} setSel={setSel} state={fp.state as GraphState} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} />}
+            {side === "build" && <BuildPane folder={buildIn} openTermId={buildTermId} app={app} terms={terms} say={notify} planHeightPct={layout.planHeightPct} onResizePlan={(planHeightPct) => updateLayout({ planHeightPct })} onStarted={() => { showLive(); void refresh(); }} />}
+            {side === "details" && <Inspector sel={sel} setSel={setSel} state={fp.state as GraphState} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} onError={notify} />}
           </aside>
         )}
       </div>
@@ -350,6 +400,7 @@ interface PaneProps {
   pane: PaneView; rec: Recording; proj: ReturnType<typeof project>; label: string; focused: boolean; onFocus: () => void;
   sel: Selection; setSel: (s: Selection) => void; reduced: boolean; fitSignal: number; onExpand: (id: string) => void;
   capturing: boolean; firstRun: boolean; onCapture: () => void; onDemo: () => void; hasBridge: boolean;
+  timelineHeight: number; onResizeTimeline: (h: number) => void;
 }
 
 function GraphPane(p: PaneProps) {
@@ -400,7 +451,8 @@ function GraphPane(p: PaneProps) {
       </div>
       <Timeline lanes={p.pane.lanes} start={p.pane.start} end={Math.max(p.pane.end, p.pane.start + 1)} playhead={p.pane.playhead} live={p.pane.live} playing={p.pane.playing} speed={p.pane.speed}
         canLive={p.rec.kind === "live"} onSeek={p.pane.setPlayhead} onPlay={() => p.pane.setPlaying(!p.pane.playing)} onSpeed={p.pane.setSpeed}
-        onJumpLive={() => p.pane.setLive(true)} onStep={p.pane.step} onSelectEvent={(id) => p.setSel({ kind: "event", id })} gaps={gaps} />
+        onJumpLive={() => p.pane.setLive(true)} onStep={p.pane.step} onSelectEvent={(id) => p.setSel({ kind: "event", id })} gaps={gaps}
+        panelHeight={p.timelineHeight} onResizeHeight={p.onResizeTimeline} />
     </div>
   );
 }
@@ -413,10 +465,10 @@ function Version({ app, onOpen }: { app: AppState | null; onOpen: () => void }) 
 }
 
 /** Shown only when there is something to do. */
-function UpdateNotice({ app }: { app: AppState | null }) {
+function UpdateNotice({ app, onError }: { app: AppState | null; onError: (m: string) => void }) {
   const u = app?.update;
-  if (u?.state === "available") return <button className="btn small update" onClick={() => void api.updateGet()}>Update to {u.version}</button>;
+  if (u?.state === "available") return <button className="btn small update" onClick={() => void api.updateGet().catch((e) => onError(String((e as Error)?.message ?? e)))}>Update to {u.version}</button>;
   if (u?.state === "downloading") return <span className="mono muted" role="status">Updating {u.percent}%</span>;
-  if (u?.state === "ready") return <button className="btn small update" onClick={() => void api.updateInstall()}>Restart to update</button>;
+  if (u?.state === "ready") return <button className="btn small update" onClick={() => void api.updateInstall().catch((e) => onError(String((e as Error)?.message ?? e)))}>Restart to update</button>;
   return null;
 }
