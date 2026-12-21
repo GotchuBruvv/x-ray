@@ -79,7 +79,7 @@ You need no account. An OpenBot account is only for what runs on OpenBot's serve
 **Visual map or IDE mode, always live.** A toggle in the workspace bar switches between **Visual map** and **IDE mode** (a VS Code-style project explorer, read-only file preview, and one-click **Open in VS Code**). The map shows live activity and never saves it. Panels and timelines are draggable and resizable, the sidebar collapses, and Home widgets are configurable.
 
 **Accounts, browser and Hutch.** Four pages of their own in **Connectors**: Accounts, Automatic setup, Browser profiles, Browser automation.
-- **Hutch by default:** Claude Code and Codex builds use [Hutch](https://github.com/AbuCTF/Hutch) as their default browser engine unless your goal names another tool such as Playwright. It installs automatically into X-RAY's own folder.
+- **Hutch by default:** Claude Code and Codex builds use [Hutch](https://github.com/AbuCTF/Hutch) as their default browser engine unless your goal names another tool such as Playwright. It installs automatically into X-RAY's own folder. Switch it off or on in **Settings → Live view, Hutch & folders**.
 - **Automatic account setup:** X-RAY finds the tokens that are on this computer. For the rest, Claude Code or Codex, with the model you choose, finds its way through each website in a separate Chrome, one checked step at a time. X-RAY takes the new token itself, checks it and stores it encrypted; the assistant never sees it. If you allow it, X-RAY also reads sign-in codes from your own Gmail. Passwords, passkeys and CAPTCHAs stay with you.
 - **Browser profiles:** link Chrome, Edge, Brave or Safari profiles with X-RAY's own random token and a separate Hutch session. X-RAY reads no cookies or passwords.
 
