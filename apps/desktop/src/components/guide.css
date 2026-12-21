@@ -1,0 +1,14 @@
+.setup-guide { border: 1px solid var(--line); padding: clamp(12px, 3vw, 22px); margin-bottom: 20px; }
+.guide-line, .guide-service { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.guide-line { margin:12px 0 6px; align-items:end; }
+.guide-line:first-child { margin:0 0 16px; justify-content:space-between; font-size:15px; }
+.guide-line label { display:grid; flex:1 1 140px; gap:6px; min-width:0; }
+.guide-line select { width:100%; text-align:left; }
+.guide-service { min-height:42px; border-top:1px solid var(--line); padding:6px 0; }
+.guide-service b { flex:1 0 90px; }
+.setup .step > div { min-width:0; overflow-wrap:anywhere; }
+@media (max-width:600px) {
+  .setup .setup-card { padding:18px; }
+  .setup .setup-card h1 { font-size:32px; }
+  .setup .step .row { flex-wrap:wrap; }
+}

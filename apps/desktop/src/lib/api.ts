@@ -28,6 +28,7 @@ export interface TermInfo { plan: import("@xray/engine").BuildPlan | null; spent
 export type Connectors = import("../../electron/connectors").ConnectorView & { browser: boolean };
 
 interface Bridge {
+  setupGuide(action: "plan" | "open" | "cancel", input?: unknown): Promise<import("@xray/engine").Service[]>;
   buildAgents(): Promise<Account[]>;
   /** the build last started in a folder, when it can be continued */
   buildLast(folder: string): Promise<{ plan: import("@xray/engine").BuildPlan; progress: import("@xray/engine").Progress } | null>;

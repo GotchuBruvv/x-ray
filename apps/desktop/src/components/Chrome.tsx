@@ -1,6 +1,7 @@
 import type { EarlierSession } from "@xray/engine";
+import { Guide } from "./Guide";
 import { BrowserCard } from "./BrowserCard";
-import { HutchSetupStep, ProfilesSetupStep } from "./hub/HubSetupSteps";
+import { ProfilesSetupStep } from "./hub/HubSetupSteps";
 import { getHub, plainErr } from "../lib/hub";
 import { useModalFocus } from "../lib/useModalFocus";
 import { Icon, ProviderIcon } from "./Icon";
@@ -25,7 +26,7 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
   const [roots, setRoots] = useState<string[]>(app.settings.roots);
   const [provs, setProvs] = useState<string[]>(app.settings.providers);
   const [days, setDays] = useState(app.settings.retentionDays);
-  const [onLaunch, setOnLaunch] = useState(false);
+  const [onLaunch, setOnLaunch] = useState(app.settings.captureOnLaunch);
   const [useHutch, setUseHutch] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -33,8 +34,9 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
     <div ref={modal} className="setup" role="dialog" aria-modal="true" aria-label="X-RAY setup">
       <div className="setup-card">
         <Logo size={34} />
-        <h1>See what your AI really did</h1>
+        <h1>Set up X-RAY</h1>
         <p className="lede">X-RAY records the files, programs and websites your AI agents use, and keeps it all on this computer. Nothing is recorded until you press Start.</p>
+        <Guide enabled={useHutch} onChange={setUseHutch} />
         <div className="step">
           <div className="n">1</div>
           <div>
@@ -71,7 +73,7 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
             <b>How long to keep recordings</b>
             <div className="row" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 6 }}>
               <div className="seg">{[1, 3, 7, 14, 30].map((d) => <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>{d}d</button>)}</div>
-              <span className="muted">or until they reach 500 MB</span>
+              <span className="muted">or until they reach {app.settings.retentionMB} MB</span>
             </div>
             <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, cursor: "pointer" }}>
               <input type="checkbox" className="sr-only" checked={onLaunch} onChange={(e) => setOnLaunch(e.target.checked)} />
@@ -81,21 +83,17 @@ export function Setup({ app, onDone, onDemo }: { app: AppState; onDone: () => vo
         </div>
         <div className="step">
           <div className="n">5</div>
-          <HutchSetupStep on={useHutch} onChange={setUseHutch} />
-        </div>
-        <div className="step">
-          <div className="n">6</div>
           <ProfilesSetupStep />
         </div>
         <div className="step">
-          <div className="n">7</div>
+          <div className="n">6</div>
           <div>
             <b>More tools</b>
             <div className="muted">Add MCP servers, AI providers, and directory apps in Connectors, and automate builds in Schedule.</div>
           </div>
         </div>
         {err && <div className="callout err" style={{ marginTop: 12 }}>{err}</div>}
-        <div style={{ display: "flex", gap: 8, marginTop: 18, alignItems: "center" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 18, alignItems: "center" }}>
           <button className="btn primary" disabled={busy || !roots.length} onClick={async () => {
             setBusy(true); setErr("");
             try {

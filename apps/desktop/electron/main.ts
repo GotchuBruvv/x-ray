@@ -1,3 +1,4 @@
+import { setupGuide } from "./setupGuide.ts";
 import { createHub } from "./hub.ts";
 import type { Safe } from "./connectors.ts";
 import { app, Notification, safeStorage, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, session } from "electron";
@@ -641,6 +642,7 @@ function registerIpc() {
   };
   const hub = createHub(service.dataDir, safe, connectors, () => toWin("xray:hubChanged"), handle, planIn,
     plan => alone(plan.folder, () => launch(plan, !plan.fullPermissions)), service.settings.firstRunDone);
+  handle("xray:setupGuide", setupGuide(service.dataDir, hub.command));
   const leaveLimits = (folder: string) => { try { leaveNote(folder, "limits.json", JSON.stringify({ checked: new Date(limits!.now.at).toISOString(), limits: limits!.now.list.map((x) => ({ ai: NAMES[x.agent], window: x.name, usedPercent: Math.round(x.used), startsAgain: x.resetsAt ? new Date(x.resetsAt).toISOString() : null })) }, null, 2)); } catch { /* the build works without it */ } };
   handle("xray:buildStart", (raw: unknown) => { const plan = planIn(raw); return alone(plan.folder, () => launch(plan)); });
   handle("xray:buildLast", (folder: unknown) => {
