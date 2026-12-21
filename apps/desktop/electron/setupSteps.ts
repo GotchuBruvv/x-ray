@@ -25,10 +25,13 @@ export const PROBE = `(() => {
   const seen = e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 2 && r.height > 2 && c.visibility !== "hidden" && c.opacity !== "0"; };
   const all = s => [...document.querySelectorAll(s)].filter(seen);
   const typed = all("input").filter(e => !e.readOnly && !e.disabled);
-  const box = typed.find(e => e.autocomplete === "one-time-code") || typed.find(e => /otp|one.?time|verif|(^|[_-])code/i.test(e.name + " " + e.id) && !/zip|post|promo|coupon|country|search/i.test(e.name + " " + e.id)) || typed.find(e => e.maxLength === 1);
+  const box = typed.find(e => e.autocomplete === "one-time-code") || typed.find(e => /otp|one.?time|verif|(^|[\\s_-])code/i.test(e.name + " " + e.id) && !/zip|post|promo|coupon|country|search/i.test(e.name + " " + e.id)) || typed.find(e => e.maxLength === 1);
   document.querySelectorAll("[data-xray-code]").forEach(e => e.removeAttribute("data-xray-code"));
   if (box) box.setAttribute("data-xray-code", "");
-  const captcha = all("iframe").some(e => { const r = e.getBoundingClientRect(); return /captcha|challenges\\.cloudflare|arkoselabs/i.test(e.src) && r.width >= 200 && r.height >= 60 && !e.closest(".grecaptcha-badge"); });
+  // A widget that was solved stays on the page: its answer field is filled then.
+  const answers = [...document.querySelectorAll("[name='cf-turnstile-response'],[name='g-recaptcha-response'],[name='h-captcha-response']")];
+  const widget = all("iframe,.cf-turnstile,.h-captcha,.g-recaptcha").some(e => { const r = e.getBoundingClientRect(); return (e.tagName !== "IFRAME" || /captcha|challenges\\.cloudflare|arkoselabs/i.test(e.src)) && r.width >= 100 && r.height >= 60 && !e.closest(".grecaptcha-badge"); });
+  const captcha = widget && !(answers.length && answers.every(e => e.value));
   return JSON.stringify({ url: location.href, password: typed.some(e => e.type === "password"), captcha, code: !!box, text: (document.body ? document.body.innerText : "").slice(0, 60000),
     shown: all("code,pre,samp,input,textarea,[data-clipboard-text]").filter(e => !/^(INPUT|TEXTAREA)$/.test(e.tagName) || e.readOnly || e.disabled).map(e => String(e.value || e.getAttribute("data-clipboard-text") || e.textContent || "").trim()).filter(x => x.length >= 24 && x.length <= 400).slice(0, 20) });
 })()`;
@@ -40,27 +43,46 @@ export const onSite = (url: string, r: Recipe) => r.hosts.includes(host(url));
 /** Who has to act next: X-RAY itself (a code that was sent by mail), the person (sign-in, passkey, CAPTCHA), or the model. */
 export function whoseTurn(p: Probe, r: Recipe): "mail" | "person" | "model" {
   if (p.captcha || p.password) return "person";
-  if (p.code && onSite(p.url, r) && /e-?mail|inbox/i.test(p.text) && /\bcode\b/i.test(p.text) && !/authenticat(or|ion) app|text message|\bsms\b/i.test(p.text)) return "mail";
+  if (p.code && onSite(p.url, r) && /e-?mail|inbox/i.test(p.text) && /\bcode\b/i.test(p.text) && !/authenticator|authentication app|\b(totp|2fa app|authy|sms|whatsapp)\b|text message|recovery code|backup code|security key|passkey|your phone/i.test(p.text)) return "mail";
   if (p.code || !onSite(p.url, r) || /(^|\/)(log-?in|sign-?in|sign-?up|auth|sso|sessions?|two-factor|verified-device|sudo|oauth|challenge|checkpoint)(\/|$)/i.test(path(p.url))) return "person";
   return "model";
 }
 
+/** Services whose tokens have no shape of their own. */
+const SHAPELESS: Service[] = ["cloudflare", "hostinger"];
 /** Tokens the page shows. Shapes that a service is known for may stand anywhere; anything else only where pages put a value to copy, after something was pressed. */
 export function tokensIn(p: Probe, service: Service, pressed: boolean): string[] {
   const words = [p.text, ...p.shown].join("\n").split(/[\s"'<>,;:()]+/).map(w => w.replace(/[.!?]+$/, ""));
   const known = words.filter(w => matchesToken(service, w));
-  const loose = pressed ? p.shown.filter(x => /^[\w-]{24,200}$/.test(x) && /\d/.test(x) && /[a-z]/i.test(x)) : [];
-  return [...new Set([...known, ...loose])].slice(0, 4);
+  const mixed = (x: string) => /\d/.test(x) && /[a-z]/i.test(x);
+  const loose = pressed ? p.shown.filter(x => /^[\w|-]{24,200}$/.test(x) && mixed(x)) : [];
+  const plain = pressed && SHAPELESS.includes(service) ? words.filter(x => /^[\w|-]{32,200}$/.test(x) && mixed(x)) : [];
+  return [...new Set([...known, ...loose, ...plain])];
 }
 
-/** What the model may see of a page: no long random strings, no addresses, and not endless. */
-export function outline(snapshot: string): string {
-  return snapshot.replace(/<\/?untrusted[^>]*>/g, "").replace(/^\s*- \/url:.*$/gm, "")
-    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[address]").replace(/\b\d{6,8}\b/g, "[number]")
-    .replace(/[\w+/=.-]{20,}/g, w => /\d/.test(w) && /[a-z]/i.test(w) || w.length > 40 ? "[hidden]" : w)
+const depth = (line: string) => line.length - line.trimStart().length;
+/** A line and everything nested in it. */
+const branch = (lines: string[], i: number) => { let end = i + 1; while (end < lines.length && depth(lines[end]) > depth(lines[i])) end++; return lines.slice(i, end); };
+/** Pages inside the page belong to somebody else (chat, adverts, payment): the model does not see them, so it cannot use them. */
+function withoutFrames(text: string): string {
+  const lines = text.split("\n"), keep: string[] = [];
+  for (let i = 0; i < lines.length; i++) { if (/^\s*- iframe\b/.test(lines[i])) i += branch(lines, i).length - 1; else keep.push(lines[i]); }
+  return keep.join("\n");
+}
+/** What the model may see of a page: no long random strings, no codes or addresses, nothing the page offers to copy, and not endless. */
+export function outline(snapshot: string, secret: string[] = []): string {
+  for (const s of secret) if (s.length >= 8) snapshot = snapshot.split(s).join("[hidden]");
+  return withoutFrames(snapshot).replace(/<\/?untrusted[^>]*>/g, "").replace(/^\s*- \/url:.*$/gm, "")
+    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[address]").replace(/\b\d{6,8}\b|\b\d{3,4}[ -]\d{3,4}\b/g, "[number]")
+    .replace(/[\w+/=.|~-]{20,}/g, "[hidden]")
     .replace(/\n\s*\n+/g, "\n").slice(0, 12000);
 }
 
+/** The control with this ref and what is written in it, or nothing when it is not there. */
+export function control(shown: string, ref: string): string {
+  const lines = shown.split("\n"), i = /^(?:f\d{1,4})?e\d{1,6}$/.test(ref) ? lines.findIndex(l => l.includes(`[ref=${ref}]`)) : -1;
+  return i < 0 ? "" : branch(lines, i).join("\n");
+}
 export type Step = { do: "click" | "fill" | "select" | "person" | "stuck"; ref: string; value: string };
 /** The model only proposes. Nothing that removes, pays, signs out or changes something else is ever pressed. */
 export function checkedStep(reply: string, shown: string): Step {
@@ -69,10 +91,10 @@ export function checkedStep(reply: string, shown: string): Step {
   const what = raw.do, ref = String(raw.ref ?? ""), value = String(raw.value ?? "");
   if (what === "person" || what === "stuck") return { do: what, ref: "", value: "" };
   if (what !== "click" && what !== "fill" && what !== "select") throw new Error("unknown step");
-  const line = /^(?:f\d{1,4})?e\d{1,6}$/.test(ref) ? shown.split("\n").find(l => l.includes(`[ref=${ref}]`)) : undefined;
+  const line = control(shown, ref);
   if (!line) throw new Error("that ref is not on the page");
   if (value.length > 60 || /\p{C}/u.test(value)) throw new Error("the value is too long");
-  if (what === "click" && /delet|remov|revok|regenerat|\broll\b|sign.?out|log.?out|\bpay|\bbuy|upgrad|subscri|purchas|billing|transfer|disabl|deactivat|authoriz|invite/i.test(line)) throw new Error("that control is off limits");
+  if (what === "click" && /delet|remov|revok|regenerat|rotat|reset|destroy|terminat|suspend|archiv|disconnect|unlink|discard|invalidat|downgrad|\bleave\b|\broll\b|sign.?out|log.?out|\bpay|\bbuy|upgrad|subscri|purchas|billing|transfer|disabl|deactivat|authoriz|invite/i.test(line)) throw new Error("that control is off limits");
   if (what !== "click" && !value) throw new Error("a value is needed");
   return { do: what, ref, value };
 }
@@ -92,19 +114,20 @@ ${shown}`;
 
 /** The code in a mail. Only a number that stands by itself counts. */
 export function codeIn(text: string): string | null {
-  return /(?:code|otp|pin)\b[^0-9]{0,60}\b(\d{6,8})\b/i.exec(text)?.[1] ?? /(?:^|[^\d#-])(\d{6})(?![\d-])/.exec(text)?.[1] ?? null;
+  return /(?:code|otp|pin)\b[^0-9]{0,60}\b(\d{6,8})\b/i.exec(text)?.[1] ?? /(?<![\w#-])(\d{6})(?![\w-])/.exec(text)?.[1] ?? null;
 }
 export const fromSender = (address: string, domains: string[]) => {
   const at = address.toLowerCase().split("@").at(-1) ?? "";
   return address.includes("@") && domains.some(d => at === d || at.endsWith("." + d));
 };
-export interface Mail { from: string; text: string; at: string }
+export interface Mail { from: string; text: string; at: string; /** not read yet */ fresh: boolean }
 /** The newest code from the right sender that was not tried yet and did not arrive long ago. */
 export function newestCode(mails: Mail[], domains: string[], tried: string[], now: number): string | null {
   for (const m of mails) {
     if (!fromSender(m.from, domains)) continue;
     const at = Date.parse(m.at.replace(/\u202f/g, " "));
-    if (Number.isFinite(at) && now - at > 15 * 60_000) continue;
+    // Gmail writes the time in the person's language. When it cannot be read, only an unread mail counts.
+    if (Number.isFinite(at) ? now - at > 15 * 60_000 : !m.fresh) continue;
     const code = codeIn(m.text);
     if (code && !tried.includes(code)) return code;
   }
@@ -112,4 +135,4 @@ export function newestCode(mails: Mail[], domains: string[], tried: string[], no
 }
 export const MAIL_URL = (domains: string[]) => `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(`from:(${domains.join(" OR ")}) newer_than:1d`)}`;
 /** Runs in the mailbox's result list. Reads the newest few lines of the search and nothing else. */
-export const MAIL_LIST = `JSON.stringify([...document.querySelectorAll("tr.zA")].filter(r => r.offsetParent).slice(0, 5).map(r => ({ from: (r.querySelector("[email]") || { getAttribute: () => "" }).getAttribute("email") || "", text: r.innerText.slice(0, 600), at: (r.querySelector("td.xW span[title]") || { title: "" }).title || "" })))`;
+export const MAIL_LIST = `JSON.stringify([...document.querySelectorAll("tr.zA")].filter(r => r.offsetParent).slice(0, 5).map(r => ({ from: (r.querySelector("[email]") || { getAttribute: () => "" }).getAttribute("email") || "", text: r.innerText.slice(0, 600), at: (r.querySelector("td.xW span[title]") || { title: "" }).title || "", fresh: r.classList.contains("zE") })))`;

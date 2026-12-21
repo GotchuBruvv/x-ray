@@ -20,19 +20,23 @@ test("the model never sees tokens, codes or addresses", () => {
   const seen = outline(`<untrusted_web_content>\n- code [ref=e1]: ${token}\n- text: code 482913 for me@example.org\n- button "Generate token" [ref=e2]\n  - /url: https://x.example/?t=${token}\n</untrusted_web_content>`);
   expect(seen).not.toContain(token); expect(seen).not.toContain("482913"); expect(seen).not.toContain("me@example.org");
   expect(seen).toContain('button "Generate token" [ref=e2]');
+  const more = outline(`- text: ${"abcdefghij".repeat(4)} and 12|${"abcdefghij".repeat(3)}\n- text: 482 913\n- text: tiny-secret\n- iframe [ref=e5]:\n  - button "Chat with us" [ref=f1e2]\n- button "Next" [ref=e6]`, ["tiny-secret"]);
+  expect(more).not.toMatch(/abcdefghij|482 913|tiny-secret|Chat with us|f1e2/); // frames belong to somebody else
+  expect(more).toContain('button "Next" [ref=e6]');
 });
 
 test("only a harmless step on something that is on the page is carried out", () => {
   const shown = '- button "Generate token" [ref=e2]\n- button "Delete" [ref=e3]\n- textbox "Note" [ref=e4]\n- button "Upgrade plan" [ref=e5]';
   expect(checkedStep('Sure: {"do":"click","ref":"e2"}', shown)).toEqual({ do: "click", ref: "e2", value: "" });
   expect(checkedStep('{"do":"click","ref":"f2e5"}', '- link "New" [ref=f2e5]').ref).toBe("f2e5"); // Hutch numbers them like this after a page change
+  expect(() => checkedStep('{"do":"click","ref":"e7"}', '- button [ref=e7]:\n  - text: Reset everything\n- text: x')).toThrow("off limits");
   for (const bad of ['{"do":"click","ref":"e3"}', '{"do":"click","ref":"e5"}', '{"do":"click","ref":"e9"}', '{"do":"goto","ref":"e2"}', '{"do":"fill","ref":"e4"}', `{"do":"fill","ref":"e4","value":"${"x".repeat(61)}"}`, "no idea", '{"do":"click","ref":"text=Delete"}'])
     expect(() => checkedStep(bad, shown)).toThrow();
 });
 
 test("passwords, CAPTCHAs, app codes and foreign pages belong to the person", () => {
   expect(whoseTurn(page(), RECIPES.github)).toBe("model");
-  for (const p of [{ password: true }, { captcha: true }, { url: "https://github.com/login" }, { url: "https://accounts.google.com/x" }, { url: "https://github.com.evil.example/settings" }, { code: true, text: "Open your authenticator app for the code, or get an email" }, { code: true, text: "We sent a code by text message" }])
+  for (const p of [{ password: true }, { captcha: true }, { url: "https://github.com/login" }, { url: "https://accounts.google.com/x" }, { url: "https://github.com.evil.example/settings" }, { code: true, text: "Open your authenticator app for the code, or get an email" }, { code: true, text: "We sent a code by text message" }, { code: true, text: "Enter a recovery code. Lost access? Use email" }])
     expect(whoseTurn(page(p), RECIPES.github)).toBe("person");
   expect(whoseTurn(page({ url: "https://github.com/sessions/verified-device", code: true, text: "We just sent your authentication code via email" }), RECIPES.github)).toBe("mail");
 });
@@ -51,9 +55,11 @@ test("a mail code counts only from the right sender, when it is new and not trie
   expect(codeIn("Order #123456789 of 2026")).toBeNull();
   expect(fromSender("noreply@github.com", ["github.com"])).toBe(true);
   for (const x of ["noreply@github.com.evil.example", "github.com", "a@notgithub.com"]) expect(fromSender(x, ["github.com"])).toBe(false);
-  const mail = (from: string, code: string, when = at) => ({ from, text: `Verification code: ${code}`, at: when });
+  const mail = (from: string, code: string, when = at) => ({ from, text: `Verification code: ${code}`, at: when, fresh: false });
   expect(newestCode([mail("x@evil.example", "111111"), mail("noreply@github.com", "222222")], ["github.com"], [], now)).toBe("222222");
   expect(newestCode([mail("noreply@github.com", "222222")], ["github.com"], ["222222"], now)).toBeNull();
+  expect(newestCode([mail("noreply@github.com", "444444", "vor 5 Minuten")], ["github.com"], [], now)).toBeNull();
+  expect(newestCode([{ ...mail("noreply@github.com", "444444", "vor 5 Minuten"), fresh: true }], ["github.com"], [], now)).toBe("444444");
   expect(newestCode([mail("noreply@github.com", "333333", "Dec 22, 2026, 9:00 AM")], ["github.com"], [], now)).toBeNull();
 });
 
@@ -72,7 +78,7 @@ function site(over: { mail?: boolean; steps: string[]; refuse?: boolean }) {
     log.push(`${name} ${a.action ?? a.command ?? ""}`.trim());
     if (name === "hutch_navigate") inMail = a.url.includes("mail.google.com");
     if (name === "hutch_pages") { if (a.action === "list") return JSON.stringify([{ url: "https://github.com/sessions/verified-device" }]); if (a.action === "new") return '{"new_tab_index":1}'; inMail = false; return "{}"; }
-    if (name === "hutch_evaluate") return JSON.stringify({ result: JSON.stringify(inMail ? [{ from: "noreply@github.com", text: "Verification code: 482913", at: "" }]
+    if (name === "hutch_evaluate") return JSON.stringify({ result: JSON.stringify(inMail ? [{ from: "noreply@github.com", text: "Verification code: 482913", at: "", fresh: true }]
       : at === "code" ? page({ url: "https://github.com/sessions/verified-device", code: true, text: "We sent a code to your email" }) : page({ shown: at === "done" ? [token] : [] })) });
     if (name === "hutch_observe") return '- textbox "Note" [ref=e1]\n- button "Generate token" [ref=e2]\n- button "Delete" [ref=e3]';
     if (name === "hutch_call" && a.command === "keyboard_type") { typed = a.args.text; if (typed === "482913") at = "form"; }
@@ -98,7 +104,7 @@ test("a refused token and a lost assistant end with a plain sentence", async () 
 });
 
 test("accounts that are here already need no browser, and a missing Hutch is said plainly", async () => {
-  const host = (who: (s: string) => string | null) => ({ dir: ".", command: () => "", sessions: () => [], roots: () => [], change: vi.fn(), vault: { check: async () => {}, who, adopt: async () => ({ ok: false, who: "", known: false }) } });
+  const host = (who: (s: string) => string | null) => ({ dir: ".", command: () => "", sessions: () => [], roots: () => [], change: vi.fn(), vault: { check: async () => {}, safeToStore: () => true, who, adopt: async () => ({ ok: false, who: "", known: false }) } });
   const ask = { agent: "codex", model: "", services: ["github"], session: "x-ray", find: false, mail: false };
   const settled = async (guide: ReturnType<typeof setupGuide>) => { for (;;) { const s = await guide("state", null); if (!s.running) return s; await new Promise(r => setTimeout(r, 5)); } };
   const a = setupGuide(host(() => "octo") as never); await a("start", ask);

@@ -4,14 +4,16 @@ import { homedir } from "node:os";
 import { SERVICES, findTokens, type Service, type SetupLine, type SetupState } from "@xray/engine";
 import { findProgram, listModels } from "./terminals.ts";
 import { openHutch, type Browser } from "./hutchClient.ts";
-import { RECIPES, PROBE, MAIL_LIST, MAIL_URL, whoseTurn, tokensIn, outline, checkedStep, stepPrompt, newestCode, type Probe, type Recipe } from "./setupSteps.ts";
+import { RECIPES, PROBE, MAIL_LIST, MAIL_URL, whoseTurn, tokensIn, outline, control, checkedStep, stepPrompt, newestCode, type Probe, type Recipe } from "./setupSteps.ts";
 
 export interface SetupRequest { agent: "claude-code" | "codex"; model: string; services: Service[]; session: string; find: boolean; mail: boolean }
 /** The part of the connectors that setup needs. */
 export interface Vault {
   check(): Promise<void>;
+  /** whether this computer can keep a token encrypted */
+  safeToStore(): boolean;
   who(service: Service): string | null;
-  adopt(service: Service, name: string, token: string, keepUnchecked?: boolean): Promise<{ ok: boolean; who: string; known: boolean }>;
+  adopt(service: Service, name: string, token: string, made?: boolean): Promise<{ ok: boolean; who: string; known: boolean }>;
 }
 type Ask = (prompt: string, signal: AbortSignal) => Promise<string>;
 const PERSON_WAIT = 15 * 60_000, MAX_STEPS = 30;
@@ -100,11 +102,15 @@ export async function makeToken(service: Service, recipe: Recipe, t: Tools): Pro
     signal.throwIfAborted();
     const page = await look();
     const tokens = tokensIn(page, service, pressed).filter(x => !old.has(x));
-    if (pressed) for (const token of tokens) {
-      old.add(token);
+    if (pressed) for (const token of tokens.slice(0, 6)) {
       say("checking", `Checking the new token with ${recipe.name}.`);
-      const a = await t.adopt(token);
-      if (a.ok) return a.who || recipe.name;
+      // A token can need a moment before the service knows it everywhere.
+      for (let i = 0; i < 3; i++) {
+        if (i) await pause(2500);
+        const a = await t.adopt(token);
+        if (a.ok) return a.who || recipe.name;
+      }
+      old.add(token);
     } else for (const x of tokens) old.add(x); // these were there before X-RAY did anything
 
     const turn = whoseTurn(page, recipe);
@@ -114,19 +120,20 @@ export async function makeToken(service: Service, recipe: Recipe, t: Tools): Pro
       const code = await mailCode(page.url);
       if (!code) { mailTries = 2; continue; }
       tried.push(code);
-      await look(); // marks the box again
+      if (whoseTurn(await look(), recipe) !== "mail") continue; // looking marks the box again
       await browser.call("hutch_interact", { session, action: "focus", selector: "[data-xray-code]" });
       await browser.call("hutch_call", { session, command: "keyboard_type", args: { text: code } });
       await pause(1500);
       // Many pages go on by themselves after the last digit.
-      if ((await look()).code) await browser.call("hutch_call", { session, command: "keyboard_press", args: { key: "Enter" } });
+      if (whoseTurn(await look(), recipe) === "mail") await browser.call("hutch_call", { session, command: "keyboard_press", args: { key: "Enter" } });
       await pause(2500);
       continue;
     }
     if (turn !== "model") { await waitForPerson(); if (!page.url.startsWith(recipe.url.split("?")[0])) before.push("the person signed in"); continue; }
 
     say("browser", `Making a token at ${recipe.name}.`);
-    const shown = outline(await browser.call("hutch_observe", { session }));
+    const read = async () => outline(await browser.call("hutch_observe", { session }), [...page.shown, ...old]);
+    const shown = await read();
     const reply = await t.ask(stepPrompt(recipe, shown, before), signal);
     let next;
     try { next = checkedStep(reply, shown); }
@@ -141,7 +148,8 @@ export async function makeToken(service: Service, recipe: Recipe, t: Tools): Pro
     }
     const label = shown.split("\n").find(l => l.includes(`[ref=${next.ref}]`))!.trim().slice(0, 80);
     // The page may have changed while the model was thinking: act only where it still belongs to the service.
-    if (whoseTurn(await look(), recipe) !== "model") continue;
+    const now = await look();
+    if (now.url !== page.url || whoseTurn(now, recipe) !== "model" || control(await read(), next.ref) !== control(shown, next.ref)) { before.push("the page changed, look again"); continue; }
     try {
       await browser.call("hutch_interact", { session, action: next.do, selector: next.ref, ...(next.do === "click" ? {} : { value: next.value }) });
       if (next.do === "click") pressed = true;
@@ -153,15 +161,16 @@ export async function makeToken(service: Service, recipe: Recipe, t: Tools): Pro
 }
 
 /** Opens a browser profile. Hutch creates each one only once; after that it wakes up when it is used. */
-export async function takeProfile(browser: Browser, name: string, signal: AbortSignal): Promise<void> {
+export async function takeProfile(browser: Browser, name: string, signal: AbortSignal, opening: () => void = () => {}): Promise<void> {
   const known = JSON.parse(await browser.call("hutch_sessions", { action: "list" })) as { name: string; running?: boolean; alive?: boolean }[];
   const there = known.find(x => x.name === name);
   if (there?.running || there?.alive) throw new Error("This browser profile is in use. Close its Chrome window or stop the build that uses it, then start again.");
+  opening(); // from here on there can be a window that has to be closed again
   try { if (!there) await browser.call("hutch_sessions", { action: "create", name, headless: false, auto_clear: false }, 60000); }
   catch { signal.throwIfAborted(); throw new Error("Chrome could not be opened. Check that Google Chrome is installed, then start again."); }
 }
 
-export interface SetupHost { dir: string; command: () => string; sessions: () => string[]; roots: () => string[]; vault: Vault; change: () => void; recipes?: Record<Service, Recipe>; mailUrl?: (domains: string[]) => string }
+export interface SetupHost { dir: string; command: () => string; /** gets Hutch when it is switched on but not there yet */ install?: (signal: AbortSignal) => Promise<void>; sessions: () => string[]; roots: () => string[]; vault: Vault; change: () => void; recipes?: Record<Service, Recipe>; mailUrl?: (domains: string[]) => string }
 
 /** Runs in the background: it goes on when the page is left, and the window asks for its state. */
 export function setupGuide(host: SetupHost) {
@@ -186,15 +195,21 @@ export function setupGuide(host: SetupHost) {
     }
     const left = state.lines.filter(open).map(l => l.service);
     if (!left.length) return;
+    if (!host.vault.safeToStore()) throw new Error("This computer cannot store tokens safely, so none are made. Sign in under Accounts instead.");
     for (const s of left) set(s, "waiting", "Waiting for its turn in the browser.");
+    if (!host.command() && host.install) {
+      for (const s of left) set(s, "waiting", "Installing Hutch, the browser that X-RAY steers. This takes a minute or two.");
+      await host.install(signal);
+      for (const s of left) set(s, "waiting", "Waiting for its turn in the browser.");
+    }
     const command = host.command();
-    if (!command) throw new Error("Nothing was found on this computer, and Hutch is not ready. Turn it on above, then start again.");
+    if (!command) throw new Error("Hutch is not ready. Turn it on above and check that Python 3.10 or later is installed, then start again.");
     if (q.model && !(await listModels(q.agent, homedir())).some(m => m.id === q.model)) throw new Error("That model is not available any more. Choose another one.");
     const ask = askModel(q.agent, q.model, host.dir);
     const browser = await openHutch(command, join(host.dir, "hutch-profiles"), signal);
     let mine = false;
     try {
-      await takeProfile(browser, q.session, signal); mine = true;
+      await takeProfile(browser, q.session, signal, () => { mine = true; });
       for (const s of left) {
         try {
           const who = await makeToken(s, recipes[s], { browser, session: q.session, ask, mail: q.mail, signal, mailUrl: host.mailUrl,
@@ -207,15 +222,8 @@ export function setupGuide(host: SetupHost) {
       }
     } finally {
       // Always close what was opened, also after Stop, so that a build can use the profile.
-      if (mine && !signal.aborted) await browser.call("hutch_sessions", { action: "close", name: q.session }).catch(() => {});
-      await browser.close();
-      if (mine && signal.aborted) await tidy(command, q.session);
+      await browser.close(mine ? q.session : undefined);
     }
-  }
-  async function tidy(command: string, session: string) {
-    const b = await openHutch(command, join(host.dir, "hutch-profiles"), AbortSignal.timeout(15000)).catch(() => null);
-    await b?.call("hutch_sessions", { action: "close", name: session }).catch(() => {});
-    await b?.close();
   }
 
   return async (action: unknown, input: unknown): Promise<SetupState> => {

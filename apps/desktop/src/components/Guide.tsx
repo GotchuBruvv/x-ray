@@ -91,7 +91,7 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
             <b>{NAMES[s]}</b>
           </label>
           <span className="guide-note">{name ? (line?.state === "done" && line.note) || `Connected as ${name}.` : live || line?.state === "failed" ? line!.note : !view ? "" : on ? "Will be set up." : "Left out."}</span>
-          <span className={"badge " + (state === "done" ? "ok" : state === "you" ? "limited" : "")}>{state === "none" ? "Not connected" : SAYS[state as SetupLine["state"]]}</span>
+          <span className={"badge " + (state === "done" ? "ok" : state === "you" ? "limited" : "")}>{state === "none" ? (view ? "Not connected" : "Checking") : SAYS[state as SetupLine["state"]]}</span>
         </li>;
       })}
     </ul>

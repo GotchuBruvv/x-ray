@@ -996,7 +996,7 @@ body[data-resizing="horizontal"], body[data-resizing="horizontal"] * { cursor: r
 button.stat { display: grid; gap: 2px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
 button.stat:hover { border-color: var(--text); }
 /* choosing and ordering */
-.panel-chooser { list-style: none; margin: 0; padding: 0; display: grid; max-width: 420px; }
+.panel-chooser, .card ul.panel-chooser { list-style: none; margin: 0; padding: 0; display: grid; max-width: 420px; }
 .panel-chooser li { display: grid; grid-template-columns: minmax(0, 1fr) 28px 28px; align-items: center; min-height: 34px; border-bottom: 1px solid var(--line); }
 .panel-chooser .filter-row, .page-chooser .filter-row { position: relative; justify-content: flex-start; gap: 10px; padding: 4px 0; }
 .page-chooser { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 14px; }
@@ -1010,4 +1010,8 @@ button.stat:hover { border-color: var(--text); }
 .conn-uses select, .conn-use-item select { min-height: 32px; }
 .cmp > .card { min-width: 0; }
 .home > .actions { margin: 20px 0 4px; }
-.hub-tabs .tab:first-child[aria-selected="true"] { background-position-x: 0; }
+.hub-tabs .tab:first-child[aria-selected="true"]::after { left: 0; }
+.setup-card { width: 860px; }
+.setup .setup-guide { border: 0; padding: 0; margin: 0; }
+.settings-card-foot:empty { display: none; }
+.prov .check { margin-left: auto; }

@@ -720,6 +720,13 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                     </div>
                   </div>
                 </div>
+                <div className="settings-card-foot">{areaFeedback("layout")}</div>
+              </div>
+            )}
+
+            {layout && onLayout && (
+              <div className="card settings-card">
+                <h4>Home and menu</h4>
                 <div className="settings-subblock">
                   <div className="settings-row-label" style={{ marginBottom: 6 }}>Home panels</div>
                   <PanelChooser widgets={layout.homeWidgets} order={layout.homeOrder}
@@ -743,7 +750,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                       <button type="button" className="btn small" onClick={() => { onResetLayout(); notifyLocal("layout", "ok", "Layout and panel sizes reset to defaults."); }}>Reset layout & sizes</button>
                     </div>
                   )}
-                  {areaFeedback("layout")}
+                  
                 </div>
               </div>
             )}

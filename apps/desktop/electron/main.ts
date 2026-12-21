@@ -701,7 +701,12 @@ function registerIpc() {
   };
   const hub = createHub(service.dataDir, safe, connectors, () => toWin("xray:hubChanged"), handle, planIn,
     plan => alone(plan.folder, () => launch(plan, !plan.fullPermissions)), service.settings.firstRunDone);
-  const guide = setupGuide({ dir: service.dataDir, command: hub.command, sessions: () => hub.parts().profiles, roots, vault: connectors, change: () => toWin("xray:hubChanged"),
+  const guide = setupGuide({ dir: service.dataDir, command: hub.command, sessions: () => hub.parts().profiles, roots: () => [...new Set([...roots(), ...approvedRoots])], vault: connectors,
+    install: async (signal) => {
+      let s = await hub.hutch();
+      if (s.on) s = await hub.install();
+      for (const until = Date.now() + 6 * 60_000; s.on && s.state === "installing" && Date.now() < until && !signal.aborted; s = await hub.hutch()) await new Promise((r) => setTimeout(r, 1000));
+    }, change: () => toWin("xray:hubChanged"),
     // Development only: a file with other addresses, so that the whole way can be tried without a real account.
     ...(!app.isPackaged && process.env.XRAY_SETUP_FIXTURE ? setupFixture(process.env.XRAY_SETUP_FIXTURE) : {}) });
   handle("xray:setupGuide", guide);
