@@ -1,3 +1,4 @@
+import { RELEASED } from '../release';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Copy, Download } from 'lucide-react';
@@ -60,32 +61,36 @@ export function DownloadFooterSection() {
             </h2>
 
             <p style={{ margin: 0, maxWidth: '54ch', fontSize: '1.05rem', color: 'var(--muted)' }}>
-              X-RAY is open source. Track releases on GitHub or build directly from
-              source on your own machine.
+              {RELEASED
+                ? 'X-RAY is open source. Download the Windows installer, or build it from source on your own machine.'
+                : 'X-RAY is open source. The first Windows installer and the source code are being prepared and are not published yet. Watch the GitHub repository to hear when they are.'}
             </p>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
-              <a
-                href="https://github.com/GotchuBruvv/x-ray/releases"
-                target="_blank"
-                rel="noreferrer noopener"
-                className="btn btn-primary"
-              >
-                <Download size={16} aria-hidden="true" />
-                <span>Download for Windows</span>
-              </a>
+              {RELEASED && (
+                <a
+                  href="https://github.com/GotchuBruvv/x-ray/releases"
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="btn btn-primary"
+                >
+                  <Download size={16} aria-hidden="true" />
+                  <span>Download for Windows</span>
+                </a>
+              )}
               <a
                 href="https://github.com/GotchuBruvv/x-ray"
                 target="_blank"
                 rel="noreferrer noopener"
-                className="btn btn-secondary"
+                className={RELEASED ? 'btn btn-secondary' : 'btn btn-primary'}
               >
                 <GitHubMark size={16} />
-                <span>Star on GitHub</span>
+                <span>{RELEASED ? 'Star on GitHub' : 'Watch on GitHub'}</span>
               </a>
             </div>
 
             {/* Copyable clone strip */}
+            {RELEASED && (
             <div
               className="mono"
               style={{
@@ -125,6 +130,7 @@ export function DownloadFooterSection() {
                 <span>{copied ? 'Copied' : 'Copy'}</span>
               </button>
             </div>
+            )}
           </motion.div>
         </div>
       </section>

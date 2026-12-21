@@ -1,3 +1,4 @@
+import { RELEASED } from '../release';
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowDown, Download } from 'lucide-react';
@@ -255,7 +256,7 @@ export function HeroSection() {
           >
             <a href="#download" className="btn btn-primary">
               <Download size={16} aria-hidden="true" />
-              <span>Download for Windows</span>
+              <span>{RELEASED ? 'Download for Windows' : 'Windows app coming soon'}</span>
             </a>
             <a
               href="https://github.com/GotchuBruvv/x-ray"

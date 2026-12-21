@@ -34,6 +34,7 @@
 | 11:34 | Measured the app window on 50k events: replay ran at about 14 fps. Fixed; now 6 ms median frames. |
 | 11:46 | Browser extension built with the owner's go-ahead. Real-browser test exposed a privacy leak (Chrome links hand-opened tabs to the active tab); fixed before release. |
 | 11:56 | Codex security review of the extension merged: stop-while-sending race, reused group IDs, stricter site lists. Claude restored safe titles and narrowed over-blocking. |
+| 14:25 | Website published at https://x-ray-steel.vercel.app (Vercel team gotchubruvv) at the owner's request. New commits use the GotchuBruvv no-reply address; changing the older ones was blocked by auto mode and needs the owner's approval. |
 
 ## Provider status
 - Codex: OK throughout, no limit hit.

@@ -83,6 +83,7 @@ cd apps/mobile; npx expo start                         # mobile companion
 
 - **Clean clone check:** a fresh clone installs from the lockfile, typechecks, passes the tests and builds on Windows. The Linux CI job has never run.
 - **Browser extension:** opt-in, for Chrome and Edge. Tested end to end with the real app in a separate Chromium, and security-reviewed by Codex. The browser's permission prompt and Edge are untested.
+- **Website:** live at https://x-ray-steel.vercel.app. Download and clone links stay off until the code and an installer are on GitHub (`apps/web/src/release.ts`). Publish with `node scripts/deploy-site.mjs`.
 
 ## Known issues / limitations
 - Elevated ETW is not verified. The portable mode cannot see file reads or process identity for file changes.
