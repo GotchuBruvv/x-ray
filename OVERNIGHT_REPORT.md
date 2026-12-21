@@ -25,7 +25,7 @@ cd apps/mobile; npx expo start                         # mobile companion
 ## Tests actually executed (last full run)
 | Suite | Result | Notes |
 |---|---|---|
-| `npx vitest run` (root) | **192 / 192 passed** | core, review, e2e (real data), desktop playback, remote, remote-desktop, importer, correlation, mobile-protocol, secret-scan |
+| `npx vitest run` (root) | **241 / 241 passed** | core, review, e2e (real data), desktop playback, remote, remote-desktop, importer, correlation, mobile-protocol, secret-scan |
 | `dotnet test native/windows-collector` | **18 / 18 passed** (Codex run; re-run by Antigravity's e2e via Release build) | poll integration: process, file, loopback IPv4/IPv6; ETW non-elevated → `permission_required` |
 | `tsc --noEmit` (root, all packages + desktop) | pass | |
 | `pnpm --filter @xray/desktop build` | pass | |
@@ -50,13 +50,13 @@ cd apps/mobile; npx expo start                         # mobile companion
 | Startup and tray | ✅ toggle / ⚠ verification | tray works; per-user `openAtLogin` is registered **only in packaged builds**, so in this dev build startup was **not enabled or verified** |
 | Replay | ✅ | `stateAt(t)` == `reduce(events ≤ t)` tested at random times on 20k events |
 | Export and privacy | ✅ | JSON/HTML with preview; public-demo sanitizer tested (no paths, sessions or hosts; no `<script>`) |
-| GitHub/versioning | ✅ | `main` and tags `v0.1.0-alpha.1` to `v0.1.0-alpha.4` are on GitHub under GotchuBruvv; alpha.4 pre-release has the installer and portable zip |
+| GitHub/versioning | ✅ | `main` and tags `v0.1.0-alpha.1` to `v0.1.0-alpha.6` are on GitHub under GotchuBruvv; alpha.6 has the installer, portable zip, browser extension and Android APK |
 
 ## Additional requirements
 - **Deep activity visibility:** tool calls, subprocesses, connections, file ops, temp-file churn (`math.js.tmp.*` seen in the real capture), plans, searches and web fetches (when reported), usage (reported), and resource samples. Observed and inferred items are distinguished everywhere.
 - **Real-time and historical simulation:** live follow, 1/2/3/4/5/10/20× replay, pause, step, scrub, gap markers, split live and history panes, and comparisons across sessions, timestamps and recordings. Deterministic reconstruction, not screen recordings.
 - **Event inspector:** every node, edge and timeline mark is clickable and shows files, commands, processes, URLs (reported), timestamps, results, resources and evidence.
-- **Mobile companion:** Expo app with QR pairing, an E2E-encrypted (tweetnacl) link, explicit desktop approval with a fingerprint, read-only allowlist and revoke. **Not tested on a physical device.**
+- **Phone:** the page opens in the phone's browser from a QR code, on the same Wi-Fi or over the internet through a relay that only sees encrypted messages. Pairing needs approval on the computer, and the phone can only look. Paired over the real relay in a phone-sized browser. **Neither the page nor the Android APK has been tried on a real phone.**
 - **UI:** an original graphite design system with a canvas graph, event-driven pulses, reduced-motion and high-contrast modes, and a keyboard command palette. The website has a 3D hero and a real-capture section.
 
 ## Real bugs found by running it for real
@@ -83,20 +83,27 @@ cd apps/mobile; npx expo start                         # mobile companion
 
 - **Clean clone check:** a fresh clone installs from the lockfile, typechecks, passes the tests and builds on Windows. CI also passes on Linux; its first Windows run failed on one test that assumed a long temp path (test fixed, app unaffected).
 - **Browser extension:** opt-in, for Chrome and Edge. Tested end to end with the real app in a separate Chromium, and security-reviewed by Codex. The browser's permission prompt and Edge are untested.
-- **Website:** live at https://x-ray-steel.vercel.app. The download button serves the alpha.4 installer from GitHub Releases. For a new release, change the version in `apps/web/src/release.ts`. Publish with `node scripts/deploy-site.mjs`.
+- **Build:** Claude Code, Codex or Antigravity leads and the others help, in a real terminal beside the map, with goals, tasks and progress. One real build finished in about three minutes: Claude led, Codex wrote the test, Antigravity reviewed, and the test passes.
+- **Whole PC, Usage, Steps and updates** are new in alpha.6. Updating was checked from an older version up to the restart, signature included.
+- **Reviews:** Codex reviewed the administrator helper and the Build code. All 24 findings were addressed before release.
+- **Website:** live at https://x-ray-steel.vercel.app. The download button serves the alpha.6 installer from GitHub Releases. For a new release, change the version in `apps/web/src/release.ts`. Publish with `node scripts/deploy-site.mjs`.
 
 ## Known issues / limitations
-- Elevated ETW is not verified. The portable mode cannot see file reads or process identity for file changes.
+- Administrator mode (Whole PC) was run once with the owner's approval: site names and program activity arrived, and nothing kept running afterwards. Byte totals were not compared with a known download. Ordinary recordings still cannot see file reads that an agent does not report.
 - OS-tree↔session links are time-based (probable or ambiguous). There is no cwd evidence for processes in portable mode.
 - The installer is unsigned (no certificate), so SmartScreen will warn. Start-at-login has not been enabled or verified on this machine (needs your approval in a packaged install).
-- The mobile app has not been tested on a device.
+- The phone relay runs on a free plan that may pause after about a week without use.
+- Handing a build to another AI was tested in parts, not with a real used-up limit. Adding goals and tasks during a live build has not been tried since it changed to waiting for the user's Enter.
+- The Android APK is signed with Android's public test key.
 - Antigravity headless sub-agents don't inherit the `--settings` permission rules (an orchestration note, not a product issue).
 
 ## Owner actions
 1. Optional: a code-signing certificate, so Windows stops warning about the installer.
-2. Optional: approve an elevated run to verify ETW collection, and try the mobile app on a phone.
-3. Optional: `git config core.hooksPath .githooks` to enable the secret-scan pre-commit hook.
-4. Optional: run `scripts/live-demo.ps1` yourself to watch three agents live.
+2. Back up `.xray-release\update-key.pem` from the user folder: installed copies accept only updates signed with it.
+3. Decide about a private Android signing key, and try the phone page and the APK on a phone.
+4. Chrome Web Store: needs the owner's developer account. The text is in `docs/STORE.md`.
+5. Optional: `git config core.hooksPath .githooks` to enable the secret-scan pre-commit hook.
+6. Optional: run `scripts/live-demo.ps1` yourself to watch three agents live.
 
 ## Next actions
-See [ROADMAP.md](ROADMAP.md): elevated ETW verification, session↔process linking, symmetric correlation, signed installer, device testing for mobile, Monaco diff, browser extension, local MCP/SDK, more adapters, cross-platform collectors.
+See [ROADMAP.md](ROADMAP.md).

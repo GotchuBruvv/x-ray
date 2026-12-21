@@ -43,3 +43,5 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 | T37 | Usage reader (Claude Code and Codex local logs) | codex | done | packages/engine/src/usage.ts |
 | T38 | Usage page, stop and pause controls | claude | done | alpha.7 |
 | T39 | Build pane: orchestrator, workers, goals, tasks, progress, terminal, live on the map; updates; Whole PC map | claude | done | alpha.7 |
+| T40 | Phone over the internet, installable web app, Android APK | claude | done | not tried on a real phone |
+| T41 | AI app detection, resume and handover in Build; signed updates | claude | done | v0.1.0-alpha.6 |
