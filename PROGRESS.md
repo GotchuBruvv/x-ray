@@ -33,6 +33,7 @@
 | 11:00 | Appearance settings now survive a restart; light theme checked visually for the first time and fixed. |
 | 11:35 | Measured the app window on 50k events: replay ran at about 14 fps. Fixed; now 6 ms median frames. |
 | 12:00 | Browser extension built with the owner's go-ahead. Real-browser test exposed a privacy leak (Chrome links hand-opened tabs to the active tab); fixed before release. |
+| 12:40 | Codex security review of the extension merged: stop-while-sending race, reused group IDs, stricter site lists. Claude restored safe titles and narrowed over-blocking. |
 
 ## Provider status
 - Codex: OK throughout, no limit hit.
