@@ -1,0 +1,330 @@
+/* X-RAY look: ink and bone, square corners, condensed display type. Loaded last, so that it only changes tokens
+   and shared controls and leaves every OpenBot feature and layout as it is. */
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/big-shoulders";
+
+:root {
+  --xray-ink: #050505;
+  --xray-bone: #f2f2ee;
+  --xray-display: "Big Shoulders Variable", "Bahnschrift Condensed", "Arial Narrow", sans-serif;
+
+  --openbot-font-sans-default: "Geist Variable", "Segoe UI Variable Text", "Segoe UI", "Noto Sans Arabic", system-ui, sans-serif;
+  --openbot-font-mono-default: "Geist Mono Variable", "Cascadia Code", Consolas, ui-monospace, monospace;
+
+  --openbot-radius-xs: 0px;
+  --openbot-radius-sm: 0px;
+  --openbot-radius-md: 0px;
+  --openbot-radius-lg: 0px;
+  --openbot-radius-card: 0px;
+  --openbot-radius-xl: 0px;
+  --openbot-radius-bubble: 0px;
+  --openbot-radius-bubble-inset: 0px;
+  --openbot-radius-modal: 0px;
+  --openbot-radius-media-preview: 0px;
+  --openbot-radius-grouped: 0px;
+  --openbot-radius-pill: 0px;
+  --openbot-radius-logo: 0%;
+
+  --openbot-bg-native-canvas: #050505;
+  --openbot-bg-native-sidebar: #050505;
+  --openbot-bg-sheet: #050505;
+  --openbot-bg-sheet-inset: #0b0b0b;
+  --openbot-bg-grouped: #0b0b0b;
+  --openbot-bg-canvas: #050505;
+  --openbot-bg-canvas-clear: rgba(5, 5, 5, 0);
+  --openbot-bg-frame: #050505;
+  --openbot-bg-sidebar: #050505;
+  --openbot-bg-surface: #0b0b0b;
+  --openbot-bg-surface-raised: #131312;
+  --openbot-bg-control: #0b0b0b;
+  --openbot-bg-control-hover: #131312;
+  --openbot-bg-control-active: #20201e;
+  --openbot-tabs-bar-bg: #0b0b0b;
+  --openbot-tabs-pill-bg: #20201e;
+  --openbot-bg-overlay: rgba(5, 5, 5, 0.92);
+  --openbot-dialog-overlay: rgba(5, 5, 5, 0.6);
+  --openbot-dialog-ring: rgba(242, 242, 238, 0.26);
+  --openbot-bg-glass: rgba(11, 11, 11, 0.94);
+  --openbot-bg-chrome-glass: rgba(11, 11, 11, 0.97);
+  --openbot-border-chrome-glass: rgba(242, 242, 238, 0.13);
+  --openbot-glass-surface: rgba(242, 242, 238, 0.06);
+  --openbot-glass-surface-hover: rgba(242, 242, 238, 0.1);
+  --openbot-glass-border: rgba(242, 242, 238, 0.2);
+  --openbot-glass-highlight: transparent;
+  --openbot-marketplace-detail-bg: #0b0b0b;
+  --openbot-border: rgba(242, 242, 238, 0.13);
+  --openbot-border-strong: rgba(242, 242, 238, 0.26);
+  --openbot-border-grouped: rgba(242, 242, 238, 0.13);
+  --openbot-hover: rgba(242, 242, 238, 0.06);
+  --openbot-text-primary: #f2f2ee;
+  --openbot-text-secondary: #c9c9c5;
+  --openbot-text-muted: #9b9b96;
+  --openbot-text-dim: #7d7d78;
+  --openbot-text-placeholder: #8c8c87;
+  --openbot-text-readable: #9b9b96;
+  --openbot-text-grouped-secondary: #9b9b96;
+  --openbot-settings-text-muted: #9b9b96;
+  --openbot-text-on-light: #050505;
+  --openbot-surface-light: #f2f2ee;
+  --openbot-action: #f2f2ee;
+  --openbot-action-foreground: #050505;
+  --openbot-accent: #f2f2ee;
+  --openbot-accent-hover: #ffffff;
+  --openbot-accent-text: #f2f2ee;
+  --openbot-accent-soft: rgba(242, 242, 238, 0.1);
+  --openbot-accent-strong: rgba(242, 242, 238, 0.24);
+  --openbot-text-on-accent: #050505;
+  --openbot-unread-surface: #f2f2ee;
+  --openbot-unread-text: #050505;
+  --openbot-warning: #ffb84d;
+  --openbot-warning-text: #ffb84d;
+  --openbot-warning-soft: rgba(255, 184, 77, 0.12);
+  --openbot-danger: #ff6b57;
+  --openbot-danger-hover: #ff8a7a;
+  --openbot-danger-text: #ff6b57;
+  --openbot-danger-soft: rgba(255, 107, 87, 0.13);
+  --openbot-danger-soft-hover: rgba(255, 107, 87, 0.22);
+  --openbot-provider-claude: #f5a35c;
+  --openbot-provider-antigravity: #9b7bff;
+  --openbot-logo-production: #050505;
+  --openbot-logo-dev: #050505;
+  --openbot-logo-preview: #050505;
+  --openbot-logo-eye: #f2f2ee;
+  --openbot-shadow-raised: none;
+  --openbot-shadow-overlay: 0 0 0 1px rgba(242, 242, 238, 0.13);
+}
+
+:root[data-openbot-color-scheme="light"] {
+  --openbot-bg-native-canvas: #f2f2ee;
+  --openbot-bg-native-sidebar: #f2f2ee;
+  --openbot-bg-sheet: #f2f2ee;
+  --openbot-bg-sheet-inset: #eaeae5;
+  --openbot-bg-grouped: #eaeae5;
+  --openbot-bg-canvas: #f2f2ee;
+  --openbot-bg-canvas-clear: rgba(242, 242, 238, 0);
+  --openbot-bg-frame: #f2f2ee;
+  --openbot-bg-sidebar: #f2f2ee;
+  --openbot-bg-surface: #eaeae5;
+  --openbot-bg-surface-raised: #e2e2dc;
+  --openbot-bg-control: #eaeae5;
+  --openbot-bg-control-hover: #e2e2dc;
+  --openbot-bg-control-active: #d2d2cb;
+  --openbot-tabs-bar-bg: #eaeae5;
+  --openbot-tabs-pill-bg: #d2d2cb;
+  --openbot-bg-overlay: rgba(242, 242, 238, 0.92);
+  --openbot-dialog-overlay: rgba(5, 5, 5, 0.2);
+  --openbot-dialog-ring: rgba(5, 5, 5, 0.3);
+  --openbot-bg-glass: rgba(234, 234, 229, 0.94);
+  --openbot-bg-chrome-glass: rgba(234, 234, 229, 0.97);
+  --openbot-border-chrome-glass: rgba(5, 5, 5, 0.14);
+  --openbot-glass-surface: rgba(5, 5, 5, 0.04);
+  --openbot-glass-surface-hover: rgba(5, 5, 5, 0.08);
+  --openbot-glass-border: rgba(5, 5, 5, 0.2);
+  --openbot-marketplace-detail-bg: #eaeae5;
+  --openbot-border: rgba(5, 5, 5, 0.14);
+  --openbot-border-strong: rgba(5, 5, 5, 0.3);
+  --openbot-border-grouped: rgba(5, 5, 5, 0.14);
+  --openbot-hover: rgba(5, 5, 5, 0.06);
+  --openbot-text-primary: #050505;
+  --openbot-text-secondary: #32322f;
+  --openbot-text-muted: #575752;
+  --openbot-text-dim: #696963;
+  --openbot-text-placeholder: #696963;
+  --openbot-text-readable: #575752;
+  --openbot-text-grouped-secondary: #575752;
+  --openbot-settings-text-muted: #575752;
+  --openbot-text-on-light: #f2f2ee;
+  --openbot-surface-light: #050505;
+  --openbot-action: #050505;
+  --openbot-action-foreground: #f2f2ee;
+  --openbot-accent: #050505;
+  --openbot-accent-hover: #32322f;
+  --openbot-accent-text: #050505;
+  --openbot-accent-soft: rgba(5, 5, 5, 0.08);
+  --openbot-accent-strong: rgba(5, 5, 5, 0.22);
+  --openbot-text-on-accent: #f2f2ee;
+  --openbot-unread-surface: #050505;
+  --openbot-unread-text: #f2f2ee;
+  --openbot-warning: #8a5300;
+  --openbot-warning-text: #8a5300;
+  --openbot-warning-soft: rgba(138, 83, 0, 0.12);
+  --openbot-danger: #b3261e;
+  --openbot-danger-hover: #8f1e18;
+  --openbot-danger-text: #b3261e;
+  --openbot-danger-soft: rgba(179, 38, 30, 0.1);
+  --openbot-danger-soft-hover: rgba(179, 38, 30, 0.18);
+  --openbot-provider-claude: #b85c14;
+  --openbot-provider-antigravity: #6b4ee6;
+  --openbot-logo-production: #f2f2ee;
+  --openbot-logo-dev: #f2f2ee;
+  --openbot-logo-preview: #f2f2ee;
+  --openbot-logo-eye: #050505;
+  --openbot-shadow-overlay: 0 0 0 1px rgba(5, 5, 5, 0.14);
+}
+
+/* A font that the person chose in Settings goes before the display type. */
+:root:not([data-openbot-custom-font]) :is(h1, .ui-heading[data-size="lg"], .settings-panel-header h2, .account-login-title) {
+  font-family: var(--xray-display);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.ui-button:is(.ui-button-variant-default, .ui-button-variant-outline, .ui-button-variant-secondary, .ui-button-variant-destructive):not([class*="ui-button-size-icon"]) {
+  font-family: var(--openbot-font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.app-logo-mark {
+  fill: var(--openbot-text-primary);
+}
+
+.app-logo .app-logo-eye {
+  fill: var(--openbot-bg-canvas);
+  stroke: none;
+}
+
+.ui-button:is(.ui-button-variant-outline, .ui-button-variant-secondary) {
+  border-color: var(--openbot-border-strong);
+}
+
+:focus-visible {
+  outline-color: var(--openbot-accent);
+}
+
+.account-login-local {
+  display: grid;
+  gap: var(--openbot-space-2);
+  width: 100%;
+  margin-block: var(--openbot-space-6);
+  text-align: center;
+}
+
+.app-frame > .xray-frame {
+  position: relative;
+  display: grid;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The view stays in the page, or its builds and terminals would start again. */
+.app-frame > .xray-frame:not([data-shown]) {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.xray-frame-place,
+.xray-frame-view {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.xray-frame-problem {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--openbot-space-3);
+}
+
+/* ---- Bots: the same bots, drawn in ink and bone with visible pixels, like the art on X-RAY's website */
+.bloub-avatar-svg,
+.ui-plush-mascot,
+.ui-plush-ball,
+.ui-server-plush-logo,
+.crew-pile-stage canvas,
+.app-loading-screen canvas {
+  filter: url("#xray-dither-2");
+}
+
+.first-run-screen .bloub-avatar-svg,
+.app-loading-squash > *,
+.agent-avatar[data-size="xl"] .bloub-avatar-svg {
+  filter: url("#xray-dither-3");
+}
+
+/* ---- Dynamic Island: a square plate in ink with a hairline edge */
+:root {
+  --openbot-bg-notch: #050505;
+  --openbot-bg-host-inset: #0b0b0b;
+  --openbot-shadow-dynamic-island: transparent;
+  --openbot-question-option: #f2f2ee;
+  --openbot-question-option-soft: rgba(242, 242, 238, 0.08);
+  --openbot-question-option-hover: rgba(242, 242, 238, 0.14);
+  --openbot-question-option-pressed: rgba(242, 242, 238, 0.22);
+  --openbot-question-badge-text: #f2f2ee;
+  --openbot-question-badge-soft: rgba(242, 242, 238, 0.12);
+  --openbot-message-badge-text: #f2f2ee;
+  --openbot-message-badge-soft: rgba(242, 242, 238, 0.12);
+}
+
+.dynamic-island :is(.dynamic-island-silhouette, .dynamic-island-silhouette-body, .dynamic-island-toggle),
+.dynamic-island-external .dynamic-island-silhouette {
+  border-radius: 0 !important;
+}
+
+.pixel-picture {
+  display: block;
+  width: auto;
+  height: 1em;
+  max-width: 1.5em;
+}
+
+:root[data-surface="dynamic-island"] [class*="greeting"] {
+  color: #f2f2ee;
+}
+
+/* A row of teeth along the lower edge, cut out of the plate itself. */
+.dynamic-island {
+  --xray-tooth: 8px;
+  --xray-teeth: 5px;
+}
+
+.dynamic-island .dynamic-island-silhouette-body {
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--xray-teeth) + 1px) no-repeat,
+    conic-gradient(from -40deg at 50% 100%, #000 80deg, #0000 0) bottom / var(--xray-tooth) var(--xray-teeth) round no-repeat;
+}
+
+/* The floating plate has teeth along both long edges. */
+.dynamic-island-external .dynamic-island-silhouette {
+  mask:
+    linear-gradient(#000 0 0) center / 100% calc(100% - 2 * var(--xray-teeth) + 2px) no-repeat,
+    conic-gradient(from -40deg at 50% 100%, #000 80deg, #0000 0) bottom / var(--xray-tooth) var(--xray-teeth) round no-repeat,
+    conic-gradient(from 140deg at 50% 0%, #000 80deg, #0000 0) top / var(--xray-tooth) var(--xray-teeth) round no-repeat;
+}
+
+
+.dynamic-island-external .dynamic-island-silhouette,
+.dynamic-island-silhouette-body {
+  box-shadow: none !important;
+}
+
+.composer,
+[class*="composer"] {
+  --composer-pill-radius: 0px;
+}
+
+/* X-RAY's two steps of the first start need more room than a form. */
+.xray-onboarding {
+  position: relative;
+  width: min(860px, calc(100vw - 48px));
+  height: min(600px, calc(100vh - 220px));
+  padding: 0;
+  border: 1px solid var(--openbot-border-strong);
+  text-align: start;
+}
+
+.first-run-screen:is([data-step="build"], [data-step="accounts"]) .onboarding-shell {
+  width: auto;
+  max-width: none;
+}

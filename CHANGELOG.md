@@ -3,7 +3,18 @@
 All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
 
 ## [Unreleased]
+
+## [0.1.0-alpha.12] - 2026-12-22
+### Added
+- **A team of bots.** The app is now a fork of [OpenBot](https://github.com/openbot-hub/openbot) 0.94.0 in X-RAY's look: bots with their own model, memory and files, channels, threads, connectors, skills, workflows, schedule, library, email, computer use, and all of its settings. It works without an account and without OpenBot's analytics.
+- X-RAY's Home, Build, Usage and Whole PC are in the same menu, which can be collapsed and expanded. Accounts, Automatic setup, Browser profiles and Browser automation are pages in Connectors.
+- **Share the work equally:** choose the models that help, also several of one app, and the lead gives each about the same number of tasks, up to 12 at once.
+- **IDE mode in colour:** highlighting for 17 languages, tabs, line numbers, file icons and the state of each file in Git.
+- The first start explains Build, lets you choose folders and connects your accounts automatically.
+- Bots drawn as pixels with an outline in their own colour, a new mark, and a Dynamic Island with teeth.
 ### Removed
+- The page **AI apps**. Importing files and the Claude Code hook are in Settings, under Live view & folders.
+- X-RAY's own phone page is not in this version. Phones connect with OpenBot's app, which needs an OpenBot account.
 - The pages **Files**, **Web & programs** and **Steps**. The map and its details panel show the same activity.
 ### Changed
 - **A simpler, lighter map.** One node for the files of a folder, for an agent's programs, tools and pages, and for the addresses of one owner, with one line between two things. Double-click a group to open it. While it is live the map is worked out at most twice a second and drawn at most 30 times a second. Settings has the earlier levels of detail.

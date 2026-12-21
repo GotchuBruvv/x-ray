@@ -59,10 +59,10 @@ You need no account. An OpenBot account is only for what runs on OpenBot's serve
 
 <table><tr>
 <td width="50%"><img src="docs/screenshots/app-bots.png" alt="Creating a bot: its face, name, purpose and model" /></td>
-<td width="50%"><img src="docs/screenshots/app-marketplace.png" alt="The marketplace with apps to connect" /></td>
+<td width="50%"><img src="docs/screenshots/app-connectors.png" alt="Connectors with apps, agents, skills and accounts" /></td>
 </tr><tr>
 <td width="50%"><img src="docs/screenshots/app-setup-build.png" alt="First start: build with several AIs" /></td>
-<td width="50%"><img src="docs/screenshots/app-setup-accounts.png" alt="First start: connect accounts automatically" /></td>
+<td width="50%"><img src="docs/screenshots/app-map.png" alt="The live map beside the Build panel, with made-up activity" /></td>
 </tr></table>
 
 ## Build with several AIs
@@ -71,6 +71,8 @@ You need no account. An OpenBot account is only for what runs on OpenBot's serve
 2. **Agree on the plan.** One AI leads. It writes goals and tasks, changes nothing, and waits. Start it, add something, or ask for another plan.
 3. **Let them work side by side.** The lead gives each task to the AI that suits it, and a different one checks it. Everything runs in a real terminal beside the map, on your own accounts. Add goals and tasks at any time.
 4. **It passes the work on.** X-RAY checks every limit every 5 seconds. When the lead has used 95%, the helper with the most left takes over with the goals, tasks, notes and the end of the terminal. You can also switch mid-build to any installed agent or model, edit goals and tasks inline, auto-sort by status, and shift items between goals and tasks. When nobody has any left, the build waits for the first limit to start again.
+
+**Share the work equally.** Choose any number of models, also several of one app, and switch on **Share the work equally**: the lead gives each of them about the same number of tasks and keeps up to 12 busy at once.
 
 **Or let it work on its own.** Switch on **Work on its own** or **Yes mode** (which auto-answers ordinary interactive prompts like folder trust and plan confirmation while still stopping for passwords, sign-ins, codes, CAPTCHAs, `sudo`, or delete prompts). An explicit opt-in **Full permissions** switch is available per build behind a confirmation dialog.
 

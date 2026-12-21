@@ -1,0 +1,182 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/mcp";
+
+export const messages = {
+  "mcp.connect.unreachable": "Dieser Server konnte nicht erreicht werden.",
+  "mcp.connect.title": "{name} verbinden",
+  "mcp.connect.notConnected": "Nicht verbunden",
+  "mcp.connect.close": "Verbindungsdialog für {name} schließen",
+  "mcp.connect.getKey": "Schlüssel abrufen",
+  "mcp.connect.useKey": "Stattdessen API-Schlüssel nutzen",
+  "mcp.connect.useSignIn": "Stattdessen anmelden",
+  "mcp.connect.keyDescription":
+    "Füge Zugangsdaten aus deinem {name}-Konto ein. OpenBot stellt damit eine Verbindung her und speichert sie auf {host}.",
+  "mcp.connect.thisComputer": "diesem Computer",
+  "mcp.connect.noCredentialDescription":
+    "{name} benötigt keine Zugangsdaten. OpenBot verbindet sich einmal, um die verfügbaren Werkzeuge zu ermitteln.",
+  "mcp.connect.connect": "Verbinden",
+  "mcp.connect.required": "Erforderlich.",
+  "mcp.connect.keptOn": "Wird auf {host} gespeichert.",
+  "mcp.connect.httpsLinkRequired": "Gib einen https-Link von {hostname} ein.",
+  "mcp.local.description":
+    "{name} führt diesen Server in seiner Desktop-App auf diesem Computer aus. Aktiviere ihn dort und stelle dann die Verbindung her.",
+  "mcp.local.stepsTitle": "Server in {name} aktivieren",
+  "mcp.local.address": "Adresse",
+  "mcp.local.docs": "Einrichtungsanleitung",
+  "mcp.signIn.description":
+    "Melde dich bei deinem {name}-Konto an. OpenBot erhält die Werkzeuge, auf die dieses Konto zugreifen kann, aber kein Passwort.",
+  "mcp.signIn.waiting": "Warten auf den Browser…",
+  "mcp.signIn.continue": "Weiter zu {name}",
+  "mcp.signIn.pageDescription": "Diese Seite ist im Browser auf {host} geöffnet. Melde dich hier an.",
+  "mcp.signIn.copyHint": "Wenn die Seite nicht lädt, kopiere den Link und öffne ihn in einem anderen Browser.",
+  "mcp.signIn.copyLink": "Link kopieren",
+  "mcp.signIn.pasteHint":
+    "Wenn du dich auf einem anderen Gerät anmeldest, kopiere am Ende die Adresse aus dessen Browser und füge sie hier ein.",
+  "mcp.test.connected": {
+    one: "Verbunden · {count} Werkzeug",
+    other: "Verbunden · {count} Werkzeuge",
+  },
+  "mcp.test.noTools":
+    "Verbunden, aber der Server bietet keine Werkzeuge an. Prüfe in den Einstellungen des Dienstes, welche Werkzeuge aktiviert sind, und teste dann erneut.",
+  "mcp.status.testing": "Wird getestet…",
+  "mcp.status.failed": "Fehlgeschlagen",
+  "mcp.status.enabled": "Aktiviert",
+  "mcp.status.disabled": "Deaktiviert",
+  "mcp.status.signedIn": "Angemeldet",
+  "mcp.status.signingIn": "Anmeldung läuft…",
+  "mcp.status.signInNeeded": "Anmeldung nötig",
+  "mcp.status.signInAppNeeded": "Anmelde-App nötig",
+  "mcp.status.refused": "Abgelehnt",
+  "mcp.status.checkUrl": "URL prüfen",
+  "mcp.status.noAnswer": "Keine Antwort",
+  "mcp.status.didNotStart": "Nicht gestartet",
+  "mcp.status.unreachable": "Nicht erreichbar",
+  "mcp.server.providerLimitNote":
+    "Nur Claude und Codex: Ein Server mit Arbeitsverzeichnis wird den anderen Anbietern nicht bereitgestellt.",
+  "mcp.server.runtimeDownloading":
+    "Die Laufzeitumgebung zum Starten von STDIO-Servern wird heruntergeladen. Ein Server kann möglicherweise erst danach starten.",
+  "mcp.server.runtimeDownloadingProgress":
+    "Die Laufzeitumgebung zum Starten von STDIO-Servern wird heruntergeladen ({percent} %). Ein Server kann möglicherweise erst danach starten.",
+  "mcp.server.runtimeDownloadFailed":
+    "Die Laufzeitumgebung zum Starten von STDIO-Servern wurde nicht heruntergeladen. Ein Server startet trotzdem, wenn auf diesem Computer Node installiert ist.",
+  "mcp.panel.saveFailed": "Diese Änderung konnte nicht gespeichert werden.",
+  "mcp.panel.noAnswer": "Dieser Server hat nicht geantwortet.",
+  "mcp.panel.connectTitle": "Mit einem eigenen MCP verbinden",
+  "mcp.panel.editTitle": "MCP-Server bearbeiten",
+  "mcp.panel.enable": "{name} aktivieren",
+  "mcp.panel.detailsTitle": "Details",
+  "mcp.panel.detailsDescription": "Benenne diesen Server und wähle, wie OpenBot ihn erreicht.",
+  "mcp.panel.transport": "Transport",
+  "mcp.panel.name": "Name",
+  "mcp.panel.namePlaceholder": "Name des MCP-Servers",
+  "mcp.panel.launchTitle": "Start",
+  "mcp.panel.command": "Startbefehl",
+  "mcp.panel.commandDescription":
+    "Nur das Programm. Dieses Feld wird beim Start nicht als Befehlszeile gelesen. Ein Wort wie serve-sqlite gehört deshalb unten in „Argumente“.",
+  "mcp.panel.arguments": "Argumente",
+  "mcp.panel.argumentsDescription":
+    "Schreib jedes Argument in eine eigene Zeile, zum Beispiel -y in eine Zeile und den Paketnamen in die nächste. Ein Ordnerpfad mit Leerzeichen bleibt in einer Zeile.",
+  "mcp.panel.addArgument": "Argument hinzufügen",
+  "mcp.panel.argument": "Argument {position}",
+  "mcp.panel.removeArgument": "Argument {position} entfernen",
+  "mcp.panel.environmentVariables": "Umgebungsvariablen",
+  "mcp.panel.addEnvironmentVariable": "Umgebungsvariable hinzufügen",
+  "mcp.panel.environmentVariableKey": "Schlüssel der Umgebungsvariable {position}",
+  "mcp.panel.environmentVariableValue": "Wert der Umgebungsvariable {position}",
+  "mcp.panel.removeEnvironmentVariable": "Umgebungsvariable {position} entfernen",
+  "mcp.panel.passthrough": "Weitergabe von Umgebungsvariablen",
+  "mcp.panel.addVariable": "Variable hinzufügen",
+  "mcp.panel.passthroughVariable": "Weitergegebene Variable {position}",
+  "mcp.panel.removePassthroughVariable": "Weitergegebene Variable {position} entfernen",
+  "mcp.panel.workingDirectory": "Arbeitsverzeichnis",
+  "mcp.panel.workingDirectoryDescription":
+    "Claude- und Codex-Agenten und der Verbindungstest starten den Server hier. Lass das Feld leer, um diesen Server allen Anbietern bereitzustellen. Die anderen Anbieter können kein Verzeichnis festlegen und überspringen deshalb Server, die eines angeben.",
+  "mcp.panel.endpointTitle": "Endpunkt",
+  "mcp.panel.endpointDescription": "Jeder Anbieter kann einen HTTP-MCP-Server verwenden.",
+  "mcp.panel.serverUrl": "Server-URL",
+  "mcp.panel.headers": "Header",
+  "mcp.panel.addHeader": "Header hinzufügen",
+  "mcp.panel.headerKey": "Schlüssel von Header {position}",
+  "mcp.panel.headerValue": "Wert von Header {position}",
+  "mcp.panel.removeHeader": "Header {position} entfernen",
+  "mcp.panel.key": "Schlüssel",
+  "mcp.panel.value": "Wert",
+  "mcp.panel.testTitle": "Test",
+  "mcp.panel.testDescription":
+    "Verbindet sich einmal mit diesen Einstellungen und meldet die verfügbaren Werkzeuge. Die Servereinstellungen werden nicht gespeichert.",
+  "mcp.panel.testConnection": "Verbindung testen",
+  "mcp.panel.notTested": "Noch nicht getestet.",
+  "mcp.panel.signIn": "Anmelden",
+  "mcp.panel.signOut": "Abmelden",
+  "mcp.panel.cancelSignIn": "Anmeldung abbrechen",
+  "mcp.panel.useAddress": "Diese Adresse nutzen",
+  "mcp.panel.signInTo": "Bei {name} anmelden",
+  "mcp.panel.noSignInNeeded": "{name} braucht keine Anmeldung. Es funktioniert bereits.",
+  "mcp.panel.signInWaiting": {
+    one: "Schließe die Anmeldung im Browser ab. OpenBot wartet höchstens {count} Minute.",
+    other: "Schließe die Anmeldung im Browser ab. OpenBot wartet höchstens {count} Minuten.",
+  },
+  "mcp.panel.signInWaitingOn": {
+    one: "Die Anmeldeseite wird auf {host} geöffnet. OpenBot wartet höchstens {count} Minute.",
+    other: "Die Anmeldeseite wird auf {host} geöffnet. OpenBot wartet höchstens {count} Minuten.",
+  },
+  "mcp.panel.appTitle": "Anmelde-App",
+  "mcp.panel.appDescription":
+    "Verwende eine OAuth-App, die du beim Anbieter des Servers registriert hast. OpenBot verwendet sie, wenn der Server OpenBot nicht selbst registrieren kann. Lass das Feld leer, damit OpenBot sich selbst registriert.",
+  "mcp.panel.appSaveFirst": "Speichere zuerst diesen Server. Danach kannst du eine Anmelde-App hinzufügen.",
+  "mcp.panel.appUrlChanged": "Speichere zuerst die neue Server-URL. Die Anmelde-App gehört zur gespeicherten URL.",
+  "mcp.panel.appLoadFailed": "Die Anmelde-App konnte nicht gelesen werden.",
+  "mcp.panel.callbackUrl": "Callback-URL",
+  "mcp.panel.callbackUrlDescription": "Füge genau diese URL zu den erlaubten Weiterleitungs-URLs der App hinzu.",
+  "mcp.panel.callbackUrlOnHost":
+    "{host} meldet sich mit seinem eigenen Browser an, daher liegt diese URL auf {host}. Füge genau diese URL zu den erlaubten Weiterleitungs-URLs der App hinzu.",
+  "mcp.panel.callbackUrlUnavailable": "Keine Callback-URL verfügbar.",
+  "mcp.panel.copyCallbackUrl": "Callback-URL kopieren",
+  "mcp.panel.clientId": "Client-ID",
+  "mcp.panel.clientSecret": "Client-Secret",
+  "mcp.panel.clientSecretDescription": "Optional. Nur für eine App mit Secret.",
+  "mcp.panel.clientSecretSaved": "Secret gespeichert. Gib ein neues Secret ein, um es zu ersetzen.",
+  "mcp.panel.clientSecretRemoved": "Das Secret wird entfernt, wenn du die App speicherst.",
+  "mcp.panel.removeClientSecret": "Secret entfernen",
+  "mcp.panel.scopes": "Scopes",
+  "mcp.panel.scopesDescription": "Optional. Trenne Scopes mit Leerzeichen.",
+  "mcp.panel.saveApp": "App speichern",
+  "mcp.panel.removeApp": "App entfernen",
+  "mcp.panel.appSaved": "App gespeichert. Melde dich an, um sie zu verwenden.",
+  "mcp.panel.appRemoved": "App entfernt.",
+  "mcp.signIn.relayDescription":
+    "Melde dich in deinem Browser auf {page} an. Wenn du fertig bist, sendet OpenBot die Anmeldung an {host}.",
+  "mcp.signIn.relayOpenDescription":
+    "Melde dich in deinem Browser auf {page} an. Wenn du fertig bist, füge die angezeigte Adresse hier ein. OpenBot sendet die Anmeldung dann an {host}.",
+  "mcp.signIn.relayDeviceDescription":
+    "Melde dich in deinem Browser auf {page} an und schließe die Anmeldung dort ab. {host} erkennt die Anmeldung selbst.",
+  "mcp.signIn.relayOpen": "Anmeldeseite öffnen",
+  "mcp.signIn.relayCopy": "Link kopieren",
+  "mcp.signIn.relayPasteHint":
+    "Wenn der Browser nicht zu OpenBot zurückkehrt, kopiere die angezeigte Adresse und füge sie hier ein.",
+  "mcp.signIn.relayPasteRequired":
+    "OpenBot kann die Anmeldung nicht selbst aus dem Browser holen. Wenn du fertig bist, kopiere die angezeigte Adresse und füge sie hier ein.",
+  "mcp.signIn.relayAddress": "Browser-Adresse",
+  "mcp.signIn.relaySend": "Senden",
+  "mcp.panel.callbackUrlRelayed":
+    "Die Anmeldeseite öffnet sich in deinem Browser, und OpenBot auf deinem Computer sendet die Anmeldung an {host}. Füge genau diese URL zu den erlaubten Weiterleitungs-URLs der App hinzu.",
+  "mcp.installLink.title": "MCP-Server über einen Link hinzufügen",
+  "mcp.installLink.refusedTitle": "OpenBot kann diesen MCP-Link nicht verwenden",
+  "mcp.installLink.description":
+    "Eine App außerhalb von OpenBot hat diesen Link gesendet. OpenBot füllt das Formular aus. Es wird nichts gespeichert, bevor du die Werte prüfst und Speichern wählst.",
+  "mcp.installLink.noServer":
+    "Du kannst auf deinen OpenBot-Servern keine MCP-Server hinzufügen. Bitte einen Admin des Servers um Zugriff.",
+  "mcp.installLink.server": "Server, zu dem er hinzugefügt wird",
+  "mcp.installLink.noticeTitle": "Diese Werte stammen aus einem Link",
+  "mcp.installLink.notice":
+    "Eine App außerhalb von OpenBot hat diesen Namen und diese Adresse gesendet. Prüfe sie vor dem Speichern. Füge nur Server hinzu, denen du vertraust.",
+  "mcp.installLink.refused.config": "Der Link ist beschädigt oder unvollständig.",
+  "mcp.installLink.refused.name": "Der Name im Link fehlt, ist zu lang oder wird von OpenBot bereits verwendet.",
+  "mcp.installLink.refused.stdio":
+    "Der Link fordert OpenBot auf, einen Befehl auszuführen. OpenBot fügt über einen Link nur HTTP-MCP-Server hinzu.",
+  "mcp.installLink.refused.transport":
+    "Der Server verwendet SSE. OpenBot verbindet sich nur mit Streamable-HTTP-MCP-Servern.",
+  "mcp.installLink.refused.credentials":
+    "Der Link enthält Header oder Umgebungsvariablen. OpenBot übernimmt keine Schlüssel aus einem Link. Der Server muss eine Anmeldung verwenden.",
+  "mcp.installLink.refused.url": "Die Serveradresse im Link ist keine gültige http- oder https-Adresse.",
+} as const satisfies PartialTranslation<typeof source>;

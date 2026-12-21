@@ -4,7 +4,7 @@
 //   node scripts/release.mjs --no-deploy     (skip Vercel deploy)
 //
 // Steps:
-//  1. Bump apps/desktop/package.json version.
+//  1. Bump the versions in apps/desktop/package.json and openbot/package.json.
 //  2. Rebuild phone web app, browser extension, desktop app, and Windows installer.
 //  3. Sign installer with ~/.xray-release/update-key.pem (via scripts/sign-release.mjs).
 //  4. Package X-RAY-browser-extension.zip and ensure both alpha.yml and latest.yml exist.
@@ -52,6 +52,9 @@ console.log(`Releasing ${oldVer} -> ${newVer} (${tag})`);
 // 1. Bump desktop version
 pkg.version = newVer;
 writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n");
+const app = join(root, "openbot"), appPkgPath = join(app, "package.json"), appPkg = JSON.parse(readFileSync(appPkgPath, "utf8"));
+appPkg.version = newVer;
+writeFileSync(appPkgPath, JSON.stringify(appPkg, null, 2) + "\n");
 
 // 2. Build phone web app, extension, desktop app, and Windows installer in a fresh dir
 const outDir = mkdtempSync(join(tmpdir(), `xray-rel-${newVer}-`));
@@ -59,7 +62,16 @@ try {
   run("node apps/mobile/build-web.mjs");
   run("pnpm --filter @xray/extension build");
   run("pnpm --filter @xray/desktop build");
-  run(`pnpm --filter @xray/desktop exec electron-builder --win --x64 --publish never --config electron-builder.yml "-c.directories.output=${outDir}"`);
+  // The app is the fork in openbot/. It needs Bun 1.4.2 in PATH, and Windows' own tar before the one of Git.
+  // GITHUB_TOKEN is only for looking up OpenBot's runtime release, which GitHub limits for anonymous requests.
+  process.env.PATH = "C:\\Windows\\System32;" + process.env.PATH;
+  run("bun install --frozen-lockfile", app);
+  run("bun run voice:prepare-runtime", app);
+  execSync("bun scripts/prepare-remote-desktop-runtime.ts win32 x64", { cwd: app, stdio: "inherit", env: { ...process.env, GITHUB_TOKEN: execSync("gh auth token").toString().trim() } });
+  run("bun run verify:remote-desktop-runtime --windows", app);
+  run("bun scripts/install-cua-driver.ts win32 x64", app);
+  run("bun run build", app);
+  run(`bunx electron-builder --win --x64 --publish never "-c.directories.output=${outDir}"`, app);
 
   // 3. Sign installer
   const exe = join(outDir, `X-RAY-${newVer}-win-x64.exe`);
@@ -102,7 +114,7 @@ try {
   run("pnpm --filter ./apps/web build");
 
   // 7. Commit and push main
-  run("git add apps/desktop/package.json apps/web/src/release.ts README.md");
+  run("git add apps/desktop/package.json openbot/package.json apps/web/src/release.ts README.md");
   run(`git commit -m "chore(release): ${tag}"`);
   run("git push origin main");
 

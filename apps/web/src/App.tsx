@@ -11,8 +11,10 @@ import { REPO } from './release';
 const NAV = [['bots', 'Bots'], ['build', 'Build'], ['app', 'The app'], ['privacy', 'Privacy']] as const;
 
 const SHOTS = [
-  { id: 'overlap', title: 'Two agents, one file', body: 'Claude Code and Codex both changed src/math.js within seconds. X-RAY points it out.', alt: 'X-RAY flagging that Claude Code and Codex wrote the same file' },
-  { id: 'graph', title: 'Every step on one map', body: 'Which agent read, changed, ran and opened what, and how sure X-RAY is.', alt: 'X-RAY showing a graph of three agents' },
+  { id: 'app-map', title: 'Every step on one map', body: 'Which agent read, changed, ran and opened what, in groups you can open. Beside it, the Build panel. Made-up activity.', alt: 'The map and the Build panel of X-RAY' },
+  { id: 'app-bots', title: 'A bot in a minute', body: 'Choose a face, a name, a job and a model.', alt: 'Creating a bot in X-RAY' },
+  { id: 'app-connectors', title: 'Everything connected', body: 'Hundreds of apps, skills and ready-made bots, and your own accounts.', alt: 'The connectors of X-RAY' },
+  { id: 'real-overlap', title: 'Two agents, one file', body: 'Claude Code and Codex both changed src/math.js within seconds. X-RAY points it out.', alt: 'X-RAY flagging that Claude Code and Codex wrote the same file' },
 ];
 
 const BOTS = [
@@ -150,7 +152,7 @@ function TheApp() {
             </button>
           ))}
         </div>
-        <div className="frame media" id="shot" role="tabpanel" aria-labelledby={`t-${s.id}`}><img key={s.id} src={`/capture/real-${s.id}.png`} alt={s.alt} loading="lazy" /></div>
+        <div className="frame media" id="shot" role="tabpanel" aria-labelledby={`t-${s.id}`}><img key={s.id} src={`/capture/${s.id}.png`} alt={s.alt} loading="lazy" /></div>
       </div>
       <ul className="cells more">{MORE.map(([t, d], i) => <li key={t}><small>{String(i + 1).padStart(2, '0')}</small><strong>{t}</strong><p>{d}</p></li>)}</ul>
     </section>
