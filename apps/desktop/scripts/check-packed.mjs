@@ -15,7 +15,8 @@ try {
   let p; for (let i = 0; i < 40 && !p; i++) { p = b.contexts()[0].pages()[0]; await wait(250); }
   p.on("pageerror", (e) => { bad++; console.error("PAGE ERROR", e.message); });
   await wait(3000); await p.screenshot({ path: `${out}/0-first.png` });
-  const demo = p.getByRole("button", { name: /demo/i }).first();
+  p.setDefaultTimeout(10_000);
+  const demo = p.locator(".setup").getByRole("button", { name: /demo/i });
   if (await demo.isVisible().catch(() => false)) { await demo.click(); await wait(3000); await p.screenshot({ path: `${out}/1-demo.png` }); }
   await p.waitForSelector(".nav-item");
   let n = 2;
@@ -24,7 +25,7 @@ try {
     const on = p.getByRole("button", { name: /^Turn on/ }).first();
     if (page === "Whole PC" && await on.isVisible().catch(() => false)) { await on.click(); await wait(6000); }
     await p.screenshot({ path: `${out}/${n++}-${page.replace(" ", "-").toLowerCase()}.png` });
-    console.log(`${page}: ${(await p.locator("main").first().innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`);
+    console.log(`${page}: ${(await p.locator(".center, .main").first().innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`);
   }
 } catch (e) { bad++; console.error(e.message); } finally { app.kill(); }
 await wait(1500); process.exit(bad ? 1 : 0);
