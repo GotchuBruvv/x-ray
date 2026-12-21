@@ -446,7 +446,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         ref={ref}
         className={dragging ? "dragging" : ""}
         role="img"
-        aria-label={`Activity graph with ${projection.nodes.length} nodes and ${projection.edges.length} relations. Use the Files, Network and Inspector views for an accessible list.`}
+        aria-label={`Activity graph with ${projection.nodes.length} nodes and ${projection.edges.length} relations. The Details panel beside it has the same activity as a list.`}
         onWheel={(e) => {
           const c = ref.current!.getBoundingClientRect();
           const mx = e.clientX - c.left, my = e.clientY - c.top;

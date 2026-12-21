@@ -3,6 +3,8 @@
 All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
 
 ## [Unreleased]
+### Removed
+- The pages **Files**, **Web & programs** and **Steps**. The map and its details panel show the same activity.
 ### Changed
 - **X-RAY only shows live activity.** The "Live only / Record" switch is gone, and what the live view sees is never written to disk. The timeline still lets you look back while X-RAY is open.
 - Recordings made by older versions stay on Home, under "Saved recordings", until their time runs out or you delete them in Settings. "Side by side" appears only when there is one to show.

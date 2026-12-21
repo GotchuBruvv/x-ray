@@ -4,15 +4,14 @@ import { ResizeHandle } from "./components/ResizeHandle";
 import { nodeIcon } from "./lib/iconKey";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { XEvent } from "@xray/schema";
-import { project, ts, type NodeType, type Filters, type GraphState } from "@xray/graph";
+import { project, type NodeType, type Filters, type GraphState } from "@xray/graph";
 import { GraphCanvas } from "./components/GraphCanvas";
 import { Timeline } from "./components/Timeline";
 import { Inspector, type Selection } from "./components/Inspector";
-import { FilesView, NetworkView, IntegrationsView, HardwareView, SettingsView } from "./components/Views";
+import { IntegrationsView, HardwareView, SettingsView } from "./components/Views";
 import { BuildPane } from "./components/BuildPane";
 import { UsagePage } from "./components/UsagePage";
 import { WholePc } from "./components/WholePc";
-import { Steps } from "./components/Steps";
 import { MAC } from "./lib/os";
 import { PhonePage } from "./components/PhonePage";
 import { ConnectorsPage } from "./components/ConnectorsPage";
@@ -28,15 +27,15 @@ import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { LinkIcon } from "./components/LinkIcon";
 import { api, hasBridge, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
-type Tab = "home" | "schedule" | "graph" | "steps" | "usage" | "pc" | "files" | "network" | "connectors" | "phone" | "integrations" | "hardware" | "settings";
+type Tab = "home" | "schedule" | "graph" | "usage" | "pc" | "connectors" | "phone" | "integrations" | "hardware" | "settings";
 /** Grouped navigation order. Single-digit shortcuts 1-9 follow the first nine items in visual order. */
 const OVERVIEW: [Tab, string][] = [["home", "Home"]];
-const HERE: [Tab, string][] = [["graph", "Map"], ["steps", "Steps"], ["files", "Files"], ["network", "Web & programs"]];
+const HERE: [Tab, string][] = [["graph", "Map"]];
 const MONITOR: [Tab, string][] = [["usage", "Usage"], ["pc", "Whole PC"], ["hardware", "AI computer use"]];
 const CONNECT: [Tab, string][] = [["connectors", "Connectors"], ["schedule", "Schedule"], ["integrations", "AI apps"], ["phone", "Phone"]];
 const SYSTEM: [Tab, string][] = [["settings", "Settings"]];
 /** pages with the details panel beside them */
-const PANEL = new Set<Tab>(["graph", "steps", "files", "network"]);
+const PANEL = new Set<Tab>(["graph"]);
 const TABS: [Tab, string][] = [...OVERVIEW, ...HERE, ...MONITOR, ...CONNECT, ...SYSTEM];
 
 type ToastTone = "info" | "ok" | "error";
@@ -496,9 +495,6 @@ export default function App() {
               {tab === "home" && <Home app={app} saved={saved} live={!!capturing} terms={terms} widgets={layout.homeWidgets} order={layout.homeOrder} onOrder={(homeOrder) => updateLayout({ homeOrder })} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onToggleLive={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={(t) => { setConnTab(t === "guide" ? "guide" : "accounts"); setTab(t === "guide" ? "connectors" : t); }} onBuild={openBuild} />}
               {tab === "usage" && <UsagePage say={notify} />}
               {tab === "pc" && <WholePc say={notify} />}
-              {tab === "steps" && <Steps key={frec.id} events={eventsUpTo} state={fp.state} version={frec.version} live={fp.live} sel={sel} setSel={setSel} />}
-              {tab === "files" && <FilesView state={fp.state} setSel={setSel} sel={sel} />}
-              {tab === "network" && <NetworkView state={fp.state} setSel={setSel} />}
               {tab === "phone" && <PhonePage app={app} />}
               {tab === "connectors" && <ConnectorsPage say={notify} onTerminal={openBuild} first={connTab} />}
               {tab === "schedule" && <SchedulePage app={app} say={notify} />}

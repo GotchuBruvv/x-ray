@@ -13,8 +13,6 @@ const NAV = [['replay', 'Replay'], ['build', 'Build'], ['app', 'The app'], ['pri
 const SHOTS = [
   { id: 'overlap', title: 'Two agents, one file', body: 'Claude Code and Codex both changed src/math.js within seconds. X-RAY points it out.', alt: 'X-RAY flagging that Claude Code and Codex wrote the same file' },
   { id: 'split', title: 'Then beside now', body: 'Open an imported session on one side while the other follows what is happening live.', alt: 'X-RAY with a replayed recording and a live view side by side' },
-  { id: 'files', title: 'Where the work went', body: 'Every file by how often it was read or changed, and by which agent.', alt: 'X-RAY file view sized by activity' },
-  { id: 'web', title: 'What it looked up', body: 'The searches an agent made, the pages it opened and what it asked them.', alt: 'X-RAY listing the searches and web pages used by an agent' },
 ];
 
 const BUILD = [
@@ -33,7 +31,6 @@ const MORE = [
   ['Live, and only live', 'The map shows what your agents do as it happens. X-RAY does not save live activity.'],
   ['Browser profiles', 'Links Chrome, Edge, Brave, or Safari profiles with random X-RAY tokens and isolated Hutch sessions, without reading cookies or passwords.'],
   ['Configurable layout', 'Draggable panel and timeline splitters, collapsible sidebar, compact density, and toggleable Home dashboard widgets.'],
-  ['Steps in sections', 'Abbreviated collapsible sections keep long sessions lightweight until you click to expand them.'],
   ['Your phone', 'Follow your builds from anywhere with encrypted QR pairing and optional build control.'],
   ['Up to date', 'The version stands beside the name, and an interactive tour walks you through new features after each update.'],
 ];

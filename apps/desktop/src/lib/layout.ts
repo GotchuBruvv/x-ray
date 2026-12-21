@@ -27,7 +27,7 @@ export interface LayoutPrefs {
   hiddenPages: string[];
 }
 /** Every page and its name, in the order of the menu */
-export const PAGES: [string, string][] = [["home", "Home"], ["graph", "Map"], ["steps", "Steps"], ["files", "Files"], ["network", "Web & programs"], ["usage", "Usage"], ["pc", "Whole PC"], ["hardware", "AI computer use"], ["connectors", "Connectors"], ["schedule", "Schedule"], ["integrations", "AI apps"], ["phone", "Phone"], ["settings", "Settings"]];
+export const PAGES: [string, string][] = [["home", "Home"], ["graph", "Map"], ["usage", "Usage"], ["pc", "Whole PC"], ["hardware", "AI computer use"], ["connectors", "Connectors"], ["schedule", "Schedule"], ["integrations", "AI apps"], ["phone", "Phone"], ["settings", "Settings"]];
 export const FIXED_PAGES = ["home", "settings"];
 
 const KEY = "xray.layout.v1";
@@ -73,7 +73,7 @@ export function loadLayout(): LayoutPrefs {
       sidebarCollapsed: raw.sidebarCollapsed === true,
       density: raw.density === "compact" ? "compact" : "comfortable",
       mapDetail: raw.mapDetail === "detailed" || raw.mapDetail === "balanced" ? raw.mapDetail : "compact",
-      defaultTab: typeof raw.defaultTab === "string" && raw.defaultTab !== "compare" ? raw.defaultTab : "home",
+      defaultTab: typeof raw.defaultTab === "string" && PAGES.some(([p]) => p === raw.defaultTab) ? raw.defaultTab : "home",
       inspectorWidth: clamp(Number(raw.inspectorWidth ?? DEFAULT_LAYOUT.inspectorWidth), 260, 640),
       buildWidth: clamp(Number(raw.buildWidth ?? DEFAULT_LAYOUT.buildWidth), 360, 920),
       timelineHeight: clamp(Number(raw.timelineHeight ?? DEFAULT_LAYOUT.timelineHeight), 92, 420),

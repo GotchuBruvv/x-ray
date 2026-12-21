@@ -108,31 +108,13 @@ X-RAY doesn't save live activity, but while it is open you can go back to any mo
 <td width="50%"><img src="docs/screenshots/split-replay.png" alt="Split live and history panes" /></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/real-files.png" alt="File intelligence" /></td>
 <td width="50%" valign="middle">
 
-### File intelligence
-A heatmap by writes, reads or changed lines, with writer and reader swatches per file, first and last times, and the full chronology in the details panel. Line counts come from provider-reported edits or read-only `git diff --numstat`, never from byte counts.
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Internet and tool observatory
-See what each agent looked up: its searches, the pages that came back, which ones it opened and what it asked them, each with a title and short description. Connections say who runs the network at the other end. Searches and pages appear **only** when an agent reports them; X-RAY never infers a query from a connection.
+### Internet and tools on the map
+Click a search or website on the map to see what the agent looked up: its searches, the pages that came back, which ones it opened and what it asked them, each with a title and short description. Connections say who runs the network at the other end. Searches and pages appear **only** when an agent reports them; X-RAY never infers a query from a connection.
 
 </td>
 <td width="50%"><img src="docs/screenshots/real-network.png" alt="Connections and web references from a real Claude Code and Codex session" /><br/><img src="docs/screenshots/real-web.png" alt="Zoomed-in graph describing each connection and page" /></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/screenshots/real-compare.png" alt="Compare" /></td>
-<td width="50%" valign="middle">
-
-### Compare sessions and timestamps
-Side-by-side metrics from recorded evidence: reads, writes, commands, failures, hosts, changed lines and shared files. You can also diff the graph between two timestamps or two recordings. There is no leaderboard, because different tasks aren't comparable.
-
-</td>
 </tr>
 <tr>
 <td width="50%" valign="middle">
@@ -158,7 +140,6 @@ Capture is **off** until you choose project folders and AI clients. Excluded dat
 - **Whole PC.** Every program, service and connection on the computer, live and never saved. Uninstall programs, and stop, turn off or delete services that did not come with Windows. Administrator rights add bytes, site names and files.
 - **Usage.** Tokens per model, every limit checked once a minute, and a way to pause or stop any running agent.
 - **Your phone.** Scan a code and watch from the browser, at home or over the internet, encrypted end to end. It shows your builds, and can pause, resume, stop or hand them over if you allow that phone.
-- **Steps.** Everything each agent did, in order and in plain words.
 - **Event details.** Click any node, edge or timeline mark to see the exact envelope: timestamps (occurred and captured), source, evidence reason, process key, exit code, bytes and lines, plus a plain-language "what happened".
 - **AI activity overview.** Shows plans a provider exposed (Claude TodoWrite, Codex `todo_list`), the current tool per agent, gaps and overlaps.
 - **Hardware.** Device CPU and memory, per-process CPU and working set for AI roots, and NVIDIA GPU utilization and temperature via `nvidia-smi` when present. Anything else is reported as *unavailable*, never estimated.
