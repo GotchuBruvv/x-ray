@@ -38,7 +38,7 @@ function EventList({ events, onPick, selected }: { events: XEvent[]; onPick: (id
   return (
     <div className="ev-list">
       {events.slice(-120).reverse().map((e) => (
-        <div key={e.event_id} className={"ev-item " + (selected === e.event_id ? "sel" : "")} onClick={() => onPick(e.event_id)} role="button" tabIndex={0} onKeyDown={(k) => k.key === "Enter" && onPick(e.event_id)}>
+        <div key={e.event_id} className={"ev-item " + (selected === e.event_id ? "sel" : "")} onClick={() => onPick(e.event_id)} role="button" tabIndex={0} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); onPick(e.event_id); } }}>
           <span className="t">{t(e.occurred_at)}</span>
           <span>
             <span className="k">{e.kind}</span>{" "}
@@ -195,7 +195,7 @@ export function Inspector({ sel, setSel, state, rec, playhead, onJump }: Props) 
               {[...outE, ...inE].sort((a, b) => b.lastAt - a.lastAt).slice(0, 40).map((e) => {
                 const other = state.nodes.get(e.from === n.id ? e.to : e.from);
                 return (
-                  <div key={e.id} className="ev-item" onClick={() => setSel({ kind: "edge", id: e.id })}>
+                  <div key={e.id} className="ev-item" role="button" tabIndex={0} onClick={() => setSel({ kind: "edge", id: e.id })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "edge", id: e.id }); } }}>
                     <span className="t">×{e.count}</span>
                     <span><span className="k">{e.from === n.id ? e.verb + " →" : "← " + e.verb}</span> <span className="d">{other?.label}</span></span>
                   </div>
@@ -303,7 +303,7 @@ function Overview({ state, events, setSel }: { state: GraphState; events: XEvent
       </div>
       {agents.length === 0 && <div className="insp-sec muted">No agent sessions in view yet.</div>}
       {agents.map((a) => (
-        <div className="insp-sec" key={a.id} onClick={() => setSel({ kind: "node", id: a.id })} style={{ cursor: "pointer" }}>
+        <div className="insp-sec" key={a.id} role="button" tabIndex={0} onClick={() => setSel({ kind: "node", id: a.id })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "node", id: a.id }); } }} style={{ cursor: "pointer" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
             <span className={"swatch " + (a.status === "running" ? "live" : "")} style={{ background: agentColor(a.id, a.provider), color: agentColor(a.id, a.provider) }} />
             <b>{a.label}</b> <span className="mono faint">{a.sessionId?.startsWith("os:") ? "OS-observed" : a.sessionId?.slice(0, 8)}</span>
@@ -317,14 +317,14 @@ function Overview({ state, events, setSel }: { state: GraphState; events: XEvent
         <div className="insp-sec">
           <h5>Overlapping writes</h5>
           {state.conflicts.map((c) => (
-            <div key={c.fileId + c.at} className="callout warn" style={{ marginBottom: 6, cursor: "pointer" }} onClick={() => setSel({ kind: "node", id: c.fileId })}>
+            <div key={c.fileId + c.at} className="callout warn" role="button" tabIndex={0} style={{ marginBottom: 6, cursor: "pointer" }} onClick={() => setSel({ kind: "node", id: c.fileId })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "node", id: c.fileId }); } }}>
               <b className="mono">{c.label}</b> — {c.agents.map((x) => state.nodes.get(x)?.label ?? x).join(" & ")}
             </div>
           ))}
         </div>
       )}
       {state.gaps.length > 0 && (
-        <div className="insp-sec"><h5>Capture gaps</h5>{state.gaps.map((g) => <div key={g.eventId} className="callout" style={{ marginBottom: 6, cursor: "pointer" }} onClick={() => setSel({ kind: "event", id: g.eventId })}>{g.reason}</div>)}</div>
+        <div className="insp-sec"><h5>Capture gaps</h5>{state.gaps.map((g) => <div key={g.eventId} className="callout" role="button" tabIndex={0} style={{ marginBottom: 6, cursor: "pointer" }} onClick={() => setSel({ kind: "event", id: g.eventId })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "event", id: g.eventId }); } }}>{g.reason}</div>)}</div>
       )}
       <div className="insp-sec">
         <h5>Evidence sources</h5>

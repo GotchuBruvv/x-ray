@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import type { Projection, LaidNode, GEdge } from "@xray/graph";
 import { nodeColor, agentColor, withAlpha } from "../lib/colors";
+import { fitCamera } from "../lib/playback";
 
 export interface Pulse { edgeId: string; born: number; kind: "read" | "write" | "exec" | "net" | "error" | "other" }
 
@@ -47,12 +48,9 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
     const c = ref.current;
     if (!c) return;
     const { width, height } = c.getBoundingClientRect();
-    const p = propsRef.current.projection;
-    if (!p.nodes.length) return;
-    const xs = p.nodes.map((n) => n.x), ys = p.nodes.map((n) => n.y);
-    const minX = Math.min(...xs) - 230, maxX = Math.max(...xs) + 220, minY = Math.min(...ys) - 60, maxY = Math.max(...ys) + 60;
-    const k = Math.min(1.6, Math.max(0.25, Math.min(width / (maxX - minX), (height - 40) / (maxY - minY))));
-    cam.current = { k, x: width / 2 - ((minX + maxX) / 2) * k, y: height / 2 - ((minY + maxY) / 2) * k + 10, userMoved: false };
+    const next = fitCamera(propsRef.current.projection.nodes, width, height);
+    if (!next) return;
+    cam.current = { ...next, userMoved: false };
   }, []);
 
   useEffect(() => { fit(); }, [fitSignal, fit]);
@@ -98,12 +96,13 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
       const wall = performance.now();
 
       // edges
+      const isEdgeFocused = (e: GEdge) => !focus || e.id === focus || e.from === focus || e.to === focus;
       for (const e of p.edges) {
         const A = m.get(e.from), B = m.get(e.to);
         const fn = byId.get(e.from);
         if (!A || !B || !fn) continue;
         const col = fn.type === "agent" ? agentColor(fn.id, fn.provider) : "#8A90A2";
-        const dim = focus && !(neighbors.has(e.from) && neighbors.has(e.to)) ? 0.08 : 1;
+        const dim = isEdgeFocused(e) ? 1 : 0.08;
         const recent = e.lastAt > tNow ? 0 : Math.min(1, Math.max(0, 1 - (tNow - e.lastAt) / 15000));
         const alpha = Math.min(A.a, B.a) * dim * (0.22 + 0.5 * recent + (e.id === sel ? 0.4 : 0));
         const mx = (A.x + B.x) / 2;
@@ -119,38 +118,41 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         if (focus && dim === 1 && k > 0.55) {
           ctx.font = `600 ${9 / Math.sqrt(k)}px JetBrains Mono, Consolas, monospace`;
           ctx.fillStyle = withAlpha(col, 0.85);
-          const label = `${e.verb}${e.count > 1 ? " Ã—" + e.count : ""}`;
+          const label = `${e.verb}${e.count > 1 ? " ×" + e.count : ""}`;
           ctx.fillText(label, mx - ctx.measureText(label).width / 2, (A.y + B.y) / 2 - 4);
         }
       }
 
       // pulses: only for recorded events (provided by parent), travel along edge
-      if (!rm) for (const pu of ps) {
-        const age = (wall - pu.born) / 900;
-        if (age < 0 || age > 1) continue;
-        const e = p.edges.find((x) => x.id === pu.edgeId);
-        if (!e) continue;
-        const A = m.get(e.from), B = m.get(e.to);
-        const fn = byId.get(e.from);
-        if (!A || !B || !fn) continue;
-        const t = 1 - Math.pow(1 - age, 3);
-        const mx = (A.x + B.x) / 2;
-        const bx = (u: number) => (1 - u) ** 3 * A.x + 3 * (1 - u) ** 2 * u * mx + 3 * (1 - u) * u * u * mx + u ** 3 * B.x;
-        const by = (u: number) => (1 - u) ** 3 * A.y + 3 * (1 - u) ** 2 * u * A.y + 3 * (1 - u) * u * u * B.y + u ** 3 * B.y;
-        const col = pu.kind === "error" ? "#FF5C7A" : agentColor(fn.id, fn.provider);
-        for (let j = 0; j < 6; j++) {
-          const u = Math.max(0, t - j * 0.025);
-          ctx.beginPath();
-          ctx.arc(bx(u), by(u), (3.2 - j * 0.45) / Math.sqrt(k), 0, Math.PI * 2);
-          ctx.fillStyle = withAlpha(col, (1 - age) * (1 - j / 6));
-          ctx.fill();
-        }
-        if (age > 0.85) {
-          ctx.beginPath();
-          ctx.arc(B.x, B.y, 6 + (age - 0.85) * 120, 0, Math.PI * 2);
-          ctx.strokeStyle = withAlpha(col, (1 - age) * 3);
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
+      if (!rm && ps.length > 0) {
+        const edgeById = new Map(p.edges.map((e) => [e.id, e]));
+        for (const pu of ps) {
+          const age = (wall - pu.born) / 900;
+          if (age < 0 || age > 1) continue;
+          const e = edgeById.get(pu.edgeId);
+          if (!e) continue;
+          const A = m.get(e.from), B = m.get(e.to);
+          const fn = byId.get(e.from);
+          if (!A || !B || !fn) continue;
+          const t = 1 - Math.pow(1 - age, 3);
+          const mx = (A.x + B.x) / 2;
+          const bx = (u: number) => (1 - u) ** 3 * A.x + 3 * (1 - u) ** 2 * u * mx + 3 * (1 - u) * u * u * mx + u ** 3 * B.x;
+          const by = (u: number) => (1 - u) ** 3 * A.y + 3 * (1 - u) ** 2 * u * A.y + 3 * (1 - u) * u * u * B.y + u ** 3 * B.y;
+          const col = pu.kind === "error" ? "#FF5C7A" : agentColor(fn.id, fn.provider);
+          for (let j = 0; j < 6; j++) {
+            const u = Math.max(0, t - j * 0.025);
+            ctx.beginPath();
+            ctx.arc(bx(u), by(u), (3.2 - j * 0.45) / Math.sqrt(k), 0, Math.PI * 2);
+            ctx.fillStyle = withAlpha(col, (1 - age) * (1 - j / 6));
+            ctx.fill();
+          }
+          if (age > 0.85) {
+            ctx.beginPath();
+            ctx.arc(B.x, B.y, 6 + (age - 0.85) * 120, 0, Math.PI * 2);
+            ctx.strokeStyle = withAlpha(col, (1 - age) * 3);
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
         }
       }
 
@@ -208,17 +210,17 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           if (cf.has(n.id)) {
             ctx.beginPath(); ctx.arc(a.x, a.y, n.r + 5, 0, Math.PI * 2);
             ctx.setLineDash([3, 3]); ctx.strokeStyle = withAlpha("#FFC857", alpha); ctx.lineWidth = 1.4; ctx.stroke(); ctx.setLineDash([]);
-            ctx.fillStyle = withAlpha("#FFC857", alpha); ctx.font = "700 10px Inter, sans-serif"; ctx.fillText("âš ", a.x + n.r + 3, a.y - n.r - 2);
+            ctx.fillStyle = withAlpha("#FFC857", alpha); ctx.font = "700 10px Inter, sans-serif"; ctx.fillText("⚠", a.x + n.r + 3, a.y - n.r - 2);
           }
           if (k > 0.42 || neighbors.has(n.id)) {
             ctx.font = `${n.type === "directory" ? 600 : 500} 11.5px Inter, Segoe UI, sans-serif`;
             ctx.fillStyle = withAlpha(n.status === "error" ? "#FF8DA1" : "#D5D9E3", alpha * (n.type === "file" ? 0.92 : 1));
             const lab = n.type === "directory" ? `${n.label}  ${n.children}` : n.label;
-            ctx.fillText(lab.length > 34 ? lab.slice(0, 32) + "â€¦" : lab, a.x + n.r + 8, a.y + 4);
+            ctx.fillText(lab.length > 34 ? lab.slice(0, 32) + "…" : lab, a.x + n.r + 8, a.y + 4);
             if (n.sublabel && k > 0.9 && n.type !== "directory") {
               ctx.font = "500 9.5px JetBrains Mono, Consolas, monospace";
               ctx.fillStyle = withAlpha("#5B6173", alpha);
-              ctx.fillText(n.sublabel.length > 40 ? "â€¦" + n.sublabel.slice(-38) : n.sublabel, a.x + n.r + 8, a.y + 15);
+              ctx.fillText(n.sublabel.length > 40 ? "…" + n.sublabel.slice(-38) : n.sublabel, a.x + n.r + 8, a.y + 15);
             }
           }
         }
@@ -229,16 +231,19 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
   }, []);
 
   const hit = (clientX: number, clientY: number): { id: string; kind: "node" | "edge" } | null => {
-    const c = ref.current!;
+    const c = ref.current;
+    if (!c) return null;
     const r = c.getBoundingClientRect();
     const { x: cx, y: cy, k } = cam.current;
+    if (k <= 0) return null;
     const wx = (clientX - r.left - cx) / k, wy = (clientY - r.top - cy) / k;
     let best: { id: string; d: number } | null = null;
     for (const n of propsRef.current.projection.nodes) {
       const a = anim.current.get(n.id);
       if (!a) continue;
       const d = Math.hypot(a.x - wx, a.y - wy);
-      const rr = n.r + 6 / k;
+      const shapeScale = n.type === "tool" ? 1.3 : n.type === "host" || n.type === "web" || n.type === "repo" ? 1.2 : n.type === "process" ? 1.1 : 1;
+      const rr = n.r * shapeScale + 6 / k;
       if (d < rr && (!best || d < best.d)) best = { id: n.id, d };
     }
     if (best) return { id: best.id, kind: "node" };
@@ -276,7 +281,11 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           cm.y = my - ((my - cm.y) / cm.k) * nk;
           cm.k = nk; cm.userMoved = true;
         }}
-        onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, cx: cam.current.x, cy: cam.current.y, moved: false }; (e.target as Element).setPointerCapture(e.pointerId); }}
+        onPointerDown={(e) => {
+          if (e.button !== 0 || !e.isPrimary) return;
+          drag.current = { x: e.clientX, y: e.clientY, cx: cam.current.x, cy: cam.current.y, moved: false };
+          try { (e.target as Element).setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        }}
         onPointerMove={(e) => {
           if (drag.current) {
             const dx = e.clientX - drag.current.x, dy = e.clientY - drag.current.y;
@@ -285,19 +294,29 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
             return;
           }
           const h = hit(e.clientX, e.clientY);
-          hover.current = h?.kind === "node" ? h.id : null;
-          if (h) {
+          hover.current = h ? h.id : null;
+          if (h && ref.current) {
             const n = propsRef.current.projection.nodes.find((x) => x.id === h.id);
             const ed = propsRef.current.projection.edges.find((x) => x.id === h.id);
-            const r = ref.current!.getBoundingClientRect();
-            setTip({ x: e.clientX - r.left + 14, y: e.clientY - r.top + 14, text: n ? n.label : ed ? `${ed.verb} Ã—${ed.count}` : "", sub: n ? `${n.type}${n.sublabel ? " Â· " + n.sublabel : ""} Â· ${n.count} events` : ed ? `${ed.confidence} Â· ${ed.classification}` : "" });
+            const r = ref.current.getBoundingClientRect();
+            const rawX = e.clientX - r.left + 14;
+            const rawY = e.clientY - r.top + 14;
+            const tx = Math.max(8, Math.min(rawX, Math.max(8, r.width - 260)));
+            const ty = Math.max(8, Math.min(rawY, Math.max(8, r.height - 64)));
+            setTip({
+              x: tx,
+              y: ty,
+              text: n ? n.label : ed ? `${ed.verb} ×${ed.count}` : "",
+              sub: n ? `${n.type}${n.sublabel ? " · " + n.sublabel : ""} · ${n.count} events` : ed ? `${ed.confidence} · ${ed.classification}` : "",
+            });
           } else setTip(null);
         }}
         onPointerUp={(e) => {
           const d = drag.current;
           drag.current = null; setDragging(false);
-          if (d && !d.moved) { const h = hit(e.clientX, e.clientY); onSelect(h?.id ?? null, h?.kind ?? null); }
+          if (d && !d.moved && e.button === 0) { const h = hit(e.clientX, e.clientY); onSelect(h?.id ?? null, h?.kind ?? null); }
         }}
+        onPointerCancel={() => { drag.current = null; setDragging(false); }}
         onPointerLeave={() => { hover.current = null; setTip(null); }}
         onDoubleClick={(e) => { const h = hit(e.clientX, e.clientY); if (h && (h.id.startsWith("dir:") || h.id.startsWith("procs:"))) onExpand?.(h.id); }}
       />

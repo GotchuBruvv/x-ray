@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { Lane } from "@xray/graph";
 import { agentColor, withAlpha } from "../lib/colors";
+import { scrubTimeFromX, segmentTolerance } from "../lib/playback";
 
 export const SPEEDS = [1, 2, 3, 4, 5, 10, 20];
 
@@ -33,22 +34,25 @@ const KIND_COLOR = (kind: string, status: string, base: string) =>
 
 export function Timeline(p: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const LANE_H = 22, LABEL_W = 168, TOP = 18;
+  const LANE_H = 22, LABEL_W = 168, PAD_R = 14, TOP = 18;
   const height = TOP + Math.max(1, p.lanes.length) * LANE_H + 8;
   const pr = useRef(p);
   pr.current = p;
 
   useEffect(() => {
-    const c = ref.current!;
-    const ctx = c.getContext("2d")!;
+    const c = ref.current;
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
     const dpr = window.devicePixelRatio || 1;
     const { width } = c.getBoundingClientRect();
+    if (width <= 0 || height <= 0) return;
     c.width = Math.round(width * dpr); c.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
     const { lanes, start, end, playhead, gaps } = p;
     const span = Math.max(1, end - start);
-    const W = width - LABEL_W - 14;
+    const W = Math.max(1, width - LABEL_W - PAD_R);
     const X = (t: number) => LABEL_W + ((t - start) / span) * W;
     // ticks
     ctx.font = "500 9.5px JetBrains Mono, Consolas, monospace";
@@ -91,12 +95,12 @@ export function Timeline(p: Props) {
   }, [p, height]);
 
   const toTime = (clientX: number) => {
-    const r = ref.current!.getBoundingClientRect();
-    const W = r.width - LABEL_W - 14;
-    const f = Math.min(1, Math.max(0, (clientX - r.left - LABEL_W) / W));
-    return p.start + f * (p.end - p.start);
+    const c = ref.current;
+    if (!c) return p.start;
+    const r = c.getBoundingClientRect();
+    return scrubTimeFromX(clientX, r.left, r.width, LABEL_W, PAD_R, p.start, p.end);
   };
-  const scrubbing = useRef(false);
+  const scrubbing = useRef<{ startX: number; moved: boolean } | null>(null);
 
   return (
     <div className="timeline">
@@ -136,20 +140,38 @@ export function Timeline(p: Props) {
         aria-valuenow={p.playhead}
         aria-valuetext={fmt(p.playhead)}
         tabIndex={0}
-        onKeyDown={(e) => { if (e.key === "ArrowLeft") p.onStep(-1); if (e.key === "ArrowRight") p.onStep(1); }}
-        onPointerDown={(e) => { scrubbing.current = true; (e.target as Element).setPointerCapture(e.pointerId); p.onSeek(toTime(e.clientX)); }}
-        onPointerMove={(e) => { if (scrubbing.current) p.onSeek(toTime(e.clientX)); }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); p.onStep(-1); }
+          else if (e.key === "ArrowRight") { e.preventDefault(); e.stopPropagation(); p.onStep(1); }
+          else if (e.key === "Home") { e.preventDefault(); e.stopPropagation(); p.onSeek(p.start); }
+          else if (e.key === "End") { e.preventDefault(); e.stopPropagation(); p.onSeek(p.end); }
+        }}
+        onPointerDown={(e) => {
+          if (e.button !== 0 || !e.isPrimary) return;
+          scrubbing.current = { startX: e.clientX, moved: false };
+          try { (e.target as Element).setPointerCapture(e.pointerId); } catch { /* ignore */ }
+          p.onSeek(toTime(e.clientX));
+        }}
+        onPointerMove={(e) => {
+          if (!scrubbing.current) return;
+          if (Math.abs(e.clientX - scrubbing.current.startX) > 3) scrubbing.current.moved = true;
+          p.onSeek(toTime(e.clientX));
+        }}
         onPointerUp={(e) => {
-          scrubbing.current = false;
-          // click on a segment selects its event
-          const r = ref.current!.getBoundingClientRect();
+          const s = scrubbing.current;
+          scrubbing.current = null;
+          if (!s || s.moved || !ref.current) return;
+          // click on a segment (not lane label or end of drag) selects its event
+          const r = ref.current.getBoundingClientRect();
+          if (e.clientX < r.left + LABEL_W) return;
           const lane = pr.current.lanes[Math.floor((e.clientY - r.top - TOP) / LANE_H)];
           if (!lane) return;
           const t = toTime(e.clientX);
-          const tol = ((p.end - p.start) / (r.width - LABEL_W)) * 4;
-          const seg = lane.segments.find((s) => t >= s.start - tol && t <= s.end + tol);
+          const tol = segmentTolerance(r.width, LABEL_W, PAD_R, p.start, p.end, 4);
+          const seg = lane.segments.find((sg) => t >= sg.start - tol && t <= sg.end + tol);
           if (seg) p.onSelectEvent(seg.eventId);
         }}
+        onPointerCancel={() => { scrubbing.current = null; }}
       />
       </div>
     </div>
