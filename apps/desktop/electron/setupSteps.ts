@@ -62,7 +62,7 @@ export function tokensIn(p: Probe, service: Service, pressed: boolean): string[]
 
 const depth = (line: string) => line.length - line.trimStart().length;
 /** A line and everything nested in it. */
-const branch = (lines: string[], i: number) => { let end = i + 1; while (end < lines.length && depth(lines[end]) > depth(lines[i])) end++; return lines.slice(i, end); };
+const branch = (lines: string[], i: number) => { let end = i + 1; while (end < lines.length && (!lines[end].trim() || depth(lines[end]) > depth(lines[i]))) end++; return lines.slice(i, end); };
 /** Pages inside the page belong to somebody else (chat, adverts, payment): the model does not see them, so it cannot use them. */
 function withoutFrames(text: string): string {
   const lines = text.split("\n"), keep: string[] = [];
@@ -78,9 +78,11 @@ export function outline(snapshot: string, secret: string[] = []): string {
     .replace(/\n\s*\n+/g, "\n").slice(0, 12000);
 }
 
+/** The ref that a line really has. The same words inside a name or a text of the page do not count. */
+const refOf = (line: string) => /\[ref=((?:f\d{1,4})?e\d{1,6})\]/.exec(line.replace(/^(\s*- )'/, "$1").replace(/"(?:\\.|[^"\\])*"/g, "").split(/'?:(?:\s|$)/)[0])?.[1];
 /** The control with this ref and what is written in it, or nothing when it is not there. */
 export function control(shown: string, ref: string): string {
-  const lines = shown.split("\n"), i = /^(?:f\d{1,4})?e\d{1,6}$/.test(ref) ? lines.findIndex(l => l.includes(`[ref=${ref}]`)) : -1;
+  const lines = shown.split("\n"), i = ref ? lines.findIndex(l => refOf(l) === ref) : -1;
   return i < 0 ? "" : branch(lines, i).join("\n");
 }
 export type Step = { do: "click" | "fill" | "select" | "person" | "stuck"; ref: string; value: string };

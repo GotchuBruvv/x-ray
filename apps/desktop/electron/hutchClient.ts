@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { join } from "node:path";
 
 export interface Browser { call(name: string, args: object, ms?: number): Promise<string>; /** Ends the connection, and the browser of a session as well when it is named. Works after a cancel too. */ close(session?: string): Promise<void> }
 
@@ -26,9 +27,18 @@ export async function openHutch(command: string, baseDir: string, signal: AbortS
     proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: mine, method, params }) + "\n");
   });
   const close = async (session?: string) => {
-    if (session) await request("tools/call", { name: "hutch_sessions", arguments: { action: "close", name: session } }, 15000, true).catch(() => {});
+    // A browser that was only just starting may not be known yet, so ask a second time.
+    if (session) for (let i = 0; i < 2 && !closed; i++) {
+      const done = await request("tools/call", { name: "hutch_sessions", arguments: { action: "close", name: session } }, 12000, true).then(r => !r.isError, () => false);
+      if (done) break;
+      await new Promise(r => setTimeout(r, 1500));
+    }
     proc.stdin.end();
-    const timer = setTimeout(() => proc.kill("SIGKILL"), 2500);
+    const timer = setTimeout(() => {
+      // On Windows only the whole tree also ends the Chrome that Hutch started.
+      if (process.platform === "win32" && proc.pid) spawn(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"), ["/PID", String(proc.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }).on("error", () => {});
+      else proc.kill("SIGKILL");
+    }, 2500);
     await Promise.race([stopped, new Promise(r => setTimeout(r, 4000))]);
     clearTimeout(timer);
   };

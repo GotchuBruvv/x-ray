@@ -98,21 +98,25 @@ export async function makeToken(service: Service, recipe: Recipe, t: Tools): Pro
 
   say("browser", `Opening ${recipe.name}.`);
   await browser.call("hutch_navigate", { session, action: "goto", url: recipe.url }, 90000);
-  for (let step = 0; step < MAX_STEPS; step++) {
+  let empty = 0;
+  for (let step = 0; step <= MAX_STEPS; step++) {
     signal.throwIfAborted();
     const page = await look();
+    if (page.text.trim().length < 10 && !page.shown.length && empty++ < 20) { step--; await pause(1000); continue; } // still loading
     const tokens = tokensIn(page, service, pressed).filter(x => !old.has(x));
     if (pressed) for (const token of tokens.slice(0, 6)) {
       say("checking", `Checking the new token with ${recipe.name}.`);
       // A token can need a moment before the service knows it everywhere.
       for (let i = 0; i < 3; i++) {
         if (i) await pause(2500);
-        const a = await t.adopt(token);
-        if (a.ok) return a.who || recipe.name;
+        const a = await t.adopt(token).catch(() => null);
+        signal.throwIfAborted();
+        if (a?.ok) return a.who || recipe.name;
       }
       old.add(token);
     } else for (const x of tokens) old.add(x); // these were there before X-RAY did anything
 
+    if (step === MAX_STEPS) break; // the last round only looks for the token
     const turn = whoseTurn(page, recipe);
     if (turn === "mail" && t.mail && mailTries < 2) {
       mailTries++;
@@ -132,8 +136,13 @@ export async function makeToken(service: Service, recipe: Recipe, t: Tools): Pro
     if (turn !== "model") { await waitForPerson(); if (!page.url.startsWith(recipe.url.split("?")[0])) before.push("the person signed in"); continue; }
 
     say("browser", `Making a token at ${recipe.name}.`);
-    const read = async () => outline(await browser.call("hutch_observe", { session }), [...page.shown, ...old]);
+    // The page can change at any moment. What was read counts only when the same page is there before and after it.
+    const read = async () => {
+      const text = await browser.call("hutch_observe", { session }), after = await look();
+      return after.url === page.url && whoseTurn(after, recipe) === "model" ? outline(text, [...page.shown, ...after.shown, ...tokensIn(after, service, true), ...old]) : null;
+    };
     const shown = await read();
+    if (shown === null) continue;
     const reply = await t.ask(stepPrompt(recipe, shown, before), signal);
     let next;
     try { next = checkedStep(reply, shown); }
@@ -144,15 +153,16 @@ export async function makeToken(service: Service, recipe: Recipe, t: Tools): Pro
       await browser.call("hutch_call", { session, command: "bring_to_front" }).catch(() => {});
       const same = page.text;
       for (const until = Date.now() + PERSON_WAIT; Date.now() < until && (await look()).text === same;) await pause(2000);
+      pressed = true; // they may have made the token themselves
       before.push("the person did something"); continue;
     }
-    const label = shown.split("\n").find(l => l.includes(`[ref=${next.ref}]`))!.trim().slice(0, 80);
+    const label = control(shown, next.ref).split("\n")[0].trim().slice(0, 80);
     // The page may have changed while the model was thinking: act only where it still belongs to the service.
-    const now = await look();
-    if (now.url !== page.url || whoseTurn(now, recipe) !== "model" || control(await read(), next.ref) !== control(shown, next.ref)) { before.push("the page changed, look again"); continue; }
+    const now = await read();
+    if (now === null || control(now, next.ref) !== control(shown, next.ref)) { before.push("the page changed, look again"); continue; }
+    if (next.do === "click") pressed = true; // before the click: it can work and still answer too late
     try {
       await browser.call("hutch_interact", { session, action: next.do, selector: next.ref, ...(next.do === "click" ? {} : { value: next.value }) });
-      if (next.do === "click") pressed = true;
       before.push(`${next.do} ${label}${next.value ? ` = ${next.value}` : ""}`);
     } catch { signal.throwIfAborted(); before.push(`failed: ${next.do} ${label}`); }
     await pause(700);
@@ -184,7 +194,7 @@ export function setupGuide(host: SetupHost) {
 
   async function run(q: SetupRequest, signal: AbortSignal) {
     for (const s of q.services) set(s, "looking", "Looking for an account on this computer.");
-    await host.vault.check();
+    await Promise.race([host.vault.check(), new Promise(done => signal.addEventListener("abort", done, { once: true }))]);
     signal.throwIfAborted();
     for (const s of q.services) { const who = host.vault.who(s); if (who) set(s, "done", `Connected as ${who}.`); }
     if (q.find) for (const f of findTokens(host.roots(), process.env)) {

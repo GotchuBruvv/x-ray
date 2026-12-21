@@ -243,7 +243,7 @@ export function Home({ app, captures, recording, terms, widgets, order, onToggle
           <span className="v">{liveBuilds.length}</span>
           <span className="l">{liveBuilds.length === 1 ? "Active build" : "Active builds"}</span>
         </button>
-        <div className="stat" role="listitem">
+        <div className="stat">
           <div className="v">{past.length}</div>
           <div className="l">{past.length === 1 ? "Past recording" : "Past recordings"}</div>
         </div>

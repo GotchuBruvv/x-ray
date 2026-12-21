@@ -59,6 +59,7 @@ export default function App() {
   const [app, setApp] = useState<AppState | null>(null);
   const [tab, setTab] = useState<Tab>(() => (TABS.some(([t]) => t === layout.defaultTab) ? layout.defaultTab as Tab : "home"));
   const [connTab, setConnTab] = useState<"accounts" | "guide">("accounts");
+  useEffect(() => { if (tab !== "connectors") setConnTab("accounts"); }, [tab]); // only the button on Home leads to automatic setup
   const [sel, setSel] = useState<Selection>(null);
   const [split, setSplit] = useState(false);
   const [palette, setPalette] = useState(false);
