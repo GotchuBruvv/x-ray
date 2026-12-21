@@ -1,0 +1,23 @@
+{
+  "name": "@xray/mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "bin": {
+    "xray-mcp": "dist/index.mjs"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@xray/graph": "workspace:*",
+    "@xray/schema": "workspace:*",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
