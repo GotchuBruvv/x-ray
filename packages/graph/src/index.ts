@@ -295,6 +295,19 @@ function applyWatcherLink(s: GraphState, id: string) {
   }
 }
 
+/** Links are emitted within 3 s of the watcher event; anything older than this window can never be linked.
+ *  Eviction is by event time (s.lastAt), so replay stays deterministic, and keeps checkpoints small. */
+export const CORRELATION_RETENTION_MS = 30_000;
+function evictStaleCorrelation(s: GraphState) {
+  const cutoff = s.lastAt - CORRELATION_RETENTION_MS;
+  for (const map of [s.watchers, s.pendingLinks]) {
+    for (const [id, ev] of map) {
+      if (ts(ev) >= cutoff) break; // insertion order follows replay order
+      map.delete(id);
+    }
+  }
+}
+
 function recordMutation(s: GraphState, file: string, from: string, verb: Verb, event: XEvent) {
   s.mutations.set(file, { event, from, verb, previous: s.mutations.get(file) });
   if (from !== "unattributed") trackWrite(s, file, s.nodes.get(file)!.label, from, ts(event));
@@ -311,6 +324,7 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
   s.eventCount++;
   if (!s.firstAt || t < s.firstAt) s.firstAt = t;
   if (t > s.lastAt) s.lastAt = t;
+  evictStaleCorrelation(s);
 
   const k = e.kind;
   if (k === "link.inferred") {
