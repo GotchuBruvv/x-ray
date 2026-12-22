@@ -3,7 +3,7 @@
 use crate::{apps, capture::Camera, hooks, input, ocr::Reader, windows_list::*};
 use opendive_core::{gate::{Gate, Permit}, Fault, Platform, Receipt, Res};
 use opendive_protocol::{clock::now_us, *};
-use std::{collections::HashMap, sync::mpsc, time::Duration};
+use std::{collections::HashMap, sync::{atomic::{AtomicU8, Ordering::SeqCst}, mpsc, Arc}, time::Duration};
 use windows::core::{Interface, BSTR};
 use windows::Win32::{Foundation::*, System::{Com::*, Variant::VARIANT}, UI::{Accessibility::*, WindowsAndMessaging::*}};
 
@@ -11,22 +11,34 @@ type Element = IUIAutomationElement;
 struct Sent<T>(T);
 unsafe impl<T> Send for Sent<T> {}
 type Job = Box<dyn FnOnce() -> windows::core::Result<()> + Send>;
+struct Order { job: Job, permit: Permit, /** 0 waits, 1 begun, 2 called off */ state: Arc<AtomicU8>, back: mpsc::Sender<Res<()>> }
 
 /// Some programs answer a click only when the window it opened is closed again. So clicks run on a thread of their own.
-struct Hand { jobs: mpsc::Sender<(Job, mpsc::Sender<windows::core::Result<()>>)> }
+struct Hand { orders: mpsc::Sender<Order> }
 impl Hand {
     fn new() -> Self {
-        let (jobs, work) = mpsc::channel::<(Job, mpsc::Sender<_>)>();
-        std::thread::spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); } for (job, back) in work { let _ = back.send(job()); } });
-        Hand { jobs }
+        let (orders, work) = mpsc::channel::<Order>();
+        std::thread::spawn(move || {
+            unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
+            for o in work {
+                // The stop is asked here, right before the click: this thread may have come late.
+                let r = o.permit.pass().and_then(|()| match o.state.compare_exchange(0, 1, SeqCst, SeqCst) { Ok(_) => (o.job)().map_err(fault), Err(_) => Err(Fault::Cancelled) });
+                let _ = o.back.send(r);
+            }
+        });
+        Hand { orders }
     }
-    fn run(&mut self, job: Job) -> Res<()> {
-        let (tell, hear) = mpsc::channel();
-        if self.jobs.send((job, tell)).is_err() { *self = Hand::new(); return Err(Fault::Failed("Try again.".into())); }
+    fn run(&mut self, job: Job, permit: &Permit) -> Res<()> {
+        let (back, hear) = mpsc::channel();
+        let state = Arc::new(AtomicU8::new(0));
+        if self.orders.send(Order { job, permit: permit.clone(), state: state.clone(), back }).is_err() { *self = Hand::new(); return Err(Fault::Failed("Try again.".into())); }
         match hear.recv_timeout(Duration::from_millis(400)) {
-            Ok(r) => r.map_err(fault),
-            // it was sent; whether it worked is looked up afterwards. The next click must not queue behind it.
-            Err(_) => { *self = Hand::new(); Ok(()) }
+            Ok(r) => r,
+            Err(_) => {
+                *self = Hand::new(); // the next click must not queue behind this one
+                // Not begun yet: then it never will be. Begun: whether it worked is looked up afterwards.
+                if state.compare_exchange(0, 2, SeqCst, SeqCst).is_ok() { Err(Fault::Failed("The control did not answer in time.".into())) } else { Ok(()) }
+            }
         }
     }
 }
@@ -47,7 +59,9 @@ pub struct Desktop {
     prefer: Option<HWND>,
     /// for measurements: this program and no other
     only: Option<u32>,
-    opening: Option<(String, Vec<i64>)>,
+    opening: Option<Opening>,
+    /// the window that was opened or brought forward last
+    there: Option<i64>,
     apps: Vec<apps::App>,
     hand: Hand,
     seen: u64,
@@ -56,6 +70,7 @@ pub struct Desktop {
     reader: Option<Reader>,
 }
 /// The last look, and which window of the system each control is, where it is one of its own.
+struct Opening { name: String, id: String, before: Vec<i64> }
 struct Last { snap: Snapshot, owner: Vec<i64>, full_us: u64 }
 /// After this long everything is looked at again, in case a program did not tell about a change.
 const TRUST_US: u64 = 250_000;
@@ -104,7 +119,7 @@ impl Desktop {
             let seen = ui.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &VARIANT::from(false)).map_err(fault)?;
             let shown = ui.CreateAndCondition(&ui.ControlViewCondition().map_err(fault)?, &seen).map_err(fault)?;
             hooks::start(gate, own.clone());
-            Ok(Desktop { ui, want, shown, own, elements: HashMap::new(), prefer: None, only: None, opening: None, apps: vec![], hand: Hand::new(), seen: 0, last: None, camera: None, reader: None })
+            Ok(Desktop { ui, want, shown, own, elements: HashMap::new(), prefer: None, only: None, opening: None, there: None, apps: vec![], hand: Hand::new(), seen: 0, last: None, camera: None, reader: None })
         }
     }
     pub fn only(&mut self, pid: u32) { self.only = Some(pid); }
@@ -116,24 +131,28 @@ impl Desktop {
     pub fn program_count(&self) -> usize { self.apps.len() }
 
     fn element(&self, n: &Node) -> Res<&Element> { self.elements.get(&n.key).ok_or(Fault::Stale("The control is not there any more.".into())) }
-    /// What was opened may come up behind other windows: it is found and brought to the front.
+    /// What was opened may come up behind other windows: it is found and brought to the front. It is known by what Windows
+    /// itself says about the program, never by the title of a window: anybody can write anything there.
     fn follow(&mut self) {
-        let Some((name, before)) = &self.opening else { return };
-        let want = opendive_core::matcher::plain(name);
+        let Some(o) = &self.opening else { return };
+        let want = opendive_core::matcher::plain(&o.name).replace(' ', "");
         let hit = real_windows(&self.own).into_iter().find(|h| {
+            let new = !o.before.contains(&(h.0 as i64));
             let d = describe(*h);
-            let called = opendive_core::matcher::plain(&d.title).contains(&want) || opendive_core::matcher::plain(&d.app).replace(' ', "").contains(&want.replace(' ', ""));
-            called && (!before.contains(&(h.0 as i64)) || unsafe { GetForegroundWindow() } == *h)
+            let app = opendive_core::matcher::plain(&d.app).replace(' ', "");
+            let sure = apps::is_it(&o.id, *h, d.pid, &d.app);
+            (sure && (new || unsafe { GetForegroundWindow() } == *h)) || (new && !sure && app.len() > 2 && (want.contains(&app) || app.contains(&want)))
         });
-        if let Some(h) = hit { raise(h); self.prefer = Some(h); self.opening = None; }
+        if let Some(h) = hit { raise(h); self.prefer = Some(h); self.there = Some(h.0 as i64); self.opening = None; }
     }
     fn front_is(&self, window: i64) -> Res<()> {
         if raise(hwnd(window)) { Ok(()) } else { Err(Fault::Denied("Windows did not let me bring the window to the front.".into())) }
     }
     /// A real click, only where this very window is under the pointer.
-    fn press(&self, r: Rect, permit: &Permit) -> Res<()> {
+    fn press(&self, window: i64, r: Rect, permit: &Permit) -> Res<()> {
         let (x, y) = r.center();
-        let main = self.front().ok_or(Fault::Stale("There is no window.".into()))?.main;
+        let main = hwnd(window);
+        if self.front().is_none_or(|f| f.main != main) { return Err(Fault::Stale("Another window came to the front.".into())); }
         if !raise(main) { return Err(Fault::Denied("Windows did not let me bring the window to the front.".into())); }
         let under = unsafe { WindowFromPoint(POINT { x, y }) };
         if r.is_empty() || under.is_invalid() || pid(under) != pid(main) && unsafe { GetAncestor(under, GA_ROOT) } != main { return Err(Fault::Stale("Something lies over the control.".into())); }
@@ -184,6 +203,11 @@ impl Desktop {
         let s = last.snap.clone();
         self.last = Some(last);
         Some(s)
+    }
+    fn window_called(&self, name: &str) -> Res<HWND> {
+        let want = opendive_core::matcher::plain(name);
+        real_windows(&self.own).into_iter().find(|h| { let d = describe(*h); !want.is_empty() && (opendive_core::matcher::plain(&d.title).contains(&want) || opendive_core::matcher::plain(&d.app).contains(&want)) })
+            .ok_or(Fault::Unsupported(format!("No open window is called {name}.")))
     }
     pub fn camera(&mut self) -> Option<&mut Camera> { if self.camera.is_none() { self.camera = Some(Camera::new()); } self.camera.as_mut() }
     pub fn reader(&mut self) -> Option<&Reader> { if self.reader.is_none() { self.reader = Reader::new(); } self.reader.as_ref() }
@@ -245,10 +269,11 @@ impl Platform for Desktop {
         self.seen = hooks::beat();
         unsafe { self.element(n)?.BuildUpdatedCache(&self.want).map_err(fault).and_then(|e| node(&e, n.key.clone(), n.id).ok_or(Fault::Stale("The control is gone.".into()))) }
     }
-    fn act(&mut self, n: &Node, op: Op, value: Option<&str>, permit: &Permit) -> Res<Receipt> {
+    fn act(&mut self, window: i64, n: &Node, op: Op, value: Option<&str>, permit: &Permit) -> Res<Receipt> {
+        if !opendive_core::matcher::fits(op, n) && op != Op::Scroll { return Err(Fault::Unsupported(format!("\"{}\" cannot take this.", n.name))) }
         hooks::mark(n.rect);
-        if n.source == Source::Ocr { let t = now_us(); self.press(n.rect, permit)?; return Ok(Receipt { how: "real click", dispatch_us: now_us() - t }) }
-        if op == Op::Scroll { let t = now_us(); let (x, y) = n.rect.center(); input::wheel(x, y, value != Some("up"), permit)?; return Ok(Receipt { how: "wheel", dispatch_us: now_us() - t }) }
+        if n.source == Source::Ocr { let t = now_us(); self.press(window, n.rect, permit)?; return Ok(Receipt { how: "real click", dispatch_us: now_us() - t }) }
+        if op == Op::Scroll { self.front_is(window)?; let t = now_us(); let (x, y) = n.rect.center(); input::wheel(x, y, value != Some("up"), permit)?; return Ok(Receipt { how: "wheel", dispatch_us: now_us() - t }) }
         let e = self.element(n)?.clone();
         // One last look at this very control: it may have changed since the window was read.
         let now = self.read(n)?;
@@ -281,10 +306,10 @@ impl Platform for Desktop {
         if let Some((how, job)) = click_with(&e, if op == Op::Toggle { Role::CheckBox } else { n.role }) {
             permit.pass()?;
             let t = now_us();
-            match self.hand.run(job) { Ok(()) => return Ok(Receipt { how, dispatch_us: now_us() - t }), Err(Fault::Unsupported(_)) => {} Err(f) => return Err(f) }
+            match self.hand.run(job, permit) { Ok(()) => return Ok(Receipt { how, dispatch_us: now_us() - t }), Err(Fault::Unsupported(_)) => {} Err(f) => return Err(f) }
         }
         let t = now_us();
-        self.press(n.rect, permit)?;
+        self.press(window, n.rect, permit)?;
         Ok(Receipt { how: "real click", dispatch_us: now_us() - t })
     }
     fn keys(&mut self, window: i64, chord: &str, permit: &Permit) -> Res<Receipt> {
@@ -299,6 +324,13 @@ impl Platform for Desktop {
         input::text(text, permit, || unsafe { GetForegroundWindow() } == hwnd(window))?;
         Ok(Receipt { how: "typed", dispatch_us: now_us() - t })
     }
+    fn known_as(&mut self, op: Op, name: &str) -> Res<Vec<String>> {
+        if op == Op::FocusWindow { let d = describe(self.window_called(name)?); return Ok(vec![d.app]) }
+        if self.apps.is_empty() { self.apps = apps::installed(); }
+        let app = apps::pick(&self.apps, name)?;
+        Ok(vec![app.name.to_lowercase(), app.id.to_lowercase()])
+    }
+    fn arrived(&mut self, now: &Snapshot, _: &str) -> bool { self.there == Some(now.window.handle) }
     fn open_app(&mut self, name: &str, permit: &Permit) -> Res<Receipt> {
         if self.apps.is_empty() { self.apps = apps::installed(); }
         let app = apps::pick(&self.apps, name)?;
@@ -306,17 +338,17 @@ impl Platform for Desktop {
         let t = now_us();
         let before = real_windows(&self.own).iter().map(|h| h.0 as i64).collect();
         apps::launch(app)?;
-        self.opening = Some((app.name.clone(), before));
+        self.there = None;
+        self.opening = Some(Opening { name: app.name.clone(), id: app.id.clone(), before });
         Ok(Receipt { how: "start menu", dispatch_us: now_us() - t })
     }
     fn focus_window(&mut self, name: &str, permit: &Permit) -> Res<Receipt> {
-        let want = opendive_core::matcher::plain(name);
-        let hit = real_windows(&self.own).into_iter().find(|h| { let d = describe(*h); opendive_core::matcher::plain(&d.title).contains(&want) || opendive_core::matcher::plain(&d.app).contains(&want) })
-            .ok_or(Fault::Unsupported(format!("No open window is called {name}.")))?;
+        let hit = self.window_called(name)?;
         permit.pass()?;
         let t = now_us();
         self.front_is(hit.0 as i64)?;
         self.prefer = Some(hit);
+        self.there = Some(hit.0 as i64);
         Ok(Receipt { how: "window", dispatch_us: now_us() - t })
     }
     fn wait_change(&mut self, ms: u64) -> bool { hooks::wait(self.seen, Duration::from_millis(ms)) }

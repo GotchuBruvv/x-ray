@@ -10,10 +10,10 @@ export function DiveDemo() {
   const box = useRef<HTMLElement>(null), [t, setT] = useState(0);
   useClock(box, (s) => setT(Math.round(s * 30) / 30), 4.4, 6.4);
   const typed = ASK.slice(0, Math.round((t / TYPED) * ASK.length)), going = t > OPEN;
-  const steps: [string, number, number, string][] = [['Open Calculator', OPEN, READY, '0.9 s'], ['Press 7', READY + 0.1, PRESSED, '54 ms']];
+  const steps: [string, number, number, string][] = [['Open Calculator', OPEN, READY, '0.7 s'], ['Press 7', READY + 0.1, PRESSED, '54 ms']];
   return (
     <figure className="frame demo dive-demo" ref={box}>
-      <figcaption><span>Example</span><span>A real run took 1.0 second, most of it Calculator starting</span></figcaption>
+      <figcaption><span>Example</span><span>Real runs took 0.8 seconds, nearly all of it Calculator starting</span></figcaption>
       <div className="dive-desk" aria-hidden="true">
         <div className="dive-glass" data-going={going || undefined} data-done={t > DONE || undefined}>
           {!going ? <><b>What should I do?</b><p>{typed}<i data-on={t < TYPED || undefined} /></p><span data-on={t > TYPED + 0.15 || undefined}>Go</span></>
@@ -30,10 +30,10 @@ export function DiveDemo() {
 
 /** Median times from "the button is there" to "it was pressed": opendive/docs/benchmarks/clicks.json. */
 const LANES: [name: string, how: string, ms: number, shown: string][] = [
-  ['The usual way', 'Picture, model, click', 633, '633 ms'],
+  ['The usual way', 'Picture, model, click', 659, '659 ms'],
   ['OpenDive, the same model deciding', 'Reads the controls, not a picture', 0, ''],
-  ['OpenDive, from pixels alone', 'No model needed', 26, '26 ms'],
-  ['OpenDive, through the controls', 'No model needed', 2.6, '2.6 ms'],
+  ['OpenDive, from pixels alone', 'No model needed', 24, '24 ms'],
+  ['OpenDive, through the controls', 'No model needed', 3.9, '3.9 ms'],
 ];
 export function DiveRace({ deciding }: { deciding: number }) {
   const box = useRef<HTMLElement>(null), [t, setT] = useState(0);
@@ -43,7 +43,7 @@ export function DiveRace({ deciding }: { deciding: number }) {
     <figure className="frame demo dive-race" ref={box}>
       <figcaption><span>Measured</span><span>From the button appearing to the press, four times slower than real</span></figcaption>
       <ol>{LANES.map(([name, how, own, label]) => {
-        const ms = own || deciding, at = Math.min(1, (t * 1000) / slow / ms), part = (ms / 633) * 100;
+        const ms = own || deciding, at = Math.min(1, (t * 1000) / slow / ms), part = (ms / 659) * 100;
         return <li key={name} data-done={at >= 1 || undefined}><div><strong>{name}</strong><span>{how}</span></div><div className="dive-lane"><i style={{ width: `${Math.max(0.6, part * at)}%` }} /></div><b>{at >= 1 ? label || `${ms} ms` : ''}</b></li>;
       })}</ol>
     </figure>

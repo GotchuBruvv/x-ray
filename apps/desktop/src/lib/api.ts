@@ -32,7 +32,7 @@ export type Connectors = import("../../electron/connectors").ConnectorView & { b
 
 interface Bridge {
   /** finds, makes and stores tokens in the background; `state` says how far it is */
-  opendive(action: "open" | "state" | "accept" | "off" | "run" | "stop" | "answer" | "model" | "get" | "cancelGet" | "removeLocal" | "options" | "forget", input?: unknown): Promise<import("../../electron/opendive").DiveState>;
+  opendive(action: "open" | "wake" | "state" | "accept" | "off" | "run" | "stop" | "answer" | "model" | "get" | "cancelGet" | "removeLocal" | "options" | "forget", input?: unknown): Promise<import("../../electron/opendive").DiveState>;
   /** its settings or its model changed */
   onOpendive(fn: (e: unknown) => void): () => void;
   social(input: unknown): Promise<import("../components/Social").AccountsView>;

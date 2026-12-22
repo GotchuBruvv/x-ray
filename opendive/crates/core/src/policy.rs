@@ -43,12 +43,19 @@ pub fn window(w: &WindowRef, rules: &Rules) -> Ruling {
     Ruling::Go
 }
 
+/// Before a program is opened or a window is brought forward: `names` is all it is known by, in small letters.
+pub fn program(names: &[String], rules: &Rules) -> Ruling {
+    let tight = |s: &str| crate::matcher::plain(s.trim_end_matches(".exe")).replace(' ', "");
+    let known = |a: &str| { let a = tight(a); !a.is_empty() && names.iter().any(|n| tight(n).contains(&a)) };
+    if PRIVATE.iter().any(|p| p.len() > 6 && known(p)) { return Ruling::Hand("This program is for you alone.".into()); }
+    if rules.blocked_apps.iter().any(|a| known(a)) || (!rules.only_apps.is_empty() && !rules.only_apps.iter().any(|a| known(a))) { return Ruling::Never(format!("{} is not allowed for OpenDive.", names.first().cloned().unwrap_or_default())); }
+    Ruling::Go
+}
+
 /// `node` is what the step acts on, freshly read.
 pub fn step(s: &Step, node: Option<&Node>, snap: &Snapshot, rules: &Rules) -> Ruling {
     if matches!(s.op, Op::OpenApp | Op::FocusWindow) {
-        let name = s.value.as_deref().unwrap_or_default().to_lowercase();
-        if rules.blocked_apps.iter().any(|a| a.eq_ignore_ascii_case(&name)) { return Ruling::Never(format!("{name} is not allowed for OpenDive.")); }
-        return Ruling::Go;
+        return program(&[s.value.as_deref().unwrap_or_default().to_lowercase()], rules);
     }
     match window(&snap.window, rules) { Ruling::Go => {} no => return no }
     if matches!(s.op, Op::WaitFor | Op::ReadState | Op::Scroll | Op::RequestUser | Op::Done) { return Ruling::Go; }
@@ -61,15 +68,21 @@ pub fn step(s: &Step, node: Option<&Node>, snap: &Snapshot, rules: &Rules) -> Ru
     let value = s.value.as_deref().unwrap_or_default();
     if SHELLS.contains(&app) { return Ruling::Ask("Text and clicks in this program can run commands.".into()); }
     if s.op == Op::KeyChord {
+        // told by the key itself, whatever is held with it
+        let (key, held) = value.rsplit_once('+').map_or((value, ""), |(h, k)| (k, h));
+        let with = |m: &str| held.split('+').any(|x| x == m);
+        let pressed = focus.is_some_and(|n| heavy(&n.name) && !matches!(n.role, opendive_protocol::Role::Edit | opendive_protocol::Role::Document));
+        // Enter presses the main button of many windows, wherever the focus is
+        let waiting = || snap.nodes.iter().any(|n| n.enabled && matches!(n.role, opendive_protocol::Role::Button | opendive_protocol::Role::Link) && heavy(&n.name));
+        if with("win") || (key == "f4" && (with("alt") || with("ctrl"))) || (key == "w" && with("ctrl")) { return Ruling::Ask("This key opens a command box or closes something.".into()); }
+        if (key == "space" && pressed) || (key == "enter" && (pressed || waiting())) { return Ruling::Ask("This sends something out or cannot be taken back.".into()); }
+        if matches!(key, "delete" | "d") && app == "explorer" { return Ruling::Ask("This deletes files.".into()); }
         match value {
-            "win+r" | "win+x" | "alt+f4" | "ctrl+w" | "win+l" => return Ruling::Ask("This key opens a command box or closes something.".into()),
-            "delete" | "shift+delete" | "ctrl+d" if app == "explorer" => return Ruling::Ask("This deletes files.".into()),
-            "enter" | "ctrl+enter" | "alt+s" => {
+            _ if key == "enter" || value == "alt+s" => {
                 let to = focus.map(|n| crate::matcher::plain(&n.name)).unwrap_or_default();
                 if CHATS.contains(&app) || ["message", "comment", "reply", "post", "tweet", "nachricht", "mensaje"].iter().any(|w| to.contains(w)) {
                     return Ruling::Ask("This may send what was written.".into());
                 }
-                if focus.is_some_and(|n| heavy(&n.name)) { return Ruling::Ask("This cannot be taken back.".into()); }
             }
             _ => {}
         }
@@ -83,11 +96,13 @@ pub fn step(s: &Step, node: Option<&Node>, snap: &Snapshot, rules: &Rules) -> Ru
     Ruling::Go
 }
 
-/// What an approval belongs to: this exact action on this control in this state. Any difference needs a new one.
+/// What an approval belongs to: this exact action on this control in a window that shows exactly this. When an amount or a
+/// name on it changes, or the focus moves, a new one is needed.
 pub fn approval_id(task: u64, s: &Step, node: Option<&Node>, snap: &Snapshot) -> String {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut h = DefaultHasher::new();
-    (task, serde_json::to_string(s).unwrap_or_default(), snap.window.handle, &snap.window.title).hash(&mut h);
+    (task, serde_json::to_string(s).unwrap_or_default(), snap.window.handle, snap.window.pid, crate::world::state_hash(snap)).hash(&mut h);
+    snap.nodes.iter().find(|n| n.focused).map(|n| &n.key).hash(&mut h);
     if let Some(n) = node { (&n.key, n.role, &n.name, &n.value).hash(&mut h); }
     format!("{:016x}", h.finish())
 }
@@ -111,6 +126,9 @@ mod tests {
         }
         assert!(matches!(rule("whatsapp", Step::new(Op::KeyChord).with("enter"), None), Ruling::Ask(_)));
         assert_eq!(rule("notepad", Step::new(Op::KeyChord).with("enter"), None), Ruling::Go);
+        for keys in ["enter", "ctrl+enter", "ctrl+shift+enter"] { assert!(matches!(rule("chrome", Step::new(Op::KeyChord).with(keys), Some(node(1, Role::Button, "Pay now"))), Ruling::Ask(_)), "{keys}"); }
+        let mut delete = node(1, Role::Button, "Delete"); delete.focused = true;
+        assert!(matches!(rule("app", Step::new(Op::KeyChord).with("space"), Some(delete)), Ruling::Ask(_)));
         assert!(matches!(rule("cmd", Step::new(Op::TypeText).with("dir"), None), Ruling::Ask(_)));
     }
     #[test]
@@ -129,6 +147,13 @@ mod tests {
         assert!(matches!(window(&s.window, &Rules { only_apps: vec!["notepad".into()], ..Default::default() }), Ruling::Never(_)));
     }
     #[test]
+    fn a_blocked_program_is_blocked_by_any_of_its_names() {
+        let rules = Rules { blocked_apps: vec!["chrome.exe".into()], ..Default::default() };
+        assert!(matches!(program(&["google chrome".into(), "chrome".into()], &rules), Ruling::Never(_)));
+        assert_eq!(program(&["notepad".into()], &rules), Ruling::Go);
+        assert!(matches!(program(&["paint".into()], &Rules { only_apps: vec!["notepad".into()], ..Default::default() }), Ruling::Never(_)));
+    }
+    #[test]
     fn an_approval_fits_only_its_action() {
         let (a, mut b) = (node(1, Role::Button, "Send"), node(1, Role::Button, "Send"));
         let s = snap("app", vec![]);
@@ -137,5 +162,7 @@ mod tests {
         b.name = "Send all".into();
         assert_ne!(approval_id(1, &step, Some(&a), &s), approval_id(1, &step, Some(&b), &s));
         assert_ne!(approval_id(1, &step, Some(&a), &s), approval_id(2, &step, Some(&a), &s));
+        let other = snap("app", vec![node(9, Role::Text, "Total: 900 EUR")]);
+        assert_ne!(approval_id(1, &step, Some(&a), &s), approval_id(1, &step, Some(&a), &other));
     }
 }

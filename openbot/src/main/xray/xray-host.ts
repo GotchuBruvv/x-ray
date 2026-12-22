@@ -157,6 +157,7 @@ export class XrayHost {
   async #openDive(goal: string): Promise<void> {
     const island = this.#island;
     if (!island) return;
+    void this.#runtime?.dive("wake", null).catch(() => undefined); // while the person types, a model can get ready
     await island.show().catch((error) => logger.warn("The island did not open.", toLogValue(error)));
     const window = island.windowAt(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id);
     window?.webContents.send(XRAY_CHANNELS.diveNews, { open: goal } satisfies DiveNews);

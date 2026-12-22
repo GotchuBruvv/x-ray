@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { diveModel, fetchFile, openDive } from "../apps/desktop/electron/opendive";
+import { appCommand, diveModel, fetchFile, openDive } from "../apps/desktop/electron/opendive";
 
 let dir = "";
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "dive-")); });
@@ -56,7 +56,7 @@ it.runIf(process.platform === "win32")("keeps a key encrypted and never hands it
 });
 it("takes only whole model settings", () => {
   expect(diveModel({ kind: "http", url: "http://localhost:11434/v1/", model: "qwen", key: "", remote: false })).toMatchObject({ url: "http://localhost:11434/v1" });
-  for (const bad of [null, { kind: "x" }, { kind: "app", app: "calc.exe" }, { kind: "http", url: "file:///c", model: "m", key: "", remote: true }, { kind: "http", url: "https://a:b@c.d", model: "m", key: "", remote: true }, { kind: "http", url: "http://x", model: "", key: "", remote: true }]) expect(() => diveModel(bad)).toThrow();
+  for (const bad of [null, { kind: "x" }, { kind: "app", app: "calc.exe", model: "", effort: "" }, { kind: "app", app: "codex", model: "--sandbox danger", effort: "" }, { kind: "app", app: "codex", model: "", effort: "extreme" }, { kind: "http", url: "file:///c", model: "m", key: "", remote: true }, { kind: "http", url: "https://a:b@c.d", model: "m", key: "", remote: true }, { kind: "http", url: "http://x", model: "", key: "", remote: true }]) expect(() => diveModel(bad)).toThrow();
 });
 it("throws away a download that is not the known file", async () => {
   mkdirSync(join(dir, "d"));
@@ -68,4 +68,16 @@ it("throws away a download that is not the known file", async () => {
   await fetchFile(to, url, createHash("sha256").update("model").digest("hex"), never, () => {});
   expect(readFileSync(to, "utf8")).toBe("model");
   server.close();
+});
+it("asks every subscription without giving it a tool, with its model and effort", () => {
+  const p = { file: "x", before: ["y"] };
+  const claude = appCommand("claude-code", p, "haiku", "low"), codex = appCommand("codex", p, "gpt-6", "high"), gemini = appCommand("antigravity", p, "gemini-helium-low", ""), open = appCommand("opencode", p, "deepseek/chat", "high");
+  expect(claude).toMatchObject({ talk: "stream", name: "Claude, haiku, low" });
+  expect(claude.args.join(" ")).toContain("--tools  --strict-mcp-config");
+  expect(claude.args.slice(-4)).toEqual(["--model", "haiku", "--effort", "low"]);
+  expect(codex.args).toEqual(expect.arrayContaining(["read-only", "features.shell_tool=false", "gpt-6", 'model_reasoning_effort="high"']));
+  expect([gemini.args.at(-1), open.args.at(-1)]).toEqual(["{question}", "{question}"]);
+  expect(open.args).toContain("deepseek/chat#high");
+  expect(JSON.parse((open as { env: Record<string, string> }).env.OPENCODE_CONFIG_CONTENT).permission).toEqual({ "*": "deny" });
+  expect(appCommand("opencode", p, "", "high").args).not.toContain("--model");
 });

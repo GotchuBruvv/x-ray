@@ -31,7 +31,8 @@ const ROLE_WORDS: &[(&str, &[Role])] = &[
     ("tab", &[Role::Tab]), ("link", &[Role::Link]), ("menu item", &[Role::MenuItem]), ("menu", &[Role::MenuItem, Role::Button]), ("option", &[Role::Radio, Role::ListItem]),
 ];
 
-fn fits(op: Op, n: &Node) -> bool {
+/// Whether this kind of control can take this action at all.
+pub fn fits(op: Op, n: &Node) -> bool {
     match op {
         Op::SetValue | Op::TypeText => matches!(n.role, Role::Edit | Role::ComboBox | Role::Document | Role::Slider),
         Op::Toggle => n.on.is_some() || matches!(n.role, Role::CheckBox | Role::Radio | Role::Button),

@@ -1,9 +1,9 @@
 //! Installed programs by the name the Start menu shows. Only those can be opened: no paths, no arguments, no commands.
 use opendive_core::{matcher::plain, Fault, Res};
 use windows::core::{HSTRING, PCWSTR};
-use windows::Win32::{System::Com::CoTaskMemFree, UI::{Shell::*, WindowsAndMessaging::SW_SHOWNORMAL}};
+use windows::Win32::{Foundation::{CloseHandle, HWND}, Storage::{EnhancedStorage::PKEY_AppUserModel_ID, Packaging::Appx::GetApplicationUserModelId}, System::{Com::CoTaskMemFree, Threading::*}, UI::{Shell::{PropertiesSystem::*, *}, WindowsAndMessaging::SW_SHOWNORMAL}};
 
-pub struct App { pub name: String, id: String }
+pub struct App { pub name: String, pub id: String }
 pub fn installed() -> Vec<App> {
     let mut out = Vec::new();
     unsafe {
@@ -31,6 +31,23 @@ pub fn pick<'a>(list: &'a [App], name: &str) -> Res<&'a App> {
         (s > 0).then_some((s, -(n.len() as i32), a))
     }).max_by_key(|x| (x.0, x.1));
     best.map(|b| b.2).ok_or(Fault::Unsupported(format!("There is no installed program called {name}.")))
+}
+/// Whether a window belongs to the program of this Start menu entry: by the entry's id, which Windows keeps for the window or
+/// its process, or by the file that the entry starts.
+pub fn is_it(id: &str, h: HWND, pid: u32, program: &str) -> bool {
+    unsafe {
+        if let Ok(store) = SHGetPropertyStoreForWindow::<IPropertyStore>(h) {
+            if let Ok(v) = store.GetValue(&PKEY_AppUserModel_ID) { let own = v.to_string(); if !own.is_empty() && own.eq_ignore_ascii_case(id) { return true; } }
+        }
+        if let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+            let (mut b, mut n) = ([0u16; 512], 512u32);
+            let ok = GetApplicationUserModelId(p, &mut n, Some(windows::core::PWSTR(b.as_mut_ptr()))).is_ok();
+            let _ = CloseHandle(p);
+            if ok && String::from_utf16_lossy(&b[..n.saturating_sub(1) as usize]).eq_ignore_ascii_case(id) { return true; }
+        }
+    }
+    let file = id.rsplit('\\').next().unwrap_or("").to_lowercase();
+    file.strip_suffix(".exe").is_some_and(|f| f == program)
 }
 pub fn launch(app: &App) -> Res<()> {
     let target = HSTRING::from(format!("shell:AppsFolder\\{}", app.id));

@@ -33,7 +33,8 @@ impl Platform for Fenced {
     fn observe(&mut self) -> Res<Snapshot> { let mut s = self.desk.observe()?; if s.window.pid == self.pid { s.window.app = "practice".into(); /* its real name is OpenDive's own, which the rules protect */ Ok(s) } else { Err(Fault::Denied(format!("{} is in front. Leave the practice window in front while it measures.", s.window.app))) } }
     fn doubt(&mut self) { self.desk.doubt() }
     fn read(&mut self, n: &Node) -> Res<Node> { self.desk.read(n) }
-    fn act(&mut self, n: &Node, op: Op, v: Option<&str>, p: &Permit) -> Res<Receipt> { self.desk.act(n, op, v, p) }
+    fn act(&mut self, w: i64, n: &Node, op: Op, v: Option<&str>, p: &Permit) -> Res<Receipt> { self.desk.act(w, n, op, v, p) }
+    fn arrived(&mut self, now: &Snapshot, name: &str) -> bool { self.desk.arrived(now, name) }
     fn keys(&mut self, w: i64, c: &str, p: &Permit) -> Res<Receipt> { if windows_list::pid(windows_list::hwnd(w)) != self.pid { return Err(Fault::Denied("Not here.".into())) } self.desk.keys(w, c, p) }
     fn text(&mut self, w: i64, t: &str, p: &Permit) -> Res<Receipt> { if windows_list::pid(windows_list::hwnd(w)) != self.pid { return Err(Fault::Denied("Not here.".into())) } self.desk.text(w, t, p) }
     fn open_app(&mut self, _: &str, _: &Permit) -> Res<Receipt> { Err(Fault::Denied("Not while measuring.".into())) }
@@ -88,7 +89,7 @@ fn micro(p: &mut Practice, f: &mut Fenced, n: usize) -> Value {
         let step = Step::new(Op::Click).on("next page");
         let at = Instant::now(); std::hint::black_box(opendive_core::policy::step(&step, Some(b), &s, &Default::default())); t.entry("4 check the rules").or_default().push(ms(at));
         let b = b.clone();
-        let at = Instant::now(); if f.act(&b, Op::Click, None, &permit).is_ok() { t.entry("5 press it").or_default().push(ms(at)); }
+        let at = Instant::now(); if f.act(s.window.handle, &b, Op::Click, None, &permit).is_ok() { t.entry("5 press it").or_default().push(ms(at)); }
         let old = h;
         loop { if let Ok(s) = f.observe() { if opendive_core::world::state_hash(&s) != old { break } } if ms(at) > 1000.0 { break } f.doubt(); }
         t.entry("6 press until the change is proven").or_default().push(ms(at));
@@ -116,7 +117,7 @@ fn clicks(p: &mut Practice, f: &mut Fenced, n: usize, model: Option<Config>) -> 
     let mut dice = Dice(0x5EED_1234_5678);
     let gate = Gate::default();
     let mut out = serde_json::Map::new();
-    let mut place = |d: &mut Dice| (20 + d.roll(480), 230 + d.roll(200));
+    let place = |d: &mut Dice| (20 + d.roll(480), 230 + d.roll(200));
     let delta = |p: &mut Practice, want: &str| -> Option<f64> { let a = p.until("shown", 3000)?["shown"].as_i64()?; let b = p.until("pressed", 3000)?; (b["name"] == want).then(|| (b["pressed"].as_i64().unwrap_or(a) - a) as f64 / 1000.0) };
     // 1. as OpenDive does it: it waits for the system's word, looks once and presses the control itself
     let (mut v, mut bad) = (vec![], 0);
@@ -125,7 +126,7 @@ fn clicks(p: &mut Practice, f: &mut Fenced, n: usize, model: Option<Config>) -> 
         let _ = f.observe();
         p.tell(&format!("show\t{want}\t{x}\t{y}"));
         let end = Instant::now() + Duration::from_secs(3);
-        while Instant::now() < end { if let Ok(s) = f.observe() { if let matcher::Found::One(b) = matcher::find(&s, &want, Op::Click) { let b = b.clone(); if f.act(&b, Op::Click, None, &permit).is_ok() { break } } } f.wait_change(50); }
+        while Instant::now() < end { if let Ok(s) = f.observe() { if let matcher::Found::One(b) = matcher::find(&s, &want, Op::Click) { let b = b.clone(); if f.act(s.window.handle, &b, Op::Click, None, &permit).is_ok() { break } } } f.wait_change(50); }
         match delta(p, &want) { Some(d) => v.push(d), None => bad += 1 }
         std::thread::sleep(Duration::from_millis(30));
     }
@@ -143,7 +144,7 @@ fn clicks(p: &mut Practice, f: &mut Fenced, n: usize, model: Option<Config>) -> 
         while !hit && Instant::now() < end {
             let changed = f.desk.camera().and_then(|c| c.next(100)).unwrap_or_default();
             let Some(area) = union(&changed, s.rect) else { continue };
-            for (cx, node) in f.desk.read_area(area).into_iter().map(|n| (n.name.clone(), n)) { if matcher::plain(&cx) == matcher::plain(&want) { hit = f.act(&node, Op::Click, None, &permit).is_ok(); break } }
+            for (cx, node) in f.desk.read_area(area).into_iter().map(|n| (n.name.clone(), n)) { if matcher::plain(&cx) == matcher::plain(&want) { hit = f.act(s.window.handle, &node, Op::Click, None, &permit).is_ok(); break } }
         }
         match delta(p, &want) { Some(d) => v.push(d), None => { bad += 1; p.reset() } }
         std::thread::sleep(Duration::from_millis(60));
@@ -171,7 +172,7 @@ fn clicks(p: &mut Practice, f: &mut Fenced, n: usize, model: Option<Config>) -> 
                         let Ok(s) = f.observe() else { continue };
                         if !s.nodes.iter().any(|n| n.name == want) { f.wait_change(20); continue }
                         let Ok((steps, _)) = m.http.plan(&opendive_core::PlanRequest { goal: &goal, snapshot: &s, history: &[], picture: None }, &permit, &mut |s| s.op != Op::Click) else { continue };
-                        if let Some(Step { op: Op::Click, target: Some(Target::Id(id)), .. }) = steps.first() { if let Some(b) = s.nodes.iter().find(|n| n.id == *id) { let _ = f.act(b, Op::Click, None, &permit); } }
+                        if let Some(Step { op: Op::Click, target: Some(Target::Id(id)), .. }) = steps.first() { if let Some(b) = s.nodes.iter().find(|n| n.id == *id) { let _ = f.act(s.window.handle, b, Op::Click, None, &permit); } }
                         break;
                     }
                     let d = delta(p, &want);
@@ -211,7 +212,7 @@ fn usual(p: &mut Practice, f: &mut Fenced, m: &mut Http, n: usize, dice: &mut Di
             let (cx, cy) = (s.rect.x + (q["x"].as_i64().unwrap_or(0) * s.rect.w as i64 / 1000) as i32, s.rect.y + (q["y"].as_i64().unwrap_or(0) * s.rect.h as i64 / 1000) as i32);
             if !(Rect { x: s.rect.x + 8, y: s.rect.y + 40, w: s.rect.w - 16, h: s.rect.h - 48 }).contains(cx, cy) { continue }
             let spot = Node { rect: Rect { x: cx - 1, y: cy - 1, w: 2, h: 2 }, ..opendive_core::fake::node(1, Role::Text, "spot") };
-            let _ = f.act(&Node { source: Source::Ocr, ..spot }, Op::Click, None, &permit);
+            let _ = f.act(s.window.handle, &Node { source: Source::Ocr, ..spot }, Op::Click, None, &permit);
             if let Some(b) = p.until("pressed", 250) { if b["name"] == want.as_str() { time = b["pressed"].as_i64().map(|b| (b - shown) as f64 / 1000.0); break } }
         }
         if i == 0 { continue } // the first question warms the model up

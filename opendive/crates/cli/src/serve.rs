@@ -17,8 +17,10 @@ enum Command {
     Model { config: Option<Config> },
     Options { #[serde(default)] learn: bool, #[serde(default)] rules: Rules },
     Forget,
+    /// the person is about to ask something
+    Wake,
 }
-enum Work { Run(String, bool, Permit), Model(Option<Config>), Options(bool, Rules), Forget }
+enum Work { Wake, Run(String, bool, Permit), Model(Option<Config>), Options(bool, Rules), Forget }
 
 fn print(e: &Event) { let mut o = std::io::stdout().lock(); let _ = serde_json::to_writer(&mut o, e); let _ = o.write_all(b"\n"); let _ = o.flush(); }
 fn flag<'a>(args: &[&'a str], name: &str) -> Option<&'a str> { args.iter().position(|a| *a == name).and_then(|i| args.get(i + 1)).copied() }
@@ -48,6 +50,7 @@ pub fn serve(args: &[&str]) -> i32 {
                 Ok(Command::Model { config }) => Work::Model(config),
                 Ok(Command::Options { learn, rules }) => Work::Options(learn, rules),
                 Ok(Command::Forget) => Work::Forget,
+                Ok(Command::Wake) => Work::Wake,
                 Err(_) => { print(&Event::Note { text: "I did not understand that message.".into() }); continue }
             };
             if give.send(work).is_err() { break }
@@ -56,8 +59,11 @@ pub fn serve(args: &[&str]) -> i32 {
     });
     rt.platform.warm();
     print(&Event::Ready { version: env!("CARGO_PKG_VERSION").into(), protocol: PROTOCOL_VERSION, model: None });
-    for work in take {
+    loop {
+        // what waits for a question that does not come ends after two minutes
+        let work = match take.recv_timeout(std::time::Duration::from_secs(120)) { Ok(w) => w, Err(mpsc::RecvTimeoutError::Timeout) => { if let Some(p) = rt.planner.as_mut() { p.rest() } continue } Err(_) => break };
         match work {
+            Work::Wake => if let Some(p) = rt.planner.as_mut() { p.wake() },
             Work::Run(goal, dry, permit) => { rt.options.dry = dry; hooks::listen(true); rt.run_with(&goal, &permit); hooks::listen(false); }
             Work::Options(learn, rules) => { rt.options.learn = learn; rt.options.rules = rules; }
             Work::Forget => rt.book.clear(),

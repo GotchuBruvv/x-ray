@@ -38,10 +38,10 @@ const BUILD: Points = [
 ];
 
 /** opendive/docs/benchmarks/clicks.json, rounded */
-const DECIDING = 233;
+const DECIDING = 57;
 const DIVE: Points = [
   ['Fast because it reads', 'Programs tell Windows about their own buttons. OpenDive asks for those, not for a picture, and looks again only where something changed.'],
-  ['Your model, or none', 'Plain requests need no model. For free ones use a local model, Ollama, LM Studio, any server, Claude Code or Codex.'],
+  ['Your model, or none', 'Plain requests need no model. For free ones use a local model, Ollama, LM Studio, or your Claude, Codex, Gemini or OpenCode subscription, with the model and effort you choose.'],
   ['It asks first', 'Before it sends, buys or deletes something. Passwords stay with you, and it never opens a command line by itself.'],
   ['It learns the way', 'What worked once is done again without a model. It keeps the steps, never what was typed.'],
 ];

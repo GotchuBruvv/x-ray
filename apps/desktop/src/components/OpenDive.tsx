@@ -55,6 +55,25 @@ export function OpenDive() {
   </div>;
 }
 
+const EFFORT_NAMES = [["", "Its usual effort"], ["low", "Low, the fastest"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Very high"]] as const;
+/** A plan that the person has already: which app, which of its models, and how hard it thinks. */
+function Subscription({ s, run }: { s: DiveState; run: (a: Parameters<typeof api.opendive>[0], i?: unknown) => Promise<boolean> }) {
+  const on = s.model.kind === "app";
+  const [app, setApp] = useState(on ? s.model.app : s.apps[0].id), [model, setModel] = useState(on ? s.model.model : ""), [effort, setEffort] = useState(on ? s.model.effort : "low");
+  const [models, setModels] = useState<{ id: string; name: string }[] | null>(null);
+  const chosen = s.apps.find((a) => a.id === app) ?? s.apps[0];
+  useEffect(() => { let here = true; setModels(null); void api.buildModels(app).then((l) => { if (here) setModels(l); }).catch(() => { if (here) setModels([]); }); return () => { here = false; }; }, [app]);
+  const same = on && s.model.app === app && s.model.model === model && (!chosen.efforts || s.model.effort === effort);
+  return <form data-on={on || undefined} onSubmit={(e) => { e.preventDefault(); void run("model", { kind: "app", app, model, effort: chosen.efforts ? effort : "" }); }}>
+    <b>A subscription you have</b><p className="muted">Names of buttons and texts in the window go to that service. It gets no tools, it only answers.</p>
+    <div className="seg" role="group" aria-label="App">{s.apps.map((a) => <button key={a.id} type="button" aria-pressed={a.id === app} onClick={() => { setApp(a.id); setModel(""); }}>{a.name}</button>)}</div>
+    <select className="btn" aria-label="Model" value={model} disabled={!models} onChange={(e) => setModel(e.target.value)}><option value="">{models ? "Its usual model" : "Looking for models..."}</option>{models?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+    {chosen.efforts && <select className="btn" aria-label="Effort" value={effort} disabled={app === "opencode" && !model} onChange={(e) => setEffort(e.target.value)}>{EFFORT_NAMES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>}
+    <button className="btn small primary" disabled={same}>{same ? "In use" : `Use ${chosen.name}`}</button>
+    {app === "claude-code" && <small className="muted">Best in our test: Sonnet with low effort. It did 20 of 20 requests, under a second each.</small>}
+  </form>;
+}
+
 function Model({ s, run }: { s: DiveState; run: (a: Parameters<typeof api.opendive>[0], i?: unknown) => Promise<boolean> }) {
   const m = s.model, [open, show] = useState(false), [remote, allow] = useState(m.remote);
   const label = m.kind === "none" ? "No model" : m.name || (s.note ? "Not connected" : "Loading...");
@@ -66,7 +85,7 @@ function Model({ s, run }: { s: DiveState; run: (a: Parameters<typeof api.opendi
           : s.local.there ? <div className="actions"><button className="btn small primary" disabled={m.kind === "local" && !!m.name} onClick={() => void run("model", { kind: "local" })}>{m.kind === "local" && m.name ? "In use" : "Use it"}</button><button className="btn ghost small danger" onClick={() => void run("removeLocal")}>Delete the files</button></div>
           : <button className="btn small primary" onClick={() => void run("get")}>Download</button>}
         {s.local.note && <p role="alert">{s.local.note}</p>}</div>
-      {s.apps.length > 0 && <div data-on={m.kind === "app" || undefined}><b>An AI app you have</b><p className="muted">Uses your plan. Slower, and the names of buttons and texts in the window go to that service.</p><div className="actions">{s.apps.map((a) => <button key={a} className="btn small" onClick={() => void run("model", { kind: "app", app: a })}>{a === "codex" ? "Codex" : "Claude Code"}</button>)}</div></div>}
+      {s.apps.length > 0 && <Subscription s={s} run={run} />}
       <form data-on={m.kind === "http" || undefined} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void run("model", { kind: "http", url: f.get("url"), model: f.get("model"), key: f.get("key"), remote }); }}>
         <b>Another server</b><p className="muted">Ollama, LM Studio, vLLM or any service with the common chat format.</p>
         <input name="url" required defaultValue={m.url || "http://localhost:11434/v1"} aria-label="Address" /><input name="model" required defaultValue={m.model} placeholder="Model name" aria-label="Model name" /><input name="key" type="password" autoComplete="off" placeholder={m.hasKey ? "Key is saved" : "Key, if it needs one"} aria-label="Key" />

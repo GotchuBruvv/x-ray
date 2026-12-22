@@ -113,11 +113,14 @@ pub fn line(l: &str) -> Result<Step, String> {
     };
     found.ok_or_else(|| format!("\"{}\" is no step", l.chars().take(60).collect::<String>()))
 }
-/// The whole answer. Models that like to talk put it between other text or marks: only those are left out.
+/// The whole answer. Some models think aloud before it, and that part is left out. From the first step on every line has to
+/// be one: a line that begins like a step and is none makes the whole answer void.
 pub fn parse(answer: &str) -> Result<Vec<Step>, String> {
     let a = answer.rfind("</think>").map_or(answer, |i| &answer[i + 8..]);
     let lines: Vec<&str> = a.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("```")).collect();
-    let steps = lines.iter().map(|l| line(l)).collect::<Result<Vec<_>, _>>()?;
+    let begins = |l: &&str| ["click ", "select ", "toggle ", "set ", "keys ", "scroll ", "open \"", "ask \""].iter().any(|w| l.starts_with(w)) || *l == "done";
+    let from = lines.iter().position(|l| begins(&l)).unwrap_or(0);
+    let steps = lines[from..].iter().map(|l| line(l)).collect::<Result<Vec<_>, _>>()?;
     if steps.is_empty() || steps.len() > 6 { return Err("between 1 and 5 steps".into()) }
     Ok(steps)
 }
@@ -132,7 +135,8 @@ mod tests {
         assert_eq!(steps[0].value.as_deref(), Some("a \"b\"\nc"));
         assert_eq!((&steps[1].target, &steps[2].target), (&Some(Target::Id(7)), &Some(Target::Name("Next page".into()))));
         assert_eq!((steps[3].value.as_deref(), steps[4].value.as_deref(), steps[5].op), (Some("off"), Some("ctrl+s"), Op::Done));
-        for bad in ["", "click", "click seven", "click \"", "run \"cmd\"", "toggle 2", "set 3", "set 3 a", "keys boom", "scroll left", "open cmd", "done now", "click 1\nformat c:", "click 1\nclick 1\nclick 1\nclick 1\nclick 1\nclick 1\nclick 1"] {
+        assert_eq!(parse("The user wants the next page.\n\nclick 1\ndone").unwrap().len(), 2);
+        for bad in ["", "click", "click 1\nand then\ndone", "I would press it.", "click seven", "click \"", "run \"cmd\"", "toggle 2", "set 3", "set 3 a", "keys boom", "scroll left", "open cmd", "done now", "click 1\nformat c:", "click 1\nclick 1\nclick 1\nclick 1\nclick 1\nclick 1\nclick 1"] {
             assert!(parse(bad).is_err(), "{bad}");
         }
     }

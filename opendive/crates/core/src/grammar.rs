@@ -5,7 +5,7 @@ const KEYS: &[&str] = &["enter", "tab", "esc", "escape", "space", "backspace", "
     "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12"];
 const MODS: &[&str] = &["ctrl", "control", "alt", "shift", "win", "windows"];
 
-/// "Ctrl + Shift + S" as "ctrl+shift+s", or nothing when it is no key.
+/// "Shift + Ctrl + S" as "ctrl+shift+s", or nothing when it is no key. There is one spelling for each: the rules compare it.
 pub fn chord(s: &str) -> Option<String> {
     let lower = s.trim().to_lowercase();
     let lower = lower.strip_suffix(" key").unwrap_or(&lower).replace("page up", "pageup").replace("page down", "pagedown");
@@ -14,7 +14,9 @@ pub fn chord(s: &str) -> Option<String> {
     if !mods.iter().all(|m| MODS.contains(m)) { return None; }
     let single = last.chars().count() == 1 && !mods.is_empty();
     if !single && !KEYS.contains(last) { return None; }
-    let mut out: Vec<&str> = mods.iter().map(|m| match *m { "control" => "ctrl", "windows" => "win", x => x }).collect();
+    let held: Vec<&str> = mods.iter().map(|m| match *m { "control" => "ctrl", "windows" => "win", x => x }).collect();
+    let mut out: Vec<&str> = ["ctrl", "alt", "shift", "win"].into_iter().filter(|m| held.contains(m)).collect();
+    if out.len() != held.len() { return None; }
     out.push(if *last == "escape" { "esc" } else { last });
     Some(out.join("+"))
 }
@@ -149,6 +151,7 @@ mod tests {
     #[test]
     fn keys() {
         assert_eq!(chord("Control+Shift+Esc"), Some("ctrl+shift+esc".into()));
-        for x in ["a", "ok", "ctrl+", "foo+a", ""] { assert_eq!(chord(x), None, "{x}"); }
+        assert_eq!(chord("shift+ctrl+enter"), Some("ctrl+shift+enter".into()));
+        for x in ["a", "ok", "ctrl+", "foo+a", "", "ctrl+ctrl+enter", "ctrl+control+enter"] { assert_eq!(chord(x), None, "{x}"); }
     }
 }

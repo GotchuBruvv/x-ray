@@ -133,7 +133,11 @@ export function installAccounts(ownProfile: (bot: string) => string | null | und
           if (q.action === "addProfile") space = (await profiles.create(name)).id;
           else if (space !== MAIN.id) await profiles.rename(space, name);
         }
-        if (!spaces().some((s) => s.id === space)) space = MAIN.id;
+        if (!spaces().some((s) => s.id === space)) {
+          // The profile was removed meanwhile. Looking may fall back to the main one; changing or signing out may not.
+          if (q.action !== "list") throw new Error("This profile is gone. Choose another one.");
+          space = MAIN.id;
+        }
         if (q.action === "removeProfile" && space !== MAIN.id) { await profiles.remove(space); space = MAIN.id; }
         const target = await sessionOf(space);
         const { all, save, prefs } = config(target);

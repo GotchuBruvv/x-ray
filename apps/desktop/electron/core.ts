@@ -360,11 +360,15 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     });
     handle("xray:remoteAway", async (on: unknown) => { if (!isBool(on) || stopping || shellApp?.quitting()) throw new Error("Invalid remote setting"); await service.remoteAwayEnable(on); pushStatus(); });
     handle("xray:remoteOffer", async () => {
-      const offer = service.remoteOffer();
+      const offer = service.remoteOffer(), page = active();
+      // The code ends with the page that shows it, however that page ends.
+      const over = () => service.remoteOfferCancel();
+      if (!page) { over(); throw new Error("Open the Phone page first."); }
+      page.once("destroyed", over); page.once("render-process-gone", over); page.once("did-start-navigation", over);
       try {
         const qrSvg = await QRCode.toString(offer.qrPayload, { type: "svg", margin: 2, errorCorrectionLevel: "M", width: 244 });
         return { ...offer, qrSvg };
-      } catch { throw new Error("Could not create the pairing QR code. Restart Remote and try again."); }
+      } catch { over(); throw new Error("Could not create the pairing QR code. Restart Remote and try again."); }
     });
     handle("xray:phoneScreen", (action?: unknown) => {
       if (action !== undefined && action !== "stop" && typeof action !== "boolean") throw Error("Invalid screen setting");
@@ -919,6 +923,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (action !== "open") return diveAct(action, input);
       if (typeof input !== "string" || input.length > 4000) throw new Error("Invalid request");
       host.openDive?.(input);
+      void diveAct("wake", null).catch(() => {});
       return diveAct("state", null);
     });
     stopDive = dive.stop;

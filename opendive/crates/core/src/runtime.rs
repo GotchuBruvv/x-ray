@@ -117,6 +117,8 @@ impl<P: Platform> Runtime<P> {
         for _ in 0..self.options.model_calls {
             permit.pass().map_err(bare)?;
             let mut snap = self.look().map_err(bare)?;
+            // Checked before the model gets to read anything of it.
+            if !self.scope.contains(&snap.window.pid) { return Ok(End::Person(stranger(&snap))) }
             if let Ruling::Hand(w) | Ruling::Never(w) = policy::window(&snap.window, &self.options.rules) { return Ok(End::Person(w)) }
             // An app that describes nothing of itself is read from its pixels.
             if snap.nodes.iter().filter(|n| n.role.actionable()).count() < 3 { let more = self.platform.read_pixels(&snap); snap.nodes.extend(more); }
@@ -125,14 +127,14 @@ impl<P: Platform> Runtime<P> {
             // Ids count for the look they were read in: from here on the names do.
             let named = |s: &Step| {
                 let mut s = s.clone();
-                if let Some(Target::Id(id)) = s.target { if let Some(n) = snap.nodes.iter().find(|n| n.id == id) { s.target = Some(Target::Name(format!("#{}\u{1f}{}", n.key, n.name))) } }
+                if let Some(Target::Id(id)) = s.target { if let Some(n) = snap.nodes.iter().find(|n| n.id == id) { s.target = Some(Target::Name(format!("#{}{}\u{1f}{}", if snap.nodes.iter().filter(|o| o.name == n.name).count() == 1 { "1" } else { "+" }, n.key, n.name))) } }
                 s
             };
             let state = state_hash(&snap);
             let (mut begun, mut end, mut circles) = (0, None, false);
             let history = run.history.clone();
             let answer = planner.plan(&PlanRequest { goal, snapshot: &snap, history: &history, picture }, permit, &mut |s| {
-                if matches!(s.op, Op::Done | Op::RequestUser) || end.is_some() { return end.is_none() }
+                if matches!(s.op, Op::Done | Op::RequestUser) || end.is_some() || begun >= 5 { return false }
                 // The same beginning in the same state would only end the same way again.
                 if begun == 0 && !tried.insert((state, serde_json::to_string(s).unwrap_or_default())) { circles = true; return false }
                 let r = self.steps(&[named(s)], permit, run);
@@ -194,11 +196,18 @@ impl<P: Platform> Runtime<P> {
             let mut snap = self.look()?;
             if pixels { let more = self.platform.read_pixels(&snap); snap.nodes.extend(more); }
             let (key, name) = match target {
-                Target::Name(n) => n.strip_prefix('#').and_then(|x| x.split_once('\u{1f}')).map_or((None, n.as_str()), |(k, n)| (Some(k), n)),
+                Target::Name(n) => n.strip_prefix('#').and_then(|x| x.split_once('\u{1f}')).filter(|(k, _)| k.len() > 1).map_or((None, n.as_str()), |(k, n)| (Some(k), n)),
                 Target::Id(_) => return Err(Fault::Stale("The control is not on the list any more.".into())),
             };
-            if let Some(n) = key.and_then(|k| snap.nodes.iter().find(|n| n.key == k && n.name == name)).cloned() {
-                if n.enabled { return Ok((snap, Some(n))) }
+            if let Some(k) = key {
+                // A control that was pointed at is this very one. Only when its name was the only one of its kind, and still
+                // is, may it have been drawn anew under another key.
+                let same: Vec<&Node> = snap.nodes.iter().filter(|n| n.name == name).collect();
+                let hit = same.iter().find(|n| n.key == k[1..]).or(if k.starts_with('1') && same.len() == 1 { same.first() } else { None }).map(|n| (*n).clone());
+                if let Some(n) = hit {
+                    if !crate::matcher::fits(s.op, &n) { return Err(Fault::Unsupported(format!("\"{name}\" cannot take this."))) }
+                    if n.enabled { return Ok((snap, Some(n))) }
+                }
             } else {
                 match find(&snap, name, s.op) {
                     Found::One(n) if n.enabled => { let n = n.clone(); return Ok((snap, Some(n))) }
@@ -222,11 +231,15 @@ impl<P: Platform> Runtime<P> {
         let resolve_us = now_us() - t0;
         let outside = matches!(s.op, Op::OpenApp | Op::FocusWindow);
         if !outside && !self.scope.contains(&before.window.pid) {
-            return Ok(End::Person(format!("{} came to the front. I only work in the program you started in and those I opened.", before.window.title)));
+            return Ok(End::Person(stranger(&before)));
         }
         let text = describe(s, node.as_ref());
         self.say(Event::Acting { task: self.task, step: i, text: text.clone(), rect: node.as_ref().map(|n| n.rect) });
         let mut node = node;
+        if outside && !self.options.dry {
+            let names = self.platform.known_as(s.op, s.value.as_deref().unwrap_or_default())?;
+            match policy::program(&names, &self.options.rules) { Ruling::Hand(w) => return Ok(End::Person(w)), Ruling::Never(w) => return Err(Fault::Denied(w)), _ => {} }
+        }
         match policy::step(s, node.as_ref(), &before, &self.options.rules) {
             Ruling::Go => {}
             Ruling::Hand(w) => return Ok(End::Person(w)),
@@ -237,8 +250,10 @@ impl<P: Platform> Runtime<P> {
                 self.say(Event::ApprovalNeeded { task: self.task, approval: id.clone(), action: text.clone(), why, seconds: self.options.approval_s });
                 if !permit.ask(&id, Duration::from_secs(self.options.approval_s))? { return Ok(End::Person("You did not allow it, so I stopped there.".into())) }
                 // Time has passed. The yes was for exactly this control in this window.
+                self.platform.doubt();
                 let (now, again) = self.resolve(s, permit)?;
-                if policy::approval_id(self.task, s, again.as_ref(), &now) != id { return Ok(End::Person("The window changed while you decided, so I did not do it.".into())) }
+                let still = self.scope.contains(&now.window.pid) || outside;
+                if !still || policy::approval_id(self.task, s, again.as_ref(), &now) != id || matches!(policy::step(s, again.as_ref(), &now, &self.options.rules), Ruling::Hand(_) | Ruling::Never(_)) { return Ok(End::Person("The window changed while you decided, so I did not do it.".into())) }
                 node = again;
             }
         }
@@ -258,13 +273,13 @@ impl<P: Platform> Runtime<P> {
             Op::KeyChord => self.platform.keys(window, value.ok_or_else(need)?, permit)?,
             Op::TypeText => self.platform.text(window, value.ok_or_else(need)?, permit)?,
             Op::WaitFor | Op::ReadState => { settled = true; Receipt { how: "seen", dispatch_us: 0 } }
-            Op::Scroll => { let n = node.clone().unwrap_or_else(|| whole(&before)); self.platform.act(&n, s.op, value, permit)? }
+            Op::Scroll => { let n = node.clone().unwrap_or_else(|| whole(&before)); self.platform.act(window, &n, s.op, value, permit)? }
             Op::Toggle => {
                 let n = node.as_ref().ok_or_else(need)?;
                 let want = value != Some("off");
-                if n.on == Some(want) { settled = true; Receipt { how: "was so already", dispatch_us: 0 } } else { self.platform.act(n, s.op, value, permit)? }
+                if n.on == Some(want) { settled = true; Receipt { how: "was so already", dispatch_us: 0 } } else { self.platform.act(window, n, s.op, value, permit)? }
             }
-            _ => self.platform.act(node.as_ref().ok_or_else(need)?, s.op, value, permit)?,
+            _ => self.platform.act(window, node.as_ref().ok_or_else(need)?, s.op, value, permit)?,
         };
         let t1 = now_us();
         let verdict = if settled { Verdict::Verified } else { self.prove(s, node.as_ref(), &before, permit)? };
@@ -295,9 +310,7 @@ impl<P: Platform> Runtime<P> {
                     let mut now = self.look()?;
                     if !opening && state_hash(&now) == old { self.platform.doubt(); now = self.look()? }
                     if opening {
-                        if now.window.handle != before.window.handle || opened(&now, s.value.as_deref().unwrap_or_default()) {
-                            if opened(&now, s.value.as_deref().unwrap_or_default()) { self.scope.insert(now.window.pid); return Ok(Verdict::Verified) }
-                        }
+                        if self.platform.arrived(&now, s.value.as_deref().unwrap_or_default()) { self.scope.insert(now.window.pid); return Ok(Verdict::Verified) }
                     } else if state_hash(&now) != old {
                         // a window that this very step opened in the same program belongs to it
                         return Ok(Verdict::Verified);
@@ -312,6 +325,7 @@ impl<P: Platform> Runtime<P> {
         }
     }
 }
+fn stranger(s: &Snapshot) -> String { format!("{} came to the front. I only work in the program you started in and those I opened.", s.window.title) }
 fn bare(f: Fault) -> (Fault, String) { (f, String::new()) }
 fn whole(s: &Snapshot) -> Node {
     Node { id: 0, key: String::new(), role: Role::Window, name: s.window.title.clone(), value: None, on: None, enabled: true, focused: false, secret: false, rect: s.rect, source: Source::Native }
@@ -319,11 +333,6 @@ fn whole(s: &Snapshot) -> Node {
 fn same_text(a: Option<&str>, b: Option<&str>) -> bool {
     let t = |s: Option<&str>| s.unwrap_or_default().replace("\r\n", "\n").replace('\r', "\n").trim_end_matches('\n').to_string();
     t(a) == t(b)
-}
-fn opened(s: &Snapshot, name: &str) -> bool {
-    let (want, app, title) = (crate::matcher::plain(name), crate::matcher::plain(&s.window.app), crate::matcher::plain(&s.window.title));
-    let tight = |x: &str| x.replace(' ', "");
-    !want.is_empty() && (title.contains(&want) || tight(&app).contains(&tight(&want)) || (app.len() > 3 && tight(&want).contains(&tight(&app))))
 }
 /// In words, for the person. Typed text is left out: it can be private.
 pub fn describe(s: &Step, n: Option<&Node>) -> String {
@@ -413,7 +422,7 @@ mod tests {
         assert_eq!(r.platform.sent, ["Click Send"]);
         r.platform.sent.clear();
         let base = r.platform.looks;
-        r.platform.drift = Box::new(move |look, s| if look == base + 3 { s.nodes[0].value = Some("to everybody".into()) });
+        r.platform.drift = Box::new(move |look, s| if look == base + 3 { s.nodes.push(node(7, Role::Text, "Total: 900 EUR")) });
         assert_eq!(r.run("click Send"), Verdict::Unknown);
         assert!(r.platform.sent.is_empty(), "the yes was for another state");
     }
@@ -449,6 +458,33 @@ mod tests {
         assert_eq!(r.run("do something clever"), Verdict::Unknown);
         assert_eq!(*calls.borrow(), 2);
         assert!(r.platform.sent.is_empty());
+    }
+    #[test]
+    fn a_row_that_is_gone_is_not_replaced_by_its_neighbour() {
+        let calls = Rc::new(RefCell::new(0));
+        let (mut r, _) = rt(vec![node(1, Role::Button, "Open"), node(2, Role::Button, "Open")]);
+        let mut open = Step::new(Op::Click); open.target = Some(Target::Id(2));
+        r.planner = Some(Box::new(Script(vec![vec![open]], calls)));
+        r.options.wait_ms = 20;
+        r.platform.drift = Box::new(|look, s| if look == 3 { s.nodes.retain(|n| n.id != 2) });
+        assert_ne!(r.run("take the second one"), Verdict::Verified);
+        assert!(r.platform.sent.is_empty());
+    }
+    #[test]
+    fn nothing_follows_the_end_of_an_answer() {
+        let (mut r, _) = rt(vec![node(1, Role::Button, "A"), node(2, Role::Button, "B")]);
+        r.planner = Some(Box::new(Script(vec![vec![Step::new(Op::Click).on("A"), Step::new(Op::Done), Step::new(Op::Click).on("B")]], Default::default())));
+        assert_eq!(r.run("do the first thing"), Verdict::Verified);
+        assert_eq!(r.platform.sent, ["Click A"]);
+    }
+    #[test]
+    fn a_model_never_reads_a_strange_window() {
+        let calls = Rc::new(RefCell::new(0));
+        let (mut r, _) = rt(vec![node(1, Role::Button, "Go")]);
+        r.platform.react = Box::new(|s, _, _, _| { s.window.pid = 99; s.window.title = "Bank".into() });
+        r.planner = Some(Box::new(Script(vec![vec![Step::new(Op::Click).on("Go")]], calls.clone())));
+        assert_eq!(r.run("do it all"), Verdict::Unknown);
+        assert_eq!(*calls.borrow(), 1);
     }
     #[test]
     fn a_dry_run_sends_nothing() {

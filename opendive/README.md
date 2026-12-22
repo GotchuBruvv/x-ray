@@ -28,7 +28,7 @@ Numbers and how they were measured: [docs/performance.md](docs/performance.md).
 |---|---|---|
 | `local` | a model file, run by llama.cpp that OpenDive starts itself | `{"kind":"local","server":"…/llama-server.exe","model":"…/model.gguf"}` |
 | `http` | Ollama, LM Studio, vLLM or any server with the common chat format | `{"kind":"http","url":"http://localhost:11434/v1","model":"qwen3"}` |
-| `command` | any program that reads a question and prints an answer | `{"kind":"command","program":"claude","args":["-p"]}` |
+| `command` | any program that reads a question and prints an answer. X-RAY uses it for the subscriptions of Claude Code, Codex, Gemini (Antigravity) and OpenCode, each with its models and effort | `{"kind":"command","program":"codex","args":["exec","-"]}` |
 
 A server that is not on this computer needs `"remote": true` and https, because names and texts from your screen go there. To add another kind, write a type with the `Planner` trait and one line in `connect` ([crates/models](crates/models/src/lib.rs)). Each model has to pass a small test before it is used.
 

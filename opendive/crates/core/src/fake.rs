@@ -47,7 +47,7 @@ impl Platform for FakeScreen {
     fn read(&mut self, node: &Node) -> Res<Node> {
         self.now.nodes.iter().find(|n| n.key == node.key).cloned().ok_or(Fault::Stale("It is gone.".into()))
     }
-    fn act(&mut self, node: &Node, op: Op, value: Option<&str>, permit: &Permit) -> Res<Receipt> {
+    fn act(&mut self, _window: i64, node: &Node, op: Op, value: Option<&str>, permit: &Permit) -> Res<Receipt> {
         let r = self.send(format!("{op:?} {}{}", node.name, value.map(|v| format!(" = {v}")).unwrap_or_default()), permit)?;
         if let Some(n) = self.now.nodes.iter_mut().find(|n| n.key == node.key) {
             match op { Op::SetValue => n.value = value.map(Into::into), Op::Toggle => n.on = n.on.map(|x| !x), _ => {} }

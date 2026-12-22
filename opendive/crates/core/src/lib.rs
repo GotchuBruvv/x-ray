@@ -50,10 +50,18 @@ pub trait Platform {
     fn doubt(&mut self) {}
     /// One control again, much cheaper than the whole window.
     fn read(&mut self, node: &Node) -> Res<Node>;
-    fn act(&mut self, node: &Node, op: Op, value: Option<&str>, permit: &Permit) -> Res<Receipt>;
+    /// Only in this window: when another is in front by now, nothing is sent.
+    fn act(&mut self, window: i64, node: &Node, op: Op, value: Option<&str>, permit: &Permit) -> Res<Receipt>;
     /// Keys go only to this window: it is checked again right before.
     fn keys(&mut self, window: i64, chord: &str, permit: &Permit) -> Res<Receipt>;
     fn text(&mut self, window: i64, text: &str, permit: &Permit) -> Res<Receipt>;
+    /// All that a program or an open window is known by, before it is opened or brought forward.
+    fn known_as(&mut self, _op: Op, name: &str) -> Res<Vec<String>> { Ok(vec![name.to_lowercase()]) }
+    /// Whether the window in front is surely the one that the last `open_app` or `focus_window` meant.
+    fn arrived(&mut self, now: &Snapshot, name: &str) -> bool {
+        let (want, app) = (matcher::plain(name).replace(' ', ""), matcher::plain(&now.window.app).replace(' ', ""));
+        !want.is_empty() && !app.is_empty() && (app.contains(&want) || want.contains(&app))
+    }
     fn open_app(&mut self, name: &str, permit: &Permit) -> Res<Receipt>;
     fn focus_window(&mut self, name: &str, permit: &Permit) -> Res<Receipt>;
     /// Sleeps until the system reports a change on the screen, or the time is over.
@@ -79,6 +87,10 @@ pub trait Planner {
     fn sees(&self) -> bool {
         false
     }
+    /// A request may come soon: what takes long to start can start now.
+    fn wake(&mut self) {}
+    /// Nothing is coming for a while: what only waits can end.
+    fn rest(&mut self) {}
     /// `early` gets each step as soon as it is whole, while the rest is still being thought of. It says false when the rest
     /// is not wanted any more. A planner that cannot do that never calls it.
     fn plan(&mut self, req: &PlanRequest, permit: &Permit, early: &mut dyn FnMut(&Step) -> bool) -> Res<(Vec<Step>, ModelUse)>;

@@ -39,6 +39,8 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
     return () => { live = false; window.clearInterval(timer); };
   }, []);
 
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const known = useRef(new Set<string>());
   useEffect(() => { // the phone that used the code on the screen
     const fresh = offer && devices.find((d) => !known.current.has(d.id));
@@ -62,7 +64,8 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
     setNote(""); setCopied(false);
     if (!enabled) await api.remoteEnable(true);
     known.current = new Set((await api.remoteDevices()).map((d) => d.id));
-    setOffer(await api.remoteOffer());
+    const next = await api.remoteOffer();
+    if (here.current) setOffer(next); else await api.remoteOfferCancel(); // the page was left meanwhile
   });
   const allow = (device: RemoteDevice, what: (typeof RIGHTS)[number][0][], on: boolean) => run(async () => {
     for (const w of what) await api.remoteControl(device.id, on, w);

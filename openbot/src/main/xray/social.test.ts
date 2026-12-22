@@ -52,6 +52,9 @@ it("keeps one site apart in several profiles", async () => {
   await expect(ask({ action: "addProfile", name: "work" })).rejects.toThrow("no other profile");
   await expect(ask({ action: "addProfile", name: "main" })).rejects.toThrow();
   expect((await ask({ space: work.space, action: "removeProfile" })).spaces).toHaveLength(1);
+  // a window that still shows the removed profile must not reach the main one
+  await expect(ask({ space: work.space, action: "out", url: GMAIL })).rejects.toThrow("gone");
+  expect(state(await ask({ space: work.space }), GMAIL)).toBe("Signed in");
 });
 
 it("remembers a sign-in window for sites that hide their state, and forgets it on sign-out", async () => {

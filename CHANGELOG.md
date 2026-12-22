@@ -6,7 +6,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [0.1.0-alpha.17] - 2026-12-23
 ### Added
-- **OpenDive, experimental.** Say what to do in the island at the top of the screen (Ctrl+Alt+Space), and it clicks and types on this computer. It proves each step and asks before it sends, buys or deletes. A click, a key or Esc twice stops it. Off until you accept its warning. Windows only. Works without a model for plain requests, and with a local model, Ollama, LM Studio, any compatible server, Claude Code or Codex for free ones. A program of its own in `opendive/`.
+- **OpenDive, experimental.** Say what to do in the island at the top of the screen (Ctrl+Alt+Space), and it clicks and types on this computer. It proves each step and asks before it sends, buys or deletes. A click, a key or Esc twice stops it. Off until you accept its warning. Windows only. Works without a model for plain requests, and with a local model, Ollama, LM Studio, any compatible server, or your Claude, Codex, Gemini or OpenCode subscription, each with its models and effort, for free ones. A program of its own in `opendive/`.
 - **Profiles for your accounts.** Main, Work and as many as you like, each with its own WhatsApp, Gmail, Instagram and so on. Bots choose the right one.
 - **The browser extension during setup.** X-RAY sees whether Claude in Chrome is in the chosen profile, opens its page there when it is missing, and goes on by itself after you press Add to Chrome.
 ### Changed

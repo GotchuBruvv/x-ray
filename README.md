@@ -59,19 +59,19 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 
 ## OpenDive (experimental)
 
-**Say it, and it uses your computer.** Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd>, write "open Calculator then press 7", and watch the steps in the island at the top of your screen. That took 0.88 to 1.02 seconds in our runs, most of it Calculator starting.
+**Say it, and it uses your computer.** Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd>, write "open Calculator then press 7", and watch the steps in the island at the top of your screen. That took about 0.8 seconds in our runs, nearly all of it Calculator starting.
 
 > [!WARNING]
 > **OpenDive is experimental.** It can click the wrong thing or change something you did not mean, with the accounts you are signed in to. Save your work first and stay at the computer. **To stop it, click or type anywhere, or press Esc twice.** It is off until you accept this in the app. Windows only.
 
-<p align="center"><img src="docs/assets/opendive.svg" width="960" alt="From a button appearing to the press: the usual way 633 ms, OpenDive with the same model 233 ms, from pixels 26 ms, through the controls 2.6 ms" /></p>
+<p align="center"><img src="docs/assets/opendive.svg" width="960" alt="From a button appearing to the press: the usual way 659 ms, OpenDive with the same model 57 ms, from pixels 24 ms, through the controls 3.9 ms" /></p>
 
 - **Fast because it reads.** Programs describe their own buttons to Windows. OpenDive uses that instead of a picture, and looks again only where something changed. Every step is proven before the next.
-- **Any model, or none.** Plain requests need none. For free ones: a local model (Qwen3-VL 4B through llama.cpp, one press to download), Ollama, LM Studio, vLLM, any compatible server, Claude Code or Codex.
+- **Any model, or none.** Plain requests need none. For free ones: a local model (Qwen3-VL 4B through llama.cpp, one press to download), Ollama, LM Studio, vLLM, any compatible server, or a subscription you have: Claude, Codex, Gemini or OpenCode, each with its models and effort. Claude Sonnet with low effort did 20 of 20 free requests at 0.85 seconds each.
 - **It asks before it sends, buys or deletes.** It knows such buttons by their names, so it can miss one. Passwords stay with you.
 - **It learns.** What worked once is repeated without a model. It keeps the steps, never what was typed.
 
-With the same model it was 2.7 times faster than the usual loop of picture, model and click, and did 30 of 30 free requests on our practice window. OpenAI's Skydive publishes factors against its own older version and no times, so the two cannot be ranked, and OpenDive has **not** run OSWorld. [All numbers and how they were measured](opendive/docs/performance.md) · [How it works](opendive/README.md)
+With the same model it was 11.6 times faster than the usual loop of picture, model and click, and did 30 of 30 free requests on our practice window. OpenAI's Skydive publishes factors against its own older version and no times, so the two cannot be ranked, and OpenDive has **not** run OSWorld. [All numbers and how they were measured](opendive/docs/performance.md) · [How it works](opendive/README.md)
 
 ## A team of bots
 
