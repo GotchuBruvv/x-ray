@@ -69,13 +69,7 @@ contextBridge.exposeInMainWorld("xray", {
   browserList: () => invoke("xray:browserList"),
   browserRevoke: (id: string) => invoke("xray:browserRevoke", id),
   browserFolder: () => invoke("xray:browserFolder"),
-  remoteDecide: (id: string, approve: boolean) => invoke("xray:remoteDecide", id, approve),
-  onPairRequest: (fn: (request: unknown) => void) => {
-    if (typeof fn !== "function") throw new TypeError("listener must be a function");
-    const h = (_: unknown, request: unknown) => fn(request);
-    ipcRenderer.on("xray:pairRequest", h);
-    return () => ipcRenderer.removeListener("xray:pairRequest", h);
-  },
+  remoteOfferCancel: () => invoke("xray:remoteOfferCancel"),
   getState: () => invoke("xray:getState"),
   pickRoot: () => invoke("xray:pickRoot"),
   saveSetup: (s: unknown) => invoke("xray:saveSetup", s),

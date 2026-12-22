@@ -1450,11 +1450,8 @@ async function presentApplication(): Promise<void> {
   );
   // The Linux entry and the openbot:// links of an installed OpenBot stay as they are: this fork has no Linux version yet.
   if ((process.platform === "darwin" || process.platform === "win32") && app.isPackaged) {
-    // Links of an installed OpenBot stay with OpenBot.
-    const taken = app.getApplicationNameForProtocol("openbot://") !== "" && !app.isDefaultProtocolClient("openbot");
-    if (!taken && !app.setAsDefaultProtocolClient("openbot")) {
-      logger.warn("Unable to register the openbot:// scheme. Invitation links will not open OpenBot.");
-    }
+    // openbot:// belongs to OpenBot. Earlier versions of X-RAY took it when it was free, so it is given back.
+    if (app.isDefaultProtocolClient("openbot")) app.removeAsDefaultProtocolClient("openbot");
   }
 }
 

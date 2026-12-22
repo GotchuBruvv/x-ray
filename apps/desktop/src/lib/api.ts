@@ -20,7 +20,6 @@ export interface AppState {
 export interface CaptureRow { id: string; started_at: string; ended_at: string | null; label: string; mode: string; event_count: number }
 
 export interface RemoteDevice { id: string; deviceName: string; control?: boolean; start?: boolean; bots?: boolean; screen?: boolean }
-export interface PairRequest extends RemoteDevice { fingerprint: string }
 export interface RemoteOffer { qrPayload: string; expiresAt: number; qrSvg: string }
 
 export type { RunningAgent } from "@xray/engine";
@@ -125,8 +124,8 @@ interface Bridge {
   browserList(): Promise<{ id: string; name: string; pairedAt: string }[]>;
   browserRevoke(id: string): Promise<void>;
   browserFolder(): Promise<void>;
-  remoteDecide(id: string, approve: boolean): Promise<void>;
-  onPairRequest(fn: (request: PairRequest) => void): () => void;
+  /** the code on the screen stops working */
+  remoteOfferCancel(): Promise<void>;
   getState(): Promise<AppState>;
   pickRoot(): Promise<string | null>;
   saveSetup(s: unknown): Promise<AppState>;

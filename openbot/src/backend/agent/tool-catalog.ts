@@ -27,6 +27,7 @@ const DIRECT_NAMES = new Set([
   "attach_files_to_response",
   "list_agents",
   "list_accounts",
+  "use_account_profile",
   "list_projects",
   "start_build",
   "build_status",

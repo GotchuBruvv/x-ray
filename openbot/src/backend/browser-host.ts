@@ -607,6 +607,8 @@ export class BrowserHost {
   readonly #window: BrowserWindow;
   readonly #session: Session;
   readonly #tabSessions = new Map<string, Session>();
+  /** The account profile that a chat asked for; null is the main one. Without an entry the bot's own setting counts. */
+  readonly #chatProfiles = new Map<string, string | null>();
   readonly #browserProfile: (agentId: string) => AgentBrowserProfile;
   readonly #profileExists: (profileId: string) => boolean;
   readonly #agentChat: (threadId: string) => BrowserAgentChat | null;
@@ -1397,7 +1399,7 @@ export class BrowserHost {
       if (this.#memoryCritical()) return yield* browserFailure(new Error(sourceText("error.backend.browserNoMemory")));
     }
     const normalizedUrl = yield* browserSync(() => normalizeBrowserUrl(url));
-    const tabSession = privateSession || !ownerAgentId ? undefined : yield* this.#agentTabSession(ownerAgentId);
+    const tabSession = privateSession || !ownerAgentId ? undefined : yield* this.#chatTabSession(ownerThreadId, ownerAgentId);
     yield* this.#applyProfileProxy(tabSession);
     if (openedBy !== "person" && !privateSession && accounts?.blocked(tabSession ? this.#persistentTabSession(tabSession) : this.#session, normalizedUrl))
       return yield* browserFailure(new Error("This site is off for bots in Accounts. Ask the user to allow it."));
@@ -3991,10 +3993,37 @@ export class BrowserHost {
     );
   }
 
-  readonly accountSession = Effect.fn("BrowserHost.accountSession")(function* (this: BrowserHost, agentId: string) {
-    const group = yield* this.#agentTabSession(agentId);
+  /** The browser session of one account profile, or the main one for null. The same that bots' tabs use. */
+  readonly profileSession = Effect.fn("BrowserHost.profileSession")(function* (this: BrowserHost, profileId: string | null) {
+    const group = profileId === null ? undefined : yield* this.#profileTabSession(profileId);
     yield* this.#applyProfileProxy(group);
     return group ? this.#persistentTabSession(group) : this.#session;
+  }).bind(this);
+
+  /** Tabs that this chat opens from now on use this account profile. Open tabs stay in theirs. */
+  useChatProfile(threadId: string, profileId: string | null): void {
+    this.#chatProfiles.set(threadId, profileId);
+    if (this.#chatProfiles.size > 500) this.#chatProfiles.delete(this.#chatProfiles.keys().next().value ?? threadId);
+  }
+
+  readonly #profileTabSession = Effect.fn("BrowserHost.profileTabSession")(function* (
+    this: BrowserHost,
+    profileId: string,
+  ): Effect.fn.Return<BrowserTabSession, BrowserOperationError> {
+    if (!this.#profileExists(profileId))
+      return yield* browserFailure(new Error(sourceText("error.backend.browserProfileMissing")));
+    return { kind: "profile", profileId };
+  }).bind(this);
+
+  readonly #chatTabSession = Effect.fn("BrowserHost.chatTabSession")(function* (
+    this: BrowserHost,
+    threadId: string | null,
+    agentId: string,
+  ): Effect.fn.Return<BrowserTabSession | undefined, BrowserOperationError> {
+    // A bot with a browser of its own was set apart on purpose, also when that happened after its chat chose a profile.
+    const chosen = threadId === null || this.#browserProfile(agentId).kind !== "shared" ? undefined : this.#chatProfiles.get(threadId);
+    if (chosen === undefined) return yield* this.#agentTabSession(agentId);
+    return chosen === null ? undefined : yield* this.#profileTabSession(chosen);
   }).bind(this);
 
   readonly #agentTabSession = Effect.fn("BrowserHost.agentTabSession")(function* (

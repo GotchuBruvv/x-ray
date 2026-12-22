@@ -9,7 +9,7 @@ import { fileChangePaths, shellReadPaths } from "./agent/thread-file-history";
 import { browserTool, openBotTool, toolUsage, toThreadItem } from "./agent/thread-items";
 import { getRecord, getString } from "./protocol";
 import { botLook } from "../xray-look";
-import { START_BUILD_SHAPE } from "./xray-tools";
+import { START_BUILD_SHAPE, USE_PROFILE_SHAPE } from "./xray-tools";
 
 /**
  * The bots' link to X-RAY's Build and its live map. X-RAY runs in the main process and connects itself here once it
@@ -151,11 +151,17 @@ export function reportXrayItem(
 /** The question to the person can stay open for long, and a tool call must not wait that long. */
 const ASK_MS = 50_000;
 
-export async function runXrayTool(tool: string, args: unknown, external: boolean, agent = ""): Promise<OpenBotToolResponse> {
+export async function runXrayTool(tool: string, args: unknown, external: boolean, agent = "", thread = ""): Promise<OpenBotToolResponse> {
   if (external) return openBotToolFailure("Only the user of this app can work with their projects, not a chat outside it.");
   if (tool === "list_accounts") {
     try { return openBotToolResult({ accounts: forBot(await accounts?.list(agent) ?? []) }); }
     catch { return openBotToolFailure("Could not check Accounts."); }
+  }
+  if (tool === "use_account_profile") {
+    const wanted = z.strictObject(USE_PROFILE_SHAPE).safeParse(args ?? {});
+    if (!wanted.success || !accounts) return openBotToolFailure("Give profile as a name from list_accounts.");
+    const problem = accounts.use(agent, thread, wanted.data.profile);
+    return problem ? openBotToolFailure(problem) : openBotToolResult({ status: "ok", next: "Open the site in a new tab. Tabs that are open already keep their old accounts." });
   }
   const link = bots;
   if (!link) return openBotToolFailure("X-RAY's Build is not running here. Tell the user to open the Build page once.");

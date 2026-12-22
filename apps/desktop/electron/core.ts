@@ -365,7 +365,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     });
     handle("xray:phoneScreen", (action?: unknown) => {
       if (action !== undefined && action !== "stop" && typeof action !== "boolean") throw Error("Invalid screen setting");
-      return service.phoneScreen?.control(action) ?? { ready: false, ask: true, phone: null };
+      return service.phoneScreen?.control(action) ?? { ready: false, ask: false, phone: null };
     });
     handle("xray:remoteDevices", () => service.remoteDevices());
     handle("xray:shareScreen", async (id: unknown) => {
@@ -421,31 +421,15 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         sharing = undefined;
       }
     });
-    handle("xray:remoteControl", async (id: unknown, allowed: unknown, what: unknown = "control") => {
+    handle("xray:remoteControl", (id: unknown, allowed: unknown, what: unknown = "control") => {
       if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id) || !isBool(allowed) || (what !== "control" && what !== "start" && what !== "bots" && what !== "screen")) throw new Error("Invalid phone permission");
-      const device = service.remoteDevices().find(d => d.id === id);
-      if (!device) throw new Error("Unknown phone");
-      if (allowed) {
-        if (!parent()) throw new Error("Open X-RAY first.");
-        const { response } = await dialog.showMessageBox(owner(), {
-          type: "warning", title: "X-RAY", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1, noLink: true,
-          message: `Allow ${device.deviceName} (${id.slice(0, 8)}) to ${what === "screen" ? "use your desktop" : what === "bots" ? "use your bots" : what === "start" ? "start builds" : "control builds"}?`,
-          detail: what === "screen" ? "This phone can see your whole screen and use your keyboard and mouse, as if somebody sat at this computer. X-RAY asks you here each time unless you switch that off. Allow it only for a phone that is always with you." : what === "bots" ? "This phone can read your chats with the bots, write to them, answer their questions, allow what they ask to do, stop them, let them forget a chat, create teams, use channels, manage and delete bots and routines, and see usage and account status. The bots work on this computer with your accounts. It can also look at the files of your projects, except those that usually hold keys. Allow it only for a phone that is always with you."
-            : what === "start" ? "This phone can tell the Build Manager to build in any of your projects and manage scheduled builds, and you are not asked again on this computer. The builds decide, change files, run commands and use the internet on their own. A project that has a browser profile may also be pushed and deployed with its accounts. Allow it only for a phone that is always with you."
-            : "This phone can pause, resume, stop and hand over builds. It cannot start builds, type, answer questions, or allow anything.",
-        });
-        if (response !== 0) return;
-      }
       service.remoteControl(id, allowed, what);
     });
     handle("xray:remoteRevoke", (id: unknown) => {
       if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id)) throw new Error("Invalid device ID");
       service.remoteRevoke(id);
     });
-    handle("xray:remoteDecide", (id: unknown, approve: unknown) => {
-      if (!isStr(id, 22) || !/^[\w-]{22}$/.test(id) || !isBool(approve)) throw new Error("Invalid pairing decision");
-      service.remoteDecide(id, approve);
-    });
+    handle("xray:remoteOfferCancel", () => service.remoteOfferCancel());
     handle("xray:browserEnable", async (enabled: unknown) => {
       if (!isBool(enabled) || stopping || shellApp?.quitting()) throw new Error("Invalid browser setting");
       await service.browserEnable(enabled);
@@ -1286,12 +1270,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (v.state !== pcState) { pcState = v.state; pushStatus(); }
     };
     for (const r of service.settings.roots) approvedRoots.add(normPath(canonicalizePath(r)));
-    service.onPairRequest = request => {
-      const target = active();
-      if (!target) return service.remoteDecide(request.id, false);
-      target.send("xray:pairRequest", request);
-      parent()?.show();
-    };
+    // Told on the computer too, so that a phone nobody meant to connect does not go unnoticed.
+    service.onPaired = name => { if (Notification.isSupported()) new Notification({ title: "Phone connected", body: `${name} can use X-RAY and this computer. Change that under Phone.` }).show(); };
     if (service.settings.remoteEnabled) {
       try { await service.remoteEnable(true); }
       catch { console.warn("Remote companion unavailable"); }
