@@ -96,3 +96,13 @@ Codex reviewed twice (13 findings, then the fixes). Left as they are on purpose:
 One window crashed once during a test and came back by itself. Its crash report points to a check inside Chromium for a focused text field that is not laid out. X-RAY now takes the focus away when a page covers the chat. The crash could not be repeated, before or after.
 
 Not tried: making real tokens with real accounts, Claude in Chrome for that, sending a real message, a real phone, and the update from alpha.13 inside the app.
+
+## 2026-12-22: v0.1.0-alpha.15
+
+One plus button for every AI app and service (through OpenCode), OpenCode as lead and helper, helpers chosen from the request, models and given tasks before and during a build, maps in their own window, coloured menu icons, a phone app with bots, chats, schedule and Build beside the map or the files, a QR reader of our own, automatic updates of AI apps. Whole PC and the Threads page are gone. The repository has a `vercel.json`, so Vercel's check is green.
+
+Tried in the real app: a build started on the phone, led by OpenCode, which chose Codex as reviewer; tasks given to a model at the start and while it ran; bots over the local network and over the relay from the live site; the camera with a filmed QR code in Chrome. Tests: 368 passed in X-RAY, 3216 in the fork; the 7 that fail there also fail in the original on Windows.
+
+Codex reviewed twice (12 and 8 findings, all fixed).
+
+Not tried: a real iPhone or Android phone, a service with a real key (DeepSeek, OpenRouter), approvals and questions of a bot answered from a phone, automatic updates of the bots' AI apps, and the update from alpha.14 inside the app.
