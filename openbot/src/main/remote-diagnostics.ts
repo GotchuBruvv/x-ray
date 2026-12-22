@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { appendFile, mkdir, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
@@ -86,6 +87,7 @@ const writeDiagnosticEffect = Effect.fn("RemoteDesktop.writeDiagnostic")(functio
 });
 
 interface ManagedChildProcess {
+  pid?: number | undefined;
   exitCode: number | null;
   signalCode: NodeJS.Signals | null;
   killed: boolean;
@@ -118,7 +120,13 @@ export const stopRemoteProcess = Effect.fn("RemoteDesktop.stopProcess")(function
     }, graceMs);
     child.once("exit", finish);
     try {
-      child.kill("SIGTERM");
+      // X-RAY: on Windows the web server's own child, the streamer, outlives it. The whole tree ends, parent last.
+      if (process.platform === "win32" && child.pid) {
+        const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+        execFile(taskkill, ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
+          if (!complete && child.exitCode === null) child.kill("SIGTERM");
+        });
+      } else child.kill("SIGTERM");
     } catch (cause) {
       complete = true;
       resume(Effect.fail(desktopFailure(cause)));

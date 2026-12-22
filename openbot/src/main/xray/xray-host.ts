@@ -8,6 +8,7 @@ import { app, BrowserWindow, session, type WebContents } from "electron";
 import { isXrayPage, XRAY_CHANNELS, type XrayHostInfo, type XrayPage, type XrayStatus } from "../../xray-pages";
 import { connectXray, type XrayBots } from "../../backend/xray-link";
 import { applicationContentType } from "../application-content-type";
+import type { PhoneScreen } from "./phone-screen";
 import type { PhoneBots } from "./phone-bots";
 import { handleTrusted } from "../trusted-ipc";
 
@@ -31,6 +32,7 @@ interface XrayRuntime {
   canClose(): Promise<boolean>;
   stop(): Promise<void>;
   bots: XrayBots;
+  phoneScreen(screen: PhoneScreen): void;
   phoneBots(bots: PhoneBots): (bot?: string) => void;
 }
 
@@ -110,10 +112,11 @@ export class XrayHost {
   }
 
   /** Lets paired phones use the bots, for phones that the person allowed. Returns what to call when a bot changed. */
-  connectPhones(bots: PhoneBots): (bot?: string) => void {
+  connectPhones(bots: PhoneBots, screen: PhoneScreen): (bot?: string) => void {
     let changed: ((bot?: string) => void) | undefined;
     void this.start()
       .then((runtime) => {
+        runtime.phoneScreen(screen);
         changed = runtime.phoneBots(bots);
       })
       .catch(() => undefined); // start() has told about it already

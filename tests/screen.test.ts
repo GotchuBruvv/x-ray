@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import type { ScreenRequest } from "../packages/remote/src/screen";
+import { PAGE_RULES, VIEWER_RULES } from "../packages/remote/src/index";
 import { Bridge, base64, validPath } from "../apps/mobile/remote-desktop/bridge";
 import { message } from "../apps/mobile/remote-desktop/messages";
 import { rewrite, viewerDocument } from "../apps/mobile/remote-desktop/document";
@@ -130,4 +131,11 @@ it.skipIf(!existsSync(folder + "/stream.html"))("loads the real cyclic Moonlight
   expect(html).toContain("data:image/svg+xml;base64,");
   expect(html).toContain("connect-src 'none'");
   expect([...paths].some(p => /libopus|libopenh264|worker\.js|\.wasm/.test(p))).toBe(false);
+});
+
+it("lets only the viewer's page without an origin run inline scripts, here and on the website", () => {
+  const rule = (source: string) => JSON.parse(readFileSync("vercel.json", "utf8")).headers.find((h: { source: string }) => h.source === source).headers.find((h: { key: string }) => h.key === "Content-Security-Policy").value;
+  expect(rule("/phone/viewer.html")).toBe(VIEWER_RULES);
+  expect(VIEWER_RULES).toMatch(/^sandbox allow-scripts allow-pointer-lock; default-src 'none'/);
+  for (const page of [PAGE_RULES, rule("/phone/(.*)")]) expect(page).toMatch(/script-src 'self';/);
 });

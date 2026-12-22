@@ -30,10 +30,11 @@ async function main() {
   const { viewerDocument } = context.exports;
   const token=randomUUID();
   const html=await viewerDocument({get},token,"smooth","direct");
-  const policy=require("../../../vercel.json").headers.find(h=>h.source==="/phone/(.*)").headers.find(h=>h.key==="Content-Security-Policy").value;
+  const rule=source=>require("../../../vercel.json").headers.find(h=>h.source===source).headers.find(h=>h.key==="Content-Security-Policy").value;
   const server=createServer((req,res)=>{
-    res.writeHead(200,{"Content-Security-Policy":policy,"Content-Type":"text/html"});
-    res.end('<iframe sandbox="allow-scripts allow-pointer-lock"></iframe>');
+    const viewer=req.url==="/phone/viewer.html";
+    res.writeHead(200,{"Content-Security-Policy":rule(viewer ? req.url : "/phone/(.*)"),"Content-Type":"text/html"});
+    res.end(viewer ? readFileSync(new URL("./viewer.html",import.meta.url)) : "<p>Phone app</p>");
   });
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
   let browser;
@@ -49,7 +50,8 @@ async function main() {
       return {status:file.status,type:file.type,data:file.bytes.toString("base64")};
     });
     await page.evaluate(({html,token})=>{
-      const frame=document.querySelector("iframe");
+      const frame=document.createElement("iframe");
+      frame.sandbox="allow-scripts allow-pointer-lock";
       window.addEventListener("message",async e=>{
         if (e.source!==frame.contentWindow || typeof e.data!=="string") return;
         const m=JSON.parse(e.data);
@@ -70,7 +72,9 @@ async function main() {
         const data=btoa(JSON.stringify({role:{default_settings:{},permissions:[]}}));
         e.source.postMessage(JSON.stringify({token,is:"file",id:m.id,status,type:"application/json",data}),"*");
       });
-      frame.srcdoc=html;
+      frame.addEventListener("load",()=>frame.contentWindow.postMessage({viewer:html},"*"),{once:true});
+      frame.src="/phone/viewer.html";
+      document.body.append(frame);
     },{html,token});
     await page.waitForFunction(()=>window.opened || window.failed,null,{timeout:12000}).catch(()=>{});
     if (await page.evaluate(()=>window.opened)) {

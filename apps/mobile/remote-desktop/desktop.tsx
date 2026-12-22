@@ -13,7 +13,7 @@ type Props = { client: RemoteClient; inbox: { current: (m: DesktopReply) => void
 const ended = "Session ended";
 const direct = "No direct connection from this network. The same Wi-Fi works.";
 const reasons = {
-  "not-allowed": 'On your computer, open X-RAY, go to Phone and turn on "May use my desktop".',
+  "not-allowed": 'On your computer, open X-RAY, go to Phone and turn on "May use remote desktop".',
   declined: "Your computer declined the request.",
   "no-runtime": "The desktop streaming software is missing on your computer.",
   busy: "Your computer is sharing its screen with someone else.",

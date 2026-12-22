@@ -63,6 +63,7 @@ export class Room {
     this.wait = Math.min(this.wait * 2, 60_000);
   }
 
+  get bufferedAmount() { return this.ws?.bufferedAmount ?? 0; }
   private send(topic: string, event: string, payload: object) {
     if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ topic, event, payload, ref: String(++this.ref), join_ref: "1" }));
   }

@@ -1,5 +1,3 @@
-import type { ScreenRequest, ScreenReply } from "./screen";
-export * from "./screen";
 import { cleanBuilds, type Builds } from "./builds";
 export * from "./builds";
 import type { Answer, AskRequest, ChatChange, PhoneBot } from "./ask";
@@ -129,8 +127,9 @@ export type Action = { t: "act"; id: string; build: string } & (
 /** The Build Manager: starts builds from one request, in these projects or in those it chooses itself. */
 export type BuildRequest = { t: "build"; id: string; request: string; projects: string[]; /** who leads; without it the one with most left */ agent?: import("./builds").BuildAgent; model?: string; /** only these may help */ helpers?: { agent: import("./builds").BuildAgent; model: string }[] };
 export type ActionResult = { ok: boolean; message: string };
+export * from "./screen";
 export type Request =
-  | ScreenRequest
+  | import("./screen").ScreenRequest
   | Action
   | BuildRequest
   | AskRequest
@@ -145,7 +144,7 @@ export type Status = {
 };
 export type Notice = { level: string; title: string; body: string };
 export type Reply =
-  | ScreenReply
+  | import("./screen").ScreenReply
   | { t: "desktop"; jpeg: string }
   | { t: "control"; allowed: boolean; /** may start builds */ start?: boolean; /** may use the bots and look at project files */ bots?: boolean; screen?: boolean }
   | ({ t: "acted"; id: string } & ActionResult)

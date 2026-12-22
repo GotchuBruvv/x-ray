@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld("xray", {
   } satisfies HubApi,
   remoteEnable: (enabled: boolean) => invoke("xray:remoteEnable", enabled),
   remoteOffer: () => invoke("xray:remoteOffer"),
+  phoneScreen: (action?: boolean | "stop") => invoke("xray:phoneScreen", action),
   remoteDevices: () => invoke("xray:remoteDevices"),
   remoteRevoke: (id: string) => invoke("xray:remoteRevoke", id),
   shareScreen: (id: string) => invoke("xray:shareScreen", id),

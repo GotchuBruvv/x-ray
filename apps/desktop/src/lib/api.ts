@@ -113,6 +113,7 @@ interface Bridge {
   remoteEnable(enabled: boolean): Promise<void>;
   remoteAway(on: boolean): Promise<void>;
   remoteOffer(): Promise<RemoteOffer>;
+  phoneScreen(action?: boolean | "stop"): Promise<{ ready: boolean; ask: boolean; phone: string | null }>;
   remoteDevices(): Promise<RemoteDevice[]>;
   remoteRevoke(id: string): Promise<void>;
   shareScreen(id: string): Promise<void>;

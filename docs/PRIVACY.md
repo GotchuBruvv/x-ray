@@ -66,4 +66,6 @@ The [remote link threat model](REMOTE.md#threat-model) assumes trusted endpoints
 
 ## Remote desktop
 
-Desktop previews require separate permission on the computer. Existing phones start with this permission off. A phone can save anything visible while sharing. For WebRTC outside private mode, Cloudflare and Google STUN servers can see the connecting IP address. No TURN server is configured for desktop sessions.
+Remote desktop requires permission for each phone. It starts off. X-RAY asks on the computer for each session by default. Turning off **Ask me each time** lets any phone with that permission connect without another prompt. A phone can save what it sees, type, paste text, use the mouse and act in your open accounts. This includes anything visible on screen even if the build feed hides it.
+
+The encrypted phone link carries viewer files and signalling. The desktop keeps the viewer grant and cookie local. WebRTC carries the screen and input. Stop the session from **Phone** and remove permission to prevent reconnection. For WebRTC outside private mode, Cloudflare and Google STUN servers can see the connecting IP address. No TURN server is configured for desktop sessions.

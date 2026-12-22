@@ -4,10 +4,10 @@ import { PreferenceStore } from "./preference-file";
 
 export type RemoteControlPolicyStore = PreferenceStore<RemoteControlPolicy>;
 
-export function createRemoteControlPolicyStore(path: string): RemoteControlPolicyStore {
+export function createRemoteControlPolicyStore(path: string, askOnHost = DEFAULT_REMOTE_CONTROL_POLICY.askOnHost): RemoteControlPolicyStore {
   return new PreferenceStore({
     path,
-    defaultValue: DEFAULT_REMOTE_CONTROL_POLICY,
+    defaultValue: { ...DEFAULT_REMOTE_CONTROL_POLICY, askOnHost },
     decode: (parsed) =>
       isDynamicRecord(parsed) &&
       parsed.version === 1 &&
