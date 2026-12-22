@@ -6,7 +6,7 @@ import { botEvents, botForPhone, findProjects, pickAnswer, pickPrompt, plansFor,
 import { checkPlan } from "@xray/engine";
 import { Ingestor } from "@xray/engine";
 import { parseEvent } from "@xray/schema";
-import { emptyState, applyEvent } from "@xray/graph";
+import { emptyState, applyEvent, buildLanes } from "@xray/graph";
 
 const root = mkdtempSync(join(tmpdir(), "xray-manager-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -53,6 +53,29 @@ describe("bots on the live map", () => {
     for (const [i, x] of steps.entries()) for (const e of botEvents({ bot, id: `s${i}`, what: "done", ...x } as BotStep)) { expect(parseEvent(e).ok).toBe(true); applyEvent(s, e); }
     return s;
   };
+  const look = { shape: "poulpe", color: "#12aBcD", expression: "heureux", phase: 0.4 };
+  it("keeps the bot picture, name and app on the node and lane", () => {
+    const events = botEvents({ what: "begin", id: "turn", bot: { ...bot, look } });
+    const node = run({ to: { id: bot.id, name: bot.name }, bot: { ...bot, id: "other" } }, { what: "begin", bot: { ...bot, look } }).nodes.get("agent:bot:b1");
+    const expected = { label: "Ada", provider: "claude-code", look };
+    expect(node).toMatchObject({ ...expected, model: "opus" });
+    expect(buildLanes(events)[0]).toMatchObject(expected);
+  });
+  it("shows the recipient before its first turn", () => {
+    const to = { id: "b2", name: "Bob", provider: "codex", model: "small", look };
+    expect(run({ to }).nodes.get("agent:bot:b2")).toMatchObject({
+      label: "Bob", provider: "codex", model: "small", status: "idle", look,
+    });
+  });
+  it("uses the same id-based fallback for missing and invalid pictures", () => {
+    const picture = (value?: unknown) => run({ what: "begin", bot: { ...bot, look: value } }).nodes.get("agent:bot:b1")!.look;
+    const fallback = picture();
+    expect(fallback?.color).toMatch(/^#[0-9a-f]{6}$/i);
+    for (const bad of [{ shape: "constructor" }, { color: "url(x)" }, { phase: Infinity }, { expression: "a".repeat(33) }]) {
+      expect(picture({ ...look, ...bad })).toEqual(fallback);
+    }
+    expect(run({ to: { id: "b2", name: "Bob" } }).nodes.get("agent:bot:b2")!.look).not.toEqual(fallback);
+  });
   it("shows a bot by its name with its files, pages and messages", () => {
     const s = run({ what: "begin" }, { tool: "Edit", wrote: [join(root, "a.ts")] }, { tool: "Open page", url: "https://a.test/x?token=1#y" }, { to: { id: "b2", name: "Bob" } });
     const ada = s.nodes.get("agent:bot:b1")!;

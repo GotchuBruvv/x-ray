@@ -7,6 +7,7 @@ import { stepLabel } from "./agent/step-labels";
 import { fileChangePaths, shellReadPaths } from "./agent/thread-file-history";
 import { browserTool, openBotTool, toolUsage, toThreadItem } from "./agent/thread-items";
 import { getRecord, getString } from "./protocol";
+import { botLook } from "../xray-look";
 import { START_BUILD_SHAPE } from "./xray-tools";
 
 /**
@@ -14,7 +15,7 @@ import { START_BUILD_SHAPE } from "./xray-tools";
  * has started; without it the tools say so, and no step is reported.
  */
 export interface XrayBotStep {
-  bot: { id: string; name: string; provider: string; model: string | null; folder: string | null };
+  bot: { look: ReturnType<typeof botLook>; id: string; name: string; provider: string; model: string | null; folder: string | null };
   id: string;
   what: "begin" | "end" | "step" | "done" | "failed";
   tool?: string;
@@ -23,7 +24,7 @@ export interface XrayBotStep {
   wrote?: string[];
   url?: string;
   query?: string;
-  to?: { id: string; name: string };
+  to?: Omit<XrayBotStep["bot"], "folder">;
 }
 
 export interface XrayBots {
@@ -41,8 +42,9 @@ export function connectXray(next: XrayBots | null): void {
   bots = next;
 }
 
-export type XrayBot = Pick<AgentSummary, "id" | "name" | "provider" | "model"> & { workspacePath?: string | null };
+export type XrayBot = Pick<AgentSummary, "id" | "name" | "provider" | "model" | "avatarSeed" | "avatarHue" | "avatarColor"> & { workspacePath?: string | null };
 const about = (agent: XrayBot): XrayBotStep["bot"] => ({
+  look: botLook(agent),
   id: agent.id,
   name: agent.name,
   provider: agent.provider,
@@ -82,7 +84,7 @@ export function xrayStep(
   value: DynamicRecord,
   completed: boolean,
   filePaths: readonly string[],
-  botName: (id: string) => string | null,
+  findBot: (id: string) => XrayBot | undefined,
 ): Omit<XrayBotStep, "bot"> | null {
   const item = toThreadItem(value);
   const id = item && getString(item, "id");
@@ -111,8 +113,11 @@ export function xrayStep(
   if (own === "send_message" && !completed) {
     const recipients = args?.recipientAgentIds;
     const to = Array.isArray(recipients) ? recipients.find(isString) : undefined;
-    const toName = to && botName(to);
-    if (to && toName) return { ...step, to: { id: to, name: toName } };
+    const target = to && findBot(to);
+    if (target) {
+      const { id, name, provider, model, look } = about(target);
+      return { ...step, to: { id, name, provider, model, look } };
+    }
   }
   if (what !== "done") return step;
   const changed = used.kind === "file_change";
@@ -131,11 +136,11 @@ export function reportXrayItem(
   item: DynamicRecord,
   completed: boolean,
   filePaths: readonly string[],
-  botName: (id: string) => string | null,
+  findBot: (id: string) => XrayBot | undefined,
 ): void {
   if (!bots || !agent) return;
   try {
-    const step = xrayStep(item, completed, filePaths, botName);
+    const step = xrayStep(item, completed, filePaths, findBot);
     if (step) bots.step({ bot: about(agent), ...step });
   } catch {
     // the map is only a view: a step that it cannot read must never disturb the bot

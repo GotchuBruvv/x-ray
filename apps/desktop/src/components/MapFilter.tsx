@@ -1,3 +1,4 @@
+import { BotPicture } from "./BotPicture";
 import { useEffect, useRef, useState } from "react";
 import type { GNode, NodeType } from "@xray/graph";
 import { agentColor } from "../lib/colors";
@@ -37,7 +38,7 @@ export function MapFilter(p: Props) {
       {open && (
         <div className="filter-panel" role="group" aria-label="Filter the map">
           {p.agents.length > 0 && <h4>Agents</h4>}
-          {p.agents.map((a) => check(a.id, <><ProviderIcon provider={a.provider} color={agentColor(a.id, a.provider)} size={20} /><span className="grow">{name(a)}</span></>, !p.hiddenAgents.has(a.id), () => p.setHiddenAgents(flip(p.hiddenAgents, a.id))))}
+          {p.agents.map((a) => check(a.id, <>{a.look ? <BotPicture node={a} size={20} /> : <ProviderIcon provider={a.provider} color={agentColor(a.id, a.provider)} size={20} />}<span className="grow">{name(a)}</span></>, !p.hiddenAgents.has(a.id), () => p.setHiddenAgents(flip(p.hiddenAgents, a.id))))}
           <h4>Show</h4>
           {KINDS.map(([t, l]) => check(t, <span className="grow">{l}</span>, !p.hiddenTypes.has(t), () => p.setHiddenTypes(flip(p.hiddenTypes, t))))}
           <h4>How sure X-RAY is</h4>

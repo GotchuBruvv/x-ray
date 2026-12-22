@@ -3,7 +3,7 @@ import { readdir, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { basename, join } from "node:path";
 import type { Builder, BuildPlan, Worker } from "@xray/engine";
-import { makeEvent, type MakeEventInput, type Provider, type XEvent } from "@xray/schema";
+import { botLook, makeEvent, type MakeEventInput, type Provider, type XEvent } from "@xray/schema";
 
 /** The Build Manager: it sees every project in the watched folders and starts builds in them from one sentence. */
 export interface Project { folder: string; name: string; /** when it was last changed */ changed: number; building: boolean; /** the browser profile whose accounts it uses */ browser: string | null }
@@ -98,14 +98,14 @@ export function plansFor(jobs: Job[], ready: Builder[], outside: (folder: string
 
 /** One step of a bot, as the app around X-RAY reports it. Only names, paths and addresses: never what was said or what a file holds. */
 export interface BotStep {
-  bot: { id: string; name: string; provider: string; model: string | null; folder: string | null };
+  bot: { look?: unknown; id: string; name: string; provider: string; model: string | null; folder: string | null };
   id: string;
   what: "begin" | "end" | "step" | "done" | "failed";
   tool?: string; detail?: string;
   read?: string[]; wrote?: string[];
   url?: string; query?: string;
   /** the bot that a message goes to */
-  to?: { id: string; name: string };
+  to?: { id: string; name: string; provider?: string; model?: string | null; look?: unknown };
 }
 const PROVIDER: Record<string, Provider> = { claude: "claude-code", codex: "codex", antigravity: "antigravity", opencode: "opencode", cursor: "cursor", copilot: "copilot" };
 const text = (x: unknown, max: number): string => typeof x === "string" ? x.replace(/[\0-\x1f\x7f]+/g, " ").trim().slice(0, max) : "";
@@ -113,16 +113,26 @@ const text = (x: unknown, max: number): string => typeof x === "string" ? x.repl
 export function botEvents(s: BotStep): XEvent[] {
   const id = text(s?.bot?.id, 100), step = text(s?.id, 200);
   if (!id || !step) return [];
-  const actor = (b: { id: string; provider?: string; model?: string | null }) => ({ provider: PROVIDER[b.provider ?? ""] ?? "unknown" as const, session_id: `bot:${text(b.id, 100)}`, model: b.model ? text(b.model, 100) : null });
-  const base = { source: "xray.bots", actor: actor(s.bot), project_id: null, evidence: { classification: "provider-reported" as const, confidence: "exact" as const, reason: "The bot's own app reported this step" }, links: { bot_name: text(s.bot.name, 80) || "Bot" } };
+  const actor = (b: { id: string; provider?: string; model?: string | null }) => {
+    const app = text(b.provider, 40);
+    return {
+      provider: Object.hasOwn(PROVIDER, app) ? PROVIDER[app] : "unknown" as const,
+      session_id: `bot:${text(b.id, 100)}`,
+      model: text(b.model, 100) || null,
+    };
+  };
+  const base = { source: "xray.bots", actor: actor(s.bot), project_id: null, evidence: { classification: "provider-reported" as const, confidence: "exact" as const, reason: "The bot's own app reported this step" }, links: { bot_look: botLook(id, s.bot.look), bot_name: text(s.bot.name, 80) || "Bot" } };
   const out: XEvent[] = [], ev = (part: string, e: Pick<MakeEventInput, "kind"> & Partial<MakeEventInput>) => out.push(makeEvent({ ...base, source_event_id: `bot:${id}:${step}:${s.what}:${part}`, ...e, links: { ...base.links, ...e.links } }));
   if (s.what === "begin" || s.what === "end") {
     ev("turn", { kind: s.what === "begin" ? "session.start" : "session.end", resource: { type: "session", id: `bot:${id}`, display: "" }, operation: { status: "reported" } });
     return out;
   }
   const tool = text(s.tool, 80);
-  if (s.to) ev("tool", { kind: "tool.start", resource: { type: "tool", id: `bot:${text(s.to.id, 100)}`, display: text(s.to.name, 80) || "Bot" }, operation: { status: "reported" } });
-  else if (tool) ev("tool", { kind: s.what === "step" ? "tool.start" : s.what === "done" ? "tool.end" : "tool.error", resource: { type: "tool", id: tool, display: tool }, operation: { status: s.what === "failed" ? "error" : "reported", ...(s.detail ? { detail: text(s.detail, 200) } : {}) } });
+  if (s.to) {
+    const { session_id, provider, model } = actor(s.to);
+    const look = botLook(session_id.slice(4), s.to.look);
+    ev("tool", { kind: "tool.start", resource: { type: "tool", id: session_id, display: text(s.to.name, 80) || "Bot" }, links: { bot_target: { look, provider, model } }, operation: { status: "reported" } });
+  } else if (tool) ev("tool", { kind: s.what === "step" ? "tool.start" : s.what === "done" ? "tool.end" : "tool.error", resource: { type: "tool", id: tool, display: tool }, operation: { status: s.what === "failed" ? "error" : "reported", ...(s.detail ? { detail: text(s.detail, 200) } : {}) } });
   if (s.what !== "done") return out;
   for (const [kind, paths] of [["file.read", s.read], ["file.write", s.wrote]] as const) for (const [i, p] of (paths ?? []).slice(0, 30).entries()) if (typeof p === "string" && p.length < 2000) ev(`${kind}${i}`, { kind, resource: { type: "file", id: p, display: basename(p) }, operation: { status: "reported" } });
   const query = text(s.query, 200);

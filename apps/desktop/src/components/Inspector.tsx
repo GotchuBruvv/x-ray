@@ -1,3 +1,4 @@
+import { BotPicture } from "./BotPicture";
 import { useMemo } from "react";
 import { api } from "../lib/api";
 import { SYSTEM } from "../lib/os";
@@ -198,9 +199,9 @@ export function Inspector({ bots, sel, setSel, state, proj, rec, playhead, onJum
     return (
       <div>
         <div className="insp-head">
-          <div className="kicker"><Icon name={nodeIcon(n)} size={28} color={n.type === "agent" ? agentColor(n.id, n.provider) : undefined} /> {n.type}{n.provider ? " · " + n.provider : ""}</div>
-          <h2 style={{ color: n.type === "agent" ? agentColor(n.id, n.provider) : undefined }}>{n.label}</h2>
-          {n.sublabel && <div className="mono muted">{n.sublabel}</div>}
+          <div className="kicker">{n.look ? <BotPicture node={n} size={32} /> : <Icon name={nodeIcon(n)} size={28} color={n.type === "agent" ? nodeColor(n) : undefined} />} {n.look ? "Bot" : n.type}{!n.look && n.provider ? " · " + n.provider : ""}</div>
+          <h2 style={{ color: n.type === "agent" ? nodeColor(n) : undefined }}>{n.label}</h2>
+          {n.look ? <div className="mono muted">{n.model || "model unknown"}</div> : n.sublabel && <div className="mono muted">{n.sublabel}</div>}
           {n.type === "file" && nodePath(state, n.id) && <FileActions path={nodePath(state, n.id)!} demo={rec?.isDemo} />}
         </div>
         {(n.type === "host" || n.type === "web") && (
@@ -325,7 +326,7 @@ function AgentDetails({ n }: { n: GNode }) {
     <div className="insp-sec">
       <h5>Session</h5>
       <dl className="kv">
-        <dt>Model</dt><dd>{n.model ?? "not reported by provider"}</dd>
+        {!n.look && <><dt>Model</dt><dd>{n.model ?? "not reported by provider"}</dd></>}
         <dt>Session id</dt><dd>{n.sessionId ?? "—"}</dd>
         <dt>Current tool</dt><dd>{(n.meta.current_tool as string) ?? "none observed"}</dd>
         {n.meta.usage && <><dt>Usage</dt><dd>{String(n.meta.usage)}</dd></>}
@@ -382,7 +383,7 @@ function Overview({ bots, state, events: all, setSel }: { bots?: boolean; state:
       {agents.map((a) => (
         <div className="insp-sec" key={a.id} role="button" tabIndex={0} onClick={() => setSel({ kind: "node", id: a.id })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "node", id: a.id }); } }} style={{ cursor: "pointer" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-            <ProviderIcon provider={a.provider} live={a.status === "running"} color={agentColor(a.id, a.provider)} size={22} />
+            {a.look ? <BotPicture node={a} size={22} /> : <ProviderIcon provider={a.provider} live={a.status === "running"} color={agentColor(a.id, a.provider)} size={22} />}
             <b style={{ whiteSpace: "nowrap" }}>{a.label}</b> <span className="mono faint" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{a.sessionId?.startsWith("os:") ? `seen by ${SYSTEM}` : a.sessionId?.startsWith("browser:") ? "browser tabs" : a.sessionId?.startsWith("bot:") ? "bot" : a.sessionId?.slice(0, 8)}</span>
             <span className="spacer" style={{ flex: 1 }} />
             <span className="state-chip">{a.meta.current_tool ? `running ${a.meta.current_tool}` : a.status === "ended" ? "ended" : `${a.count} events`}</span>

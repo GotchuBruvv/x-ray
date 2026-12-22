@@ -31,7 +31,7 @@ export function followXray(): void {
   window.xrayHost?.onStatus((status) => {
     setXrayStatus(status);
     // Build itself shows the same news, so only the other pages need a notice
-    if (status.news && !["build", "manager"].includes(xrayPage() ?? ""))
+    if (status.news && xrayPage() !== "build")
       toast(NEWS[status.news.what](status.news.title, status.news.to), {
         action: { label: "Open Build", onClick: () => openXrayPage("build") },
       });

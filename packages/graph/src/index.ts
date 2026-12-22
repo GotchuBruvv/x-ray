@@ -1,4 +1,4 @@
-import type { Confidence, Provider, XEvent } from "@xray/schema";
+import { botLook, type BotLook, type Confidence, type Provider, type XEvent } from "@xray/schema";
 
 export type NodeType =
   | "agent" | "unattributed" | "process" | "file" | "directory" | "host" | "tool" | "artifact" | "repo" | "web";
@@ -12,6 +12,7 @@ export interface GNode {
   type: NodeType;
   label: string;
   sublabel?: string;
+  look?: BotLook;
   provider: Provider | null;
   firstAt: number;
   lastAt: number;
@@ -200,13 +201,14 @@ function ensureActor(s: GraphState, e: XEvent, t: number): GNode {
   const n = upsertNode(s, id, () => ({
     id, type: "agent", label: e.links?.bot_name || providerLabel(e.actor.provider ?? owner?.provider ?? null), provider: e.actor.provider ?? owner?.provider ?? null,
     sessionId: e.actor.session_id, model: e.actor.model, status: "running",
-    sublabel: e.actor.session_id?.startsWith("bot:") ? (e.actor.provider && e.actor.provider !== "unknown" ? `bot · ${providerLabel(e.actor.provider)}` : "bot") : e.actor.session_id?.startsWith("browser:") ? "browser tabs you marked" : e.actor.session_id?.startsWith("os:") ? "OS-observed process trees" : e.actor.session_id ? `session ${e.actor.session_id.slice(0, 8)}` : e.actor.process_key ? "process-attributed" : undefined,
+    sublabel: e.actor.session_id?.startsWith("bot:") ? undefined : e.actor.session_id?.startsWith("browser:") ? "browser tabs you marked" : e.actor.session_id?.startsWith("os:") ? "OS-observed process trees" : e.actor.session_id ? `session ${e.actor.session_id.slice(0, 8)}` : e.actor.process_key ? "process-attributed" : undefined,
   }), t);
   if (e.actor.model) n.model = e.actor.model;
   if (n.status !== "ended") n.status = "running";
   if (e.links?.bot_name) {
     n.label = e.links.bot_name;
-    if (e.actor.provider && e.actor.provider !== "unknown") { n.provider = e.actor.provider; n.sublabel = `bot · ${providerLabel(e.actor.provider)}`; }
+    n.look = e.links.bot_look ?? n.look ?? botLook(id.slice("agent:bot:".length));
+    if (e.actor.provider && e.actor.provider !== "unknown") n.provider = e.actor.provider;
   }
   return n;
 }
@@ -448,7 +450,7 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
       if (r.id.startsWith("bot:")) { // a message to another bot
         const to = `agent:${r.id}`;
         if (to === actor.id) break;
-        upsertNode(s, to, () => ({ id: to, type: "agent", label: r.display, sublabel: "bot", provider: null, sessionId: r.id, status: "idle" }), t);
+        upsertNode(s, to, () => ({ id: to, type: "agent", label: r.display, look: e.links?.bot_target?.look ?? botLook(r.id.slice(4)), provider: e.links?.bot_target?.provider ?? null, model: e.links?.bot_target?.model, sessionId: r.id, status: "idle" }), t);
         upsertEdge(s, actor.id, to, "CALLS", e, t);
         break;
       }
@@ -895,7 +897,7 @@ export function project(s: GraphState, f: Filters = {}): Projection {
 // ---------------------------------------------------------------- lanes & comparison
 
 export interface LaneSegment { start: number; end: number; kind: string; eventId: string; status: string }
-export interface Lane { id: string; label: string; provider: Provider | null; segments: LaneSegment[]; parent?: string }
+export interface Lane { look?: BotLook; id: string; label: string; provider: Provider | null; segments: LaneSegment[]; parent?: string }
 
 export function buildLanes(events: XEvent[], upTo = Infinity): Lane[] {
   const lanes = new Map<string, Lane>();
@@ -904,16 +906,21 @@ export function buildLanes(events: XEvent[], upTo = Infinity): Lane[] {
     const t = ts(e);
     if (t > upTo) break;
     if (e.kind === "resource.sample" || e.kind !== "capture.gap" && isOwnNote(e)) continue;
-    const bot = e.actor.session_id?.startsWith("bot:");
+    const sid = e.actor.session_id;
+    const bot = sid?.startsWith("bot:");
     let id = bot ? `agent:${e.actor.session_id}` : e.actor.provider && e.actor.provider !== "unknown" ? `agent:${e.actor.provider}:${e.actor.session_id ?? e.actor.process_key ?? "default"}` : "unattributed";
     if (id === "unattributed" && e.actor.process_key && procOwner.has(e.actor.process_key)) id = procOwner.get(e.actor.process_key)!;
     if (e.kind === "process.start" && id !== "unattributed" && e.actor.process_key) procOwner.set(e.actor.process_key, id);
     if (e.kind === "capture.gap") id = "__gaps";
     let lane = lanes.get(id);
     if (!lane) {
-      const sid = e.actor.session_id;
       lane = { id, label: id === "unattributed" ? "Unknown" : id === "__gaps" ? "Not recorded" : bot ? e.links?.bot_name || "Bot" : `${providerLabel(e.actor.provider)}${sid?.startsWith("os:") ? " · OS" : sid?.startsWith("browser:") ? " · browser" : sid ? " · " + sid.slice(0, 6) : ""}`, provider: e.actor.provider, segments: [] };
       lanes.set(id, lane);
+    }
+    if (sid?.startsWith("bot:")) {
+      lane.look = e.links?.bot_look ?? lane.look ?? botLook(sid.slice(4));
+      lane.label = e.links?.bot_name || lane.label;
+      if (e.actor.provider && e.actor.provider !== "unknown") lane.provider = e.actor.provider;
     }
     lane.segments.push({ start: t, end: t + (e.operation.duration_ms ?? 0), kind: e.kind, eventId: e.event_id, status: e.operation.status });
   }

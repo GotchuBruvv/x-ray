@@ -2,7 +2,7 @@ import type { BrowserWindow, WebContents } from "electron";
 import type { Answer, Ask } from "@xray/remote";
 import type { BotStep, Project } from "./manager.ts";
 
-export type EmbedPage = "home" | "build" | "usage" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "build-schedule" | "bots" | "manager" | "phone" | "setup-build" | "setup-tools" | "setup-accounts";
+export type EmbedPage = "home" | "build" | "usage" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "build-schedule" | "bots" | "phone" | "setup-build" | "setup-tools" | "setup-accounts";
 
 export interface XrayHost {
   parent(): BrowserWindow | null;

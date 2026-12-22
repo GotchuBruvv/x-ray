@@ -10,7 +10,6 @@ export const XRAY_PAGES = [
   "settings",
   "build-schedule",
   "bots",
-  "manager",
   "phone",
   "setup-build",
   "setup-tools",

@@ -159,7 +159,7 @@ export class XrayHost {
       height: 760,
       minWidth: 480,
       minHeight: 360,
-      title: kind === "bots" ? "X-RAY: Bots at work" : "X-RAY: Map",
+      title: kind === "bots" ? "X-RAY: Agents map" : "X-RAY: Map",
       backgroundColor: this.#theme === "dark" ? "#050505" : "#f2f2ee",
       autoHideMenuBar: true,
       webPreferences: {

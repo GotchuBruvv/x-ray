@@ -16,8 +16,7 @@ const FEATURES: [LinkIconName, string, string][] = [
   ["settings", "Make room for it", "Drag the left edge of the Build panel to make it wider, nearly to the edge of the window."],
 ];
 const TOOLS: [LinkIconName, string, string][] = [
-  ["build", "Build Manager", "One sentence is enough. It finds the right projects and builds in all of them at once."],
-  ["graph", "Bots at work", "A live map of your bots: what each one reads, writes, searches and asks the others."],
+  ["graph", "Agents map", "A live map of your bots: what each one reads, writes, searches and asks the others."],
   ["phone", "Your phone", "Scan a code under Phone. Then follow and start builds from anywhere, as an Android app or from the home screen."],
   ["home", "Home", "What your AI apps do now, what is left to do, and the builds you planned for later."],
   ["graph", "Live map", "Each file, program and website as an agent uses it. Double-click a group to open it. Nothing of it is saved."],

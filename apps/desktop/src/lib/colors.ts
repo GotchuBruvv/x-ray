@@ -45,7 +45,7 @@ export function agentColor(id: string, provider: string | null): string {
 }
 
 export function nodeColor(n: GNode): string {
-  if (n.type === "agent") return agentColor(n.id, n.provider);
+  if (n.type === "agent") return n.look?.color ?? agentColor(n.id, n.provider);
   if (n.type === "unattributed") return UNATTRIBUTED;
   if (n.status === "error") return "#FF6B57";
   return "#C9C9C5"; // things are told apart by shape and icon; colour belongs to agents and to failures

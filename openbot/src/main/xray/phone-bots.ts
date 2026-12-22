@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { bloubAvatarProfile } from "@openbot/brand/bloub-avatar";
+import { botLook } from "../../xray-look";
 import type {
   AgentEvent,
   AgentModelOption,
@@ -120,12 +120,6 @@ export function routineWhen(trigger: RoutineTrigger): string {
   }
 }
 
-const phase = (seed: string) => {
-  let sum = 0;
-  for (const letter of seed) sum = (sum * 31 + letter.charCodeAt(0)) % 997;
-  return sum / 997;
-};
-
 export function createPhoneBots({ service, host }: { service: Service; host: Host }): PhoneBots {
   const doing = new Map<string, string>();
   service.on("event", (event: AgentEvent) => {
@@ -198,7 +192,6 @@ export function createPhoneBots({ service, host }: { service: Service; host: Hos
     return visible()
       .slice(0, 100)
       .map((agent) => {
-        const { shape, color, expression } = bloubAvatarProfile(agent.avatarSeed, agent.avatarHue, agent.avatarColor ?? null);
         return {
           id: agent.id,
           name: agent.name,
@@ -206,7 +199,7 @@ export function createPhoneBots({ service, host }: { service: Service; host: Hos
           about: cut(agent.description, 400),
           provider: agent.provider,
           model: `${agent.provider}/${agent.model}`,
-          look: { shape, color, expression, phase: phase(agent.avatarSeed) },
+          look: botLook(agent),
           busy: busy.has(agent.id),
           doing: busy.has(agent.id) ? (doing.get(agent.id) ?? "Working") : "",
           asks: asks.has(agent.id),

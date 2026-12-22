@@ -2363,7 +2363,7 @@ export class TurnLifecycle {
           item,
           notification.method === "item/completed",
           getArray(params, "filePaths").filter(isString),
-          (id) => this.#store.get(id)?.name ?? null,
+          (id) => this.#store.get(id),
         );
         if (itemId) this.#itemTurns.set(itemId, turnId);
         if (itemId && item.failureReport === true) this.#runningTurns.get(turnId)?.failureReports.add(itemId);

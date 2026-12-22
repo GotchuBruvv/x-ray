@@ -1,3 +1,4 @@
+import { drawBot } from "./BotPicture";
 import { useEffect, useRef, useState } from "react";
 import type { Lane } from "@xray/graph";
 import { agentColor, withAlpha } from "../lib/colors";
@@ -105,12 +106,13 @@ export function Timeline(p: Props) {
     }
     lanes.forEach((l, i) => {
       const y = TOP + i * LANE_H;
-      const base = l.id === "__gaps" ? "#FFB84D" : agentColor(l.id, l.provider);
+      const base = l.id === "__gaps" ? "#FFB84D" : l.look?.color ?? agentColor(l.id, l.provider);
       ctx.fillStyle = i % 2 ? laneStripe : "transparent";
       ctx.fillRect(0, y, width, LANE_H);
       ctx.fillStyle = base; ctx.beginPath(); ctx.rect(5, y + 5, 3, LANE_H - 10); ctx.fill();
       const logo = l.provider && l.provider !== "unknown" ? iconBitmap(`brand/${l.provider}`) : undefined;
-      if (logo) {
+      if (l.look) drawBot(ctx, l.look, logo, 9, y + 2, 18);
+      else if (logo) {
         if (light) { ctx.fillStyle = "#0B0B0B"; ctx.beginPath(); ctx.rect(10.5, y + 3.5, 15, 15); ctx.fill(); }
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(logo, 12, y + 5, 12, 12);

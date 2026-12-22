@@ -1,6 +1,7 @@
+import { drawBot } from "./BotPicture";
 import { useEffect, useRef, useState, useCallback } from "react";
 import type { Projection, LaidNode, GEdge } from "@xray/graph";
-import { nodeColor, agentColor, withAlpha } from "../lib/colors";
+import { nodeColor, withAlpha } from "../lib/colors";
 import { fitCamera } from "../lib/playback";
 import { nodeIcon } from "../lib/iconKey";
 import { iconBitmap, onIconsChanged } from "../lib/icons";
@@ -144,7 +145,8 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
   useEffect(() => {
     const c = ref.current!;
     const ctx = c.getContext("2d")!;
-    let raf = 0;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let raf = 0, bob = 0;
     let alive = true;
 
     let last = 0;
@@ -213,7 +215,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
 
       const m = anim.current;
       const lerp = rm ? 1 : 0.18;
-      let moving = false;
+      let moving = false, working = false;
       for (const a of m.values()) {
         const dx = a.tx - a.x, dy = a.ty - a.y;
         if (Math.abs(dx) > 0.25 || Math.abs(dy) > 0.25) {
@@ -240,7 +242,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
         if (!A || !B || !fn) continue;
         if (Math.max(A.x, B.x) < minX || Math.min(A.x, B.x) > maxX || Math.max(A.y, B.y) < minY || Math.min(A.y, B.y) > maxY) continue;
         const focusedEdge = !focus || e.id === focus || e.from === focus || e.to === focus;
-        const col = fn.type === "agent" ? agentColor(fn.id, fn.provider) : "#9B9B96";
+        const col = fn.type === "agent" ? nodeColor(fn) : "#9B9B96";
         const dim = focusedEdge ? 1 : 0.08;
         const recent = e.lastAt > tNow ? 0 : Math.min(1, Math.max(0, 1 - (tNow - e.lastAt) / 15000));
         const alpha = Math.min(A.a, B.a) * dim * ((light ? 0.5 : 0.22) + 0.5 * recent + (e.id === sel ? 0.4 : 0));
@@ -276,7 +278,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           const mx = (A.x + B.x) / 2;
           const bx = (u: number) => (1 - u) ** 3 * A.x + 3 * (1 - u) ** 2 * u * mx + 3 * (1 - u) * u * u * mx + u ** 3 * B.x;
           const by = (u: number) => (1 - u) ** 3 * A.y + 3 * (1 - u) ** 2 * u * A.y + 3 * (1 - u) * u * u * B.y + u ** 3 * B.y;
-          const col = pu.kind === "error" ? "#FF6B57" : agentColor(fn.id, fn.provider);
+          const col = pu.kind === "error" ? "#FF6B57" : nodeColor(fn);
           for (let j = 0; j < 4; j++) {
             const u = Math.max(0, t - j * 0.03);
             ctx.beginPath();
@@ -321,7 +323,13 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
             ctx.strokeStyle = withAlpha(col, (1 - ph) * 0.5 * alpha); ctx.lineWidth = 1.2; ctx.stroke();
           }
           const logo = iconBitmap(nodeIcon(n));
-          if (logo) {
+          if (n.look) {
+            const busy = !rm && !calm.matches && n.status === "running";
+            working ||= busy;
+            ctx.globalAlpha = alpha;
+            drawBot(ctx, n.look, logo, a.x - h * 0.89, a.y - h * 0.89, h * 1.78, busy && (wall / 360 + n.look.phase * 2) % 2 >= 1);
+            ctx.globalAlpha = 1;
+          } else if (logo) {
             ctx.globalAlpha = alpha;
             ctx.drawImage(logo, a.x - n.r * 0.58, a.y - n.r * 0.58, n.r * 1.16, n.r * 1.16);
             ctx.globalAlpha = 1;
@@ -390,14 +398,17 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
       }
 
       // Only continue scheduling frames while something is animating.
+      window.clearTimeout(bob);
       if (moving || livePulse) raf = requestAnimationFrame(draw);
+      else if (working) bob = window.setTimeout(() => wakeRef.current(), 180);
     };
 
     wakeRef.current = () => {
       if (alive && !raf) raf = requestAnimationFrame(draw);
     };
+    calm.addEventListener("change", wakeRef.current);
     wakeRef.current();
-    return () => { alive = false; if (raf) cancelAnimationFrame(raf); };
+    return () => { calm.removeEventListener("change", wakeRef.current); alive = false; window.clearTimeout(bob); if (raf) cancelAnimationFrame(raf); };
   }, []);
 
   const hit = (clientX: number, clientY: number): { id: string; kind: "node" | "edge" } | null => {

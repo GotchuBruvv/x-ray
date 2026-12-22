@@ -1,5 +1,23 @@
 import { z } from "zod";
 
+const shapes = ["cercle", "galet", "squircle", "capsule", "triangle", "hexagone", "nuage", "carre", "losange", "pentagone", "fantome", "meduse", "poulpe"] as const;
+const lookSchema = z.object({
+  shape: z.enum(shapes),
+  color: z.string().length(7).regex(/^#[0-9a-f]{6}$/i),
+  expression: z.string().max(32).regex(/^[a-z]+$/),
+  phase: z.number().min(0).max(1),
+});
+export type BotLook = z.infer<typeof lookSchema>;
+
+export function botLook(id: string, value?: unknown): BotLook {
+  const parsed = lookSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  let hash = 0;
+  for (const ch of id) hash = (Math.imul(hash, 31) + ch.charCodeAt(0)) >>> 0;
+  const colors = ["#ef8563", "#65c8ac", "#ac99ff", "#76baff", "#efbb58"];
+  return { shape: shapes[hash % shapes.length], color: colors[hash % colors.length], expression: "attentif", phase: (hash % 997) / 997 };
+}
+
 export const SCHEMA_VERSION = 1 as const;
 
 export const EVENT_KINDS = [
@@ -87,6 +105,8 @@ export const EventSchema = z.object({
       asked: nstr.optional(),
       /** the name that the person gave to a bot of this app */
       bot_name: nstr.optional(),
+      bot_look: lookSchema.optional(),
+      bot_target: z.object({ look: lookSchema, provider: z.enum(PROVIDERS), model: z.string().max(100).nullable() }).optional(),
     })
     .partial()
     .optional(),

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { connectXray, reportXrayItem, runXrayTool, type XrayBots, type XrayBotStep, xrayStep } from "./xray-link";
 
-const names = (id: string) => (id === "b2" ? "Bob" : null);
+const findBot = (id: string) => (id === "b2" ? { ...bot, id, name: "Bob", avatarSeed: "bob" } : undefined);
 const file = process.platform === "win32" ? "C:\\work\\a.ts" : "/work/a.ts";
-const bot = { id: "b1", name: "Ada", provider: "claude", model: "opus", workspacePath: null } as const;
+const bot = { id: "b1", name: "Ada", provider: "claude", model: "opus", avatarSeed: "ada", avatarHue: null, avatarColor: null, workspacePath: null } as const;
 
 function link(overrides: Partial<XrayBots> = {}) {
   const steps: XrayBotStep[] = [];
@@ -27,23 +27,23 @@ afterEach(() => {
 describe("steps for the live map", () => {
   it("tells which files changed, and never what was written", () => {
     const item = { type: "toolCall", id: "i1", name: "Edit", status: "completed", arguments: { new_string: "private words" } };
-    const step = xrayStep(item, true, [file], names);
+    const step = xrayStep(item, true, [file], findBot);
     expect(step).toMatchObject({ what: "done", tool: "Change files", wrote: [file] });
     expect(JSON.stringify(step)).not.toContain("private words");
   });
   it("shows a message to another bot as a line between them, without its text", () => {
     const item = { type: "toolCall", id: "i2", name: "mcp__openbot__send_message", arguments: { recipientAgentIds: ["b2"], text: "hush" } };
-    const step = xrayStep(item, false, [], names);
-    expect(step?.to).toEqual({ id: "b2", name: "Bob" });
+    const step = xrayStep(item, false, [], findBot);
+    expect(step?.to).toMatchObject({ id: "b2", name: "Bob", provider: "claude", look: { shape: expect.any(String) } });
     expect(JSON.stringify(step)).not.toContain("hush");
   });
   it("remembers what was searched when the end of the step leaves it out", () => {
-    xrayStep({ type: "toolCall", id: "i7", name: "WebSearch", arguments: { query: "solid js" } }, false, [], names);
-    expect(xrayStep({ type: "toolCall", id: "i7", name: "WebSearch" }, true, [], names)).toMatchObject({ query: "solid js" });
+    xrayStep({ type: "toolCall", id: "i7", name: "WebSearch", arguments: { query: "solid js" } }, false, [], findBot);
+    expect(xrayStep({ type: "toolCall", id: "i7", name: "WebSearch" }, true, [], findBot)).toMatchObject({ query: "solid js" });
   });
   it("leaves out answers and housekeeping", () => {
-    expect(xrayStep({ type: "agentMessage", id: "i3", text: "hello" }, true, [], names)).toBeNull();
-    expect(xrayStep({ type: "toolCall", id: "i4", name: "ToolSearch" }, true, [], names)).toBeNull();
+    expect(xrayStep({ type: "agentMessage", id: "i3", text: "hello" }, true, [], findBot)).toBeNull();
+    expect(xrayStep({ type: "toolCall", id: "i4", name: "ToolSearch" }, true, [], findBot)).toBeNull();
   });
   it("never disturbs a bot when the map fails", () => {
     link({
@@ -51,12 +51,12 @@ describe("steps for the live map", () => {
         throw new Error("gone");
       },
     });
-    expect(() => reportXrayItem(bot, { type: "webSearch", id: "i5", query: "q" }, true, [], names)).not.toThrow();
+    expect(() => reportXrayItem(bot, { type: "webSearch", id: "i5", query: "q" }, true, [], findBot)).not.toThrow();
   });
   it("reports a search with the bot's name", () => {
     const steps = link();
-    reportXrayItem(bot, { type: "webSearch", id: "i6", query: "solid js" }, true, [], names);
-    expect(steps[0]).toMatchObject({ bot: { id: "b1", name: "Ada" }, query: "solid js" });
+    reportXrayItem(bot, { type: "webSearch", id: "i6", query: "solid js" }, true, [], findBot);
+    expect(steps[0]).toMatchObject({ bot: { id: "b1", name: "Ada", look: { color: expect.stringMatching(/^#[0-9a-f]{6}$/i), phase: expect.any(Number) } }, query: "solid js" });
   });
 });
 

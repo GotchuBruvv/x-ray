@@ -10,7 +10,6 @@ import { Timeline } from "./components/Timeline";
 import { Inspector, type Selection } from "./components/Inspector";
 import { HardwareView, SettingsView } from "./components/Views";
 import { BuildPane } from "./components/BuildPane";
-import { ManagerPage } from "./components/BuildManager";
 import { SetupPages } from "./components/SetupPages";
 import { UsagePage } from "./components/UsagePage";
 import { MAC } from "./lib/os";
@@ -28,9 +27,9 @@ import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { LinkIcon } from "./components/LinkIcon";
 import { api, embedded, hasBridge, onlyMap, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
-type Tab = "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "graph" | "usage" | "connectors" | "phone" | "hardware" | "settings" | "bots" | "manager" | "setup-build" | "setup-tools" | "setup-accounts";
+type Tab = "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "graph" | "usage" | "connectors" | "phone" | "hardware" | "settings" | "bots" | "setup-build" | "setup-tools" | "setup-accounts";
 /** The pages that can stand in a menu; the setup steps are only opened by the first start. */
-type MenuTab = Exclude<Tab, "bots" | "manager" | "setup-build" | "setup-tools" | "setup-accounts">;
+type MenuTab = Exclude<Tab, "bots" | "setup-build" | "setup-tools" | "setup-accounts">;
 /** Grouped navigation order. Single-digit shortcuts 1-9 follow the first nine items in visual order. */
 const OVERVIEW: [MenuTab, string][] = [["home", "Home"]];
 const HERE: [MenuTab, string][] = [["graph", "Map"]];
@@ -475,7 +474,7 @@ export default function App() {
             <div className="workspace-col">
               <div className="workspace-bar" role="group" aria-label="Workspace mode">
                 {embedded && <button className="btn small" disabled={!app?.settings.firstRunDone} onClick={toggleCapture}>{capturing ? "Stop live" : "Show live"}</button>}
-                {onlyBots ? <span className="muted" role="status">{botsNow(agents)}</span> : onlyMap ? null : <div className="seg" role="group" aria-label="View mode">
+                {onlyBots ? <span className="muted" role="status">Agents map{agents.length ? ": " + botsNow(agents) : ""}</span> : onlyMap ? null : <div className="seg" role="group" aria-label="View mode">
                   <button type="button" aria-pressed={buildMode === "visual"} onClick={() => changeBuildMode("visual")}>Visual map</button>
                   <button type="button" aria-pressed={buildMode === "ide"} onClick={() => changeBuildMode("ide")}>IDE mode</button>
                 </div>}
@@ -530,7 +529,6 @@ export default function App() {
                 } catch (error) { notify(String(error), "error"); }
               } : undefined} saved={saved} live={!!capturing} terms={terms} widgets={layout.homeWidgets} order={layout.homeOrder} onOrder={(homeOrder) => updateLayout({ homeOrder })} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onToggleLive={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={(t) => { setConnTab(t === "guide" ? "guide" : "accounts"); setTab(t === "guide" ? (embedded ? "auto" : "connectors") : t); }} onBuild={openBuild} />}
               {(tab === "setup-build" || tab === "setup-tools" || tab === "setup-accounts") && <SetupPages page={tab} app={app} onApp={setApp} />}
-              {tab === "manager" && <ManagerPage app={app} terms={terms} say={notify} onApp={setApp} onOpen={(id) => openBuild(undefined, id)} />}
               {tab === "usage" && <UsagePage say={notify} onTerminal={(id) => openBuild(undefined, id)} />}
               {tab === "phone" && <PhonePage app={app} />}
               {(tab === "accounts" || tab === "auto" || tab === "profiles" || tab === "hutch") && <ConnectorsPage key={tab} only={tab} app={app} say={notify} onTerminal={openBuild} onAuto={() => setTab("auto")} />}
@@ -556,7 +554,7 @@ export default function App() {
               />
             )}
             {hasBridge && !onlyBots && !onlyMap && <div className="side-tabs" role="group" aria-label="What to show here"><button aria-pressed={side === "details"} onClick={() => setSide("details")}>Details</button><button aria-pressed={side === "build"} onClick={() => setSide("build")}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button></div>}
-            {side === "build" && !onlyBots && <BuildPane folder={buildIn} openTermId={buildTermId} app={app} terms={terms} say={notify} onManager={() => setTab("manager")} planHeightPct={layout.planHeightPct} onResizePlan={(planHeightPct) => updateLayout({ planHeightPct })} onStarted={() => { showLive(); void refresh(); }} />}
+            {side === "build" && !onlyBots && <BuildPane folder={buildIn} openTermId={buildTermId} app={app} terms={terms} say={notify} planHeightPct={layout.planHeightPct} onResizePlan={(planHeightPct) => updateLayout({ planHeightPct })} onStarted={() => { showLive(); void refresh(); }} />}
             {side === "details" && <Inspector bots={onlyBots} sel={sel} setSel={setSel} state={fp.state as GraphState} proj={fp === paneB ? projB : projA} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} onError={notify} />}
           </aside>
         )}
