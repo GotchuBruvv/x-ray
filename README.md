@@ -45,6 +45,18 @@
 
 Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.11).
 
+## What it is
+
+| | |
+|---|---|
+| **Multi-agent** | Claude Code, Codex and Antigravity build one project side by side, up to 12 at once, and check each other. |
+| **Multi-bot** | Bots with their own names, models and memory, working together in channels. |
+| **Graph** | Every file, program and website they touch, live, with how sure X-RAY is. |
+| **IDE** | The files in colour while they change, with tabs and the state in Git. |
+| **Multimodal** | Type or speak, and add pictures and files. |
+| **Multi-account, multi-project** | Each project uses its own accounts and browser profile. Several build at the same time. |
+| **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords, codes and CAPTCHAs stay with you. |
+
 ## A team of bots
 
 X-RAY is built on [OpenBot](https://github.com/openbot-hub/openbot). Its bots and everything around them are here, in X-RAY's look:
@@ -89,7 +101,7 @@ You need no account. An OpenBot account is only for what runs on OpenBot's serve
 - **Automatic account setup:** X-RAY finds the tokens that are on this computer. For the rest, Claude Code or Codex, with the model you choose, finds its way through each website in a separate Chrome, one checked step at a time. X-RAY takes the new token itself, checks it and stores it encrypted; the assistant never sees it. If you allow it, X-RAY also reads sign-in codes from your own Gmail. Passwords, passkeys and CAPTCHAs stay with you.
 - **Browser profiles:** link Chrome, Edge, Brave or Safari profiles with X-RAY's own random token and a separate Hutch session. X-RAY reads no cookies or passwords.
 
-**What's new in `v0.1.0-alpha.12`:** the bots, connectors, workflows, schedule and settings of OpenBot, a live view that never saves, equal sharing of work across models, and a coloured IDE mode. See the [changelog](CHANGELOG.md). The Mac version is still `v0.1.0-alpha.9`.
+**What's new in `v0.1.0-alpha.12`:** the bots, connectors, workflows, schedule and settings of OpenBot, a whole team from one prompt, a live view that never saves, a simpler map, equal sharing of work across models, a coloured IDE mode, a switch for Hutch, and stricter update checks. OpenBot's computer use is left out. See the [changelog](CHANGELOG.md). The Mac version is still `v0.1.0-alpha.9`.
 
 X-RAY never goes around a limit, never reads cookies or saved passwords from your browser profiles, and has to stay open while agents work.
 
