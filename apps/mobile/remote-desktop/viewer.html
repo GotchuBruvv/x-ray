@@ -1,0 +1,10 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Desktop</title></head><body><script>
+// The one page of the phone app that may run inline scripts. It has no origin of its own (sandbox), so it
+// reaches neither the app's keys nor its storage, and takes its document once, from the page around it.
+addEventListener("message", function take(e) {
+  if (e.source !== parent || typeof e.data !== "object" || typeof e.data.viewer !== "string") return;
+  removeEventListener("message", take);
+  document.open(); document.write(e.data.viewer); document.close();
+});
+</script></body></html>

@@ -126,6 +126,7 @@ export class XRayService {
   private link?: RemoteServer;
   phoneAct?: import("@xray/remote").RemoteServerOptions["act"];
   phoneStart?: import("@xray/remote").RemoteServerOptions["start"];
+  phoneScreen?: import("./embed.ts").PhoneScreen;
   phoneAsk?: (ask: Ask) => Promise<Answer>;
   botChanged(bot?: string) { this.link?.botChanged(bot); }
   phoneBuilds: () => Builds = () => ({ builds: [], limits: [] });
@@ -144,10 +145,10 @@ export class XRayService {
   screenSink(id: string) { return this.link?.screenSink(id); }
 
   remoteDevices() {
-    return this.devices().list().map(({ pk, deviceName, control, start, bots }) => ({ id: pk, deviceName, control: control === true, start: start === true, bots: bots === true }));
+    return this.devices().list().map(({ pk, deviceName, control, start, bots, screen }) => ({ id: pk, deviceName, control: control === true, start: start === true, bots: bots === true, screen: screen === true }));
   }
 
-  remoteControl(id: string, allowed: boolean, what: "control" | "start" | "bots" = "control") {
+  remoteControl(id: string, allowed: boolean, what: "control" | "start" | "bots" | "screen" = "control") {
     if (this.link) return this.link.setControl(id, allowed, what);
     const device = this.devices().list().find(d => d.pk === id);
     if (!device) throw new Error("Unknown phone");
@@ -187,6 +188,10 @@ export class XRayService {
         const host = lanAddress();
         const server = new RemoteServer({
           builds: () => this.phoneBuilds(),
+          screen: (device, request, reply) => {
+            if (this.phoneScreen) this.phoneScreen.handle(device, request, reply);
+            else void reply({ t: "screen", is: "state", state: "failed", code: "no-runtime" });
+          },
           act: async (device, action) => this.phoneAct?.(device, action) ?? { ok: false, message: "Build unavailable." },
           start: async (device, request) => this.phoneStart?.(device, request) ?? { ok: false, message: "Build unavailable." },
           ask: async (_device, ask) => { if (!this.phoneAsk) throw new Error("X-RAY is still starting."); return this.phoneAsk(ask); },
@@ -224,6 +229,7 @@ export class XRayService {
     this.link = undefined;
     this.activity = new RemoteActivity();
     await server?.stop();
+    await this.phoneScreen?.control("stop");
   }
 
   private settingsPath() { return join(this.dataDir, "settings.json"); }

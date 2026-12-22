@@ -32,6 +32,8 @@ import {
   chatChange,
   parseAsk,
 } from "./protocol";
+import { createHash } from "node:crypto";
+import { parseScreen, type ScreenHandler, type ScreenRequest, type ScreenReply } from "./screen";
 import { Parts, RELAY, Room } from "./relay";
 import { MemoryTrustedDeviceStore, type TrustedDevice, type TrustedDeviceStore } from "./store";
 export * from "./protocol";
@@ -58,10 +60,12 @@ export type RemoteServerOptions = {
   start?: (device: TrustedDevice, request: BuildRequest) => Promise<ActionResult>;
   /** bots and project files, for phones that may use them */
   ask?: (device: TrustedDevice, ask: Ask) => Promise<Answer>;
+  screen?: ScreenHandler;
   snapshot?: (query: Query) => XEvent[];
   log?: (reason: string) => void;
 };
-type Peer = { viewer?: object; pk: string; channel: Channel; subscribed: boolean; builds: Set<string>; /** has the list of bots open */ list?: string; chat?: { bot: string; had: Chat | null; busy: boolean; again: boolean } };
+type ScreenLink = { end(): void; reply(message: ScreenReply): Promise<void>; files: Set<string> };
+type Peer = { screen?: ScreenLink; viewer?: object; pk: string; channel: Channel; subscribed: boolean; builds: Set<string>; /** has the list of bots open */ list?: string; chat?: { bot: string; had: Chat | null; busy: boolean; again: boolean } };
 function clean(events: XEvent[]) {
   const out: XEvent[] = [];
   for (const event of events.slice(-5000)) {
@@ -89,6 +93,7 @@ function* chunks(events: XEvent[]) {
   yield page;
 }
 function request(m: Record<string, unknown>): Request {
+  if (m.t === "screen") { const screen = parseScreen(m); if (!screen) throw Error("Invalid screen request"); return screen; }
   const only = (...fields: string[]) =>
     Object.keys(m).every((k) => k === "t" || fields.includes(k));
   if (m.t === "watchDesktop" && only("on") && typeof m.on === "boolean") return { t: m.t, on: m.on };
@@ -157,6 +162,10 @@ export type PairRequest = {
 };
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".ttf": "font/ttf", ".ico": "image/x-icon" };
 
+/** The phone app itself, and the page without an origin that shows the remote desktop. vercel.json has the same two rules. */
+export const PAGE_RULES = "default-src 'none'; script-src 'self'; frame-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src ws: 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+export const VIEWER_RULES = "sandbox allow-scripts allow-pointer-lock; default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+
 /** Hands out the phone app and nothing else: only plain file names below its own folder, only for reading. */
 async function servePhone(dir: string | undefined, q: IncomingMessage, a: ServerResponse) {
   const no = (code: number) => { a.writeHead(code, { "content-type": "text/plain", "x-content-type-options": "nosniff" }); a.end(); };
@@ -172,9 +181,10 @@ async function servePhone(dir: string | undefined, q: IncomingMessage, a: Server
   if (!type || parts.length > 20 || !parts.every((x) => /^[\w@+][\w@+. -]*$/.test(x))) return no(404);
   try {
     const body = await readFile(join(dir, ...parts));
-    a.writeHead(200, { "content-type": type, "content-length": body.length, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY",
+    const viewer = path === "/viewer.html";
+    a.writeHead(200, { "content-type": type, "content-length": body.length, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": viewer ? "SAMEORIGIN" : "DENY",
       "cache-control": /\.(js|ttf|png)$/.test(path) ? "public, max-age=86400" : "no-cache",
-      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src ws: 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
+      "content-security-policy": viewer ? VIEWER_RULES : PAGE_RULES });
     a.end(q.method === "HEAD" ? undefined : body);
   } catch { no(404); }
 }
@@ -182,7 +192,7 @@ async function servePhone(dir: string | undefined, q: IncomingMessage, a: Server
 /** A phone that came in through the relay, in the shape of a socket so that the same checks apply to it. */
 class FarSocket extends EventEmitter {
   readyState: number = WebSocket.OPEN;
-  readonly bufferedAmount = 0;
+  get bufferedAmount() { return this.room.bufferedAmount; }
   private parts = new Parts();
   constructor(private c: string, private room: Room, private gone: () => void) { super(); }
   take(n: { x?: 1; k?: 1 | 2; d?: string }) {
@@ -273,6 +283,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     this.room?.stop();
     this.room = undefined;
     this.pending.clear();
+    for (const peer of this.peers.values()) peer.screen?.end();
     this.peers.clear();
     this.history = [];
     this.queue = [];
@@ -327,20 +338,24 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   }
   /** a paired phone is connected now */
   get watched() { return this.peers.size > 0; }
-  setControl(pk: string, allowed: boolean, what: "control" | "start" | "bots" = "control") {
+  setControl(pk: string, allowed: boolean, what: "control" | "start" | "bots" | "screen" = "control") {
     const device = this.store.list().find(d => d.pk === pk);
     if (!device || typeof allowed !== "boolean") throw Error("Invalid device or permission");
     this.store.save({ ...device, [what]: allowed });
     this.turns.set(`${pk} ${what}`, (this.turns.get(`${pk} ${what}`) ?? 0) + 1);
     for (const [ws, p] of this.peers)
       if (p.pk === pk) {
+        if (what === "screen" && !allowed) {
+          if (p.viewer) p.viewer = {};
+          p.screen?.end();
+        }
         if (what === "bots" && !allowed) p.list = p.chat = undefined;
         this.send(ws, p, this.rights(pk));
       }
   }
   private rights(pk: string): Reply {
     const device = this.store.list().find(d => d.pk === pk);
-    return { t: "control", allowed: device?.control === true, start: device?.start === true, bots: device?.bots === true };
+    return { t: "control", allowed: device?.control === true, start: device?.start === true, bots: device?.bots === true, screen: device?.screen === true };
   }
   private async act(ws: WebSocket, p: Peer, action: Action | BuildRequest, now: number) {
     const reply = (ok: boolean, message: string) => {
@@ -450,6 +465,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     this.turns.set(pk + " bots", (this.turns.get(pk + " bots") ?? 0) + 1);
     for (const [ws, p] of this.peers)
       if (p.pk === pk) {
+        p.screen?.end();
         this.peers.delete(ws);
         ws.terminate();
       }
@@ -474,6 +490,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   }
   /** Bind the share to one existing socket. Never follow a reconnect or broadcast frames. */
   screenSink(id: string) {
+    if (!this.store.list().some(d => d.pk === id && d.screen === true)) return;
     const match = [...this.peers].find(([ws, p]) => p.pk === id && p.viewer && ws.readyState === WebSocket.OPEN);
     if (!match) return;
     const [ws, peer] = match;
@@ -502,6 +519,49 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     for (const [ws, p] of this.peers)
       if (!live || p.subscribed) this.send(ws, p, msg);
   }
+  private screen(ws: WebSocket, peer: Peer, id: string, m: ScreenRequest, deny: () => void) {
+    const device = this.store.list().find(d => d.pk === peer.pk);
+    const handle = this.options.screen;
+    if (!device?.screen || !handle) {
+      peer.screen?.end();
+      return this.send(ws, peer, { t: "screen", is: "state", state: "failed", code: device?.screen ? "no-runtime" : "not-allowed" });
+    }
+    const phone = { id: createHash("sha256").update(peer.pk).digest("hex"), name: device.deviceName, link: id };
+    if (!peer.screen) {
+      const files = new Set<string>();
+      let queue = Promise.resolve(), pending = 0;
+      const reply = (message: ScreenReply) => {
+        if (peer.screen?.reply !== reply) return Promise.resolve();
+        if (message.is === "state" && (message.state === "ended" || (message.state === "failed" && message.code !== "busy"))) files.clear();
+        if (++pending > 256) { deny(); return Promise.resolve(); }
+        // Seal only at send time. Other traffic shares the channel counter.
+        queue = queue.then(async () => {
+          while (peer.screen?.reply === reply && ws.readyState === WebSocket.OPEN) {
+            if (ws.bufferedAmount > 512 * 1024) {
+              await new Promise(resolve => setTimeout(resolve, 15));
+              continue;
+            }
+            if (message.is === "file" && message.last) files.delete(message.id);
+            this.send(ws, peer, message);
+            break;
+          }
+          pending--;
+        }).catch(deny);
+        return queue;
+      };
+      peer.screen = { files, reply, end() {
+        peer.screen = undefined;
+        handle(phone, { t: "screen", do: "end" }, reply);
+      } };
+    }
+    if (m.do === "get" || m.do === "post") {
+      const files = peer.screen.files;
+      if (files.has(m.id) || files.size >= 6) return deny();
+      files.add(m.id);
+    }
+    if (m.do === "end") peer.screen.files.clear();
+    handle(phone, m, peer.screen.reply);
+  }
   private accept(ws: WebSocket) {
     ws.on("error", () => ws.terminate());
     if (!this.server || this.server.clients.size > 5) return ws.terminate();
@@ -520,6 +580,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     ws.on("close", () => {
       clearTimeout(deadline);
       clearInterval(heartbeat);
+      this.peers.get(ws)?.screen?.end();
       this.peers.delete(ws);
       this.pending.delete(id);
     });
@@ -528,7 +589,9 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     let since = Date.now(),
       count = 0,
       lastQuery = 0;
+    let credit = 120, refill = Date.now();
     const deny = () => {
+      this.peers.get(ws)?.screen?.end();
       this.pending.delete(id);
       this.peers.delete(ws);
       ws.terminate();
@@ -544,11 +607,19 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
           count = 0;
           since = now;
         }
-        if (++count > 24 || binary || this.pending.has(id)) return deny();
+        if (binary || this.pending.has(id)) return deny();
         const frame = JSON.parse(raw.toString());
         const peer = this.peers.get(ws);
         if (peer) {
           const m = request(peer.channel.open(frame));
+          if (m.t === "screen") {
+            credit = Math.min(120, credit + Math.max(0, now - refill) * 0.06);
+            refill = now;
+            if (credit < 1) return deny();
+            credit--;
+            return this.screen(ws, peer, id, m, deny);
+          }
+          if (++count > 24) return deny();
           if (m.t === "act" || m.t === "build") return void this.act(ws, peer, m, now).catch(deny);
           if (m.t === "ask") return void this.ask(ws, peer, m, now).catch(deny);
           if (m.t === "watchDesktop") { peer.viewer = m.on ? {} : undefined; return; }
@@ -595,6 +666,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
           }
           return;
         }
+        if (++count > 24) return deny();
         const { pk, t } = frame;
         const channel = new Channel(this.options.keys, pk, challenge);
         const proof = channel.open(frame.proof);

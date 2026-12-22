@@ -6,7 +6,7 @@ export function PhonePage({ app }: { app: AppState | null }) {
   return (
     <div className="view phone-page">
       <h2>Phone</h2>
-      <p className="lede">Pair once to follow builds, view your desktop and reconnect when X-RAY is open.</p>
+      <p className="lede">Pair once to follow builds, control your desktop and reconnect when X-RAY is open.</p>
       <div className="phone-cols">
         <RemoteCard enabled={app?.settings.remoteEnabled ?? false} away={app?.settings.remoteAway ?? false} />
         <div className="phone-how" style={{gridTemplateColumns:"minmax(0,1fr)", gap:26}}>
@@ -22,9 +22,9 @@ export function PhonePage({ app }: { app: AppState | null }) {
           </section>
           <section>
             <h3 style={{display:"flex", alignItems:"center", gap:9}}><LinkIcon name="screen" /> Remote desktop</h3>
-            <p>Open Desktop on your paired phone. Choose Share screen beside its name here to share your primary display for up to five minutes.</p>
-            <p className="muted">For full keyboard and mouse control, set up Chrome Remote Desktop separately on this computer.</p>
-            <a className="btn small" href="https://remotedesktop.google.com/access" target="_blank" rel="noopener noreferrer">Set up Chrome Remote Desktop ↗</a>
+            <p>Turn on May use remote desktop for a phone you trust. Open Desktop on that phone and approve the request here.</p>
+            <p className="muted">The phone can see your screen and use your keyboard and mouse. Choose Stop to end a session. Turn off the permission to block new requests.</p>
+            <p className="muted">Share screen sends a view-only preview of the primary display for up to five minutes.</p>
           </section>
         </div>
       </div>

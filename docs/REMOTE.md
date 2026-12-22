@@ -68,4 +68,23 @@ Limits include five trusted devices, five sockets including pending requests, a 
 
 Assume trusted endpoints and a private pairing display. The link aims to protect event content and authenticity against LAN observers and active intermediaries. IPs, public phone keys, message sizes and timing remain visible. A copied code permits an approval attempt and can consume the offer. Compare both displays in person. A fingerprint alone is insufficient authorization.
 
-There is no relay, command channel, file browser or remote write API. Every trusted phone sees the same published stream. A compromised phone can copy what it receives. Revocation prevents future access and cannot erase prior copies. Static keys provide no forward secrecy. Rotate compromised keys, clear trust and pair again. Availability attacks, malicious desktop data, compromised OS storage, clipboard leakage and network isolation are outside this protocol's guarantees. Do not expose the listener to the internet or forward its port.
+The optional away relay carries encrypted frames. Each phone can see the published stream. Build actions, bot and file access, and desktop control require separate permissions. A compromised phone can copy what it receives. Revocation prevents future access and cannot erase prior copies. Static keys provide no forward secrecy. Rotate compromised keys, clear trust and pair again. Availability attacks, malicious desktop data, compromised OS storage, clipboard leakage and network isolation are outside this protocol's guarantees. Do not expose the listener to the internet or forward its port.
+
+## Remote desktop
+
+On the computer, open **Phone** and enable **May use remote desktop** only for a trusted phone. The desktop checks `screen` on every request. **Ask me each time** defaults to on for phones, independently of team settings. **Stop** ends the current session. Disable the permission to prevent another request. The separate **Share screen** button sends a view-only preview.
+
+### Wire format
+
+[screen.ts](../packages/remote/src/screen.ts) defines the exact fields. Each encrypted message has `t: "screen"` and either a request selector `do` or a reply selector `is`. IDs are 16 random bytes encoded as 22 unpadded base64url characters.
+
+- Send `start` with an ID, `display` with an ID and display ID, or `end`. State replies report asking, starting, ready, ended or failed. Ready includes the display list and selection. Display changes affect the shared host and can close the stream with 4410.
+- Send `get` with an ID and path, or `post` with those fields plus content type and base64 data (64 KiB decoded). At most six may be outstanding. Paths are viewer, viewer-state or moonlight/ followed by a file path and optional query up to 500 characters. Only ASCII letters, digits, underscores, dots, slashes and hyphens are allowed in the file path. Absolute paths, schemes, double dots, repeated slashes, backslashes and percent escapes are rejected.
+- Each `file` reply carries the request ID, HTTP status, content type, zero-based part number, last flag and base64 data (at most 96 KiB decoded). Concatenate decoded parts in order per ID.
+- Use `open`, `text`, `bytes` (base64) and `close` for one signalling WebSocket. Replies use the same names and include the close code on close. Each message carries at most 128 KiB of text or decoded bytes. Screen traffic has its own 60 messages per second budget with a burst of 120. A per-link queue waits for socket capacity before sealing replies.
+
+### Access and exposure
+
+One phone at a time can use the local gateway without publishing a server or signing in. The desktop binds a listener on 127.0.0.1, redeems the one-use grant itself and keeps the viewer cookie in memory. The phone cannot request authorize, supply headers other than the POST content type, or direct the proxy to another host. The session expires after 12 hours at most. Disconnecting, revoking access or turning off the link ends it earlier.
+
+The phone link carries the viewer and signalling. WebRTC carries encrypted media and input directly. Public STUN may reveal peer addresses outside private mode. There is no TURN fallback. A compromised phone with access can see sensitive content and act with the signed-in desktop user's privileges. Turning off confirmation allows a permitted phone to reconnect unattended. Revocation cannot undo actions or erase copies.

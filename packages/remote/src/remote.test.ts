@@ -7,6 +7,8 @@ import WebSocket from "ws";
 import { makeEvent } from "@xray/schema";
 import {
   RemoteServer,
+  parseScreen,
+  type ScreenHandler,
   cleanBuilds,
   type Builds,
   RemoteClient,
@@ -21,6 +23,7 @@ import {
 } from "./index";
 
 let server: RemoteServer, offer: Offer, client: RemoteClient, socket: WebSocket;
+const screen = vi.fn<ScreenHandler>();
 const log = vi.fn(),
   pair = vi.fn();
 let store: MemoryTrustedDeviceStore;
@@ -37,7 +40,7 @@ beforeEach(async () => {
   getBuilds = undefined;
   vi.clearAllMocks();
   store = new MemoryTrustedDeviceStore();
-  server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, act, start: startBuild, get builds() { return getBuilds; } });
+  server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, screen, act, start: startBuild, get builds() { return getBuilds; } });
   server.on("pairRequest", pair);
   await server.start();
   offer = parseOffer(server.createPairingOffer().qrPayload);
@@ -74,7 +77,7 @@ it("pairs only after matching approval, streams redacted data, snapshots and res
   client.send({ t: "subscribe" });
   client.send({ t: "snapshot_request", live: true });
   await vi.waitFor(() => expect(received[2]?.t).toBe("snapshot"));
-  expect(received[1]).toEqual({ t: "control", allowed: false, start: false, bots: false });
+  expect(received[1]).toEqual({ t: "control", allowed: false, start: false, bots: false, screen: false });
   const event = makeEvent({
     kind: "file.write",
     source: "fixture",
@@ -227,7 +230,7 @@ it("starts builds only for a phone that may, apart from the right to control", a
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: no.id, ok: false }));
   expect(startBuild).not.toHaveBeenCalled();
   server.setControl(pk, true, "start");
-  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: true, bots: false }));
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: true, bots: false, screen: false }));
   const yes = { ...no, id: token() };
   client.send(yes as never);
   await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "acted", id: yes.id, ok: true, message: "Building in shop." }));
@@ -256,7 +259,7 @@ it("checks permission live, rejects unseen builds and ignores repeated actions",
   client.send(denied);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: denied.id, ok: false }));
   server.setControl(pk, true);
-  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: false, bots: false }));
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: false, bots: false, screen: false }));
   const first = pause();
   client.send(first);
   await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "acted", id: first.id, ok: true, message: "Build paused." }));
@@ -267,7 +270,7 @@ it("checks permission live, rejects unseen builds and ignores repeated actions",
   client.send(unknown);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: unknown.id, ok: false, message: "Build unavailable." }));
   server.setControl(pk, false);
-  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: false, start: false, bots: false }));
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: false, start: false, bots: false, screen: false }));
   const revoked = pause();
   client.send(revoked);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: revoked.id, ok: false, message: "Control is off." }));
@@ -385,7 +388,13 @@ it("binds desktop frames to an approved socket and stops on revocation", async (
   await approve();
   const pk = store.list()[0].pk;
   expect(server.screenSink(pk)).toBeUndefined();
+  const rights: Reply[] = [];
+  client.onMessage = m => rights.push(m);
   client.send({ t: "watchDesktop", on: true });
+  client.send({ t: "snapshot_request" });
+  await vi.waitFor(() => expect(rights.some(m => m.t === "snapshot")).toBe(true));
+  expect(server.screenSink(pk)).toBeUndefined();
+  server.setControl(pk, true, "screen");
   await vi.waitFor(() => expect(server.screenSink(pk)).toBeDefined());
   const send = server.screenSink(pk)!;
   const messages: Reply[] = [];
@@ -402,7 +411,83 @@ it("binds desktop frames to an approved socket and stops on revocation", async (
   await vi.waitFor(() => expect(server.screenSink(pk)).toBeDefined());
   expect(send("stale")).toBe(false);
   const next = server.screenSink(pk)!;
+  server.setControl(pk, false, "screen");
+  expect(next("revoked")).toBe(false);
   server.revoke(pk);
   expect(next("later")).toBe(false);
   expect(server.screenSink(pk)).toBeUndefined();
+});
+
+it("limits viewer paths, fields and decoded message sizes", () => {
+  const get = { t: "screen", do: "get", id: token(), path: "moonlight/stream.html?hostId=2&appId=3" };
+  expect(parseScreen(get)).toEqual(get);
+  for (const path of ["authorize", "/viewer", "//evil", "http://evil", "moonlight/../authorize",
+    "moonlight/%2F", "moonlight/a\\b", "moonlight/a?" + "a".repeat(501)]) expect(parseScreen({ ...get, path })).toBeNull();
+  expect(parseScreen({ ...get, id: "x" })).toBeNull();
+  expect(parseScreen({ ...get, cookie: "" })).toBeNull();
+  for (const doWhat of ["bytes", "post"]) {
+    const m = doWhat === "post" ? { ...get, do: doWhat, type: "application/json" } : { t: "screen", do: doWhat };
+    const max = doWhat === "post" ? 65536 : 131072;
+    expect(parseScreen({ ...m, data: Buffer.alloc(max).toString("base64") })).toBeTruthy();
+    expect(parseScreen({ ...m, data: Buffer.alloc(max + 1).toString("base64") })).toBeNull();
+    expect(parseScreen({ ...m, data: "!" })).toBeNull();
+  }
+  expect(parseScreen({ t: "screen", do: "text", data: "abc".repeat(44000) })).toBeNull();
+});
+
+it.each(["disconnect", "permission", "revoke", "stop"])("ends phone control on %s", async reason => {
+  await approve();
+  const pk = store.list()[0].pk;
+  const received: Reply[] = [];
+  client.onMessage = msg => received.push(msg);
+  const start = { t: "screen", do: "start", id: token() } as const;
+  client.send(start);
+  await vi.waitFor(() => expect(received.at(-1)).toMatchObject({ code: "not-allowed" }));
+  expect(screen).not.toHaveBeenCalled();
+  server.setControl(pk, true, "screen");
+  client.send(start);
+  for (let i = 0; i < 30; i++) client.send({ t: "screen", do: "text", data: String(i) });
+  await vi.waitFor(() => expect(screen).toHaveBeenCalledTimes(31));
+  const reply = screen.mock.calls[0][2];
+  const messages = ["first", "second"].map(data => ({ t: "screen", is: "text", data } as const));
+  await Promise.all(messages.map(reply));
+  await vi.waitFor(() => expect(received.slice(-2)).toEqual(messages));
+  if (reason === "permission") server.setControl(pk, false, "screen");
+  if (reason === "revoke") server.revoke(pk);
+  if (reason === "stop") await server.stop();
+  if (reason === "disconnect") client.close();
+  await vi.waitFor(() => expect(screen.mock.calls.at(-1)?.[1].do).toBe("end"));
+  expect(screen).toHaveBeenCalledTimes(32);
+});
+
+it("waits for the socket before sealing queued signalling and cancels on permission loss", async () => {
+  await approve();
+  const pk = store.list()[0].pk;
+  server.setControl(pk, true, "screen");
+  client.send({ t: "screen", do: "start", id: token() });
+  await vi.waitFor(() => expect(screen).toHaveBeenCalledOnce());
+  const reply = screen.mock.calls[0][2];
+  const received: string[] = [];
+  client.onMessage = m => { if (m.t === "screen" && m.is === "text") received.push(m.data); };
+  const amount = vi.spyOn(WebSocket.prototype, "bufferedAmount", "get").mockReturnValue(1024 * 1024);
+  const sending = ["1", "2"].map(data => reply({ t: "screen", is: "text", data }));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(received).toEqual([]);
+  amount.mockReturnValue(0);
+  await Promise.all(sending);
+  await vi.waitFor(() => expect(received).toEqual(["1", "2"]));
+  amount.mockReturnValue(1024 * 1024);
+  const stale = reply({ t: "screen", is: "text", data: "3" });
+  server.setControl(pk, false, "screen");
+  await stale;
+  expect(received).toEqual(["1", "2"]);
+});
+
+it("allows six outstanding viewer requests and ends on the seventh", async () => {
+  await approve();
+  server.setControl(store.list()[0].pk, true, "screen");
+  const done = closed();
+  for (let i = 0; i < 7; i++) client.send({ t: "screen", do: "get", id: token(), path: "viewer" });
+  await done;
+  expect(screen.mock.calls.map(([, m]) => m.do)).toEqual([...Array(6).fill("get"), "end"]);
 });

@@ -63,3 +63,9 @@ The schema filters resource IDs, display strings, operation details and rename o
 ## Remote access
 
 The [remote link threat model](REMOTE.md#threat-model) assumes trusted endpoints and a private pairing display. Compare both displays in person and approve only known phones. Restrict the listener to a private LAN. Authenticated encryption protects application traffic while IPs, timing and message sizes remain observable. Static keys lack forward secrecy. Every approved phone can copy the published stream. Revocation stops future access and leaves prior copies intact. A phone gets no terminal and no file browsing unless you allow it the bots, which can run commands for it.
+
+## Remote desktop
+
+Remote desktop requires permission for each phone. It starts off. X-RAY asks on the computer for each session by default. Turning off **Ask me each time** lets any phone with that permission connect without another prompt. A phone can save what it sees, type, paste text, use the mouse and act in your open accounts. This includes anything visible on screen even if the build feed hides it.
+
+The encrypted phone link carries viewer files and signalling. The desktop keeps the viewer grant and cookie local. WebRTC carries the screen and input. Stop the session from **Phone** and remove permission to prevent reconnection. For WebRTC outside private mode, Cloudflare and Google STUN servers can see the connecting IP address. No TURN server is configured for desktop sessions.

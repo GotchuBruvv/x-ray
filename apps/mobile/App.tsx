@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import {
-  ActivityIndicator, AppState, Image, KeyboardAvoidingView, Linking,
+  ActivityIndicator, AppState, KeyboardAvoidingView,
   Pressable,
   View,
   Text,
@@ -15,6 +15,7 @@ import { Scanner, useScanner } from "./scanner";
 import { BACK, BotForm, BotList, ChatView, IconButton, NotAllowed, type AskFn } from "./chat";
 import { Home, People, Team, Channels, Report } from "./phone";
 import { Planner } from "./planner";
+import { Desktop, type DesktopReply } from "./remote-desktop/desktop";
 import { BuildView, Limits } from "./build";
 import { LiveMap } from "./map";
 import { UsageStrip } from "./usage";
@@ -165,14 +166,10 @@ export default function App() {
     waiting.current.set(id, { done, fail, timer });
     try { client.send({ t: "ask", id, ask: question }); } catch { clearTimeout(timer); waiting.current.delete(id); fail(new Error("Not connected to your computer.")); }
   })).current;
-  const [frame, setFrame] = useState("");
+  const desktop = useRef<(m: DesktopReply) => void>(() => {});
   const [foreground, setForeground] = useState(AppState.currentState === "active");
-  const [supportsView, setSupportsView] = useState(false);
-  const watching = useRef(false);
   const [answer, setAnswer] = useState("");
   const resetBuilds = () => {
-    setFrame("");
-    setSupportsView(false);
     setBuilds(null);
     setAllowed(false);
     setMayStart(false);
@@ -304,7 +301,6 @@ export default function App() {
           }
           save(data);
           resetBuilds();
-          setSupportsView(m.desktop === true);
           setDesktopName(m.device || "Desktop");
           setConnState("connected");
           setLoadingSnapshot(true);
@@ -315,9 +311,9 @@ export default function App() {
           client.send({ t: "subscribe" });
           client.send({ t: "snapshot_request", live: true });
           break;
+        case "screen":
         case "desktop":
-          if (watching.current && typeof m.jpeg === "string" && m.jpeg.length <= 150000)
-            setFrame(m.jpeg);
+          desktop.current(m);
           break;
         case "control":
           setAllowed(m.allowed === true);
@@ -525,23 +521,11 @@ export default function App() {
   useEffect(() => {
     const sub = AppState.addEventListener("change", state => {
       setForeground(state === "active");
-      if (state !== "active") setFrame("");
-      else if (saved && !current.current && connState === "offline") connect(saved);
+      if (state === "active" && saved && !current.current && connState === "offline") connect(saved);
     });
     return () => sub.remove();
   }, [saved, connState]);
 
-  useEffect(() => {
-    const client = current.current;
-    if (!client || !supportsView || !foreground || !online || tab !== "Desktop") return;
-    try { client.send({ t: "watchDesktop", on: true }); } catch { return; }
-    watching.current = true;
-    return () => {
-      watching.current = false;
-      setFrame("");
-      try { client.send({ t: "watchDesktop", on: false }); } catch { /* already offline */ }
-    };
-  }, [supportsView, foreground, online, tab]);
 
   useEffect(() => {
     if (!online || !mayAsk || !foreground) return;
@@ -612,6 +596,7 @@ export default function App() {
             gap: 12,
             width: "100%",
             maxWidth: tab === "Build" ? 1500 : 760,
+            ...(tab === "Desktop" && online ? { flex: 1, maxWidth: undefined, paddingHorizontal: 8, paddingBottom: 8 } : {}),
             alignSelf: "center",
           }}
         >
@@ -763,16 +748,7 @@ export default function App() {
                 />
               )}
               {tab === "Desktop" ? (
-                <View style={[s.card, {gap: 14}]}>
-                  <Text style={s.kicker}>{frame ? "LIVE DISPLAY" : "REMOTE DESKTOP"}</Text>
-                  {frame ? <ScrollView horizontal maximumZoomScale={3}>
-                    <Image accessibilityLabel="Shared desktop" resizeMode="contain" style={{width: 820, height: 480}} source={{uri: "data:image/jpeg;base64," + frame}} />
-                  </ScrollView> : <Text style={s.bodyMuted}>On your computer, open Phone and choose Share screen next to this device. Leave this tab to stop sharing. Sessions last up to five minutes.</Text>}
-                  <Text style={s.bodyMuted}>For keyboard and mouse access, set up Chrome Remote Desktop on the computer first. It uses its own sign-in and permission settings.</Text>
-                  <Button label="Open Chrome Remote Desktop" action={() => {
-                    void Linking.openURL("https://remotedesktop.google.com/access").catch(() => setNotice({tone:"error", title:"Open remotedesktop.google.com/access in your browser"}));
-                  }} />
-                </View>
+                online && current.current && <Desktop client={current.current} inbox={desktop} foreground={foreground} />
               ) : tab === "Bots" ? (!mayAsk && !busy && online ? <NotAllowed what="Using your bots" /> : bot?.form ? <BotForm ask={ask} bot={opened || undefined} onDone={(id, list) => { if (list) setBots(list); openBot(id ? { id } : null); }} />
                 : <BotList bots={bots} online={online && mayAsk} onOpen={(id) => openBot({ id })} onNew={() => openBot({ id: "", form: true })} />
               ) : tab === "Build" ? <BuildView data={builds} online={online} mayStart={mayStart} allowed={allowed} mayAsk={mayAsk} answer={answer} ask={ask} events={events} send={(request, projects, choice) => {

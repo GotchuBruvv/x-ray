@@ -99,6 +99,7 @@ import {
   type WorkflowPushDetail,
   type WorkflowPushNeed,
 } from "./push-notifications";
+import { createPhoneScreen } from "./xray/phone-screen";
 import type { RemoteControlPolicyStore } from "./remote-control-policy-store";
 import type { RemoteDesktopRuntimePaths } from "./remote-desktop-runtime-artifact";
 import { appendRemoteDiagnosticLog } from "./remote-diagnostics";
@@ -247,6 +248,7 @@ interface HostServiceOptions {
   wakeRemoteDesktopScreen?: () => void;
   getRemoteDesktopIceServers?: () => Effect.Effect<RemoteDesktopIceServer[], RemoteWorkflowError>;
   writeRemoteDesktopClipboard?: (text: string) => void;
+  phonePolicy?: RemoteControlPolicyStore;
   remoteControlPolicy?: RemoteControlPolicyStore;
   askRemoteControl?: (memberName: string) => Effect.Effect<boolean, RemoteWorkflowError>;
   platform?: "darwin" | "win32" | "linux";
@@ -766,7 +768,8 @@ export class HostService extends EventEmitter<HostEvents> {
 
   #confirmRemoteControl(memberId: string): Effect.Effect<void, RemoteWorkflowError> {
     return Effect.gen({ self: this }, function* () {
-      if (!this.getRemoteControlPolicy().askOnHost) return;
+      const phone = this.#phoneScreen?.name(memberId);
+      if (phone ? !this.#phoneScreen?.status().ask : !this.getRemoteControlPolicy().askOnHost) return;
       const ask = this.#options.askRemoteControl;
       if (!ask) return yield* new RemoteWorkflowError({ cause: remoteControlDeclined() });
       const answer = yield* ask(this.#memberName(memberId)).pipe(
@@ -784,6 +787,8 @@ export class HostService extends EventEmitter<HostEvents> {
   }
 
   #memberName(memberId: string): string {
+    const phone = this.#phoneScreen?.name(memberId);
+    if (phone) return phone;
     const member = this.#options.store.getMember(memberId);
     return member?.name?.trim() || member?.username || memberId;
   }
@@ -801,6 +806,12 @@ export class HostService extends EventEmitter<HostEvents> {
       }
     }
     this.emit("changed", this.getStatus());
+  }
+
+  // X-RAY uses the gateway directly, without team membership or publication.
+  #phoneScreen?: ReturnType<typeof createPhoneScreen>;
+  phoneScreen() {
+    return this.#phoneScreen ??= createPhoneScreen(this.#remoteScreen, this.#options.phonePolicy);
   }
 
   checkRemoteDesktopSetup() {

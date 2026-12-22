@@ -1,0 +1,190 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Image, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { token, type RemoteClient, type ScreenReply } from "@xray/remote/protocol";
+import { Bridge, type State } from "./bridge";
+import { viewerDocument } from "./document";
+import { Frame } from "./frame";
+import { respond, type FrameProps } from "./messages";
+import { typedChange } from "./remote-keys";
+import { viewerTouchModeValue, type ViewerQuality, type ViewerTouchMode } from "./viewer-page-script";
+
+export type DesktopReply = ScreenReply | { t: "desktop"; jpeg: string };
+type Props = { client: RemoteClient; inbox: { current: (m: DesktopReply) => void } };
+const ended = "Session ended";
+const direct = "No direct connection from this network. The same Wi-Fi works.";
+const reasons = {
+  "not-allowed": 'On your computer, open X-RAY, go to Phone and turn on "May use remote desktop".',
+  declined: "Your computer declined the request.",
+  "no-runtime": "The desktop streaming software is missing on your computer.",
+  busy: "Your computer is sharing its screen with someone else.",
+  host: "Could not start the desktop viewer.",
+  closed: ended,
+};
+const row = { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 } as const;
+const label = { color: "#f2f2ee", fontSize: 15, lineHeight: 21 };
+function Button({ title, active, run }: { title: string; active?: boolean; run: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected: !!active }} onPress={run}
+    style={{ backgroundColor: active ? "#5EA0FF" : "#202226", paddingHorizontal: 12, paddingVertical: 10, borderRadius: 9 }}>
+    <Text style={{ ...label, color: active ? "#050505" : label.color }}>{title}</Text>
+  </Pressable>;
+}
+
+type Command = (method: "key" | "modifier" | "type" | "touchMode" | "fit", ...args: unknown[]) => void;
+function Keyboard({ call }: { call: Command }) {
+  const [held, hold] = useState<string[]>([]);
+  const typed = useRef(" ");
+  const release = () => {
+    held.forEach(code => call("modifier", code, false));
+    hold([]);
+  };
+  useEffect(() => () => {
+    for (const code of ["ControlLeft", "AltLeft", "MetaLeft"]) call("modifier", code, false);
+  }, []);
+  return <View style={{ gap: 6 }}>
+    <View style={row}>
+      {Object.entries({ Esc: "Escape", Tab: "Tab", Ctrl: "ControlLeft", Alt: "AltLeft", Win: "MetaLeft",
+        "←": "ArrowLeft", "↑": "ArrowUp", "↓": "ArrowDown", "→": "ArrowRight", Del: "Delete" })
+        .map(([title, code]) => <Button key={code} title={title} active={held.includes(code)} run={() => {
+          if (["Ctrl", "Alt", "Win"].includes(title)) {
+            const down = !held.includes(code);
+            call("modifier", code, down);
+            hold(down ? [...held, code] : held.filter(c => c !== code));
+          } else { call("key", code, code); release(); }
+        }} />)}
+    </View>
+    <TextInput autoFocus autoCapitalize="none" autoCorrect={false} accessibilityLabel="Type on computer"
+      style={{ ...label, backgroundColor: "#151619", padding: 8 }} defaultValue=" " blurOnSubmit={false}
+      onSubmitEditing={() => { call("key", "Enter", "Enter"); release(); }}
+      onChangeText={value => {
+        const change = typedChange(typed.current, value);
+        typed.current = value;
+        for (let i = 0; i < change.backspaces; i++) call("key", "Backspace", "Backspace");
+        if (change.text) call("type", change.text, true);
+        release();
+      }} />
+  </View>;
+}
+
+export function Desktop({ foreground, ...props }: Props & { foreground: boolean }) {
+  const [generation, restart] = useState(0);
+  const [paused, pause] = useState(!foreground);
+  const [quality, choose] = useState<ViewerQuality>("smooth");
+  const [mode, setMode] = useState<ViewerTouchMode>("direct");
+  useEffect(() => { if (!foreground) pause(true); }, [foreground]);
+  if (paused || !foreground) return <View style={row}><Text style={label}>{ended}</Text>
+    <Button title="Reconnect" run={() => pause(false)} /></View>;
+  return <Session key={generation} {...props} quality={quality} mode={mode} setMode={setMode}
+    reconnect={(next = quality) => { choose(next); restart(n => n + 1); }} />;
+}
+
+function Session({ client, inbox, quality, mode, setMode, reconnect }: Props & {
+  quality: ViewerQuality; mode: ViewerTouchMode; setMode: (mode: ViewerTouchMode) => void;
+  reconnect: (quality?: ViewerQuality) => void;
+}) {
+  const [secret] = useState(token);
+  const [bridge] = useState(() => new Bridge(request => client.send(request)));
+  const [state, update] = useState<State>({ t: "screen", is: "state", state: "starting" });
+  const [html, load] = useState("");
+  const [status, show] = useState("Connecting");
+  const [keyboard, toggle] = useState(false);
+  const [jpeg, view] = useState("");
+  const [watching, watch] = useState(false);
+  const output = useRef<(data: object) => void>(() => {});
+  const finish = useRef<(reason: string) => void>(() => {});
+  const call: Command = (method, ...args) => output.current({ kind: "command", method, args });
+
+  useEffect(() => {
+    let alive = true, loading = false;
+    const stop = () => {
+      if (!alive) return;
+      alive = false;
+      bridge.dispose();
+      try { client.send({ t: "screen", do: "end" }); } catch { /* offline */ }
+    };
+    finish.current = reason => {
+      if (!alive) return;
+      stop();
+      show(reason);
+      update({ t: "screen", is: "state", state: "ended" });
+    };
+    bridge.onSignal = data => output.current(data);
+    bridge.onState = next => {
+      update(next);
+      if (next.state === "failed" || next.state === "ended") {
+        show(next.code ? reasons[next.code] : next.state === "ended" ? ended : reasons.host);
+        alive = false;
+        bridge.dispose();
+      } else if (next.state === "ready" && !loading) {
+        loading = true;
+        viewerDocument(bridge, secret, quality, mode).then(page => {
+          if (alive) load(page);
+        }, () => finish.current(reasons.host));
+      }
+    };
+    inbox.current = m => { if (m.t === "screen") bridge.receive(m); };
+    try { client.send({ t: "screen", do: "start", id: token() }); }
+    catch { finish.current(ended); }
+    return () => { inbox.current = () => {}; stop(); };
+  }, [client, bridge]);
+
+  useEffect(() => {
+    if (!watching) return;
+    inbox.current = m => {
+      if (m.t === "desktop" && typeof m.jpeg === "string" && m.jpeg.length <= 150000) view(m.jpeg);
+    };
+    try { client.send({ t: "watchDesktop", on: true }); } catch { watch(false); }
+    return () => {
+      inbox.current = () => {};
+      try { client.send({ t: "watchDesktop", on: false }); } catch { /* offline */ }
+    };
+  }, [watching, client]);
+
+  const receive: FrameProps["receive"] = m => {
+    if (m.kind === "network" && m.state === "failed") finish.current(direct);
+    else if (m.kind === "error" || (m.kind === "state" && m.state === "error")) finish.current(reasons.host);
+    else if (m.kind === "state" && m.state === "connected")
+      show(m.transport === "p2p" ? "Connected directly" : m.transport === "relay" ? "Connected through relay" : "Connected");
+    else if (m.kind === "state" && m.state === "connecting") show("Connecting");
+    else void respond(bridge, m, output.current).catch(() => finish.current(ended));
+  };
+
+  if (state.state === "ended" || state.state === "failed") return <View style={{ gap: 12 }}>
+    <Text style={label}>{status}</Text>
+    <View style={row}>
+      <Button title="Reconnect" run={() => reconnect()} />
+      {state.code === "no-runtime" && <Button title="View only" active={watching} run={() => { view(""); watch(!watching); }} />}
+    </View>
+    {watching && (jpeg ? <ScrollView horizontal maximumZoomScale={3}>
+      <Image accessibilityLabel="Shared desktop" resizeMode="contain" style={{ width: 820, height: 480 }}
+        source={{ uri: "data:image/jpeg;base64," + jpeg }} />
+    </ScrollView> : <Text style={label}>On your computer, open Phone and choose Share screen next to this device.</Text>)}
+  </View>;
+  if (state.state !== "ready" || !html) return <View style={row}>
+    <Text style={label}>{state.state === "asking" ? "Say yes on your computer" : "Starting desktop…"}</Text>
+    <Button title="Cancel" run={() => finish.current(ended)} />
+  </View>;
+  return <View style={{ flex: 1, gap: 8 }}>
+    <View style={row}><Text style={{ ...label, flex: 1 }}>{status}</Text>
+      <Button title="End" run={() => finish.current(ended)} />
+    </View>
+    <View style={{ flex: 1, minHeight: 120 }}>
+      <Frame html={html} token={secret} output={output} receive={receive} />
+    </View>
+    <ScrollView horizontal keyboardShouldPersistTaps="always" style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
+      <Button title="Keyboard" active={keyboard} run={() => toggle(!keyboard)} />
+      <Button title="Trackpad" active={mode === "trackpad"} run={() => {
+        const next = mode === "direct" ? "trackpad" : "direct";
+        setMode(next);
+        call("touchMode", viewerTouchModeValue(next));
+      }} />
+      <Button title="Fit" run={() => call("fit")} />
+      {state.displays?.map(d => <Button title={d.name} key={d.id} active={state.display === d.id} run={() => {
+        try { client.send({ t: "screen", do: "display", id: token(), display: d.id }); }
+        catch { finish.current(ended); }
+      }} />)}
+      {(["fast", "smooth", "saver"] as const).map(q => <Button title={{ fast: "Fast", smooth: "Smooth", saver: "Data saver" }[q]}
+        key={q} active={quality === q} run={() => { if (quality !== q) reconnect(q); }} />)}
+    </ScrollView>
+    {keyboard && <Keyboard call={call} />}
+  </View>;
+}

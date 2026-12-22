@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import { token, decode } from "./protocol";
-export type TrustedDevice = { pk: string; deviceName: string; control?: boolean; /** may start builds; asked apart from control */ start?: boolean; /** may use the bots and look at project files; asked apart too */ bots?: boolean };
+export type TrustedDevice = { pk: string; deviceName: string; control?: boolean; /** may start builds; asked apart from control */ start?: boolean; /** may use the bots and look at project files; asked apart too */ bots?: boolean; screen?: boolean };
 export interface TrustedDeviceStore {
   list(): TrustedDevice[];
   save(device: TrustedDevice): void;

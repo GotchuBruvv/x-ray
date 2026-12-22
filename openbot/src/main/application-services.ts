@@ -2110,6 +2110,8 @@ export async function createApplicationServices({
   const remoteNetworkRoute = createRemoteNetworkRoutePreferenceStore(
     join(app.getPath("userData"), REMOTE_NETWORK_ROUTE_PREFERENCE_FILE),
   );
+  // X-RAY phones ask by default, independent of team access.
+  const phonePolicy = createRemoteControlPolicyStore(join(app.getPath("userData"), "xray-phone-control.json"), true);
   const remoteControlPolicy = createRemoteControlPolicyStore(join(app.getPath("userData"), REMOTE_CONTROL_POLICY_FILE));
   const appBehavior = new AppBehaviorService({
     path: join(app.getPath("userData"), APP_BEHAVIOR_PREFERENCE_FILE),
@@ -2160,6 +2162,7 @@ export async function createApplicationServices({
       sessionPreferences.load(),
       externalLinkPreference.load(),
       remoteNetworkRoute.load(),
+      phonePolicy.load(),
       remoteControlPolicy.load(),
       appBehavior.load(),
     ],
@@ -4767,6 +4770,7 @@ export async function createApplicationServices({
     unattended: false,
     remoteDesktopRuntimePaths: remoteDesktopRuntime,
     systemVersion: process.getSystemVersion(),
+    phonePolicy,
     remoteControlPolicy,
     ...(hostedServer || serverModeEnvironment || localServerChild
       ? {}
@@ -4811,17 +4815,11 @@ export async function createApplicationServices({
     },
     writeRemoteDesktopClipboard: (text) => clipboard.writeText(text),
     getRemoteDesktopIceServers: () =>
-      Effect.try({
-        try: () => {
-          if (developmentRemoteRole === "host" || remoteNetworkRoute.get().route === "private") return [];
-          const identity = teamStore.getIdentity();
-          if (!identity) throw new Error(sourceText("error.app.remoteIdentityUnavailable"));
-          const iceServers = teamWebRtcBridge.getIceServers(identity.serverId);
-          if (iceServers.length === 0) throw new Error(sourceText("error.app.iceServersMissing"));
-          return iceServers;
-        },
-        catch: (cause) => new RemoteWorkflowError({ cause }),
-      }),
+      Effect.succeed(
+        remoteNetworkRoute.get().route === "private"
+          ? []
+          : [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }],
+      ),
   });
   teardown.push(TEARDOWN_ORDER.host, "the local host", () => runCauseEffect(host.shutdown()));
   providerAccountsHost.watchChanges(service, () => host.providerAccountsListening());

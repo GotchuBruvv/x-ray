@@ -35,10 +35,14 @@ export interface BotApi {
   step(step: BotStep): void;
 }
 
-/** The bots, for phones that the person allowed to use them. X-RAY checks every question before it gets here. */
+export interface PhoneScreen {
+  handle: import("@xray/remote").ScreenHandler;
+  control(action?: boolean | "stop"): Promise<{ ready: boolean; ask: boolean; phone: string | null }>;
+}
 export interface PhoneBots { ask(ask: Ask): Promise<Answer> }
 
 export interface EmbeddedXray {
+  phoneScreen(screen: PhoneScreen): void;
   /** Connects the bots to paired phones. Call what it returns whenever something happened at a bot. */
   phoneBots(bots: PhoneBots): (bot?: string) => void;
   bots: BotApi;
@@ -54,6 +58,6 @@ export interface EmbeddedXray {
 
 export async function startXray(host: XrayHost): Promise<EmbeddedXray> {
   const { startCore } = await import("./core.ts");
-  const { preload, url, bind, bindMap, openPage, canClose, stop, bots, phoneBots } = await startCore(host);
-  return { preload, url, bind, bindMap, openPage, canClose, stop, bots, phoneBots };
+  const { preload, url, bind, bindMap, openPage, canClose, stop, bots, phoneBots, phoneScreen } = await startCore(host);
+  return { preload, url, bind, bindMap, openPage, canClose, stop, bots, phoneBots, phoneScreen };
 }
