@@ -243,7 +243,7 @@ export default function App() {
   useEffect(() => { const h = () => setTour("all"); window.addEventListener("xray:tour", h); return () => window.removeEventListener("xray:tour", h); }, []);
   const endTour = () => { setTour(null); try { localStorage.setItem("seen.version", version ?? ""); } catch { /* shown again next time */ } setTab("home"); if (primaryId === "demo") setPrimaryId("live"); };
   const tourTo = (p: Page) => { if (p === "build") return openBuild(); if (p === "graph") { setSide("details"); return void loadDemo(); } setTab(p); };
-  const showLive = () => { setPrimaryId("live"); setSel(null); paneA.setLive(true); setTab("graph"); };
+  const showLive = () => { setPrimaryId("live"); setSel(null); paneA.setLive(true); if (tab !== "bots") setTab("graph"); };
   const toggleCapture = async () => {
     try {
       if (capturing) {

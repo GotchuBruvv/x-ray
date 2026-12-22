@@ -26,7 +26,7 @@ const NEW: [SceneId, string, string][] = [
 const BOTS: Points = [
   ['Bots with a memory', 'Each bot has its own face, model, instructions, files and chats. Use your Claude, ChatGPT, Gemini or Grok plan, or free models.'],
   ['They talk to each other', 'Put bots in a channel. One owns the task, asks the others for help, and answers for the result.'],
-  ['Hundreds of apps', 'Slack, Google Drive, Notion, Figma, GitHub and many more, with skills and ready-made bots under Connectors.'],
+  ['Many apps', 'Notion, Figma, Linear, GitHub and many more, with skills and ready-made bots under Connectors.'],
   ['Work that repeats', 'Workflows and a schedule run while X-RAY is open. The library keeps every file they make.'],
 ];
 
@@ -55,7 +55,7 @@ const MORE: Points = [
 const SHOTS = [
   { id: 'app-map', title: 'Map and Build', body: 'Which agent read, changed, ran and opened what. Beside it, the Build panel. Made-up activity.', alt: 'The map and the Build panel of X-RAY' },
   { id: 'app-bots', title: 'A bot in a minute', body: 'Choose a face, a name, a job and a model, or create a whole team from one prompt.', alt: 'Creating a bot in X-RAY' },
-  { id: 'app-connectors', title: 'Everything connected', body: 'Hundreds of apps, skills and ready-made bots, and your own accounts.', alt: 'The connectors of X-RAY' },
+  { id: 'app-manager', title: 'Build Manager', body: 'One request on top, every project it knows below. It builds in several at once.', alt: 'The Build Manager page of X-RAY with a text field and five projects' },
   { id: 'app-start', title: 'The first start', body: 'Choose free models or your own plan. No account is needed.', alt: 'The first start of X-RAY: six bots made of blocks above the words One team, all your AIs' },
 ];
 

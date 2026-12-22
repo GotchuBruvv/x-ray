@@ -22,7 +22,8 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 - The bots' browser gave a name that some websites did not know, and long build lists could cover the terminal.
 - A window could close and open again when a page covered a message field that you were typing in.
 ### Removed
-- Settings for an OpenBot account, billing, invitations and hosted servers, and the Meta Ads connection, which used OpenBot's own registration there.
+- Settings for an OpenBot account, billing, invitations and hosted servers.
+- Connectors that only work through OpenBot's service: Slack, Discord, Telegram, Gmail and the Google apps, and Meta Ads. Bots can open these sites in their own browser instead. The GitHub connector still signs in with GitHub through the app that OpenBot registered there.
 
 ## [0.1.0-alpha.13] - 2026-12-22
 ### Fixed

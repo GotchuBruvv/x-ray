@@ -17,7 +17,7 @@ export const sameKey = (p: string): string => { const x = p.replace(/\\/g, "/").
 export async function isProject(folder: string): Promise<boolean> {
   try { const names = new Set(await readdir(folder)); return MARKS.some((m) => names.has(m)); } catch { return false; }
 }
-const LOOK = 400, AT_ONCE = 12;
+const AT_ONCE = 12;
 
 /** The watched folders, and the projects that lie directly in them. A watched folder that only holds projects is not one itself. */
 export async function findProjects(roots: string[], limit = 60): Promise<Pick<Project, "folder" | "name" | "changed">[]> {
@@ -27,7 +27,7 @@ export async function findProjects(roots: string[], limit = 60): Promise<Pick<Pr
   };
   for (const root of roots) {
     let inside: string[] = [];
-    try { inside = (await readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.name.startsWith(".") && !SKIP.has(d.name)).slice(0, LOOK).map((d) => join(root, d.name)); } catch { continue; }
+    try { inside = (await readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.name.startsWith(".") && !SKIP.has(d.name)).map((d) => join(root, d.name)); } catch { continue; }
     if (await isProject(root)) { await add(root); continue; } // the parts of one project are not projects of their own
     let any = false;
     for (let i = 0; i < inside.length; i += AT_ONCE) await Promise.all(inside.slice(i, i + AT_ONCE).map(async (f) => { if (await isProject(f)) { any = true; await add(f); } }));

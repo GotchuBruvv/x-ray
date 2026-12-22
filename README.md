@@ -63,7 +63,7 @@ X-RAY is built on [OpenBot](https://github.com/openbot-hub/openbot). Its bots an
 
 - **Bots** with their own model, instructions, memory, files and chats. They use your Claude, ChatGPT, Gemini or Grok plan, free models, or a model on your computer.
 - **They work together.** Channels, messages between bots, threads, and one owner for each task.
-- **Connectors** for hundreds of apps, with skills and ready-made agents in the Marketplace, and your own MCP servers.
+- **Connectors** for many apps, with skills and ready-made agents in the Marketplace, and your own MCP servers.
 - **Workflows and a schedule** for work that repeats, a library for files, and an email page.
 - **A whole team from one prompt.** Describe it, or paste a script, at the top of the list of agents. X-RAY names the bots, writes their instructions and puts them in one channel.
 - **A browser** that a bot can drive while you watch.
@@ -74,7 +74,7 @@ You need no account, and X-RAY talks to none of OpenBot's servers. What needs th
 
 <table><tr>
 <td width="50%"><img src="docs/screenshots/app-bots.png" alt="Creating a bot: its face, name, purpose and model" /></td>
-<td width="50%"><img src="docs/screenshots/app-connectors.png" alt="Connectors with apps, agents, skills and accounts" /></td>
+<td width="50%"><img src="docs/screenshots/app-manager.png" alt="The Build Manager page with a text field and five projects" /></td>
 </tr><tr>
 <td width="50%"><img src="docs/screenshots/app-setup-build.png" alt="First start: build with several AIs" /></td>
 <td width="50%"><img src="docs/screenshots/app-map.png" alt="The live map beside the Build panel, with made-up activity" /></td>

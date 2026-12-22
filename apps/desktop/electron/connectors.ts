@@ -149,6 +149,9 @@ export class Connectors {
     this.save();
   }
 
+  /** Every name under which this computer may hold a key of a service. A build that does not push or deploy gets none of them. */
+  static readonly KEYS = Object.values(VARIABLES).flat();
+
   /** What a terminal of this project gets, so that every tool in it uses the right account. Nothing on the computer is switched. */
   async envFor(folder: string): Promise<{ env: Record<string, string>; words: string[]; secrets: string[]; clear: string[] }> {
     await this.check();

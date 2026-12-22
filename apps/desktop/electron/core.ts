@@ -629,7 +629,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const known = (): Project[] => {
       if (seen.of !== roots().join("|") || Date.now() - seen.at > 20_000) void look();
       const busy = new Set(terms.list().filter((t) => t.plan && (t.exit === null || t.waitUntil !== null)).map((t) => normPath(t.folder)));
-      return seen.list.map((p) => ({ ...p, building: busy.has(normPath(p.folder)), browser: connectors.browserOf(p.folder) }));
+      return (seen.of === roots().join("|") ? seen.list : []).map((p) => ({ ...p, building: busy.has(normPath(p.folder)), browser: connectors.browserOf(p.folder) }));
     };
     const projects = async (): Promise<Project[]> => { if (seen.of !== roots().join("|") || Date.now() - seen.at > 3000) await look(); return known(); };
     const folders = () => [...new Set([...roots(), ...known().slice(0, 30).map((p) => p.folder)])];
@@ -705,8 +705,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (found.length !== want.size) throw new Error("One of the earlier sessions is not there any more. Choose them again.");
       return found;
     };
-    const launch = async (plan: BuildPlan, agreed = false, first = true): Promise<string | null> => {
-      const mine = plan.outside ? await connectors.envFor(plan.folder) : { env: {}, words: [], secrets: [], clear: [] }, { found, args } = ready(plan, mine.words);
+    const launch = async (plan: BuildPlan, agreed = false, first = true, /** may it still start? asked at the last moment */ still = () => true): Promise<string | null> => {
+      const mine = plan.outside ? await connectors.envFor(plan.folder) : { env: {}, words: [], secrets: [], clear: Connectors.KEYS }, { found, args } = ready(plan, mine.words);
       terms.room();
       if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
       const earlier = first ? await earlierOf(plan) : []; // on a hand-over they are in the folder already
@@ -720,6 +720,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }
       liveForBots = false; // a build needs it from now on
       if (service.state === "stopped") { await service.start(); refreshTray(); pushStatus(); }
+      if (!still()) throw new Error("This phone may not start builds any more.");
       startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, plan.resume, earlierTasks(earlier));
       if (earlier.length) leaveNote(plan.folder, "earlier.md", earlierText(earlier).slice(0, 400_000));
       if (plan.autoSwitch) { limits!.want(); leaveLimits(plan.folder); }
@@ -764,7 +765,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
           detail: [...plans.map((p) => `${basename(p.folder)}${fresh.has(p.folder) ? " (new)" : ""}, led by ${lead(p)}\n${p.folder}\n${p.goal.length > 200 ? p.goal.slice(0, 200) + "..." : p.goal}`), `Nobody is asked anything on the way: they decide, change files, run commands and use the internet until the goal is reached. Ordinary questions, such as whether a folder is trusted, are answered with yes; passwords, codes and deleting never are. The safety checks of each AI app stay on. ${push.length ? `${push.map((p) => basename(p.folder)).join(", ")} may also be pushed and deployed with the accounts chosen for it.` : "Nothing is pushed or deployed."} You can stop each one at any time.`].join("\n\n") });
         if (response !== 0) return null; }
         const started: { id: string; folder: string }[] = [], failed: { folder: string; why: string }[] = [];
-        for (const plan of plans) try { if (phone && !phone()) throw new Error("This phone may not start builds any more."); const id = await alone(plan.folder, () => launch(plan, true)); if (id) started.push({ id, folder: plan.folder }); } catch (e) { failed.push({ folder: plan.folder, why: (e as Error).message }); }
+        for (const plan of plans) try { const id = await alone(plan.folder, () => launch(plan, true, true, phone)); if (id) started.push({ id, folder: plan.folder }); } catch (e) { failed.push({ folder: plan.folder, why: (e as Error).message }); }
         if (!started.length) throw new Error(failed[0]?.why ?? "The build could not be started.");
         return { started, failed };
       } finally { undo(); }
