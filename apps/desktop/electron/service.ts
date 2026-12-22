@@ -318,13 +318,6 @@ export class XRayService {
 
   collectors(): CollectorStatus[] {
     const base: CollectorStatus[] = [];
-    const on = this.pc.current().state === "on";
-    const etw: CollectorStatus = {
-      id: "pc", label: "Whole PC", state: on ? "running" : "stopped", events: 0, lastEventAt: null,
-      detail: on ? "Live, and never saved." : "Off. Turn it on from the Whole PC page.",
-      capabilities: ["every program and service", "every connection", "with administrator rights: bytes, site names and files"], limitations: ["Site names need administrator rights"],
-    };
-    base.push(etw);
     if (this.fs) base.push(this.fs.status);
     else base.push({ id: "fallback.fs", label: "Workspace file watcher", state: "stopped", detail: "", events: 0, lastEventAt: null, capabilities: [], limitations: [] });
     if (this.sampler) base.push(this.sampler.status);

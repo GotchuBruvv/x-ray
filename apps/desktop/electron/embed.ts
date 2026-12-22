@@ -18,6 +18,8 @@ export interface XrayHost {
 export interface XrayStatus {
   builds: { id: string; title: string; project: string; state: "running" | "asking" | "waiting"; done: number; total: number }[];
   planned: { id: string; name: string; at: string }[];
+  /** AI apps are brought to their newest version by themselves */
+  keepNew: boolean;
   /** names of the bots that work right now */
   bots: string[];
   /** set once, when something happened that the person wants to know on any page */

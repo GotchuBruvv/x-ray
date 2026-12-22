@@ -1102,3 +1102,4 @@ button.stat:hover { border-color: var(--text); }
 .service-use { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; } .service-use > div { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 12px; border: 1px solid var(--line); } .service-use small { grid-column: 1 / -1; }
 .manager-team { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; } .manager-team .btn { display: inline-flex; align-items: center; gap: 7px; } .manager-team .btn[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 .own-window { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; }
+.add-ai-keep { position: relative; justify-content: flex-start; gap: 10px; padding: 12px 0 0; font-size: 13px; }

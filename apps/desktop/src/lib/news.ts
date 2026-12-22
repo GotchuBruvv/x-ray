@@ -1,5 +1,10 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.15", items: [
+    "One plus button in Usage and Build adds OpenCode, DeepSeek, OpenRouter and many other AIs.",
+    "Your phone has your bots now, and Build with the map or the files beside it. Allow it under Phone.",
+    "The lead of a build chooses its helpers by itself, and maps can open in their own window.",
+  ] },
   { version: "0.1.0-alpha.12", items: [
     "X-RAY now only shows what happens live. The Record switch is gone, and live activity is never saved.",
     "Files, Web & programs and Steps are gone. Click anything on the map to see what happened to it.",

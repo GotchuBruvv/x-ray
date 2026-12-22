@@ -28,7 +28,7 @@ export function WorkerPicker({ team, agent, model, models, change, missing = () 
   return <>
     {(Object.keys(NAME) as Builder[]).map(a => {
       const chosen = team.workers.filter(w => w.agent === a);
-      const choices = new Map([["", "Its usual model"]]);
+      const choices = new Map([["", a === "opencode" ? "A free model" : "Its usual model"]]);
       for (const m of models[a] ?? []) if (m.id) choices.set(m.id, m.name || m.id);
       for (const w of chosen) if (!choices.has(w.model)) choices.set(w.model, w.model);
       if (agent === a && !choices.has(model)) choices.set(model, model);

@@ -15,12 +15,12 @@ const NAV = [['bots', 'Bots'], ['agents', 'Agents'], ['graph', 'Graph'], ['ide',
 type Points = [string, string][];
 
 const NEW: [SceneId, string, string][] = [
-  ['project', 'Build Manager', 'One sentence is enough. It finds the right projects and builds in all of them at the same time.'],
-  ['graph', 'Watch the bots work', 'A live map of what each bot reads, writes, searches and asks the others.'],
-  ['account', 'Accounts for each profile', 'Three Chrome profiles, three GitHub, Vercel and Supabase accounts. Each project pushes with its own.'],
-  ['agent', 'From your phone', 'Start and follow builds with our own Android app, or a web app on the home screen.'],
-  ['bot', 'Bots made of blocks', 'Every bot has a shape and colour of its own, and walks while it works.'],
-  ['modal', 'Messages to friends', 'A bot can write on WhatsApp or X for you, in its own browser, once you signed in there.'],
+  ['modal', 'A plus for every AI', 'One button adds OpenCode, DeepSeek, OpenRouter, Grok, Gemini and more, with free models or your own key.'],
+  ['agent', 'Your bots on your phone', 'Chat with them, answer what they ask, and make new ones. No account, and encrypted from end to end.'],
+  ['graph', 'Build in your pocket', 'One request from your phone, and the live map or the files right beside the plan.'],
+  ['project', 'Helpers by themselves', 'The lead decides from your request whom it needs. You choose who leads, and with which model.'],
+  ['bot', 'Maps in their own window', 'Put the map of your builds or your bots on a second screen.'],
+  ['account', 'Always the newest', 'X-RAY keeps your AI apps up to date while nothing is being built.'],
 ];
 
 const BOTS: Points = [
@@ -44,7 +44,7 @@ const HARNESS: { id: SceneId; title: string; text: string }[] = [
   { id: 'modal', title: 'Multimodal', text: 'Type or speak, and add pictures and files.' },
 ];
 const MORE: Points = [
-  ['Whole PC', 'Every program, service and connection on your computer, and what each one uses.'],
+  ['Any service', 'DeepSeek, OpenRouter, Grok, Kimi and more through OpenCode. You type the key there, and X-RAY does not see it.'],
   ['Live limits', 'How much is left of every AI’s limit, and how many tokens each model used.'],
   ['Browser automation', 'Builds use Hutch, a separate Chrome, for work on websites. One switch in Settings turns it off.'],
   ['Schedule', 'Run builds once, hourly, daily, weekly or monthly while X-RAY is open.'],
@@ -56,6 +56,8 @@ const SHOTS = [
   { id: 'app-map', title: 'Map and Build', body: 'Which agent read, changed, ran and opened what. Beside it, the Build panel. Made-up activity.', alt: 'The map and the Build panel of X-RAY' },
   { id: 'app-bots', title: 'A bot in a minute', body: 'Choose a face, a name, a job and a model, or create a whole team from one prompt.', alt: 'Creating a bot in X-RAY' },
   { id: 'app-manager', title: 'Build Manager', body: 'One request on top, every project it knows below. It builds in several at once.', alt: 'The Build Manager page of X-RAY with a text field and five projects' },
+  { id: 'app-add', title: 'Add any AI', body: 'Install an app, sign in, or add a service such as DeepSeek. All behind one plus button.', alt: 'The Add AI window of X-RAY with apps and services' },
+  { id: 'phone', title: 'On your phone', body: 'Bots, chats, and a build with the live map above its plan.', alt: 'Three screens of the X-RAY phone app' },
   { id: 'app-start', title: 'The first start', body: 'Choose free models or your own plan. No account is needed.', alt: 'The first start of X-RAY: six bots made of blocks above the words One team, all your AIs' },
 ];
 
@@ -68,7 +70,7 @@ const LEVELS = [
 
 const AGENTS = [
   ['claude-code', 'Claude Code', 'Hooks'], ['codex', 'Codex', 'Event stream'], ['antigravity', 'Antigravity', 'Watched + imports'], ['gemini-cli', 'Gemini CLI', 'Watched'],
-  ['cursor', 'Cursor', 'Watched'], ['opencode', 'OpenCode', 'Watched'], ['ollama', 'Ollama', 'Watched'], ['lmstudio', 'LM Studio', 'Watched'],
+  ['cursor', 'Cursor', 'Watched'], ['opencode', 'OpenCode', 'Builds + watched'], ['ollama', 'Ollama', 'Watched'], ['lmstudio', 'LM Studio', 'Watched'],
 ];
 
 const KEPT = ['Files read and changed', 'Programs and commands run', 'Addresses connected to', 'Searches and pages opened', 'Plans an agent shares'];
@@ -147,7 +149,7 @@ export function App() {
       <main>
         <Hero />
 
-        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="Say it once, and it is built in every project that needs it. From your desk or from your phone, without an account.">
+        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="Every AI behind one button, and your whole team on your phone. Without an account.">
           <ul className="news">{NEW.map(([id, t, d]) => <li key={t}><Scene id={id} /><strong>{t}</strong><p>{d}</p></li>)}</ul>
           <p className="fine"><a href={`${REPO}/blob/main/CHANGELOG.md`}>Everything that changed</a></p>
         </Section>
@@ -161,7 +163,7 @@ export function App() {
         <Section id="agents" n={3} tag="Agents" title={<>Work that <span className="outline">doesn’t stop</span></>} lead="Several AIs build one project together. You set the goal and see everything. They pass the work on to each other until it is done.">
           <Relay />
           <Four points={BUILD} />
-          <p className="fine">It uses the AI apps and accounts you already have, and never goes around a limit. The lead can be Claude Code, Codex or Antigravity. X-RAY has to stay open while they work.</p>
+          <p className="fine">It uses the AI apps and accounts you already have, and never goes around a limit. The lead can be Claude Code, Codex, Antigravity or OpenCode. X-RAY has to stay open while they work.</p>
         </Section>
 
         <Section id="graph" n={4} tag="Graph" title={<>See every <span className="outline">step</span></>} lead="Files, programs and websites as one graph that grows while your agents work. Scroll to play a minute of three agents.">{null}</Section>
@@ -176,7 +178,7 @@ export function App() {
           </ol>
           <h3 className="sub">Who it watches</h3>
           <ul className="watch">{AGENTS.map(([id, name, how]) => <li key={id}><img src={logo(id)} width="28" height="28" alt="" /><strong>{name}</strong><span>{how}</span></li>)}</ul>
-          <p className="fine">Tested in real sessions: Claude Code, Codex and Antigravity. Logos belong to their owners, who don’t endorse X-RAY.</p>
+          <p className="fine">Tested in real sessions: Claude Code, Codex, Antigravity and OpenCode. Logos belong to their owners, who don’t endorse X-RAY.</p>
         </div>
 
         <Section id="ide" n={5} tag="IDE" title={<>Read it as it’s <span className="outline">written</span></>} lead="Switch from the map to a coloured code view: your files, tabs and what changed in Git, while the agents write.">

@@ -6,8 +6,8 @@ import { newerVersion } from "../lib/version";
 import { ProviderIcon } from "./Icon";
 
 /** Reads the apps again when one was added, signed in or updated. */
-export function useAiApps(): [AiApps | null, () => void] {
-  const [all, setAll] = useState<AiApps | null>(null);
+export function useAiApps(): [(AiApps & { keepNew: boolean }) | null, () => void] {
+  const [all, setAll] = useState<(AiApps & { keepNew: boolean }) | null>(null);
   const read = () => { if (!hasBridge) return; void api.aiApps(true).then((q) => setAll((a) => a ?? q)).catch(() => {}); void api.aiApps().then(setAll).catch(() => {}); };
   useEffect(() => { read(); return hasBridge ? api.onAiChanged(read) : undefined; }, []);
   return [all, read];
@@ -49,6 +49,7 @@ function AddAiDialog({ onClose, onTerminal }: { onClose: () => void; onTerminal:
             {a.found ? <>{old && <button type="button" className="btn small" disabled={!!busy} onClick={() => void update(a.id)}>{busy === a.id ? "Updating..." : "Update"}</button>}<button type="button" className="btn small" onClick={() => void connect("signin", a.id)}>{a.id === "opencode" ? "Add any service" : "Sign in"}</button></>
               : a.canInstall ? <button type="button" className="btn small primary" onClick={() => void connect("install", a.id)}>Install</button>
               : <button type="button" className="btn small" onClick={() => void api.openExternal("https://antigravity.google/")}>Get it</button>}</li>; })}</ul>
+        {all && <label className="filter-row add-ai-keep"><input type="checkbox" className="sr-only" checked={all.keepNew} onChange={(e) => { const on = e.target.checked; void api.aiKeepNew(on).then(again).catch((x) => setErr(plainErr(x))); }} /><span className={"check " + (all.keepNew ? "on" : "")} aria-hidden="true" />Keep them on the newest version, while nothing is being built</label>}
         <h3>Services through OpenCode</h3>
         <p className="muted">{openCode && !openCode.found ? "Install OpenCode above first. It runs the models of all these services." : "Their models then appear in Build. You enter the key in OpenCode's own terminal: X-RAY does not see it."}</p>
         <ul className="add-ai-services">{services.map((s) => <li key={s.id}><button type="button" disabled={!openCode?.found} onClick={() => void connect("service", s.id)}><b>{s.name}</b><small>{s.about}</small></button></li>)}{all && !services.length && <li className="muted">Nothing found. OpenCode knows more: choose "Add any service" above.</li>}</ul>

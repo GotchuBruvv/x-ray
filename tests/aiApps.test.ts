@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { connectCommand } from "../apps/desktop/electron/aiApps.ts";
+import { openCodeUsual } from "../apps/desktop/electron/terminals.ts";
 import { newerVersion } from "../apps/desktop/src/lib/version.ts";
 import { openCodeUsage } from "@xray/engine";
 
@@ -14,4 +15,12 @@ it("adds up OpenCode's own numbers for each service", () => {
   const got = openCodeUsage("note\n" + JSON.stringify({ models: [row("deepseek", "v4", "high", 10, 0.5), row("deepseek", "v4", "max", 20, 0.25), row("opencode", "free", "x", 1, 0), { model: {} }] }));
   expect(got).toEqual([{ provider: "opencode", model: "deepseek/v4", input: 30, cachedInput: 4, cacheWrite: 0, output: 12, requests: 2, cost: 0.75 }, { provider: "opencode", model: "free", input: 1, cachedInput: 2, cacheWrite: 0, output: 6, requests: 1, cost: 0 }]);
   expect(openCodeUsage("nothing")).toEqual([]);
+});
+
+it("chooses a free model of OpenCode that is offered now, never a paid one while a free one is there", () => {
+  const ids = (...l: string[]) => l.map((id) => ({ id }));
+  expect(openCodeUsual(ids("deepseek/pro", "opencode/a", "opencode/b-free", "opencode/deepseek-x-free"))).toBe("opencode/deepseek-x-free");
+  expect(openCodeUsual(ids("openrouter/x", "opencode/a", "opencode/b-free"))).toBe("opencode/b-free");
+  expect(openCodeUsual(ids("deepseek/pro"))).toBe("deepseek/pro");
+  expect(openCodeUsual([])).toBe("");
 });

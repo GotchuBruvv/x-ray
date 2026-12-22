@@ -38,7 +38,13 @@ Anyone holding a stolen, still unlocked phone with control can pause, resume, st
 
 Uncheck **May control builds** to block further actions immediately, even while connected. Choose **Revoke** to disconnect a lost phone and remove its access. Neither step undoes work already done.
 
-After hello and on permission changes the desktop sends `control` with boolean `allowed`. The phone sends `act` with a fresh 16-byte base64url `id`, a displayed `build` ID and `what` (pause, resume, stop or handover). Only handover takes an `agent` (claude-code, codex or antigravity). The desktop ignores recent duplicate IDs and limits each phone to one action per second and ten per minute. It replies with `acted`, the same `id`, boolean `ok` and a short `message`.
+After hello and on permission changes the desktop sends `control` with boolean `allowed`. The phone sends `act` with a fresh 16-byte base64url `id`, a displayed `build` ID and `what` (pause, resume, stop or handover). Only handover takes an `agent` (claude-code, codex, antigravity or opencode). The desktop ignores recent duplicate IDs and limits each phone to one action per second and ten per minute. It replies with `acted`, the same `id`, boolean `ok` and a short `message`.
+
+## Bots and files
+
+`bots: true` is a third permission, saved apart from control and start, and also off for older trust files. With it the phone sends `ask` with a fresh `id` and one question from a fixed list ([ask.ts](../packages/remote/src/ask.ts)). Every field is checked, and anything else ends the connection. The desktop answers with `answer` and the same `id`. While a chat is open it sends `chat` with only what changed, at most about twice a second. The permission is read again before each answer and each change. A phone may ask 40 questions in ten seconds. Errors that contain a path are replaced by a general sentence.
+
+Anyone holding a stolen, still unlocked phone with this permission can use your bots with everything the bots may do on your computer. Revoke a lost phone at once.
 
 ## Wire format
 

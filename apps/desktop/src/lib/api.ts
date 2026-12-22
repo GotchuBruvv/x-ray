@@ -48,7 +48,7 @@ interface Bridge {
   /** opens a map in a window of its own */
   mapWindow(kind: "build" | "bots"): Promise<void>;
   /** the apps that can build, their versions, and the services OpenCode can add */
-  aiApps(quick?: boolean): Promise<import("../../electron/aiApps").AiApps>;
+  aiApps(quick?: boolean): Promise<import("../../electron/aiApps").AiApps & { keepNew: boolean }>;
   /** Opens a terminal in which the person installs an app, signs in or enters a key. X-RAY never sees the key. */
   aiConnect(o: { what: "install" | "signin" | "service"; id: string }): Promise<string>;
   /** null: every app. Returns the names of those that changed. */

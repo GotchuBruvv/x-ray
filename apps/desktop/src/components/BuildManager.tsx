@@ -57,7 +57,7 @@ export function ManagerPage({ app, terms, say, onApp, onOpen }: { app: AppState 
           <button type="button" className="btn small" aria-pressed={!lead.agent} onClick={() => choose({ agent: "", model: "" })}>Whoever has most left</button>
           {usable.map((a) => <button key={a} type="button" className="btn small" aria-pressed={lead.agent === a} onClick={() => choose({ agent: a, model: "" })}><ProviderIcon provider={a} size={16} />{NAME[a]}</button>)}
           <AddAi label="Add" onTerminal={onOpen} />
-          {lead.agent && <ModelSelect models={models[lead.agent]} value={lead.model} onChange={(model) => choose({ agent: lead.agent, model })} label="Model for the lead" />}
+          {lead.agent && <ModelSelect models={models[lead.agent]} value={lead.model} onChange={(model) => choose({ agent: lead.agent, model })} label="Model for the lead" usual={lead.agent === "opencode" ? "A free model" : undefined} />}
         </div>
           <button type="button" className="btn primary" disabled={busy || lost || !text.trim() || !projects} onClick={() => void start()}>{busy ? there.length ? "Starting..." : "Choosing the projects..." : there.length > 1 ? `Start in ${there.length} projects` : "Start"}</button></div>
         <p className="muted manager-say">{lost ? <>A project you chose is being built in now, or is gone. <button type="button" className="btn small" onClick={() => setPicked(there)}>Go on without it</button></> : there.length ? `Only in ${there.map((f) => list.find((p) => p.folder === f)?.name).join(", ")}.` : "It chooses the projects and the helpers from your request. To choose the projects yourself, press them below."}</p>

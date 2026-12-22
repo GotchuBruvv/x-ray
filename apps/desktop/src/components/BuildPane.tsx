@@ -172,7 +172,7 @@ function Plan({ app, say, onOpen, onManager, chosen, busyIn }: { onManager: () =
       <fieldset><legend>Who leads?</legend>
         <p className="muted">The lead plans, hands out work and puts it together.</p>
         <div className="choice">{AGENTS.map(([a, l]) => <button key={a} aria-pressed={p.lead.agent === a} disabled={!!missing(a)} onClick={() => change({ lead: { agent: a, model: "", effort: p.lead.effort }, workers: p.workers })}><ProviderIcon provider={a} size={22} /><span>{l}<small>{about(a)}</small></span></button>)}<AddAi className="choice-add" onTerminal={(id) => onOpen(id, false)} /></div>
-        <div className="actions"><ModelSelect models={models[p.lead.agent]} value={p.lead.model} onChange={(model) => change({ lead: { ...p.lead, model } })} label="Model for the lead" />
+        <div className="actions"><ModelSelect models={models[p.lead.agent]} value={p.lead.model} onChange={(model) => change({ lead: { ...p.lead, model } })} label="Model for the lead" usual={p.lead.agent === "opencode" ? "A free model" : undefined} />
           {p.lead.agent !== "opencode" && <select className="btn small" aria-label="How hard it thinks" value={p.lead.effort} onChange={(e) => change({ lead: { ...p.lead, effort: e.target.value as BuildPlan["lead"]["effort"] } })}><option value="">Usual thinking</option><option value="low">Thinks briefly</option><option value="medium">Thinks</option><option value="high">Thinks hard</option><option value="xhigh">Thinks very hard</option></select>}</div>
       </fieldset>
 

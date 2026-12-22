@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>The multimodal, multi-agent, multi-bot harness for coding and automation.</b><br/>
-  A team of AI bots on your computer, and a workspace where Claude Code, Codex and Antigravity build your project together.<br/>
+  A team of AI bots on your computer, and a workspace where Claude Code, Codex, Antigravity and OpenCode build your project together.<br/>
   When one runs out of its limit, the next carries on. X-RAY shows everything they touch, live, on one map.
 </p>
 
@@ -49,7 +49,7 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 
 | | |
 |---|---|
-| **Multi-agent** | Claude Code, Codex and Antigravity build one project side by side, up to 12 at once, and check each other. |
+| **Multi-agent** | Claude Code, Codex, Antigravity and OpenCode build one project side by side, up to 12 at once, and check each other. |
 | **Multi-bot** | Bots with their own names, models and memory, working together in channels. |
 | **Graph** | The files, programs and websites they touch, live, with how sure X-RAY is. |
 | **IDE** | The files in colour while they change, with tabs and the state in Git. |
@@ -82,7 +82,21 @@ You need no account, and X-RAY talks to none of OpenBot's servers. What needs th
 
 ## Build Manager
 
-One sentence is enough: "add dark mode to the shop, and fix the sign-in of the blog". The Build Manager knows the projects in your folders, picks the right ones, or makes a new one, and starts a build in each at the same time, each led by another AI. You confirm once. It has a page of its own, is a starred bot in the list, and works from your phone when you allow that.
+One sentence is enough: "add dark mode to the shop, and fix the sign-in of the blog". The Build Manager knows the projects in your folders, picks the right ones, or makes a new one, and starts a build in each at the same time, each led by another AI. You confirm once. You can also choose who leads and with which model. It has a page of its own, is a starred bot in the list, and works from your phone when you allow that.
+
+## Add any AI
+
+One plus button, in **Usage**, **Build** and the **Build Manager**, installs an AI app, signs you in, or adds a service. OpenCode brings free models at once and, with your own key, DeepSeek, OpenRouter, Grok, Gemini, Kimi, GLM, MiniMax, Mistral, Groq, GitHub Copilot and more. You type the key into OpenCode's own terminal; X-RAY does not see it. Their models can lead a build or help in one, and Usage shows the tokens and cost of each service. X-RAY keeps the AI apps on their newest version while nothing is being built; one switch turns that off.
+
+## Your phone
+
+Pair it once with a code, without an account. A new phone can only watch. On your computer you decide, for each phone, whether it may control builds, start them, and use your bots.
+
+- **Bots:** chat with every bot as on the computer, answer its questions, allow what it asks to do, make new ones, change their model.
+- **Build:** one request, who leads, and the plan with the **visual map or the files in an IDE view beside it**.
+- **Map, schedule, usage, screen** and more. Light: one page, no app store, and an Android app if you prefer.
+
+<p align="center"><img src="docs/screenshots/phone.png" width="900" alt="The phone app: the bots, a chat, and a build with the live map above its plan" /></p>
 
 ## Build with several AIs
 
@@ -91,11 +105,13 @@ One sentence is enough: "add dark mode to the shop, and fix the sign-in of the b
 3. **Let them work side by side.** The lead gives each task to the AI that suits it, and a different one checks it. Everything runs in a real terminal beside the map, on your own accounts. Add goals and tasks at any time.
 4. **It passes the work on.** X-RAY checks every limit every 5 seconds. When the lead has used 95%, the helper with the most left takes over with the goals, tasks, notes and the end of the terminal. You can also switch mid-build to any installed agent or model, edit goals and tasks inline, auto-sort by status, and shift items between goals and tasks. When nobody has any left, the build waits for the first limit to start again.
 
+**Helpers by themselves.** The lead decides from your request whom it needs: nobody for a small change, several at once for a large one. Or choose them yourself.
+
 **Share the work equally.** Choose any number of models, also several of one app, and switch on **Share the work equally**: the lead gives each of them about the same number of tasks and keeps up to 12 busy at once.
 
 **Or let it work on its own.** Switch on **Work on its own** or **Yes mode** (which auto-answers ordinary interactive prompts like folder trust and plan confirmation while still stopping for passwords, sign-ins, codes, CAPTCHAs, `sudo`, or delete prompts). An explicit opt-in **Full permissions** switch is available per build behind a confirmation dialog.
 
-**Visual map or IDE mode, always live.** A toggle in the workspace bar switches between **Visual map** and **IDE mode** (a VS Code-style project explorer, read-only file preview, and one-click **Open in VS Code**). The map shows live activity and never saves it. Panels and timelines are draggable and resizable, the sidebar collapses, and Home widgets are configurable.
+**Visual map or IDE mode, always live.** A toggle in the workspace bar switches between **Visual map** and **IDE mode** (a VS Code-style project explorer, read-only file preview, and one-click **Open in VS Code**). The map shows live activity and never saves it. Panels and timelines are draggable and resizable, the sidebar collapses, and Home widgets are configurable. Each map can open in **a window of its own**, for a second screen.
 
 **The right account for each project, in parallel.** Every project builds with its own GitHub, Vercel, Cloudflare, Supabase or Hostinger account, and in the linked browser profile you name. Several projects can build at the same time, and you never sign out of anything.
 
@@ -106,7 +122,7 @@ One sentence is enough: "add dark mode to the shop, and fix the sign-in of the b
 - **Automatic account setup:** X-RAY finds the tokens that are on this computer. For the rest, Claude Code or Codex, with the model you choose, finds its way through each website in a separate Chrome, one checked step at a time. X-RAY takes the new token itself, checks it and stores it encrypted; the assistant never sees it. If you allow it, X-RAY also reads sign-in codes from your own Gmail. Passwords, passkeys and CAPTCHAs stay with you.
 - **Browser profiles:** link Chrome, Edge, Brave or Safari profiles with X-RAY's own random token and a separate Hutch session. X-RAY reads no cookies or passwords.
 
-**What's new in `v0.1.0-alpha.14`:** the Build Manager, a live map of the bots, accounts for each Chrome profile, our own phone app again with builds from anywhere, bots made of blocks, and no connection to OpenBot's services. **In alpha.13:** all pages react to the mouse again, and half the memory. **In alpha.12:** the bots, connectors, workflows, schedule and settings of OpenBot, a whole team from one prompt, a live view that never saves, a simpler map, equal sharing of work across models, a coloured IDE mode, a switch for Hutch, and stricter update checks. OpenBot's computer use is left out. See the [changelog](CHANGELOG.md). The Mac version is still `v0.1.0-alpha.9`.
+**What's new in `v0.1.0-alpha.15`:** a plus button for every AI, OpenCode with DeepSeek and more than 20 services, helpers chosen by themselves, a phone app with your bots and Build beside the map, maps in their own window, and colour in the menu. Whole PC and the second list of threads are gone. **In alpha.14:** the Build Manager, a live map of the bots, accounts for each Chrome profile, our own phone app again with builds from anywhere, bots made of blocks, and no connection to OpenBot's services. **In alpha.13:** all pages react to the mouse again, and half the memory. **In alpha.12:** the bots, connectors, workflows, schedule and settings of OpenBot, a whole team from one prompt, a live view that never saves, a simpler map, equal sharing of work across models, a coloured IDE mode, a switch for Hutch, and stricter update checks. OpenBot's computer use is left out. See the [changelog](CHANGELOG.md). The Mac version is still `v0.1.0-alpha.9`.
 
 X-RAY never goes around a limit, never reads cookies or saved passwords from your browser profiles, and has to stay open while agents work.
 
@@ -181,14 +197,13 @@ Capture is **off** until you choose project folders and AI clients. Excluded dat
 </table>
 
 **Also in the box:**
-- **Whole PC.** Every program, service and connection on the computer, live and never saved. Uninstall programs, and stop, turn off or delete services that did not come with Windows. Administrator rights add bytes, site names and files.
-- **Usage.** Tokens per model, every limit checked every 5 seconds while it is shown, and a way to pause or stop any running agent.
+- **Usage.** Tokens per model and service, every limit checked every 5 seconds while it is shown, and a way to pause or stop any running agent.
 - **Event details.** Click a node, a line or a timeline mark. A group lists what is in it, and an event shows the exact envelope: timestamps (occurred and captured), source, evidence reason, process key, exit code, bytes and lines, plus a plain-language "what happened".
 - **AI activity overview.** Shows plans a provider exposed (Claude TodoWrite, Codex `todo_list`), the current tool per agent, gaps and overlaps.
 - **Hardware.** Device CPU and memory, per-process CPU and working set for AI roots, and NVIDIA GPU utilization and temperature via `nvidia-smi` when present. Anything else is reported as *unavailable*, never estimated.
 - **Tray and startup.** Capture on/off from the tray, a single-instance lock, and opt-in per-user start-at-login with a *verified* or *pending* status.
 - **Exports.** Versioned JSON or a standalone HTML report (no scripts), always previewed before saving.
-- **Mobile companion** ([apps/mobile](apps/mobile)). Expo app with QR pairing, an end-to-end-encrypted LAN link, and read-only access by default. It works with `v0.1.0-alpha.11` and earlier; this version uses OpenBot's phone app instead.
+- **Mobile companion** ([apps/mobile](apps/mobile)). Expo app with QR pairing, an end-to-end-encrypted LAN link, and read-only access until you allow more. The same code is the web app for iPhone.
 - **Browser extension** ([apps/extension](apps/extension)). See which pages your AI opens in Chrome or Edge, only in tabs you switch on. Addresses, titles and search words only, never page content.
 - **Command palette** (`Ctrl K`), full keyboard control, reduced-motion support, and a high-contrast or light theme.
 
@@ -213,7 +228,7 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 <kbd><img src="docs/assets/brand/codex.png" width="16" height="16" alt="" align="center"> Codex · exec --json wrapper · verified live</kbd>&nbsp;
 <kbd><img src="docs/assets/brand/antigravity.png" width="16" height="16" alt="" align="center"> Antigravity · OS-level + artifact import · verified live</kbd>&nbsp;
 <kbd><img src="docs/assets/brand/gemini-cli.png" width="16" height="16" alt="" align="center"> Gemini CLI · OS-level</kbd>&nbsp;
-<kbd><img src="docs/assets/brand/opencode.png" width="16" height="16" alt="" align="center"> OpenCode · OS-level + <a href="adapters/opencode/xray-opencode.mjs">run JSON wrapper</a> · not verified live</kbd>&nbsp;
+<kbd><img src="docs/assets/brand/opencode.png" width="16" height="16" alt="" align="center"> OpenCode · OS-level + <a href="adapters/opencode/xray-opencode.mjs">run JSON wrapper</a> · leads and helps in Build</kbd>&nbsp;
 <kbd><img src="docs/assets/brand/cursor.png" width="16" height="16" alt="" align="center"> Cursor · OS-level</kbd>&nbsp;
 <kbd><img src="docs/assets/brand/ollama.png" width="16" height="16" alt="" align="center"> Ollama · OS-level</kbd>&nbsp;
 <kbd><img src="docs/assets/brand/lmstudio.png" width="16" height="16" alt="" align="center"> LM Studio · OS-level</kbd>
@@ -227,7 +242,7 @@ Installers are under [Get it](#get-it).
 
 ### Run from source
 
-**Requires:** Windows 10 or 11, or macOS 13+, Node 24+, pnpm 11. For the Whole PC helper and the native collector on Windows, also the .NET 8 SDK. You can also build the installer yourself with `pnpm --filter @xray/desktop dist`, which writes `apps/desktop/release/X-RAY-<version>-win-x64.exe`.
+**Requires:** Windows 10 or 11, or macOS 13+, Node 24+, pnpm 11. For the native helpers on Windows, also the .NET 8 SDK. You can also build the installer yourself with `pnpm --filter @xray/desktop dist`, which writes `apps/desktop/release/X-RAY-<version>-win-x64.exe`.
 
 ```powershell
 git clone https://github.com/GotchuBruvv/x-ray.git
@@ -312,7 +327,7 @@ flowchart LR
 ```
 
 ```text
-apps/desktop          X-RAY's own pages and engine: Home, Build, Usage, Whole PC, accounts (they run inside openbot/)
+apps/desktop          X-RAY's own pages and engine: Home, Build, Usage, accounts (they run inside openbot/)
 apps/web              Product website (Vite, React, three.js)
 apps/mobile           Expo companion app
 apps/extension        Browser extension (Chrome, Edge)

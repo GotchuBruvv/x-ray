@@ -251,6 +251,11 @@ export async function openCodeModels(fresh = false): Promise<{ id: string; name:
   if (list.length) ocModels = { at: Date.now(), list };
   return list;
 }
+/** For a plan without a chosen model: OpenCode's own preset can be one that is not offered any more. A free one that is there, so that nothing costs money unasked. */
+export function openCodeUsual(list: { id: string }[]): string {
+  const free = list.filter((m) => m.id.startsWith("opencode/"));
+  return (free.find((m) => m.id.includes("deepseek")) ?? free.find((m) => m.id.endsWith("-free")) ?? free[0] ?? list[0])?.id ?? "";
+}
 export async function openCodeStats(days: number): Promise<string> {
   const p = findProgram("opencode");
   return p ? output(p, ["stats", "--json", "--models", "--cost", "--days", String(days), "--limit", "100"], 20_000, false) : "";

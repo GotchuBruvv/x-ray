@@ -12,27 +12,27 @@ const short = (t: string, n: number) => t.length > n ? t.slice(0, n - 1) + "…"
 const FRESH = 12_000, FONT = Platform.OS === "web" ? "system-ui, sans-serif" : undefined;
 
 /** Who works on what, as it happens: the block bots on the left, what they touch on the right. */
-export const LiveMap = memo(function LiveMap({ events, online }: { events: XEvent[]; online: boolean }) {
+export const LiveMap = memo(function LiveMap({ events, online, most = 14 }: { events: XEvent[]; online: boolean; /** how many rows at most */ most?: number }) {
   const [only, setOnly] = useState(""), [width, setWidth] = useState(340);
   const { agents, targets, edges, now } = useMemo(() => {
     const graph = reduce(events.slice(-1500)), nodes = [...graph.nodes.values()], links = [...graph.edges.values()];
     // The same program or page many times is one row, addresses without a name are one too, and files and tools say more than programs.
     const touched = new Set(links.map((e) => e.to)), rows = new Map<string, { type: string; label: string; lastAt: number }>(), rowOf = new Map<string, string>();
     for (const n of nodes) {
-      if (!Object.hasOwn(KIND, n.type) || (only && n.type !== only && !(only === "host" && n.type === "web")) || !touched.has(n.id)) continue;
+      if (!Object.hasOwn(KIND, n.type) || (only && n.type !== only && !(only === "host" && n.type === "web")) || !touched.has(n.id) || n.label === "conhost.exe") continue; // Windows opens that one for every terminal
       const label = n.type === "host" && /^[\[\d]/.test(n.label) ? "Internet, no name" : n.label, key = n.type === "file" ? n.id : n.type + label, had = rows.get(key);
       rowOf.set(n.id, key);
       if (!had || had.lastAt < n.lastAt) rows.set(key, { type: n.type, label, lastAt: n.lastAt });
     }
     const last = (n: { type: string; lastAt: number }) => n.lastAt - (n.type === "process" ? 3600_000 : 0);
-    const targets = [...rows].map(([id, n]) => ({ id, ...n })).sort((a, b) => last(b) - last(a)).slice(0, 14), shown = new Set(targets.map((n) => n.id));
+    const targets = [...rows].map(([id, n]) => ({ id, ...n })).sort((a, b) => last(b) - last(a)).slice(0, most), shown = new Set(targets.map((n) => n.id));
     const paths = new Map<string, { id: string; from: string; to: string; lastAt: number; writes: boolean }>();
     for (const e of links) { const to = rowOf.get(e.to); if (!to || !shown.has(to)) continue; const id = e.from + ">" + to, had = paths.get(id), writes = /WRITE|MODIF|PRODUCE/.test(e.verb); paths.set(id, { id, from: e.from, to, lastAt: Math.max(e.lastAt, had?.lastAt ?? 0), writes: writes || !!had?.writes }); }
     const edges = [...paths.values()];
-    const agents = nodes.filter((n) => !Object.hasOwn(KIND, n.type) && edges.some((e) => e.from === n.id)).sort((a, b) => b.lastAt - a.lastAt).slice(0, 6);
+    const agents = nodes.filter((n) => !Object.hasOwn(KIND, n.type) && edges.some((e) => e.from === n.id)).sort((a, b) => b.lastAt - a.lastAt).slice(0, most < 10 ? 4 : 6);
     return { agents, targets, edges, now: Math.max(0, ...nodes.map((n) => n.lastAt)) };
-  }, [events, only]);
-  const row = 40, height = Math.max(230, targets.length * row + 16, agents.length * 84 + 10), y = (i: number, n: number) => (height * (i + 0.5)) / Math.max(1, n), right = Math.max(150, width * 0.47);
+  }, [events, only, most]);
+  const row = 40, height = Math.max(most < 10 ? 180 : 230, targets.length * row + 16, agents.length * 80), y = (i: number, n: number) => (height * (i + 0.5)) / Math.max(1, n), right = Math.max(150, width * 0.47);
   return <View style={{ gap: 10 }} onLayout={(e) => setWidth(Math.max(260, Math.round(e.nativeEvent.layout.width)))}>
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{[["", "All"], ["file", "Files"], ["tool", "Tools"], ["host", "Internet"]].map(([id, name]) => <Pressable key={name} accessibilityRole="radio" accessibilityState={{ checked: only === id }} onPress={() => setOnly(id)} style={{ paddingHorizontal: 11, minHeight: 34, justifyContent: "center", borderWidth: 1, borderColor: only === id ? white : line2 }}><Text style={{ color: only === id ? white : muted, fontSize: 13 }}>{name}</Text></Pressable>)}</View>
     {!targets.length ? <Text style={[s.bodyMuted, { paddingVertical: 24 }]}>{online ? "Nothing here yet. The map fills as soon as an AI app or a bot works on your computer." : "Not connected to your computer."}</Text> :

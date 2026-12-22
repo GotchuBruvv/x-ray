@@ -17,7 +17,7 @@ import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
 import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { revealTarget } from "./fileReveal.ts";
 import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
-import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, Terminals } from "./terminals.ts";
+import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, Terminals } from "./terminals.ts";
 import { earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, editItem, moveItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
@@ -608,7 +608,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         const all = [...(t.progress?.goals ?? []), ...(t.progress?.tasks ?? [])];
         return { id: t.id, title: t.title, project: t.folder.split(/[\\/]/).filter(Boolean).at(-1) ?? "", state: t.waitUntil !== null ? "waiting" as const : t.asking ? "asking" as const : "running" as const, done: all.filter((x) => x.state === "done").length, total: all.length };
       });
-      host.onStatus({ builds, planned, bots: [...atWork.values()], ...(news ? { news } : {}) });
+      host.onStatus({ builds, planned, keepNew: service.settings.aiKeepNew, bots: [...atWork.values()], ...(news ? { news } : {}) });
     };
     tellBots = () => { hostTimer ??= setTimeout(() => { hostTimer = undefined; void hostStatus(); }, 300); };
     /** Changes come in bursts while terminals write, so the app around hears of them at most once a second. */
@@ -695,7 +695,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     };
     handle("xray:buildAgents", () => accounts());
     // ---------------------------------------------------------------- AI apps and services: add, sign in, keep up to date
-    handle("xray:aiApps", (_e, quick: unknown) => aiApps(quick === true));
+    handle("xray:aiApps", async (quick: unknown) => ({ ...await aiApps(quick === true), keepNew: service.settings.aiKeepNew }));
     handle("xray:aiConnect", async (o: unknown) => {
       const { what, id } = (o ?? {}) as { what?: unknown; id?: unknown }, { title, file, args } = connectCommand(what, id);
       const t = terms.open({ title, agent: null, folder: homedir(), file, args });
@@ -738,7 +738,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (found.length !== want.size) throw new Error("One of the earlier sessions is not there any more. Choose them again.");
       return found;
     };
-    const launch = async (plan: BuildPlan, agreed = false, first = true, /** may it still start? asked at the last moment */ still = () => true): Promise<string | null> => {
+    const launch = async (wanted: BuildPlan, agreed = false, first = true, /** may it still start? asked at the last moment */ still = () => true): Promise<string | null> => {
+      const open = (x: { agent: Builder; model: string }) => x.agent === "opencode" && !x.model;
+      const usual = open(wanted.lead) || wanted.workers.some(open) ? openCodeUsual(await openCodeModels()) : "";
+      const plan: BuildPlan = usual ? { ...wanted, lead: open(wanted.lead) ? { ...wanted.lead, model: usual } : wanted.lead, workers: wanted.workers.map((w) => open(w) ? { ...w, model: usual } : w) } : wanted;
       const mine = plan.outside ? await connectors.envFor(plan.folder) : { env: {}, words: [], secrets: [], clear: Connectors.KEYS }, { found, args, env: own } = ready(plan, mine.words);
       terms.room();
       if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");

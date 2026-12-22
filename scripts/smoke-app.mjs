@@ -44,7 +44,7 @@ try {
     await x.mouse.click(frame.x + at.x, frame.y + at.y); await wait(400);
     if (await inside("window.__hit") !== true) problems.push(`${page}: "${at.name}" did not get the click`); else console.log(`  ${page}: ok`);
   };
-  for (const page of ["Home", "Build Manager", "Build", "Bots at work", "Usage", "Whole PC", "Phone"]) { await open(page); await check(page); }
+  for (const page of ["Home", "Build Manager", "Build", "Bots at work", "Usage", "Phone"]) { await open(page); await check(page); }
   await open("Connectors");
   for (const name of ["Accounts", "Automatic setup", "Browser profiles", "Browser automation"]) { await open("Connectors"); await x.locator(".marketplace-nav-item", { hasText: name }).first().click(); await wait(1500); await check(name); }
   await open("Schedule"); await x.getByRole("button", { name: "Schedule a build" }).click(); await wait(1500); await check("Schedule a build");

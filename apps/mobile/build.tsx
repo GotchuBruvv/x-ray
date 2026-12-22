@@ -90,7 +90,7 @@ export function BuildView({ data, online, mayStart, allowed, mayAsk, answer, sen
   const project = (build && projects.find((p) => p.name === build.project)?.id) || projects.find((p) => p.id === picked)?.id || projects[0]?.id;
   const pane = <View style={wide ? { flex: 1.25, minWidth: 0, gap: 12 } : { gap: 12 }}>
     <Segments label="Beside the build" value={side} options={[["map", "Visual map"], ["ide", "IDE"]]} onChange={setSide} />
-    {side === "map" ? <LiveMap events={events} online={online} /> : !mayAsk ? <NotAllowed what="Looking at files" /> : <>
+    {side === "map" ? <LiveMap events={events} online={online} most={build && !wide ? 7 : 14} /> : !mayAsk ? <NotAllowed what="Looking at files" /> : <>
       {!build && projects.length > 1 && <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>{projects.map((p) => <Button key={p.id} label={p.name} active={p.id === project} action={() => setPicked(p.id)} />)}</ScrollView>}
       {project ? <Ide key={project} project={project} ask={ask} height={wide ? Math.max(420, height - 210) : Math.max(280, Math.round(height * 0.44))} /> : <Text style={s.bodyMuted}>On your computer, choose a folder with projects on X-RAY's Home page.</Text>}</>}
   </View>;
