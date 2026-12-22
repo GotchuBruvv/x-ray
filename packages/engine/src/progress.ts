@@ -48,7 +48,8 @@ export function startProgress(folder: string, goals: string[], tasks: string[] =
   if (lstatSync(dir).isSymbolicLink()) throw new Error("The .xray folder in this project is a link. Remove it first.");
   place(dir, ".gitignore", "*\n");
   if (plan) place(dir, "build.json", JSON.stringify(plan, null, 2));
-  if (!resume) for (const old of ["last-terminal.txt", "earlier.md", "team.md"]) rmSync(join(dir, old), { force: true }); // from another build
+  rmSync(join(dir, "team.md"), { force: true }); // the new instructions name the helpers
+  if (!resume) for (const old of ["last-terminal.txt", "earlier.md"]) rmSync(join(dir, old), { force: true }); // from another build
   else if (existsSync(progressPath(folder)) && !readProgress(folder)) renameSync(progressPath(folder), join(dir, "progress-unreadable.json")); // kept for whoever wants to look
   const before = resume ? readProgress(folder) : null;
   const save = (p: Progress) => place(dir, FILE, JSON.stringify({ now: p.now, ask: "", notes: p.notes, goals: p.goals, tasks: p.tasks }, null, 2));
@@ -127,6 +128,13 @@ export function leaveNote(folder: string, name: "last-terminal.txt" | "earlier.m
   place(dir, ".gitignore", "*\n");
   rmSync(join(dir, name), { force: true }); // an old one must not stay when writing fails
   place(dir, name, text);
+}
+
+/** Keeps a plan that was changed while the build runs, so that going on later uses it. */
+export function savePlan(folder: string, plan: BuildPlan) {
+  const dir = join(folder, DIR);
+  if (lstatSync(dir).isSymbolicLink()) throw new Error("The .xray folder in this project is a link. Remove it first.");
+  place(dir, "build.json", JSON.stringify(plan, null, 2));
 }
 
 /** The plan of the last build in a folder, as it was written. The caller checks it like any other plan. */

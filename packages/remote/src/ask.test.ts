@@ -16,8 +16,10 @@ it("keeps earlier pages, drops what was deleted, and empties a chat that was emp
   const mine = chat([m("0", "old page"), m("1", "a"), m("2", "b")]), was = chat([m("1", "a"), m("2", "b")]), now = chat([m("2", "b"), m("3", "c")]);
   expect(applyChange(mine, chatChange(was, now)!).messages.map((x) => x.id)).toEqual(["0", "1", "2", "3"]);
   // something was deleted, or more came at once than a page holds: the phone starts again from this page
-  const deleted = applyChange(mine, chatChange(was, chat([m("2", "b")], { older: "c1" }))!);
-  expect([deleted.messages.map((x) => x.id), deleted.older]).toEqual([["2"], "c1"]);
+  const deleted = applyChange(mine, chatChange(was, chat([m("2", "b")]))!);
+  expect([deleted.messages.map((x) => x.id), deleted.older]).toEqual([["2"], null]);
+  // a message that grows makes the page shorter, and what the person loaded stays
+  expect(applyChange(mine, chatChange(was, chat([m("2", "b and more")], { older: "c1" }))!).messages.map((x) => x.id)).toEqual(["0", "1", "2"]);
   expect(applyChange(mine, chatChange(was, chat([m("8", "x"), m("9", "y")], { older: "c7" }))!)).toMatchObject({ messages: [{ id: "8" }, { id: "9" }], older: "c7" });
   expect(applyChange(mine, chatChange(was, chat([]))!).messages).toEqual([]);
   expect(applyChange({ ...mine, bot: "b" }, chatChange(was, now)!).messages).toHaveLength(3);
@@ -62,6 +64,11 @@ it("streams an open chat, and stops the moment the right is taken away", async (
   await new Promise((r) => setTimeout(r, 700));
   expect(replies.filter((r) => r.t === "chat")).toHaveLength(1);
   expect(ask.mock.calls.length).toBe(calls);
+});
+it("goes on with a chat when another right changes while it opens", async () => {
+  server.setControl(pk(), true, "bots");
+  const open = put({ what: "chat", bot: "a" }); await vi.waitFor(() => expect(ask).toHaveBeenCalled()); server.setControl(pk(), true);
+  expect((await open).ok).toBe(true);
 });
 it("tells a phone no paths, and cuts off one that sends something else", async () => {
   server.setControl(pk(), true, "bots");

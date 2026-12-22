@@ -77,7 +77,9 @@ export function chatChange(had: Chat, now: Chat): ChatChange | null {
   // A page normally moves on: as many new messages below as old ones that leave above. Anything else is a deletion or a gap.
   const lost = had.messages.filter((m) => !here.has(m.id)).length, fresh = now.messages.filter((m) => !before.has(m.id)).length;
   const base = { bot: now.bot, busy: now.busy, doing: now.doing, asks: now.asks, order };
-  if (lost > fresh || (had.messages.length > 0 && lost === had.messages.length)) return { ...base, fresh: { older: now.older }, messages: now.messages, added: [] };
+  // Long messages make a page shorter: then only its beginning is gone, and there is more above it.
+  const head = had.messages.findIndex((m) => here.has(m.id)), shorter = now.older !== null && head === lost;
+  if ((lost > fresh && !shorter) || (had.messages.length > 0 && lost === had.messages.length)) return { ...base, fresh: { older: now.older }, messages: now.messages, added: [] };
   if (!messages.length && !added.length && had.busy === now.busy && had.doing === now.doing && same(had.asks, now.asks) && same(had.messages.map((m) => m.id), order)) return null;
   return { ...base, messages, added };
 }

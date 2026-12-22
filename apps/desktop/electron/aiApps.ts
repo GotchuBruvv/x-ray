@@ -69,8 +69,8 @@ export function updateAiApps(only?: Builder, /** asked before each app */ may: (
   })().finally(() => { updating = null; });
 }
 
-/** Resolves when no app is being replaced any more; two minutes at most. */
-export const aiUpdateEnds = async () => { if (updating) await Promise.race([updating.catch(() => {}), new Promise((r) => setTimeout(r, 120_000))]); };
+/** Resolves when no app is being replaced any more. Nothing may start before that. */
+export const aiUpdateEnds = async () => { if (updating) await Promise.race([updating.catch(() => {}), new Promise((_r, no) => setTimeout(() => no(new Error("Your AI apps are being updated. Try again in a few minutes.")), 120_000))]); };
 
 /** What a terminal has to run so that the person can install an app, sign in, or add a service. Only known names get here. */
 export function connectCommand(what: unknown, id: unknown): { title: string; file: string; args: string[] } {

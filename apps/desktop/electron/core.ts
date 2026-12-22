@@ -7,7 +7,7 @@ import { RECIPES } from "./setupSteps.ts";
 import type { Safe } from "./connectors.ts";
 import { desktopCapturer, screen, powerMonitor } from "electron";
 import { app, Notification, safeStorage, ipcMain, dialog, shell, type WebContents } from "electron";
-import { join, resolve, isAbsolute, extname, sep, dirname, basename } from "node:path";
+import { join, relative, resolve, isAbsolute, extname, sep, dirname, basename } from "node:path";
 import { existsSync, rmdirSync, writeFileSync, statSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { open, lstat } from "node:fs/promises";
 import { importArtifacts, IMPORT_EXTENSIONS, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, type ArtifactFile } from "@xray/engine";
@@ -16,9 +16,10 @@ import { createHash } from "node:crypto";
 import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
 import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { revealTarget } from "./fileReveal.ts";
+import { hideFields, SECRET_FILE, skipped } from "./hidden.ts";
 import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
 import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, Terminals } from "./terminals.ts";
-import { earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, editItem, moveItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
+import { earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, savePlan, editItem, moveItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
@@ -497,8 +498,6 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       refreshTray();
       return snapshotState();
     });
-    const SKIP_NAMES = new Set([".git", "node_modules", ".xray", "dist", "dist-electron", ".DS_Store"]);
-    const SECRET_FILE = /(^\.env|^\.?(npmrc|netrc|pypirc|pgpass|htpasswd|git-credentials|dockercfg)$|^\.(ssh|aws|azure|gnupg|kube|docker)$|\.(pem|key|p8|p12|pfx|ppk|jks|keystore|kdbx?|tfstate|tfvars|sqlite\d*|db)$|^id_(rsa|dsa|ed25519|ecdsa)|credential|secret|^(auth|tokens?|service[-_]?account.*)\.(json|ya?ml|toml|txt|ini)$)/i;
     const safeProjectTarget = (folder: unknown, rawRel: unknown, allowEmpty: boolean) => {
       const root = authorizedRoot(folder);
       const realRoot = realpathSync.native(root);
@@ -510,7 +509,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }
       const parts = rawRel.replace(/\\/g, "/").split("/");
       for (const part of parts) {
-        if (!part || part === "." || part === ".." || /[:\r\n]/.test(part) || /[. ]$/.test(part) || SKIP_NAMES.has(part)) {
+        if (!part || part === "." || part === ".." || /[:\r\n]/.test(part) || /[. ]$/.test(part) || skipped(part)) {
           throw new Error("Path is not allowed in IDE view.");
         }
       }
@@ -523,6 +522,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }
       const realTarget = realpathSync.native(cur);
       if (normPath(realTarget) !== normPath(realRoot) && !isSubPath(realTarget, realRoot)) throw new Error("Path escapes watched root.");
+      if (relative(realRoot, realTarget).split(/[\\/]/).some((part) => skipped(part) || SECRET_FILE.test(part))) throw new Error("Sensitive files are hidden in IDE view."); // short names such as GIT~1 end here
       return { root: realRoot, rel: parts.join("/"), target: realTarget };
     };
     const gitStates = async (folder: unknown) => {
@@ -530,7 +530,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const git = findProgram("git");
       if (!git || git.before.length) return [];
       const states = await projectGit(git.file, root).catch(() => []);
-      return states.filter(([rel]) => !rel.split("/").some(part => SKIP_NAMES.has(part) || SECRET_FILE.test(part)));
+      return states.filter(([rel]) => !rel.split("/").some(part => skipped(part) || SECRET_FILE.test(part)));
     };
     handle("xray:projectGit", (folder: unknown) => gitStates(folder));
     const projectTree = (folder: unknown, sub: unknown) => {
@@ -539,7 +539,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const entries: { name: string; rel: string; dir: boolean }[] = [];
       for (const dirent of readdirSync(target, { withFileTypes: true })) {
         if (entries.length >= 200) break;
-        if (SKIP_NAMES.has(dirent.name) || dirent.isSymbolicLink() || /[. ]$/.test(dirent.name)) continue;
+        if (skipped(dirent.name) || dirent.isSymbolicLink() || /[. ]$/.test(dirent.name)) continue;
         if (SECRET_FILE.test(dirent.name)) continue;
         const childRel = rel ? `${rel}/${dirent.name}` : dirent.name;
         entries.push({ name: dirent.name, rel: childRel, dir: dirent.isDirectory() });
@@ -704,6 +704,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     });
     handle("xray:aiUpdate", async (id: unknown) => {
       if (id !== null && !BUILDERS.includes(id as never)) throw new Error("Invalid agent");
+      if (starting.size || terms.list().some((t) => t.plan && t.exit === null)) throw new Error("Something is being built. Update the apps when it is finished.");
       const changed = await updateAiApps((id as Builder | null) ?? undefined); await openCodeModels(true); toWin("xray:aiChanged"); return changed;
     });
     handle("xray:aiKeepNew", (on: unknown) => { if (!isBool(on)) throw new Error("Invalid setting"); service.saveSettings({ aiKeepNew: on }); pushStatus(); if (on) void keepNew(); });
@@ -835,8 +836,6 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         return { ok: true, message: `Building in ${names}.${r?.failed.length ? ` ${r.failed.length} could not be started.` : ""}` };
       } catch (e) { return { ok: false, message: e instanceof Error && !/[\\/]/.test(e.message) ? e.message : "The build could not be started." }; } // no paths to the phone
     };
-    /** Passwords and keys written as a field, in JSON, YAML or code. A phone does not need them to read a file. */
-    const hideFields = (t: string) => t.replace(/((?:password|passwd|passphrase|secret|token|api[-_]?key|private[-_]?key|access[-_]?key|client[-_]?secret)["']?\s*[:=]\s*)(["'])(?:(?!\2)[^\\\n]|\\.)+\2/gi, "$1$2[hidden]$2");
     /** Several folders opened quickly ask Git once. */
     const gitSeen = new Map<string, { at: number; states: ReturnType<typeof gitStates> }>();
     const phoneGit = (folder: string) => { const old = gitSeen.get(folder); if (old && Date.now() - old.at < 4000) return old.states; const states = gitStates(folder); if (gitSeen.size > 20) gitSeen.clear(); gitSeen.set(folder, { at: Date.now(), states }); return states; };
@@ -852,7 +851,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (ask.what === "file") {
         const { rel, content, truncated, size } = await projectFile(folder, ask.path);
         if (content.includes("\0")) throw new Error("This file has no text to show.");
-        return { file: { path: rel, text: hideFields(redactString(content)), cut: truncated, size } };
+        return { file: { path: rel, text: hideFields(redactString(content), basename(rel)), cut: truncated, size } };
       }
       const states = new Map(await phoneGit(folder));
       return { entries: projectTree(folder, ask.path).map(({ name, rel, dir }) => { const state = states.get(rel); return { name, path: rel, dir, ...(state === "M" || state === "U" ? { state } : {}) }; }) };
@@ -1050,10 +1049,12 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const plan = checkPlan({ ...t.plan, workers: team });
       ready(plan); // every app is there
       if (terms.get(t.id)?.exit !== null) throw new Error("That build has ended.");
-      leaveNote(t.folder, "team.md", teamNote(plan, parts()));
+      const now = readProgress(t.folder);
+      if (!tasks.every((x) => now?.tasks.some((y) => y.id === x))) throw new Error("One of those tasks is not in the list any more. Choose again."); // before anything is written
       let progress: ReturnType<typeof editItem> = null;
-      for (const item of tasks) progress = editItem(t.folder, "task", item, { who: modelName(to!) }) ?? progress;
-      if (to && !progress) throw new Error("Those tasks are not in the list any more.");
+      for (const item of tasks) { progress = editItem(t.folder, "task", item, { who: modelName(to!) }); if (!progress) throw new Error("The progress file could not be changed. Try again."); }
+      savePlan(t.folder, plan);
+      leaveNote(t.folder, "team.md", teamNote(plan, parts()));
       terms.set(t.id, { plan, ...(progress ? { progress } : {}) });
       if (terms.get(t.id)?.asking) return "later"; // an Enter would answer that question; the lead looks into the file before it gives out work
       terms.tell(t.id, `${to ? `I gave ${tasks.join(", ")} to ${modelName(to)}. ` : "I changed who may help. "}Read .xray/team.md${to ? " and .xray/progress.json" : ""} and go on.`);

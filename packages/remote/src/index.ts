@@ -329,7 +329,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     const device = this.store.list().find(d => d.pk === pk);
     if (!device || typeof allowed !== "boolean") throw Error("Invalid device or permission");
     this.store.save({ ...device, [what]: allowed });
-    this.turns.set(pk, (this.turns.get(pk) ?? 0) + 1);
+    this.turns.set(`${pk} ${what}`, (this.turns.get(`${pk} ${what}`) ?? 0) + 1);
     for (const [ws, p] of this.peers)
       if (p.pk === pk) {
         if (what === "bots" && !allowed) p.list = p.chat = undefined;
@@ -375,7 +375,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   private mayAsk(pk: string, what?: Ask["what"]) { const d = this.store.list().find((x) => x.pk === pk); return d && (d.bots === true || (what === "builders" && d.start === true)) ? d : undefined; }
   private async ask(ws: WebSocket, p: Peer, { id, ask }: AskRequest, now: number) {
     const reply = (ok: boolean, rest: { message?: string; data?: Answer }) => { if (this.peers.get(ws) === p) this.send(ws, p, { t: "answer", id, ok, ...rest }); };
-    const device = this.mayAsk(p.pk, ask.what), turn = this.turns.get(p.pk), still = () => this.turns.get(p.pk) === turn && !!this.mayAsk(p.pk, ask.what);
+    const device = this.mayAsk(p.pk, ask.what), count = () => `${this.turns.get(p.pk + " bots") ?? 0} ${ask.what === "builders" ? this.turns.get(p.pk + " start") ?? 0 : ""}`, turn = count(), still = () => count() === turn && !!this.mayAsk(p.pk, ask.what);
     if (!device || !this.options.ask) return reply(false, { message: "On your computer, open Phone in X-RAY and turn on May use my bots for this phone." });
     const load = this.load.get(p.pk) ?? { times: [], busy: 0 };
     this.load.set(p.pk, load);
@@ -389,7 +389,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     load.busy++;
     try {
       const data = await this.options.ask(device, ask);
-      if (!still()) return reply(false, { message: "This phone may not use the bots any more." });
+      if (!still()) { if (open && p.chat === open) p.chat = undefined; return reply(false, { message: "This phone may not use the bots any more." }); }
       if (ask.what === "bots") p.list = JSON.stringify(data.bots ?? []);
       reply(true, { data });
       if (open && data.chat) { open.had = data.chat; if (open.again) this.botChanged(open.bot); }
@@ -439,7 +439,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   revoke(pk: string) {
     this.store.revoke(pk);
     this.actions.delete(pk);
-    this.turns.set(pk, (this.turns.get(pk) ?? 0) + 1);
+    this.turns.set(pk + " bots", (this.turns.get(pk + " bots") ?? 0) + 1);
     for (const [ws, p] of this.peers)
       if (p.pk === pk) {
         this.peers.delete(ws);
