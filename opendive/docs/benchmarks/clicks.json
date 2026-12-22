@@ -1,0 +1,51 @@
+{
+  "suite": "clicks",
+  "version": "0.1.0",
+  "build": "release",
+  "result": {
+    "controls: shown until pressed": {
+      "time": {
+        "n": 30,
+        "p50_ms": 2.581,
+        "p95_ms": 3.643,
+        "p99_ms": 4.237,
+        "max_ms": 4.237
+      },
+      "missed": 0
+    },
+    "pixels only: shown until pressed": {
+      "time": {
+        "n": 30,
+        "p50_ms": 26.213,
+        "p95_ms": 38.69,
+        "p99_ms": 41.707,
+        "max_ms": 41.707
+      },
+      "missed": 0
+    },
+    "OpenDive with the same model deciding: shown until pressed": {
+      "time": {
+        "n": 20,
+        "p50_ms": 232.793,
+        "p95_ms": 233.964,
+        "p99_ms": 234.673,
+        "max_ms": 234.673
+      },
+      "missed": 0
+    },
+    "times faster than the usual way, the same model deciding": 2.7,
+    "usual way (picture, model, click): shown until pressed": {
+      "time": {
+        "n": 11,
+        "p50_ms": 633.362,
+        "p95_ms": 681.962,
+        "p99_ms": 681.962,
+        "max_ms": 681.962
+      },
+      "missed": 4,
+      "model": "Qwen3VL-2B-Instruct-Q4_K_M",
+      "load_ms": 1592
+    },
+    "times faster than the usual way, through the controls and without a model": 245.4
+  }
+}

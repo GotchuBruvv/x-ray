@@ -1,0 +1,191 @@
+{
+ "suite": "tasks",
+ "version": "0.1.0",
+ "result": {
+  "plain requests, no model": {
+   "done": 21,
+   "of": 21,
+   "time": {
+    "n": 21,
+    "p50_ms": 38.826,
+    "p95_ms": 353.438,
+    "p99_ms": 356.504,
+    "max_ms": 356.504
+   },
+   "model_calls": 0,
+   "prompt_tokens": 0,
+   "prompt_tokens_not_cached": 0,
+   "answer_tokens": 0,
+   "each": {
+    "turn on Auto save": {
+     "n": 3,
+     "p50_ms": 26.326,
+     "p95_ms": 51.42,
+     "p99_ms": 51.42,
+     "max_ms": 51.42
+    },
+    "type \"Trip to Rome\" into Title": {
+     "n": 3,
+     "p50_ms": 28.959,
+     "p95_ms": 29.458,
+     "p99_ms": 29.458,
+     "max_ms": 29.458
+    },
+    "click Start job then click Finish job": {
+     "n": 3,
+     "p50_ms": 353.438,
+     "p95_ms": 356.504,
+     "p99_ms": 356.504,
+     "max_ms": 356.504
+    },
+    "click Next page, click Next page and click Next page": {
+     "n": 3,
+     "p50_ms": 60.061,
+     "p95_ms": 65.793,
+     "p99_ms": 65.793,
+     "max_ms": 65.793
+    },
+    "click Open details then click Close details then turn on Auto save": {
+     "n": 3,
+     "p50_ms": 61.303,
+     "p95_ms": 63.396,
+     "p99_ms": 63.396,
+     "max_ms": 63.396
+    },
+    "type \"A\" into Title, type \"B\" into Notes, turn on Auto save then click Next page": {
+     "n": 3,
+     "p50_ms": 38.733,
+     "p95_ms": 38.826,
+     "p99_ms": 38.826,
+     "max_ms": 38.826
+    },
+    "click Send report": {
+     "n": 3,
+     "p50_ms": 14.946,
+     "p95_ms": 15.027,
+     "p99_ms": 15.027,
+     "max_ms": 15.027
+    }
+   },
+   "not_done": []
+  },
+  "free requests, with the model": {
+   "done": 12,
+   "of": 15,
+   "time": {
+    "n": 12,
+    "p50_ms": 1064.495,
+    "p95_ms": 1117.04,
+    "p99_ms": 1151.093,
+    "max_ms": 1151.093
+   },
+   "model_calls": 27,
+   "prompt_tokens": 11751,
+   "prompt_tokens_not_cached": 2189,
+   "answer_tokens": 870,
+   "each": {
+    "I want my work to be saved by itself": {
+     "n": 3,
+     "p50_ms": 766.729,
+     "p95_ms": 923.969,
+     "p99_ms": 923.969,
+     "max_ms": 923.969
+    },
+    "give this the title \"Trip to Rome\"": {
+     "n": 3,
+     "p50_ms": 828.121,
+     "p95_ms": 829.786,
+     "p99_ms": 829.786,
+     "max_ms": 829.786
+    },
+    "get the job done, from start to finish": {
+     "n": 3,
+     "p50_ms": 1087.265,
+     "p95_ms": 1117.04,
+     "p99_ms": 1117.04,
+     "max_ms": 1117.04
+    },
+    "go one page further": {
+     "n": 0
+    },
+    "put \"milk\" in the notes and make sure it saves automatically": {
+     "n": 3,
+     "p50_ms": 1114.708,
+     "p95_ms": 1151.093,
+     "p99_ms": 1151.093,
+     "max_ms": 1151.093
+    }
+   },
+   "not_done": [
+    {
+     "goal": "go one page further"
+    },
+    {
+     "goal": "go one page further"
+    },
+    {
+     "goal": "go one page further"
+    }
+   ]
+  },
+  "free requests again, learned": {
+   "done": 12,
+   "of": 15,
+   "time": {
+    "n": 12,
+    "p50_ms": 339.824,
+    "p95_ms": 806.995,
+    "p99_ms": 1092.745,
+    "max_ms": 1092.745
+   },
+   "model_calls": 7,
+   "prompt_tokens": 3037,
+   "prompt_tokens_not_cached": 703,
+   "answer_tokens": 213,
+   "each": {
+    "I want my work to be saved by itself": {
+     "n": 3,
+     "p50_ms": 339.824,
+     "p95_ms": 806.995,
+     "p99_ms": 806.995,
+     "max_ms": 806.995
+    },
+    "give this the title \"Trip to Rome\"": {
+     "n": 3,
+     "p50_ms": 31.409,
+     "p95_ms": 795.691,
+     "p99_ms": 795.691,
+     "max_ms": 795.691
+    },
+    "get the job done, from start to finish": {
+     "n": 3,
+     "p50_ms": 354.761,
+     "p95_ms": 1092.745,
+     "p99_ms": 1092.745,
+     "max_ms": 1092.745
+    },
+    "go one page further": {
+     "n": 0
+    },
+    "put \"milk\" in the notes and make sure it saves automatically": {
+     "n": 3,
+     "p50_ms": 19.067,
+     "p95_ms": 19.396,
+     "p99_ms": 19.396,
+     "max_ms": 19.396
+    }
+   },
+   "not_done": [
+    {
+     "goal": "go one page further"
+    },
+    {
+     "goal": "go one page further"
+    },
+    {
+     "goal": "go one page further"
+    }
+   ]
+  }
+ }
+}
