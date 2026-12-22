@@ -1,5 +1,7 @@
 import { cleanBuilds, type Builds } from "./builds";
 export * from "./builds";
+import type { Answer, AskRequest, ChatChange, PhoneBot } from "./ask";
+export * from "./ask";
 import { relaySocket } from "./relay";
 export { isRoom } from "./relay";
 import nacl from "tweetnacl";
@@ -123,11 +125,12 @@ export type Action = { t: "act"; id: string; build: string } & (
   | { what: "handover"; agent: import("./builds").BuildAgent }
 );
 /** The Build Manager: starts builds from one request, in these projects or in those it chooses itself. */
-export type BuildRequest = { t: "build"; id: string; request: string; projects: string[] };
+export type BuildRequest = { t: "build"; id: string; request: string; projects: string[]; /** who leads; without it the one with most left */ agent?: import("./builds").BuildAgent };
 export type ActionResult = { ok: boolean; message: string };
 export type Request =
   | Action
   | BuildRequest
+  | AskRequest
   | { t: "watchDesktop"; on: boolean }
   | { t: "subscribe" | "ping" }
   | { t: "snapshot_request"; captureId?: string; live?: true }
@@ -140,9 +143,12 @@ export type Status = {
 export type Notice = { level: string; title: string; body: string };
 export type Reply =
   | { t: "desktop"; jpeg: string }
-  | { t: "control"; allowed: boolean; /** may start builds */ start?: boolean }
+  | { t: "control"; allowed: boolean; /** may start builds */ start?: boolean; /** may use the bots and look at project files */ bots?: boolean }
   | ({ t: "acted"; id: string } & ActionResult)
   | ({ t: "builds" } & Builds)
+  | { t: "answer"; id: string; ok: boolean; message?: string; data?: Answer }
+  | { t: "chat"; change: ChatChange }
+  | { t: "bots"; bots: PhoneBot[] }
   | { t: "hello"; desktop?: boolean; device: string; version: 1; client: string }
   | { t: "events"; batch: XEvent[] }
   | { t: "snapshot"; events: XEvent[]; more: boolean; replay: boolean }

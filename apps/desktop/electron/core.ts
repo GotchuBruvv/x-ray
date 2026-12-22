@@ -27,7 +27,7 @@ import { freeAgain, FULL, LimitWatch, nextModel, usedUp, worst } from "./limits.
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
 import { parseEvent, redactString, type XEvent } from "@xray/schema";
-import type { BotApi, EmbedPage, XrayHost, XrayStatus } from "./embed.ts";
+import type { BotApi, EmbedPage, PhoneBots, XrayHost, XrayStatus } from "./embed.ts";
 import { pathToFileURL } from "node:url";
 
 function isSafeHttpsUrl(u: unknown): u is string {
@@ -156,6 +156,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
   let stopSetup: () => Promise<unknown> = async () => {};
 
   // ---------------------------------------------------------------- the bots of the app around X-RAY
+  let phoneBots: PhoneBots | null = null;
   let forBots: Pick<BotApi, "projects" | "startBuild" | "builds"> | null = null;
   /** the person switched the live view off: then the bots do not switch it on again */
   let liveOff = false;
@@ -415,15 +416,16 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }
     });
     handle("xray:remoteControl", async (id: unknown, allowed: unknown, what: unknown = "control") => {
-      if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id) || !isBool(allowed) || (what !== "control" && what !== "start")) throw new Error("Invalid phone permission");
+      if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id) || !isBool(allowed) || (what !== "control" && what !== "start" && what !== "bots")) throw new Error("Invalid phone permission");
       const device = service.remoteDevices().find(d => d.id === id);
       if (!device) throw new Error("Unknown phone");
       if (allowed) {
         if (!parent()) throw new Error("Open X-RAY first.");
         const { response } = await dialog.showMessageBox(owner(), {
           type: "warning", title: "X-RAY", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1, noLink: true,
-          message: `Allow ${device.deviceName} (${id.slice(0, 8)}) to ${what === "start" ? "start" : "control"} builds?`,
-          detail: what === "start" ? "This phone can tell the Build Manager to build in any of your projects, and you are not asked again on this computer. The builds decide, change files, run commands and use the internet on their own. A project that has a browser profile may also be pushed and deployed with its accounts. Allow it only for a phone that is always with you."
+          message: `Allow ${device.deviceName} (${id.slice(0, 8)}) to ${what === "bots" ? "use your bots" : what === "start" ? "start builds" : "control builds"}?`,
+          detail: what === "bots" ? "This phone can read your chats with the bots, write to them, answer their questions, allow what they ask to do, make and change bots, and switch what they do on a schedule. The bots work on this computer with your accounts. It can also look at the files of your projects, except those that usually hold keys. Allow it only for a phone that is always with you."
+            : what === "start" ? "This phone can tell the Build Manager to build in any of your projects, and you are not asked again on this computer. The builds decide, change files, run commands and use the internet on their own. A project that has a browser profile may also be pushed and deployed with its accounts. Allow it only for a phone that is always with you."
             : "This phone can pause, resume, stop and hand over builds. It cannot start builds, type, answer questions, or allow anything.",
         });
         if (response !== 0) return;
@@ -523,15 +525,15 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (normPath(realTarget) !== normPath(realRoot) && !isSubPath(realTarget, realRoot)) throw new Error("Path escapes watched root.");
       return { root: realRoot, rel: parts.join("/"), target: realTarget };
     };
-    handle("xray:projectGit", async (folder: unknown) => {
+    const gitStates = async (folder: unknown) => {
       const { root } = safeProjectTarget(folder, "", true);
       const git = findProgram("git");
       if (!git || git.before.length) return [];
       const states = await projectGit(git.file, root).catch(() => []);
       return states.filter(([rel]) => !rel.split("/").some(part => SKIP_NAMES.has(part) || SECRET_FILE.test(part)));
-    });
-    handle("xray:projectTree", (o: unknown) => {
-      const { folder, sub = "" } = (o ?? {}) as { folder?: unknown; sub?: unknown };
+    };
+    handle("xray:projectGit", (folder: unknown) => gitStates(folder));
+    const projectTree = (folder: unknown, sub: unknown) => {
       const { rel, target } = safeProjectTarget(folder, sub, true);
       if (!isRealDirectory(target)) throw new Error("Folder is not a directory.");
       const entries: { name: string; rel: string; dir: boolean }[] = [];
@@ -543,9 +545,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         entries.push({ name: dirent.name, rel: childRel, dir: dirent.isDirectory() });
       }
       return entries.sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
-    });
-    handle("xray:projectFile", async (o: unknown) => {
-      const { folder, rel } = (o ?? {}) as { folder?: unknown; rel?: unknown };
+    };
+    handle("xray:projectTree", (o: unknown) => { const { folder, sub = "" } = (o ?? {}) as { folder?: unknown; sub?: unknown }; return projectTree(folder, sub); });
+    const projectFile = async (folder: unknown, rel: unknown) => {
       const { rel: safeRel, target } = safeProjectTarget(folder, rel, false);
       const MAX_PREVIEW = 100_000;
       const fh = await open(target, "r");
@@ -560,7 +562,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       } finally {
         await fh.close();
       }
-    });
+    };
+    handle("xray:projectFile", (o: unknown) => { const { folder, rel } = (o ?? {}) as { folder?: unknown; rel?: unknown }; return projectFile(folder, rel); });
     handle("xray:openInVsCode", async (folder: unknown) => {
       const root = realpathSync.native(authorizedRoot(folder));
       const winCandidates = process.platform === "win32"
@@ -815,16 +818,29 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     handle("xray:projects", () => projects());
     handle("xray:manage", (raw: unknown) => manageIn(raw));
     // only a phone that the person allowed to start builds gets here
-    service.phoneStart = async (device, { request, projects: ids }) => {
+    service.phoneStart = async (device, { request, projects: ids, agent }) => {
       const offered = phoneProjects(), chosen = ids.map((id) => offered.find((p) => p.id === id)?.folder);
       if (chosen.some((f) => !f)) return { ok: false, message: "That project is not there any more." };
       try {
-        const r = await manageIn({ request, folders: chosen }, () => service.remoteDevices().some((d) => d.id === device.pk && d.start));
+        const r = await manageIn({ request, folders: chosen, ...(agent ? { lead: { agent, model: "" } } : {}) }, () => service.remoteDevices().some((d) => d.id === device.pk && d.start));
         const names = r?.started.map((s) => basename(s.folder)).join(", ") ?? "";
         const body = `${device.deviceName} started building in ${names}.`;
         toWin("xray:phoneAction", body); notify(body);
         return { ok: true, message: `Building in ${names}.${r?.failed.length ? ` ${r.failed.length} could not be started.` : ""}` };
       } catch (e) { return { ok: false, message: e instanceof Error && !/[\\/]/.test(e.message) ? e.message : "The build could not be started." }; } // no paths to the phone
+    };
+    // only a phone that the person allowed to use the bots gets here
+    service.phoneAsk = async (ask) => {
+      if (ask.what !== "files" && ask.what !== "file") { if (!phoneBots) throw new Error("The bots are not ready yet."); return phoneBots.ask(ask); }
+      const folder = phoneProjects().find((p) => p.id === ask.project)?.folder;
+      if (!folder) throw new Error("That project is not there any more.");
+      if (ask.what === "file") {
+        const { rel, content, truncated, size } = await projectFile(folder, ask.path);
+        if (content.includes("\0")) throw new Error("This file has no text to show.");
+        return { file: { path: rel, text: redactString(content), cut: truncated, size } };
+      }
+      const states = new Map(await gitStates(folder));
+      return { entries: projectTree(folder, ask.path).map(({ name, rel, dir }) => { const state = states.get(rel); return { name, path: rel, dir, ...(state === "M" || state === "U" ? { state } : {}) }; }) };
     };
     forBots = {
       projects: () => projects(),
@@ -1263,6 +1279,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     preload: join(__dirname, "preload.cjs"),
     url: pathToFileURL(join(__dirname, "../dist/index.html")).href + "?embed=1",
     bind, bindMap, openPage, canClose: () => confirmClose("Closing X-RAY"), stop,
+    phoneBots: (next: PhoneBots) => { phoneBots = next; return (bot?: string) => service.botChanged(bot); },
     bots: { ...forBots!, step: (step: BotStep) => void botStep(step).catch(() => {}) } satisfies BotApi,
   };
 }

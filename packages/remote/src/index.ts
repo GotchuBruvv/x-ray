@@ -24,6 +24,12 @@ import {
   type Reply,
   type Status,
   type Notice,
+  type Answer,
+  type Ask,
+  type AskRequest,
+  type Chat,
+  chatChange,
+  parseAsk,
 } from "./protocol";
 import { Parts, RELAY, Room } from "./relay";
 import { MemoryTrustedDeviceStore, type TrustedDevice, type TrustedDeviceStore } from "./store";
@@ -49,10 +55,12 @@ export type RemoteServerOptions = {
   builds?: () => Builds;
   act?: (device: TrustedDevice, action: Action) => Promise<ActionResult>;
   start?: (device: TrustedDevice, request: BuildRequest) => Promise<ActionResult>;
+  /** bots and project files, for phones that may use them */
+  ask?: (device: TrustedDevice, ask: Ask) => Promise<Answer>;
   snapshot?: (query: Query) => XEvent[];
   log?: (reason: string) => void;
 };
-type Peer = { viewer?: object; pk: string; channel: Channel; subscribed: boolean; builds: Set<string> };
+type Peer = { viewer?: object; pk: string; channel: Channel; subscribed: boolean; builds: Set<string>; asked: number[]; /** has the list of bots open */ list?: string; chat?: { bot: string; had: Chat | null; busy: boolean; again: boolean } };
 function clean(events: XEvent[]) {
   const out: XEvent[] = [];
   for (const event of events.slice(-5000)) {
@@ -95,13 +103,20 @@ function request(m: Record<string, unknown>): Request {
     if (only("id", "build", "what", "agent") && what === "handover" && agent)
       return { t: "act", id, build, what, agent };
   }
-  if (m.t === "build" && only("id", "request", "projects")) {
-    const { id, request, projects } = m;
+  if (m.t === "ask" && only("id", "ask")) {
+    const ask = parseAsk(m.ask);
+    if (typeof m.id !== "string" || m.id.length !== 22 || !ask) throw Error("invalid question");
+    decode(m.id, 16);
+    return { t: "ask", id: m.id, ask };
+  }
+  if (m.t === "build" && only("id", "request", "projects", "agent")) {
+    const { id, request, projects } = m, agent = agents.find(a => a === m.agent);
+    if (m.agent !== undefined && !agent) throw Error("invalid request");
     if (typeof id !== "string" || id.length !== 22 || typeof request !== "string" || !request.trim() || request.length > 4000 ||
         !Array.isArray(projects) || projects.length > 6 || !projects.every((p): p is string => typeof p === "string" && PROJECT_ID.test(p)))
       throw Error("invalid request");
     decode(id, 16);
-    return { t: "build", id, request, projects };
+    return { t: "build", id, request, projects, ...(agent ? { agent } : {}) };
   }
   if (m.t === "snapshot_request" && only("live", "captureId")) {
     if (m.captureId === undefined && (m.live === true || m.live === undefined))
@@ -242,6 +257,8 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   }
   async stop() {
     clearInterval(this.timer);
+    clearTimeout(this.listTimer);
+    this.listTimer = undefined;
     this.offer = undefined;
     for (const f of [...this.far.values()]) f.terminate();
     this.room?.stop();
@@ -299,16 +316,19 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   reject(id: string) {
     this.pending.get(id)?.(false);
   }
-  setControl(pk: string, allowed: boolean, what: "control" | "start" = "control") {
+  setControl(pk: string, allowed: boolean, what: "control" | "start" | "bots" = "control") {
     const device = this.store.list().find(d => d.pk === pk);
     if (!device || typeof allowed !== "boolean") throw Error("Invalid device or permission");
     this.store.save({ ...device, [what]: allowed });
     for (const [ws, p] of this.peers)
-      if (p.pk === pk) this.send(ws, p, this.rights(pk));
+      if (p.pk === pk) {
+        if (what === "bots" && !allowed) p.list = p.chat = undefined;
+        this.send(ws, p, this.rights(pk));
+      }
   }
   private rights(pk: string): Reply {
     const device = this.store.list().find(d => d.pk === pk);
-    return { t: "control", allowed: device?.control === true, start: device?.start === true };
+    return { t: "control", allowed: device?.control === true, start: device?.start === true, bots: device?.bots === true };
   }
   private async act(ws: WebSocket, p: Peer, action: Action | BuildRequest, now: number) {
     const reply = (ok: boolean, message: string) => {
@@ -336,6 +356,66 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     } catch {
       reply(false, "Could not complete that action.");
     }
+  }
+  private mayAsk(pk: string) { const d = this.store.list().find((x) => x.pk === pk); return d?.bots === true ? d : undefined; }
+  private async ask(ws: WebSocket, p: Peer, { id, ask }: AskRequest, now: number) {
+    const reply = (ok: boolean, rest: { message?: string; data?: Answer }) => { if (this.peers.get(ws) === p) this.send(ws, p, { t: "answer", id, ok, ...rest }); };
+    const device = this.mayAsk(p.pk);
+    if (!device || !this.options.ask) return reply(false, { message: "On your computer, open Phone in X-RAY and turn on May use my bots for this phone." });
+    p.asked = p.asked.filter((t) => now - t < 10_000);
+    if (p.asked.length >= 40) return reply(false, { message: "Please wait a moment." });
+    p.asked.push(now);
+    if (ask.what === "leave") { p.chat = undefined; return reply(true, {}); }
+    // Watching begins before the answer, so that nothing in between is lost; the change is worked out from what was sent.
+    const open: Peer["chat"] = ask.what === "chat" && !ask.before ? { bot: ask.bot, had: null, busy: false, again: false } : undefined;
+    if (open) p.chat = open;
+    try {
+      const data = await this.options.ask(device, ask);
+      if (!this.mayAsk(p.pk)) return reply(false, { message: "This phone may not use the bots any more." });
+      if (ask.what === "bots") p.list = JSON.stringify(data.bots ?? []);
+      reply(true, { data });
+      if (open && data.chat) { open.had = data.chat; if (open.again) this.botChanged(open.bot); }
+    } catch (e) {
+      if (open && p.chat === open) p.chat = undefined;
+      const text = e instanceof Error ? e.message : "";
+      reply(false, { message: text && !/[\\/]/.test(text) ? text.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 200) : "That did not work." }); // no paths to the phone
+    }
+  }
+  private listTimer?: NodeJS.Timeout;
+  /** Something happened at a bot: phones that look at it get what changed, at most about twice a second. */
+  botChanged(bot?: string) {
+    if (!this.options.ask || !this.peers.size) return;
+    if (!this.listTimer && [...this.peers.values()].some((p) => p.list !== undefined)) this.listTimer = setTimeout(() => { this.listTimer = undefined; void this.sendList(); }, 1500);
+    if (bot) for (const [ws, p] of this.peers) if (p.chat?.bot === bot) void this.sendChat(ws, p, p.chat);
+  }
+  private async sendList() {
+    for (const [ws, p] of this.peers) {
+      const device = p.list === undefined ? undefined : this.mayAsk(p.pk);
+      if (!device) continue;
+      try {
+        const bots = (await this.options.ask!(device, { what: "bots" })).bots ?? [], text = JSON.stringify(bots);
+        if (this.peers.get(ws) !== p || p.list === undefined || p.list === text || !this.mayAsk(p.pk)) continue;
+        p.list = text;
+        this.send(ws, p, { t: "bots", bots });
+      } catch { /* the next change tries again */ }
+    }
+  }
+  private async sendChat(ws: WebSocket, p: Peer, open: NonNullable<Peer["chat"]>) {
+    if (open.busy || !open.had) { open.again = true; return; }
+    open.busy = true;
+    try {
+      do {
+        open.again = false;
+        await new Promise((r) => setTimeout(r, 450));
+        const device = this.mayAsk(p.pk);
+        if (!device || p.chat !== open || this.peers.get(ws) !== p) return;
+        const now = (await this.options.ask!(device, { what: "chat", bot: open.bot })).chat;
+        if (!now || p.chat !== open || !this.mayAsk(p.pk)) return;
+        const change = chatChange(open.had!, now);
+        open.had = now;
+        if (change) this.send(ws, p, { t: "chat", change });
+      } while (open.again);
+    } catch { /* the next change tries again */ } finally { open.busy = false; }
   }
   revoke(pk: string) {
     this.store.revoke(pk);
@@ -442,6 +522,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
         if (peer) {
           const m = request(peer.channel.open(frame));
           if (m.t === "act" || m.t === "build") return void this.act(ws, peer, m, now).catch(deny);
+          if (m.t === "ask") return void this.ask(ws, peer, m, now).catch(deny);
           if (m.t === "watchDesktop") { peer.viewer = m.on ? {} : undefined; return; }
           if (m.t === "subscribe") peer.subscribed = true;
           if (m.t === "snapshot_request" || m.t === "replay_request") {
@@ -497,7 +578,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
           return deny();
         const establish = () => {
           clearTimeout(deadline);
-          const p = { channel, pk, subscribed: false, builds: new Set<string>() };
+          const p = { channel, pk, subscribed: false, builds: new Set<string>(), asked: [] };
           this.peers.set(ws, p);
           this.send(ws, p, {
             t: "hello", desktop: true,

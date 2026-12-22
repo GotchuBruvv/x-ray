@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import {
-  ActivityIndicator, AppState, Image, Linking,
+  ActivityIndicator, AppState, Image, KeyboardAvoidingView, Linking,
   Pressable,
   View,
   Text,
@@ -11,7 +11,10 @@ import {
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
-import { CameraView, useCameraPermissions } from "expo-camera";
+import { Scanner, useScanner } from "./scanner";
+import { BACK, BotForm, BotList, ChatView, IconButton, NotAllowed, Schedule, type AskFn } from "./chat";
+import { BuildView, Limits } from "./build";
+import { LiveMap } from "./map";
 import * as Secure from "expo-secure-store";
 import { useFonts } from "expo-font";
 
@@ -24,10 +27,11 @@ import { BigShoulders_300Light } from "@expo-google-fonts/big-shoulders/300Light
 import { GeistMono_400Regular } from "@expo-google-fonts/geist-mono/400Regular";
 import {
   RemoteClient,
-  agents,
+  applyChange,
   token,
-  type Action,
-  type BuildAgent,
+  type Answer,
+  type Chat,
+  type PhoneBot,
   parseOffer,
   isRoom,
   keyPair,
@@ -49,7 +53,6 @@ import {
   Button,
   s,
   bg,
-  antigravity,
   muted,
   faint,
   white,
@@ -67,31 +70,30 @@ type NoticeBanner = { tone: "info" | "warn" | "error"; title: string; body?: str
 
 const storage = "xray.phone.v1",
   native = Platform.OS !== "web";
-const tabs = [
-  "Manager",
-  "Builds",
-  "Live",
-  "Desktop",
-  "Graph",
-  "Replay",
-  "Changes",
-  "Hardware",
-  "Alerts",
-  "Settings",
-] as const;
-
-const symbols = {
-  Manager: "M11 2h2v5h7v2h-3v3h-2v3h2v5h-3v-2h-4v2H7v-5h2v-3H7V9H4V7h7z",
-  Live: "M2 12h5l3-8 4 16 3-8h5",
-  Desktop: "M3 4h18v13H3z M12 17v4m-5 0h10",
-  Builds: "M5 6l6 6-6 6m8 0h7",
-  Graph: "M4 4h5v5H4z M15 15h5v5h-5z M6 9v9h9",
-  Replay: "M4 10a8 8 0 1 1 1 7M4 4v6h6m2-2v5l3 2",
-  Changes: "M3 7h18m-4-4 4 4-4 4M21 17H3l4-4m-4 4 4 4",
-  Hardware: "M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3",
-  Alerts: "M5 17h14l-2-4V9a5 5 0 0 0-10 0v4z M10 20h4",
-  Settings: "M3 7h6m4 0h8M3 17h10m4 0h4M9 5h4v4H9z M13 15h4v4h-4z",
+/** The five at the bottom, and what More opens. */
+const main = ["Bots", "Build", "Map", "Schedule", "More"] as const, others = ["Usage", "Desktop", "Alerts", "Live", "Replay", "Changes", "Hardware", "Settings"] as const;
+type Tab = (typeof main)[number] | (typeof others)[number];
+const symbols: Record<Tab, [path: string, color: string, about: string]> = {
+  Bots: ["M7 8h10v9H7zM12 8V4M9.5 12v1.5M14.5 12v1.5M4 11v3M20 11v3M9 17v3M15 17v3", "#FF7AA8", ""],
+  Build: ["M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5L15 12l-3-3z", "#3DD6F5", ""],
+  Map: ["M4 4h5v5H4zM15 15h5v5h-5zM15 4h5v5h-5zM9 6.5h6M6.5 9v8.5H15", "#B48CFF", ""],
+  Schedule: ["M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", "#FF6B57", ""],
+  More: ["M4 7h16M4 12h16M4 17h16", "#C9C9C5", ""],
+  Usage: ["M4 20h16M7 20v-7M12 20V5M17 20v-10", "#5EE0A0", "What is left of your plans"],
+  Desktop: ["M3 4h18v13H3zM12 17v4M7 21h10", "#5EA0FF", "Look at your computer's screen"],
+  Alerts: ["M5 17h14l-2-4V9a5 5 0 0 0-10 0v4zM10 20h4", "#FFB84D", "What your computer reported"],
+  Live: ["M2 12h5l3-8 4 16 3-8h5", "#3DD6F5", "Every step as it happens"],
+  Replay: ["M4 10a8 8 0 1 1 1 7M4 4v6h6M12 8v5l3 2", "#B48CFF", "Go back in what you saw"],
+  Changes: ["M3 7h18M17 3l4 4-4 4M21 17H3l4-4M3 17l4 4", "#5EE0A0", "Files that were changed"],
+  Hardware: ["M5 5h14v14H5zM9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3", "#FF9F5A", "Processor and memory"],
+  Settings: ["M3 7h6M13 7h8M3 17h10M17 17h4M9 5h4v4H9zM13 15h4v4h-4z", "#C9C9C5", "This phone and your computer"],
 };
+/** Safari keeps the page as high as before when the keyboard opens; this follows what is really visible. */
+function useVisibleHeight() {
+  const [h, set] = useState<number | undefined>(() => native ? undefined : globalThis.visualViewport?.height);
+  useEffect(() => { const v = native ? null : globalThis.visualViewport; if (!v) return; const on = () => { set(v.height); if (v.scale === 1) window.scrollTo(0, 0); }; v.addEventListener("resize", on); return () => v.removeEventListener("resize", on); }, []);
+  return h;
+}
 function localAddress(host: string) {
   const parts = host.split(".");
   if (
@@ -132,7 +134,7 @@ export default function App() {
     [desktopName, setDesktopName] = useState(""),
     [link, input] = useState(""),
     [scan, camera] = useState(false);
-  const [permission, ask] = useCameraPermissions();
+  const cameraAllowed = useScanner(), visible = useVisibleHeight();
   const [notice, setNotice] = useState<NoticeBanner | null>(null),
     [connState, setConnState] = useState<ConnState>(
       "restoring",
@@ -143,6 +145,19 @@ export default function App() {
   const [builds, setBuilds] = useState<Builds | null>(null);
   const [allowed, setAllowed] = useState(false);
   const [mayStart, setMayStart] = useState(false);
+  const [mayAsk, setMayAsk] = useState(false);
+  const [bots, setBots] = useState<PhoneBot[] | null>(null), [chat, setChat] = useState<Chat | null>(null);
+  /** which bot is open: its chat, its form, or the form for a new one */
+  const [bot, openBot] = useState<{ id: string; form?: boolean } | null>(null);
+  const waiting = useRef(new Map<string, { done: (a: Answer) => void; fail: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>());
+  const forgetQuestions = () => { for (const w of waiting.current.values()) { clearTimeout(w.timer); w.fail(new Error("The connection was lost. Try again.")); } waiting.current.clear(); };
+  const ask = useRef<AskFn>((question) => new Promise((done, fail) => {
+    const id = token(), client = current.current;
+    if (!client) return fail(new Error("Not connected to your computer."));
+    const timer = setTimeout(() => { waiting.current.delete(id); fail(new Error("Your computer did not answer. Try again.")); }, 45_000);
+    waiting.current.set(id, { done, fail, timer });
+    try { client.send({ t: "ask", id, ask: question }); } catch { clearTimeout(timer); waiting.current.delete(id); fail(new Error("Not connected to your computer.")); }
+  })).current;
   const [frame, setFrame] = useState("");
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [supportsView, setSupportsView] = useState(false);
@@ -154,9 +169,11 @@ export default function App() {
     setBuilds(null);
     setAllowed(false);
     setMayStart(false);
+    setMayAsk(false);
+    forgetQuestions();
     setAnswer("");
   };
-  const [tab, select] = useState<(typeof tabs)[number]>("Manager"),
+  const [tab, select] = useState<Tab>("Bots"),
     [events, update] = useState<XEvent[]>([]),
     [frozen, freeze] = useState<XEvent[]>([]);
   const [alerts, notify] = useState<Notice[]>([]),
@@ -287,7 +304,7 @@ export default function App() {
           compare("");
           setConfirmUnpair(false);
           setNotice(null);
-          if (code) select("Manager");
+          if (code) select("Build");
           client.send({ t: "subscribe" });
           client.send({ t: "snapshot_request", live: true });
           break;
@@ -298,6 +315,8 @@ export default function App() {
         case "control":
           setAllowed(m.allowed === true);
           setMayStart(m.start === true);
+          setMayAsk(m.bots === true);
+          if (m.bots !== true) { setBots(null); setChat(null); openBot(null); }
           setAnswer("");
           break;
         case "acted":
@@ -305,6 +324,20 @@ export default function App() {
           break;
         case "builds":
           setBuilds(m);
+          break;
+        case "answer": {
+          const w = waiting.current.get(m.id);
+          if (!w) break;
+          waiting.current.delete(m.id);
+          clearTimeout(w.timer);
+          if (m.ok) w.done(m.data ?? {}); else w.fail(new Error(m.message || "That did not work."));
+          break;
+        }
+        case "bots":
+          setBots(m.bots);
+          break;
+        case "chat":
+          setChat((old) => old && applyChange(old, m.change));
           break;
         case "snapshot":
           pages.push(...m.events);
@@ -420,7 +453,7 @@ export default function App() {
 
   function cameraFailed() {
     camera(false);
-    setNotice({ tone: "warn", title: "CAMERA UNAVAILABLE", body: "Allow camera access and use HTTPS in a browser, or paste the pairing link below." });
+    setNotice({ tone: "warn", title: "CAMERA UNAVAILABLE", body: native ? "Allow the camera for X-RAY in the settings of your phone, or paste the pairing link below." : globalThis.isSecureContext ? "Allow the camera for this page: on iPhone, tap the page menu in the address bar, then Website Settings. Or paste the pairing link below." : "Browsers only open the camera on secure pages. Point your phone's own camera app at the code instead, or paste the pairing link below." });
   }
 
   function pair(raw: string) {
@@ -466,7 +499,10 @@ export default function App() {
     try {
       await keep.clear();
       save(undefined);
-      select("Live");
+      select("Bots");
+      setBots(null);
+      setChat(null);
+      openBot(null);
     } catch {
       setConnState("error");
       setNotice({
@@ -498,6 +534,31 @@ export default function App() {
     };
   }, [supportsView, foreground, online, tab]);
 
+  useEffect(() => {
+    if (!online || !mayAsk || !foreground) return;
+    let on = true;
+    ask({ what: "bots" }).then((a) => { if (on) setBots(a.bots ?? []); }).catch(() => { if (on) setBots((b) => b ?? []); });
+    return () => { on = false; };
+  }, [online, mayAsk, foreground]);
+  const reading = bot && !bot.form ? bot.id : "";
+  useEffect(() => {
+    if (!reading) return setChat(null);
+    setChat((c) => c?.bot === reading ? c : null);
+    if (!online || !mayAsk || !foreground) return;
+    let on = true;
+    ask({ what: "chat", bot: reading }).then((a) => { if (on && a.chat) setChat(a.chat); }).catch((e) => { if (on) setNotice({ tone: "error", title: "The chat did not open", body: e instanceof Error ? e.message : undefined }); });
+    return () => { on = false; void ask({ what: "leave" }).catch(() => {}); };
+  }, [reading, online, mayAsk, foreground]);
+  const older = async () => {
+    if (!chat?.older) return;
+    const a = (await ask({ what: "chat", bot: chat.bot, before: chat.older })).chat;
+    if (a) setChat((c) => { if (c?.bot !== a.bot) return c; const have = new Set(c.messages.map((m) => m.id)); return { ...c, older: a.older, messages: [...a.messages.filter((m) => !have.has(m.id)), ...c.messages] }; });
+  };
+  const go = (t: Tab) => { if (t === "Replay") freeze(events); if (t !== "Settings") setConfirmUnpair(false); setNotice((n) => n?.tone === "info" ? n : null); select(t); };
+  const opened = bot && bots?.find((b) => b.id === bot.id), talking = !!saved && tab === "Bots" && !!opened && !bot?.form;
+  const place = !saved ? "Pair desktop" : tab === "Bots" && bot?.form ? (opened ? opened.name : "New bot") : tab;
+  const asks = bots?.filter((b) => b.asks).length ?? 0;
+
   const statusBadge: {
     label: string;
     tone: "live" | "warn" | "error" | "muted" | "pairing";
@@ -516,105 +577,27 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
+      <SafeAreaView style={[{ backgroundColor: bg }, visible ? { height: visible } : { flex: 1 }]}>
         <StatusBar barStyle="light-content" />
-        <View
-          style={{
-            paddingHorizontal: 18,
-            paddingTop: 14,
-            paddingBottom: 12,
-            gap: 12,
-            borderBottomWidth: 1,
-            borderBottomColor: "rgba(242,242,238,0.08)",
-          }}
-        >
-          <View style={s.rowBetween}>
-            <View style={[s.row, { gap: 8 }]}>
-              <Logo size={20} />
-              <Text
-                style={[
-                  s.mono,
-                  {
-                    color: white,
-                    letterSpacing: 2.2,
-                    fontWeight: "700",
-                    fontSize: 12,
-                  },
-                ]}
-              >
-                X-RAY
-              </Text>
-              <Text style={[s.mono, { color: faint, fontSize: 10 }]}>
-                {mayStart ? "MAY START BUILDS" : allowed ? "BUILD CONTROL" : "READ-ONLY"}
-              </Text>
-            </View>
-            <Badge
-              label={statusBadge.label}
-              tone={statusBadge.tone}
-              dot
-              accessibilityLabel={`Connection status: ${statusBadge.label}`}
-            />
-          </View>
-          <Text accessibilityRole="header" style={s.title}>
-            {saved ? tab : "Pair desktop"}
-          </Text>
-          {saved && (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              accessibilityRole="tablist"
-              contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
-            >
-              {tabs.map((t) => {
-                const active = t === tab;
-                const badgeCount = t === "Alerts" ? alerts.length : 0;
-                return (
-                  <Pressable
-                    key={t}
-                    accessibilityRole="tab"
-                    accessibilityLabel={
-                      badgeCount ? `${t}, ${badgeCount} alerts` : t
-                    }
-                    accessibilityState={{ selected: active }}
-                    onPress={() => {
-                      if (t === "Replay") freeze(events);
-                      if (t !== "Settings") setConfirmUnpair(false);
-                      select(t);
-                    }}
-                    style={({ pressed }) => [
-                      s.tab, { flexDirection: "row", alignItems: "center", gap: 6 },
-                      active && s.tabActive,
-                      pressed && { opacity: 0.7 },
-                    ]}
-                  >
-                    <Svg accessible={false} width={16} height={16} viewBox="0 0 24 24">
-                      <Path d={symbols[t]} fill="none" stroke={active ? bg : muted} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />
-                    </Svg>
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontFamily: monoFont,
-                        letterSpacing: 0.8,
-                        textTransform: "uppercase",
-                        color: active ? bg : muted,
-                      }}
-                    >
-                      {badgeCount ? `${t} (${badgeCount})` : t}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          )}
+        <KeyboardAvoidingView style={{ flex: 1, minHeight: 0 }} enabled={Platform.OS === "ios"} behavior="padding">
+        {talking && opened ? <ChatView key={opened.id} bot={opened} chat={chat?.bot === opened.id ? chat : null} online={online && mayAsk} ask={ask} onOlder={older} onBack={() => openBot(null)} onEdit={() => openBot({ id: opened.id, form: true })} /> : <>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 18, paddingVertical: 10, minHeight: 64, borderBottomWidth: 1, borderBottomColor: "rgba(242,242,238,0.08)" }}>
+          {saved && ((others as readonly string[]).includes(tab) || (tab === "Bots" && bot?.form)) ? <View style={{ marginLeft: -12 }}><IconButton d={BACK} label="Back" onPress={() => tab === "Bots" ? openBot(opened ? { id: opened.id } : null) : go("More")} /></View> : <Logo size={22} />}
+          <Text accessibilityRole="header" numberOfLines={1} style={[s.title, { fontSize: 34, lineHeight: 40, flex: 1 }]}>{place}</Text>
+          <Badge label={statusBadge.label} tone={statusBadge.tone} dot accessibilityLabel={`Connection status: ${statusBadge.label}`} />
         </View>
         <ScrollView
-          key={saved ? tab : "pair"}
+          key={saved ? tab + (bot?.form ? "form" : "") : "pair"}
+          style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             paddingHorizontal: 18,
             paddingTop: 14,
             paddingBottom: 48,
             gap: 12,
+            width: "100%",
+            maxWidth: tab === "Build" ? 1500 : 760,
+            alignSelf: "center",
           }}
         >
           {notice && (
@@ -684,27 +667,15 @@ export default function App() {
                   <Text style={s.bodyMuted}>
                     Open Phone in X-RAY on your computer and choose Enable and pair a phone, or Pair a phone if already enabled. Scan the QR code or paste the link here. Compare the six digits before approving. This phone reconnects automatically.
                   </Text>
-                  {scan && permission?.granted ? (
+                  {scan ? (
                     <View style={{ gap: 10 }}>
-                      <View
-                        style={{
-                          overflow: "hidden",
-                          borderWidth: 1,
-                          borderColor: "rgba(242,242,238,0.14)",
-                        }}
-                      >
-                        <CameraView
-                          style={{ width: "100%", height: 280 }}
-                          facing="back"
-                          onMountError={cameraFailed}
-                          barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-                          onBarcodeScanned={(e) => {
-                            const now = Date.now();
-                            if (now - lastScan.current < 1500) return;
-                            lastScan.current = now;
-                            pair(e.data);
-                          }}
-                        />
+                      <View style={{ overflow: "hidden", borderWidth: 1, borderColor: "rgba(242,242,238,0.14)" }}>
+                        <Scanner onFail={cameraFailed} onCode={(text) => {
+                          const now = Date.now();
+                          if (now - lastScan.current < 1500) return;
+                          lastScan.current = now;
+                          pair(text);
+                        }} />
                       </View>
                       <Button
                         label="Cancel scan"
@@ -718,17 +689,8 @@ export default function App() {
                         label="Scan QR code"
                         accessibilityHint="Opens the camera to scan your desktop pairing QR code"
                         action={async () => {
-                          if (Platform.OS === "web" && !globalThis.isSecureContext) return cameraFailed();
-                          if (permission?.granted || (await ask().catch(() => null))?.granted) {
-                            setNotice(null);
-                            camera(true);
-                          } else {
-                            setNotice({
-                              tone: "warn",
-                              title: "CAMERA PERMISSION DENIED",
-                              body: "Allow camera access in system settings or paste the pairing link below.",
-                            });
-                          }
+                          if (await cameraAllowed()) { setNotice(null); camera(true); }
+                          else cameraFailed();
                         }}
                       />
                       <Text style={[s.kicker, { marginTop: 4 }]}>
@@ -764,7 +726,7 @@ export default function App() {
                     }}
                   >
                     <Text style={s.mono}>
-                      End-to-end encrypted · {allowed ? "Build control on" : "Read-only"}
+                      End-to-end encrypted. You choose on your computer what this phone may do.
                     </Text>
                     {!native && (
                       <Text style={[s.mono, { color: muted }]}>
@@ -796,20 +758,28 @@ export default function App() {
                     void Linking.openURL("https://remotedesktop.google.com/access").catch(() => setNotice({tone:"error", title:"Open remotedesktop.google.com/access in your browser"}));
                   }} />
                 </View>
-              ) : tab === "Manager" ? <ManagerView data={builds} online={online} mayStart={mayStart} answer={answer} open={() => select("Builds")} send={(request, projects) => {
+              ) : tab === "Bots" ? (!mayAsk && !busy && online ? <NotAllowed what="Using your bots" /> : bot?.form ? <BotForm ask={ask} bot={opened || undefined} onDone={(id, list) => { if (list) setBots(list); openBot(id ? { id } : null); }} />
+                : <BotList bots={bots} online={online && mayAsk} onOpen={(id) => openBot({ id })} onNew={() => openBot({ id: "", form: true })} />
+              ) : tab === "Build" ? <BuildView data={builds} online={online} mayStart={mayStart} allowed={allowed} mayAsk={mayAsk} answer={answer} ask={ask} events={events} send={(request, projects, agent) => {
                 if (!mayStart || !current.current) return false;
                 try {
-                  current.current.send({ t: "build", id: token(), request, projects });
-                  setAnswer("Sent. Your computer chooses who builds and starts...");
+                  current.current.send({ t: "build", id: token(), request, projects, ...(agent ? { agent } : {}) });
+                  setAnswer("Sent. Your computer starts it now...");
                   return true;
                 } catch { setAnswer("Could not send. Reconnect and try again."); return false; }
-              }} /> : tab === "Builds" ? <BuildView data={builds} allowed={allowed} answer={answer} send={action => {
+              }} act={action => {
                 if (!allowed || !current.current) return;
                 try {
                   current.current.send(action);
                   setAnswer("Sent.");
                 } catch { setAnswer("Could not send. Reconnect and try again."); }
-              }} /> : tab === "Settings" ? (
+              }} /> : tab === "Map" ? <LiveMap events={events} online={online} />
+              : tab === "Schedule" ? (mayAsk ? <Schedule key={String(online)} ask={ask} bots={bots} /> : online ? <NotAllowed what="Seeing what is planned" /> : null)
+              : tab === "Usage" ? <Limits data={builds} />
+              : tab === "More" ? <View>{others.map((t) => <Pressable key={t} accessibilityRole="button" onPress={() => go(t)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 16, minHeight: 66, borderBottomWidth: 1, borderBottomColor: "rgba(242,242,238,0.08)", opacity: pressed ? 0.6 : 1 })}>
+                <Svg accessible={false} width={24} height={24} viewBox="0 0 24 24"><Path d={symbols[t][0]} fill="none" stroke={symbols[t][1]} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" /></Svg>
+                <View style={{ flex: 1 }}><Text style={{ color: white, fontSize: 17 }}>{t}{t === "Alerts" && alerts.length ? ` (${alerts.length})` : ""}</Text><Text style={{ color: muted, fontSize: 13.5 }}>{symbols[t][2]}</Text></View></Pressable>)}</View>
+              : tab === "Settings" ? (
                 <>
                   <View style={s.card}>
                     <Text style={s.kicker}>PAIRED DESKTOP</Text>
@@ -890,117 +860,15 @@ export default function App() {
             </>
           )}
         </ScrollView>
+        {saved && <View accessibilityRole="tablist" style={{ flexDirection: "row", borderTopWidth: 1, borderTopColor: "rgba(242,242,238,0.1)", backgroundColor: bg }}>{main.map((t) => { const on = t === tab || (t === "More" && (others as readonly string[]).includes(tab)); return (
+          <Pressable key={t} accessibilityRole="tab" accessibilityLabel={t === "Bots" && asks ? `Bots, ${asks} ask you something` : t} accessibilityState={{ selected: on }} onPress={() => { if (t === "Bots" && on) openBot(null); go(t); }} style={{ flex: 1, minHeight: 58, alignItems: "center", justifyContent: "center", gap: 4, backgroundColor: on ? "rgba(242,242,238,0.07)" : "transparent" }}>
+            <Svg accessible={false} width={23} height={23} viewBox="0 0 24 24"><Path d={symbols[t][0]} fill="none" stroke={symbols[t][1]} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" opacity={on ? 1 : 0.75} /></Svg>
+            <Text style={{ color: on ? white : muted, fontSize: 11.5 }}>{t}</Text>
+            {t === "Bots" && asks > 0 && <View style={{ position: "absolute", top: 8, left: "58%", width: 9, height: 9, backgroundColor: "#FFB84D" }} />}
+          </Pressable>); })}</View>}
+        </>}
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </SafeAreaProvider>
   );
-}
-
-/** One request from anywhere: the computer finds the projects and starts the builds. */
-function ManagerView({ data, online, mayStart, answer, send, open }: { data: Builds | null; online: boolean; mayStart: boolean; answer: string; send: (request: string, projects: string[]) => boolean; open: () => void }) {
-  const [text, setText] = useState(""), [picked, setPicked] = useState<string[]>([]);
-  const projects = data?.projects ?? [], there = picked.filter((id) => projects.some((p) => p.id === id && !p.building)), lost = there.length < picked.length;
-  const running = data?.builds.filter((b) => b.running) ?? [];
-  const ready = online && mayStart && !lost && !!text.trim();
-  return <>
-    <View style={[s.card, { gap: 12 }]}>
-      <Text accessibilityRole="header" style={s.subtitle}>What should be built?</Text>
-      <TextInput value={text} onChangeText={setText} multiline maxLength={4000} accessibilityLabel="What should be built" placeholder="Add dark mode to the shop, and fix the sign-in of the blog" placeholderTextColor={faint}
-        style={{ minHeight: 110, padding: 14, borderWidth: 1, borderColor: "rgba(242,242,238,0.26)", backgroundColor: bg, color: white, fontSize: 16, lineHeight: 23, textAlignVertical: "top" }} />
-      {projects.length > 0 && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {projects.slice(0, 24).map((p) => { const on = there.includes(p.id); return (
-          <Pressable key={p.id} accessibilityRole="checkbox" accessibilityLabel={p.name + (p.building ? ", building now" : "")} accessibilityState={{ checked: on, disabled: p.building }} disabled={p.building || (!on && there.length >= 6)}
-            onPress={() => setPicked(on ? there.filter((x) => x !== p.id) : [...there, p.id])}
-            style={{ minHeight: 40, justifyContent: "center", paddingHorizontal: 13, borderWidth: 1, borderColor: on ? white : "rgba(242,242,238,0.2)", backgroundColor: on ? white : "transparent", opacity: p.building ? 0.5 : 1 }}>
-            <Text style={{ color: on ? bg : white, fontSize: 14 }}>{p.name}{p.building ? " · building" : ""}</Text>
-          </Pressable>); })}
-      </View>}
-      {lost && <Button label="Go on without the project that is busy" action={() => setPicked(there)} />}
-      <Text style={s.bodyMuted}>{lost ? "A project you chose is being built in now, or is gone." : !mayStart ? "On your computer, open Phone in X-RAY and turn on May start builds for this phone." : there.length ? "Only in the projects you chose." : "It chooses the projects itself, or tap them above."}</Text>
-      <Button label={there.length > 1 ? `Start in ${there.length} projects` : "Start building"} disabled={!ready} action={() => { if (send(text.trim(), there)) { setText(""); setPicked([]); } }} />
-      {!!answer && <Text accessibilityRole="alert" style={s.subtitle}>{answer}</Text>}
-    </View>
-    {running.map((b) => (
-      <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`${b.project}, ${b.share}% done. Open builds`} onPress={open} style={s.card}>
-        <View style={s.rowBetween}><Text style={s.subtitle}>{b.project}</Text><Text style={s.subtitle}>{b.share}%</Text></View>
-        <View style={{ backgroundColor: "rgba(242,242,238,0.14)", height: 6 }}><View style={{ backgroundColor: white, height: 6, width: `${b.share}%` }} /></View>
-        <Text numberOfLines={2} style={s.bodyMuted}>{b.asking ? "Asks you something on your computer." : b.now || "Starting"}</Text>
-      </Pressable>
-    ))}
-  </>;
-}
-
-const when = (time: number) => new Date(time).toLocaleString();
-
-const agentNames = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" };
-type SendAction = (action: Action) => void;
-
-function BuildControls({ build, send }: { build: Builds["builds"][number]; send: SendAction }) {
-  const [confirm, setConfirm] = useState<{ key: string; until: number } | null>(null);
-  useEffect(() => {
-    if (!confirm) return;
-    const timer = setTimeout(() => setConfirm(null), Math.max(0, confirm.until - Date.now()));
-    return () => clearTimeout(timer);
-  }, [confirm]);
-  const press = (what: "pause" | "resume" | "stop" | BuildAgent) => {
-    if (what !== "pause" && what !== "resume" && (confirm?.key !== what || Date.now() >= confirm.until)) {
-      setConfirm({ key: what, until: Date.now() + 5000 });
-      return;
-    }
-    setConfirm(null);
-    const base = { t: "act" as const, id: token(), build: build.id };
-    send(what === "pause" || what === "resume" || what === "stop"
-      ? { ...base, what } : { ...base, what: "handover", agent: what });
-  };
-  return <>
-    <Button label={build.paused ? "Resume" : "Pause"} action={() => press(build.paused ? "resume" : "pause")} />
-    <Button danger label={confirm?.key === "stop" ? "Tap again to stop" : "Stop"} action={() => press("stop")} />
-    {agents.filter(a => build.helpers?.includes(a)).map(a => <Button key={a}
-      label={(confirm?.key === a ? "Tap again to hand over to " : "Hand over to ") + agentNames[a]}
-      action={() => press(a)} />)}
-  </>;
-}
-
-function BuildView({ data, allowed, answer, send }: { data: Builds | null; allowed: boolean; answer: string; send: SendAction }) {
-  if (!data) return <Text style={s.bodyMuted}>Build status is unavailable.</Text>;
-  return <>
-    {!allowed && <Text style={s.bodyMuted}>To control builds from here, allow it on the computer under Phone.</Text>}
-    {allowed && !!answer && <Text accessibilityRole="alert" style={s.subtitle}>{answer}</Text>}
-    {!data.builds.length && <Text style={s.bodyMuted}>No build is open.</Text>}
-    {data.builds.map((b, index) => (
-      <View key={b.id + "-" + index} style={s.card}>
-        <Text accessibilityRole="header" style={s.subtitle}>{b.title} · {b.project}</Text>
-        <Text style={s.kicker}>{b.paused ? "PAUSED" : b.running ? "RUNNING" : "STOPPED"}{b.auto ? " · ON ITS OWN" : ""}</Text>
-        <Text style={[s.statVal, { fontSize: 42, lineHeight: 48 }]} accessibilityLabel={b.share + "% done"}>{b.share}%</Text>
-        <View style={{ backgroundColor: faint, height: 6 }}>
-          <View style={{ backgroundColor: white, height: 6, width: `${b.share}%` }} />
-        </View>
-        {b.asking && <Text accessibilityRole="alert" style={s.subtitle}>Asks you: answer on your computer.</Text>}
-        {b.waitUntil !== null && <Text style={s.subtitle}>
-          {b.waitUntil > 0 ? "Waits until " + when(b.waitUntil) : b.waitUntil === 0 ? "Waits until limits reset." : "Waiting to retry."}
-        </Text>}
-        <Text style={s.bodyMuted}>{b.now || (b.running ? "Starting" : "Stopped")}</Text>
-        {allowed && b.running && <BuildControls build={b} send={send} />}
-        {(["goals", "tasks"] as const).map(kind => (
-          <View key={kind} style={{ gap: 8 }}>
-            <Text accessibilityRole="header" style={s.kicker}>{kind.toUpperCase()}</Text>
-            {!b[kind].length && <Text style={s.bodyMuted}>None yet</Text>}
-            {b[kind].map((item, i) => (
-              <Text key={i} style={s.bodyMuted}>
-                <Text style={{ color: white }}>{({ todo: "To do", doing: "Working on it", done: "Done", blocked: "Stuck" })[item.state]} · </Text>
-                {item.text}{item.who ? " · " + item.who : ""}
-              </Text>
-            ))}
-          </View>
-        ))}
-      </View>
-    ))}
-    {!!data.limits.length && <View style={s.card}>
-      <Text accessibilityRole="header" style={s.kicker}>LIMITS</Text>
-      {data.limits.map((l, i) => (
-        <Text key={i} style={s.bodyMuted}>{({ "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" } as Record<string, string>)[l.agent] ?? l.agent} · {l.name} · {Math.round(l.used)}% used
-          {l.resetsAt ? " · starts again " + when(l.resetsAt) : ""}
-        </Text>
-      ))}
-    </View>}
-  </>;
 }

@@ -1,4 +1,5 @@
 import type { BrowserWindow, WebContents } from "electron";
+import type { Answer, Ask } from "@xray/remote";
 import type { BotStep, Project } from "./manager.ts";
 
 export type EmbedPage = "home" | "build" | "usage" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "build-schedule" | "bots" | "manager" | "phone" | "setup-build" | "setup-tools" | "setup-accounts";
@@ -32,7 +33,12 @@ export interface BotApi {
   step(step: BotStep): void;
 }
 
+/** The bots, for phones that the person allowed to use them. X-RAY checks every question before it gets here. */
+export interface PhoneBots { ask(ask: Ask): Promise<Answer> }
+
 export interface EmbeddedXray {
+  /** Connects the bots to paired phones. Call what it returns whenever something happened at a bot. */
+  phoneBots(bots: PhoneBots): (bot?: string) => void;
   bots: BotApi;
   preload: string;
   url: string;
@@ -46,6 +52,6 @@ export interface EmbeddedXray {
 
 export async function startXray(host: XrayHost): Promise<EmbeddedXray> {
   const { startCore } = await import("./core.ts");
-  const { preload, url, bind, bindMap, openPage, canClose, stop, bots } = await startCore(host);
-  return { preload, url, bind, bindMap, openPage, canClose, stop, bots };
+  const { preload, url, bind, bindMap, openPage, canClose, stop, bots, phoneBots } = await startCore(host);
+  return { preload, url, bind, bindMap, openPage, canClose, stop, bots, phoneBots };
 }

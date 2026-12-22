@@ -51,7 +51,7 @@ const LOGO: Record<string, number> = {
   lmstudio: require("./assets/brand/lmstudio.png"),
 };
 /** The tool's own logo; a plain swatch when activity has no known tool. Decorative: the name is always beside it. */
-function ProviderLogo({ provider, size = 18 }: { provider: string | null; size?: number }) {
+export function ProviderLogo({ provider, size = 18 }: { provider: string | null; size?: number }) {
   const source = provider ? LOGO[provider] : undefined;
   return source ? (
     <Image source={source} style={{ width: size, height: size, borderRadius: 0 }} accessible={false} />

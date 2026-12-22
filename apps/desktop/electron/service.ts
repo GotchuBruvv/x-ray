@@ -9,7 +9,7 @@ import {
   PcMonitor, type PcView, type ImportProvider, isClaudeHookInstalled, type CollectorStatus, type IntegrationCard,
 } from "@xray/engine";
 
-import { JsonTrustedDeviceStore, RemoteServer, type Builds, type PairRequest } from "@xray/remote";
+import { JsonTrustedDeviceStore, RemoteServer, type Answer, type Ask, type Builds, type PairRequest } from "@xray/remote";
 import { desktopKeys, desktopRoom, lanAddress, RemoteActivity } from "./remote.ts";
 
 export interface Settings {
@@ -126,6 +126,8 @@ export class XRayService {
   private link?: RemoteServer;
   phoneAct?: import("@xray/remote").RemoteServerOptions["act"];
   phoneStart?: import("@xray/remote").RemoteServerOptions["start"];
+  phoneAsk?: (ask: Ask) => Promise<Answer>;
+  botChanged(bot?: string) { this.link?.botChanged(bot); }
   phoneBuilds: () => Builds = () => ({ builds: [], limits: [] });
   buildsChanged() { this.link?.publishBuilds(); }
   private trust?: JsonTrustedDeviceStore;
@@ -141,10 +143,10 @@ export class XRayService {
   screenSink(id: string) { return this.link?.screenSink(id); }
 
   remoteDevices() {
-    return this.devices().list().map(({ pk, deviceName, control, start }) => ({ id: pk, deviceName, control: control === true, start: start === true }));
+    return this.devices().list().map(({ pk, deviceName, control, start, bots }) => ({ id: pk, deviceName, control: control === true, start: start === true, bots: bots === true }));
   }
 
-  remoteControl(id: string, allowed: boolean, what: "control" | "start" = "control") {
+  remoteControl(id: string, allowed: boolean, what: "control" | "start" | "bots" = "control") {
     if (this.link) return this.link.setControl(id, allowed, what);
     const device = this.devices().list().find(d => d.pk === id);
     if (!device) throw new Error("Unknown phone");
@@ -186,6 +188,7 @@ export class XRayService {
           builds: () => this.phoneBuilds(),
           act: async (device, action) => this.phoneAct?.(device, action) ?? { ok: false, message: "Build unavailable." },
           start: async (device, request) => this.phoneStart?.(device, request) ?? { ok: false, message: "Build unavailable." },
+          ask: async (_device, ask) => { if (!this.phoneAsk) throw new Error("X-RAY is still starting."); return this.phoneAsk(ask); },
           host, port: 47616, web: this.phoneDir, ...(this.settings.remoteAway ? { room: desktopRoom(this.dataDir), site: "https://x-ray-steel.vercel.app/phone/" } : {}), device: "X-RAY Desktop", keys: desktopKeys(this.dataDir), store: this.devices(),
         });
         server.on("pairRequest", ({ id, deviceName, fingerprint }) => {
