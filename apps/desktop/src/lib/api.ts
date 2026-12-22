@@ -44,6 +44,8 @@ interface Bridge {
   /** With a token it is stored encrypted. Without one a terminal opens in which the person signs in; its id comes back. */
   connectorAdd(o: { service: import("@xray/engine").Service; name?: string; token?: string }): Promise<string | null>;
   /** null: let X-RAY choose */
+  /** the browser profile whose accounts a project uses; null: each service on its own */
+  projectBrowser(o: { folder: string; browser: string | null }): Promise<void>;
   connectorPick(o: { folder: string; service: import("@xray/engine").Service; id: string | null }): Promise<void>;
   connectorRemove(id: string): Promise<boolean>;
   browserInstall(): Promise<string | null>;

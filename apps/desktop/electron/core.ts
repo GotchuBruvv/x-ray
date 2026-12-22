@@ -596,6 +596,11 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (!isStr(folder) || !SERVICES.includes(s as string) || (id !== null && !isStr(id, 40))) throw new Error("Invalid request");
       connectors.pick(authorizedRoot(folder), s as "github", id);
     });
+    handle("xray:projectBrowser", (o: unknown) => {
+      const { folder, browser } = (o ?? {}) as { folder?: unknown; browser?: unknown };
+      if (!isStr(folder) || (browser !== null && !(isStr(browser, 60) && Object.hasOwn(hub.linkedNames(), browser as string)))) throw new Error("Choose a browser profile from the list.");
+      connectors.useBrowser(authorizedRoot(folder), browser as string | null); toWin("xray:hubChanged");
+    });
     handle("xray:connectorRemove", async (id: unknown) => {
       const p = isStr(id, 40) ? connectors.get(id) : null;
       if (!p || !parent()) return false;
@@ -635,7 +640,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const NAMES: Record<Builder, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" };
     /** Throws, before anything is changed, when one of the apps in a plan is not there. */
     const ready = (plan: BuildPlan, accounts: string[] = []) => {
-      const { program, args } = leadCommand(plan, { ...parts(), accounts }), found = findProgram(program);
+      const { program, args } = leadCommand(plan, { ...parts(), accounts, session: connectors.browserOf(plan.folder) ?? undefined }), found = findProgram(program);
       if (!found) throw new Error(`X-RAY could not find ${NAMES[plan.lead.agent]} on this computer. Install it, sign in once, then try again.`);
       for (const agent of new Set(plan.workers.map(w => w.agent))) if (!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy" }[agent])) throw new Error(`${NAMES[agent]} is not installed. Take it off the list.`);
       return { found, args };
@@ -673,7 +678,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const hub = createHub(service.dataDir, safe, connectors, () => toWin("xray:hubChanged"), handle, planIn,
       plan => alone(plan.folder, () => launch(plan, !plan.fullPermissions)), service.settings.firstRunDone, parent);
     stopHub = hub.stop;
-    const guide = setupGuide({ dir: service.dataDir, command: hub.command, sessions: () => hub.parts().profiles, roots: () => [...new Set([...roots(), ...approvedRoots])], vault: connectors,
+    const guide = setupGuide({ dir: service.dataDir, command: hub.command, sessions: hub.linkedNames, byHand: hub.byHand, roots: () => [...new Set([...roots(), ...approvedRoots])], vault: connectors,
       install: async (signal) => {
         let s = await hub.hutch();
         if (s.on) s = await hub.install();

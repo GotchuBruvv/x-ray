@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type Account, type AppState } from "../lib/api";
 import { Guide } from "./Guide";
+import { BuildIntro } from "./BuildIntro";
 import { ProviderIcon } from "./Icon";
 import { HutchSetupStep } from "./hub/HubSetupSteps";
 import { LinkIcon, type LinkIconName } from "./LinkIcon";
@@ -26,7 +27,7 @@ const TOOLS: [LinkIconName, string, string][] = [
 /** The three steps that X-RAY adds to the first start of the app around it. */
 export function SetupPages({ page, app, onApp }: { page: "setup-build" | "setup-tools" | "setup-accounts"; app: AppState | null; onApp: (s: AppState) => void }) {
   const [hutch, setHutch] = useState(true);
-  if (page === "setup-accounts") return <Frame title="Connect automatically" text="Optional. Builds can then push and deploy with your own accounts. You can leave this running and go on."><Guide enabled={hutch} onChange={setHutch} /></Frame>;
+  if (page === "setup-accounts") return <Frame title="Connect your accounts" text="Optional. Choose your Chrome profiles, and each gets accounts of its own. You can leave this running and go on."><Guide enabled={hutch} onChange={setHutch} /></Frame>;
   if (page === "setup-tools") return (
     <Frame title="See and steer everything" text="These pages come with X-RAY. You find them in the menu on the left and under Connectors.">
       <ul className="setup-features">{TOOLS.map(([icon, name, about]) => <li key={name}><LinkIcon name={icon} size={20} /><div><b>{name}</b><p className="muted">{about}</p></div></li>)}</ul>
@@ -52,6 +53,7 @@ function BuildStep({ app, onApp }: { app: AppState | null; onApp: (s: AppState) 
   };
   return (
     <Frame title="Build with several AIs" text="Open a project, say what you want, and your AI apps work on it together in real terminals on this computer.">
+      <BuildIntro />
       <ul className="setup-features">{FEATURES.map(([icon, name, text]) => <li key={name}><LinkIcon name={icon} size={20} /><div><b>{name}</b><p className="muted">{text}</p></div></li>)}</ul>
       <section>
         <h3>Ready to build</h3>

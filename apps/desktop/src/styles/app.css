@@ -1058,3 +1058,11 @@ button.stat:hover { border-color: var(--text); }
 .setup-agents { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .setup-agents > span { display: inline-flex; align-items: center; gap: 8px; }
 .setup-live { display: flex; align-items: center; gap: 8px; margin-top: 12px; cursor: pointer; }
+
+/* what Build does, shown in the first start */
+.build-intro { margin: 0; border: 1px solid var(--line); background: var(--bg); }
+.build-intro canvas { display: block; width: 100%; height: clamp(170px, 34vh, 300px); image-rendering: pixelated; background: radial-gradient(circle, color-mix(in srgb, var(--text) 12%, transparent) 1px, transparent 1.3px) 0 0 / 18px 18px; }
+.build-intro figcaption { padding: 14px 18px; border-top: 1px solid var(--line); min-height: 78px; } .build-intro figcaption b { font: 400 24px/1.05 var(--display); } .build-intro p { margin: 4px 0 0; }
+.build-intro ol { display: flex; list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); } .build-intro li { flex: 1; }
+.build-intro button { width: 100%; height: 22px; padding: 9px 4px; border: 0; background: none; cursor: pointer; } .build-intro i { display: block; height: 3px; background: var(--line-2); }
+.build-intro [aria-current] i { background: linear-gradient(var(--text) 0 0) left / calc(var(--p, 0) * 100%) 100% no-repeat var(--line-2); }

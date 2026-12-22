@@ -11,9 +11,9 @@ const page = (p: Partial<Probe> = {}): Probe => ({ url: RECIPES.github.url, pass
 const token = "ghp_" + "abcdefghijk1".repeat(3); // fake, abcdefghijk
 
 test("setup accepts only known assistants, services and profile names", () => {
-  const ok = { agent: "claude-code", model: "sonnet", services: ["github", "vercel"], session: "x-ray", find: true, mail: false };
+  const ok = { agent: "claude-code", model: "sonnet", services: ["github", "vercel"], profiles: ["x-ray", "chrome-work"], way: "hutch", find: true, mail: false };
   expect(setupRequest(ok)).toEqual(ok);
-  for (const bad of [{ agent: "shell" }, { model: "--bad" }, { services: ["github", "github"] }, { services: ["https://example.org"] }, { services: [] }, { session: "../x" }, { mail: "yes" }])
+  for (const bad of [{ agent: "shell" }, { model: "--bad" }, { services: ["github", "github"] }, { services: ["https://example.org"] }, { services: [] }, { profiles: ["../x"] }, { profiles: [] }, { way: "magic" }, { mail: "yes" }])
     expect(() => setupRequest({ ...ok, ...bad })).toThrow();
 });
 
@@ -128,13 +128,43 @@ test("a refused token and a lost assistant end with a plain sentence", async () 
 });
 
 test("accounts that are here already need no browser, and a missing Hutch is said plainly", async () => {
-  const host = (who: (s: string) => string | null) => ({ dir: ".", command: () => "", sessions: () => [], roots: () => [], change: vi.fn(), vault: { check: async () => {}, safeToStore: () => true, who, adopt: async () => ({ ok: false, who: "", known: false, checked: false }) } });
-  const ask = { agent: "codex", model: "", services: ["github"], session: "x-ray", find: false, mail: false };
+  const host = (who: (s: string) => string | null) => ({ dir: ".", command: () => "", sessions: () => ({ "chrome-work": "Work", "chrome-home": "Home" }), roots: () => [], change: vi.fn(), vault: { check: async () => {}, safeToStore: () => true, who, adopt: async () => ({ ok: false, who: "", known: false, checked: false }) } });
+  const ask = { agent: "codex", model: "", services: ["github"], profiles: ["x-ray"], way: "hutch", find: false, mail: false };
   const settled = async (guide: ReturnType<typeof setupGuide>) => { for (;;) { const s = await guide("state", null); if (!s.running) return s; await new Promise(r => setTimeout(r, 5)); } };
   const a = setupGuide(host(() => "octo") as never); await a("start", ask);
-  expect((await settled(a)).lines).toEqual([{ service: "github", state: "done", note: "Connected as octo." }]);
+  expect((await settled(a)).lines).toEqual([{ profile: "x-ray", service: "github", state: "done", note: "Connected as octo." }]);
   const b = setupGuide(host(() => null) as never); await b("start", ask);
   const s = await settled(b); expect(s.lines[0].state).toBe("failed"); expect(s.note).toContain("Hutch is not ready");
-  await expect(b("start", { ...ask, session: "chrome-other" })).rejects.toThrow("browser profile");
+  await expect(b("start", { ...ask, profiles: ["chrome-other"] })).rejects.toThrow("browser profile");
   await expect(b("cancel", null)).resolves.toMatchObject({ running: false });
+});
+
+test("each browser profile gets accounts of its own, by hand in the person's own browser", async () => {
+  const kept: Record<string, string> = {}, opened: string[] = [];
+  const host = { dir: ".", command: () => "", sessions: () => ({ "chrome-work": "Work", "chrome-home": "Home" }), roots: () => [], change: vi.fn(),
+    vault: { check: async () => {}, safeToStore: () => true, who: (s: string, browser?: string) => browser ? kept[`${browser} ${s}`] ?? null : "somebody", adopt: vi.fn() },
+    byHand: async (profile: string, service: string, url: string, fits: (key: string) => boolean) => { opened.push(`${profile} ${service} ${new URL(url).host}`); expect(fits("just some words")).toBe(false); if (service === "github") expect(fits(token)).toBe(true); kept[`${profile} ${service}`] = `${profile}-user`; return { ok: true, note: "" }; } };
+  const guide = setupGuide(host as never);
+  await guide("start", { agent: "codex", model: "", services: ["github", "vercel"], profiles: ["chrome-work", "chrome-home"], way: "hand", find: true, mail: false });
+  let s = await guide("state", null); while (s.running) { await new Promise(r => setTimeout(r, 5)); s = await guide("state", null); }
+  expect(opened).toEqual(["chrome-work github github.com", "chrome-work vercel vercel.com", "chrome-home github github.com", "chrome-home vercel vercel.com"]);
+  expect(s.lines.map(l => [l.profile, l.service, l.state, l.note])).toContainEqual(["chrome-home", "github", "done", "Connected as chrome-home-user."]);
+  expect(s.lines).toHaveLength(4);
+  await expect(guide("start", { agent: "codex", model: "", services: ["github"], profiles: ["x-ray"], way: "chrome", find: false, mail: false })).rejects.toThrow("own browser profiles");
+});
+
+test("a project takes every account from its browser profile and never from another one", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "xray-prof-")), folder = mkdtempSync(join(tmpdir(), "xray-proj-"));
+  const c = new Connectors(dir, { on: () => true, lock: t => t, open: t => t }), a = c as unknown as { accounts: Record<string, unknown>; check: () => Promise<void> };
+  a.check = async () => {};
+  const add = (service: "github" | "vercel", browser: string) => { const id = c.addToken(service, browser, `${service}-${browser}-example-token`, browser); a.accounts[id] = { signedIn: true, who: browser, owns: [], problem: "" }; return id; };
+  add("github", "chrome-work"); add("github", "chrome-home"); add("vercel", "chrome-work");
+  c.useBrowser(folder, "chrome-work");
+  const work = await c.envFor(folder);
+  expect(work.env).toMatchObject({ GH_TOKEN: "github-chrome-work-example-token", VERCEL_TOKEN: "vercel-chrome-work-example-token" });
+  c.useBrowser(folder, "chrome-home");
+  const home = await c.envFor(folder);
+  expect(home.env.GH_TOKEN).toBe("github-chrome-home-example-token"); expect(home.env.VERCEL_TOKEN).toBeUndefined();
+  expect(c.who("vercel", "chrome-home")).toBeNull(); expect(c.who("vercel")).toBe("chrome-work");
+  expect(new Connectors(dir, { on: () => true, lock: t => t, open: t => t }).browserOf(folder)).toBe("chrome-home"); // kept after a restart
 });

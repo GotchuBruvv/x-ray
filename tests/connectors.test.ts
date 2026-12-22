@@ -63,7 +63,7 @@ it("validates and limits stored profiles", () => {
   expect(cleanProfiles(null)).toEqual([]);
   expect(cleanProfiles([null, {}, { ...a, id: 1 }, { ...a, name: false }, { ...a, name: "a\n" },
     { ...a, kind: "cli" }, { ...a, service: "other" }, { ...a, id: "A" }, a, a, b])).toEqual([a, b]);
-  expect(cleanProfiles(Array.from({ length: 65 }, (_, i) => ({ ...a, id: String(i) })))).toHaveLength(60);
+  expect(cleanProfiles(Array.from({ length: 205 }, (_, i) => ({ ...a, id: String(i) })))).toHaveLength(200);
 });
 it("honours explicit picks, key priority, ties and known mismatches", () => {
   const use = { service: a.service, found: "", from: "", keys: ["org", "repo"] };

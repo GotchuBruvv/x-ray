@@ -9,6 +9,7 @@ import { SERVICE_ICON } from "../lib/serviceIcons";
 import { McpTab } from "./hub/McpTab";
 import { ProvidersTab } from "./hub/ProvidersTab";
 import { ProfilesTab } from "./hub/ProfilesTab";
+import { ProjectBrowser } from "./ProjectBrowser";
 import { MarketTab } from "./hub/MarketTab";
 
 type ConnTab = "guide" | "accounts" | "mcp" | "providers" | "profiles" | "marketplace";
@@ -258,6 +259,7 @@ function AccountsTab({ say, onTerminal, onAuto }: { say: (m: string) => void; on
                 <div className="conn-proj-meta">
                   <strong>{last(p.folder)}</strong>
                   <span className="mono muted">{p.folder}</span>
+                  <ProjectBrowser folder={p.folder} onChange={() => load()} onError={(text) => setFeedback({ tone: "err", text })} />
                 </div>
                 <div className="conn-uses">
                   {!p.uses.length && <span className="muted">No online service found in this project.</span>}

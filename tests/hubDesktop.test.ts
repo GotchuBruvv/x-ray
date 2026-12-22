@@ -57,7 +57,7 @@ it("ignores an in-flight clipboard read after stop and clears a fresh matched to
   try {
     mocks.open.mockReturnValue({ once: vi.fn(), unref: vi.fn() });
     const capture = vi.fn(async () => true);
-    const hub = browserHub([], () => "encrypted", () => {}, () => {}, capture, () => [{ browser: "safari", dir: "Default", name: "Default", account: "", file: "/usr/bin/open" }]);
+    const hub = browserHub([], () => "encrypted", () => {}, () => {}, capture, () => [{ browser: "safari", dir: "Default", name: "Default", account: "", file: "/usr/bin/open" }]).api;
     const id = "safari-default", key = "ghp_" + "x".repeat(36);
     await hub.profilesLink([id]);
     let finish!: (text: string) => void;

@@ -3,7 +3,7 @@ import { join, parse, resolve, sep } from "node:path";
 
 export const SERVICES = ["github", "vercel", "cloudflare", "supabase", "hostinger"] as const;
 export type Service = (typeof SERVICES)[number];
-export interface Profile { id: string; service: Service; name: string; kind: "own" | "folder" | "token" }
+export interface Profile { id: string; service: Service; name: string; kind: "own" | "folder" | "token"; /** the browser profile that it was made for: each one has accounts of its own */ browser?: string }
 /** What a service says about a profile. `owns`: everything it can reach, to match with a project. */
 export interface ConnectorAccount { signedIn: boolean | null; who: string; owns: string[]; problem: string }
 export interface ProjectUse { service: Service; found: string; keys: string[]; from: string }
@@ -16,13 +16,13 @@ const keys = (...values: unknown[]) => [...new Set(values.map(v => str(v).toLowe
 export function cleanProfiles(raw: unknown): Profile[] {
   const result: Profile[] = [];
   for (const item of Array.isArray(raw) ? raw : []) {
-    const { id, service, name, kind } = row(item);
+    const { id, service, name, kind, browser } = row(item);
     const valid = SERVICES.find(s => s === service);
     if (!valid || typeof id !== "string" || !/^[a-z0-9-]{1,40}$/.test(id) || result.some(p => p.id === id)) continue;
     if (typeof name !== "string" || !name.trim() || !/^[^\p{C}\p{Zl}\p{Zp}]{1,40}$/u.test(name)) continue;
     if (kind !== "own" && kind !== "folder" && kind !== "token") continue;
-    result.push({ id, service: valid, name: name.trim(), kind });
-    if (result.length === 60) break;
+    result.push({ id, service: valid, name: name.trim(), kind, ...(typeof browser === "string" && /^[a-z0-9-]{1,60}$/.test(browser) ? { browser } : {}) });
+    if (result.length === 200) break;
   }
   return result;
 }
@@ -116,7 +116,7 @@ export function projectUses(folder: string): ProjectUse[] {
 }
 
 /** One service during automatic setup. */
-export interface SetupLine { service: Service; state: "waiting" | "looking" | "browser" | "mail" | "you" | "checking" | "done" | "failed"; note: string }
+export interface SetupLine { /** the browser profile that the account belongs to; "x-ray" is the shared one */ profile: string; service: Service; state: "waiting" | "looking" | "browser" | "mail" | "you" | "checking" | "done" | "failed"; note: string }
 export interface SetupState { running: boolean; lines: SetupLine[]; note: string; at: number }
 
 const TOKEN_NAMES: Record<Service, string[]> = { github: ["GITHUB_TOKEN", "GH_TOKEN", "GITHUB_PAT"], vercel: ["VERCEL_TOKEN"], cloudflare: ["CLOUDFLARE_API_TOKEN", "CF_API_TOKEN"], supabase: ["SUPABASE_ACCESS_TOKEN"], hostinger: ["HOSTINGER_API_TOKEN"] };

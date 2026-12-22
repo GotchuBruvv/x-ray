@@ -10,6 +10,7 @@ import { selectTeam, ShareSwitch, WorkerPicker, type Models } from "./WorkerPick
 import { LimitBars } from "./LimitBars";
 import { ResizeHandle } from "./ResizeHandle";
 import { getHub } from "../lib/hub";
+import { ProjectBrowser } from "./ProjectBrowser";
 
 const AGENTS: [Builder, string][] = [["claude-code", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]];
 const KEY = "build.plan";
@@ -177,6 +178,7 @@ function Plan({ app, say, onOpen, chosen }: { chosen?: string; app: AppState | n
         {!plan.shareEqually && plan.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.crossCheck} onChange={() => change({ crossCheck: !p.crossCheck })} /><span className={"check " + (p.crossCheck ? "on" : "")} aria-hidden="true" />A different AI checks every change</label>}
         {!p.auto && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.planFirst} onChange={() => change({ planFirst: !p.planFirst })} /><span className={"check " + (p.planFirst ? "on" : "")} aria-hidden="true" />Show me the plan before anything is changed</label>}
         <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.outside} onChange={() => change({ outside: !p.outside })} /><span className={"check " + (p.outside ? "on" : "")} aria-hidden="true" />May push and deploy this project with the accounts chosen in Connectors</label>
+        {p.outside && <ProjectBrowser folder={p.folder} onError={say} />}
         {p.lead.agent !== "antigravity" && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.browser && !!hutchOn} disabled={!hutchOn} onChange={() => { const next = !p.browser; try { localStorage.setItem(BROWSER_PREF, next ? "1" : "0"); } catch { /* ignore */ } change({ browser: next }); }} /><span className={"check " + (p.browser && hutchOn ? "on" : "")} aria-hidden="true" />{hutchOn === false ? "Hutch is off in Settings" : "Uses Hutch for browser work"}</label>}
         <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.branch} onChange={() => change({ branch: !p.branch })} /><span className={"check " + (p.branch ? "on" : "")} aria-hidden="true" />Keep the work on its own Git branch</label>
         {p.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.autoSwitch} onChange={() => change({ autoSwitch: !p.autoSwitch })} /><span className={"check " + (p.autoSwitch ? "on" : "")} aria-hidden="true" />Keep going until every AI is used up</label>}

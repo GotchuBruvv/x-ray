@@ -72,21 +72,14 @@ export function createHub(dir: string, safe: Safe, connectors: Connectors, chang
     if (old) data.providers.splice(data.providers.indexOf(old), 1);
     data.providers.push({ row, locked }); save(); return true;
   }
-  const browser = browserHub(data.links, lock, save, change, async (id, name, key) => {
+  const browser = browserHub(data.links, lock, save, change, async (id, name, key, profile) => {
     const service = SERVICES.find(x => x === id);
     if (!service) return storeProvider({ id, key }, true);
-    const token = connectors.addToken(service, name, key);
-    await connectors.check();
-    const result = () => connectors.view([]).profiles.find(p => p.id === token);
-    // A check already in progress may have taken its snapshot before this token existed.
-    if (!result()?.checked) await connectors.check();
-    const account = result();
-    if (!account?.checked || account.signedIn === false) { connectors.remove(token); return false; }
-    return true;
+    return (await connectors.adopt(service, name, key, true, profile)).ok;
   });
 
   const api: Omit<HubApi, "onChange"> = {
-    ...hutch.api, ...browser, ...schedules.api,
+    ...hutch.api, ...browser.api, ...schedules.api,
     mcpList: list,
     async mcpAdd(input) {
       const id = "s" + randomBytes(8).toString("hex");
@@ -138,8 +131,8 @@ export function createHub(dir: string, safe: Safe, connectors: Connectors, chang
   });
   if (setup && !damaged) void hutch.startup(app.getVersion()).catch(() => {});
   return {
-    stop: () => { schedules.stop(); return browser.tokenStop(); },
-    install: api.hutchInstall, hutch: api.hutch, command: hutch.command, schedules: api.schedules,
+    stop: () => { schedules.stop(); return browser.api.tokenStop(); },
+    install: api.hutchInstall, hutch: api.hutch, command: hutch.command, schedules: api.schedules, byHand: browser.byHand, linkedNames: () => browser.names(),
     parts: () => ({ servers: servers(), bearerIds: data.servers.filter(x => x.bearer).map(x => x.row.id), profiles: data.links.map(l => l.hutchProfile).filter(n => /^[a-z0-9-]{1,50}$/.test(n)) }),
     environment(plan: BuildPlan) {
       const env: Record<string, string> = {}, secrets: string[] = [];

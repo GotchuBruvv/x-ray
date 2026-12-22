@@ -122,6 +122,7 @@ contextBridge.exposeInMainWorld("xray", {
   connectors: (again?: boolean) => invoke("xray:connectors", again),
   connectorAdd: (o: unknown) => invoke("xray:connectorAdd", o),
   connectorPick: (o: unknown) => invoke("xray:connectorPick", o),
+  projectBrowser: (o: unknown) => invoke("xray:projectBrowser", o),
   connectorRemove: (id: string) => invoke("xray:connectorRemove", id),
   browserInstall: () => invoke("xray:browserInstall"),
   buildAuto: (id: string, on: boolean) => invoke("xray:buildAuto", { id, on }),

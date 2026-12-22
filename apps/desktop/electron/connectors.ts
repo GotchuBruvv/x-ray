@@ -9,10 +9,10 @@ import { findProgram } from "./terminals.ts";
 export interface Safe { on(): boolean; lock(text: string): string; open(locked: string): string }
 export interface ConnectorView {
   profiles: (Profile & ConnectorAccount & { checked: boolean; usedBy: string[] })[];
-  projects: { folder: string; uses: { service: Service; found: string; from: string; profile: string | null; why: string }[] }[];
+  projects: { folder: string; /** the browser profile whose accounts it uses */ browser: string | null; uses: { service: Service; found: string; from: string; profile: string | null; why: string }[] }[];
   tools: Record<"gh" | "vercel", boolean>; safe: boolean; at: number;
 }
-interface Saved { profiles: Profile[]; tokens: Record<string, string>; picked: Record<string, Partial<Record<Service, string>>> }
+interface Saved { profiles: Profile[]; tokens: Record<string, string>; picked: Record<string, Partial<Record<Service, string>>>; /** the browser profile whose accounts a project uses */ browser: Record<string, string> }
 
 const TOOL: Partial<Record<Service, string>> = { github: "gh", vercel: "vercel", cloudflare: "wrangler", supabase: "supabase" };
 /** The person decided that a project uses no account of a service. */
@@ -22,7 +22,7 @@ const key = (folder: string) => folder.replace(/\\/g, "/").replace(/\/+$/, "").t
 
 /** The accounts a person uses for their projects. Signing in happens in each service's own program; pasted tokens are kept encrypted by the system. */
 export class Connectors {
-  private saved: Saved = { profiles: [], tokens: {}, picked: {} };
+  private saved: Saved = { profiles: [], tokens: {}, picked: {}, browser: {} };
   private accounts: Record<string, ConnectorAccount> = {};
   private people: Profile[] = []; // GitHub accounts that gh knows: read each time and never switched
   private at = 0;
@@ -34,6 +34,7 @@ export class Connectors {
       this.saved.profiles = cleanProfiles(o.profiles).filter((p) => p.kind !== "own" && !/^(gh|own)-/.test(p.id)); // those names stand for what is found on the computer
       for (const p of this.saved.profiles) if (text(o.tokens?.[p.id])) this.saved.tokens[p.id] = o.tokens[p.id];
       for (const [f, x] of Object.entries(o.picked ?? {})) this.saved.picked[f] = Object.fromEntries(Object.entries(x as object).filter(([s, id]) => SERVICES.includes(s as Service) && text(id)));
+      for (const [f, id] of Object.entries(o.browser ?? {})) if (text(id) && /^[a-z0-9-]{1,60}$/.test(id)) this.saved.browser[f] = id;
     } catch { /* nothing saved yet */ }
   }
   private save() {
@@ -70,22 +71,28 @@ export class Connectors {
 
   private uses(folder: string) {
     const all = this.saved.picked[key(folder)] ?? {}, uses = projectUses(folder).filter((u) => all[u.service] !== NO_ONE), picked = Object.fromEntries(Object.entries(all).filter(([, id]) => id !== NO_ONE));
+    const own = this.saved.browser[key(folder)];
+    // A project with a browser profile takes every account from it. One that is missing there stays open: never somebody else's.
+    if (own) for (const service of SERVICES) if (!picked[service] && all[service] !== NO_ONE) {
+      const p = this.saved.profiles.find((x) => x.browser === own && x.service === service && this.accounts[x.id]?.signedIn !== false);
+      if (p) picked[service] = p.id; else if (uses.some((u) => u.service === service)) picked[service] = `missing-${own}`;
+    }
     return { all, uses, picks: choose(uses, this.all(), this.accounts, picked) };
   }
   view(folders: string[]): ConnectorView {
     const projects = folders.map((folder) => {
       const { all, uses, picks } = this.uses(folder);
-      return { folder, uses: SERVICES.flatMap((service): ConnectorView["projects"][number]["uses"] => { if (all[service] === NO_ONE) return [{ service, found: projectUses(folder).find((x) => x.service === service)?.found ?? "", from: "", profile: null, why: "unused" }]; const u = uses.find((x) => x.service === service), c = picks[service]; return u || c ? [{ service, found: u?.found ?? "", from: u?.from ?? "", profile: c?.profile?.id ?? null, why: c?.why ?? "none" }] : []; }) };
+      return { folder, browser: this.saved.browser[key(folder)] ?? null, uses: SERVICES.flatMap((service): ConnectorView["projects"][number]["uses"] => { if (all[service] === NO_ONE) return [{ service, found: projectUses(folder).find((x) => x.service === service)?.found ?? "", from: "", profile: null, why: "unused" }]; const u = uses.find((x) => x.service === service), c = picks[service]; return u || c ? [{ service, found: u?.found ?? "", from: u?.from ?? "", profile: c?.profile?.id ?? null, why: c?.why ?? "none" }] : []; }) };
     });
     const none: ConnectorAccount = { signedIn: null, who: "", owns: [], problem: "" };
     return { projects, tools: { gh: !!findProgram("gh"), vercel: !!findProgram("vercel") }, safe: this.safe.on(), at: this.at,
       profiles: this.all().map((p) => ({ ...p, ...(this.accounts[p.id] ?? none), owns: [], checked: !!this.accounts[p.id], usedBy: projects.filter((x) => x.uses.some((u) => u.profile === p.id)).map((x) => x.folder) })) };
   }
 
-  addToken(service: Service, name: string, token: string): string {
+  addToken(service: Service, name: string, token: string, browser?: string): string {
     if (!this.safe.on()) throw new Error("This computer cannot store the token safely.");
     if (!/^[\x21-\x7e]{8,4096}$/.test(token)) throw new Error("That does not look like a token.");
-    const [p] = cleanProfiles([{ id: `${service}-${randomBytes(4).toString("hex")}`, service, name, kind: "token" }]);
+    const [p] = cleanProfiles([{ id: `${service}-${randomBytes(4).toString("hex")}`, service, name, kind: "token", browser }]);
     if (!p) throw new Error("Give it a short name.");
     const locked = this.safe.lock(token);
     this.saved.profiles.push(p); this.saved.tokens[p.id] = locked;
@@ -95,16 +102,20 @@ export class Connectors {
   safeToStore() { return this.safe.on(); }
   /** Asks the service about a token before it is kept. Nothing is saved when the service refuses it, or when the account is here already.
    *  `made`: it was just made for X-RAY, so it is kept even when the service cannot be reached right now, if it looks like one of its tokens. */
-  async adopt(service: Service, name: string, token: string, made = false): Promise<{ ok: boolean; who: string; known: boolean; /** the service itself said yes */ checked: boolean }> {
+  async adopt(service: Service, name: string, token: string, made = false, browser?: string): Promise<{ ok: boolean; who: string; known: boolean; /** the service itself said yes */ checked: boolean }> {
     const a = await checkAccount({ id: "new", service, name, kind: "token" }, { run: this.run, fetch, token, dir: this.dir });
     if (a.signedIn === false || (a.signedIn === null && !(made && matchesToken(service, token)))) return { ok: false, who: "", known: false, checked: false };
-    const known = !!a.who && this.all().some((p) => p.service === service && this.accounts[p.id]?.signedIn && this.accounts[p.id].who === a.who);
+    const known = !browser && !!a.who && this.all().some((p) => p.service === service && this.accounts[p.id]?.signedIn && this.accounts[p.id].who === a.who);
     for (const p of this.saved.profiles) if (p.service === service && await this.token(p) === token) return { ok: true, who: a.who, known: true, checked: a.signedIn === true };
-    if (!known || made) { const id = this.addToken(service, name, token); this.accounts[id] = a; }
+    if (!known || made) {
+      const old = browser ? this.saved.profiles.filter((p) => p.service === service && p.browser === browser) : [];
+      const id = this.addToken(service, name, token, browser); this.accounts[id] = a;
+      for (const p of old) { for (const x of Object.values(this.saved.picked)) if (x[service] === p.id) x[service] = id; this.remove(p.id); } // one account of a service for each browser profile
+    }
     return { ok: true, who: a.who, known, checked: a.signedIn === true };
   }
   /** Who is signed in at a service, from the last check. */
-  who(service: Service): string | null { const p = this.all().find((x) => x.service === service && this.accounts[x.id]?.signedIn); return p ? this.accounts[p.id].who || p.name : null; }
+  who(service: Service, browser?: string): string | null { const p = this.all().find((x) => x.service === service && (!browser || x.browser === browser) && this.accounts[x.id]?.signedIn); return p ? this.accounts[p.id].who || p.name : null; }
   /** A second Vercel sign-in with its own folder. Returns the program that asks the person to sign in. */
   addVercel(name: string): { file: string; args: string[] } {
     const [p] = cleanProfiles([{ id: `vercel-${randomBytes(4).toString("hex")}`, service: "vercel", name, kind: "folder" }]), cli = findProgram("vercel");
@@ -124,6 +135,13 @@ export class Connectors {
     this.save();
     return p.kind === "folder" ? this.place(p) : null;
   }
+  /** From now on a project uses the accounts of one browser profile, for every service. */
+  useBrowser(folder: string, browser: string | null) {
+    if (browser === null) delete this.saved.browser[key(folder)];
+    else { this.saved.browser[key(folder)] = browser; const x = this.saved.picked[key(folder)]; if (x) for (const s of SERVICES) if (x[s] !== NO_ONE) delete x[s]; }
+    this.save();
+  }
+  browserOf(folder: string): string | null { return this.saved.browser[key(folder)] ?? null; }
   pick(folder: string, service: Service, id: string | null) {
     const x = this.saved.picked[key(folder)] ??= {};
     if (id === null) delete x[service]; else if (id === NO_ONE) x[service] = id; else { if (this.get(id)?.service !== service) throw new Error("That account is not there any more."); x[service] = id; }

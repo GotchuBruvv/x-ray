@@ -34,7 +34,7 @@ const slug = (browser: string, dir: string) => browser + "-" + dir.toLowerCase()
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 
 export function browserHub(links: Link[], lock: (s: string) => string, save: () => void, change: () => void,
-  capture: (service: string, name: string, key: string) => Promise<boolean>, discover = available) {
+  capture: (service: string, name: string, key: string, profile: string) => Promise<boolean>, discover = available) {
   let waiting: TokenWait | null = null, timer: NodeJS.Timeout | undefined;
   function profiles(): BrowserProfile[] {
     return discover().map(({ browser, dir, name, account, file }) => {
@@ -42,14 +42,15 @@ export function browserHub(links: Link[], lock: (s: string) => string, save: () 
       return { browser, id, name, account, linked: !!link, linkedAt: link?.linkedAt ?? null, tokens: link?.tokens ?? [], canOpen: !!file, hutchProfile: link?.hutchProfile ?? "" };
     });
   }
-  let generation = 0;
+  let generation = 0, ended: (() => void) | undefined;
   function stop() {
     generation++;
     clearInterval(timer);
-    if (waiting?.state === "waiting") { waiting = { ...waiting, state: "ended", note: "Stopped waiting for a token." }; change(); }
+    if (waiting?.state === "waiting") { waiting = { ...waiting, state: "ended", note: "Stopped waiting for a token." }; change(); const tell = ended; ended = undefined; tell?.(); }
   }
-  async function make(profile: string, service: string): Promise<TokenWait> {
-    const p = discover().find(x => slug(x.browser, x.dir) === profile), s = tokenServices.find(x => x.id === service), link = links.find(l => l.id === profile);
+  /** `url` and `fits` replace what is usual for a service; `done` hears how it ended. */
+  async function make(profile: string, service: string, own?: { url: string; fits: (key: string) => boolean; done: (state: TokenWait["state"], note: string) => void }): Promise<TokenWait> {
+    const p = discover().find(x => slug(x.browser, x.dir) === profile), s = own ? { url: own.url } : tokenServices.find(x => x.id === service), link = links.find(l => l.id === profile);
     if (!p?.file || !s || !link) throw new Error("Choose a linked profile and a service.");
     stop();
     const current = generation, start = digest(await clipboard.readText());
@@ -60,9 +61,10 @@ export function browserHub(links: Link[], lock: (s: string) => string, save: () 
     waiting = wait;
     const finish = (state: TokenWait["state"], note: string) => {
       if (waiting !== wait || waiting.state !== "waiting") return;
-      clearInterval(timer);
-      waiting = { ...wait, state, note }; change();
+      clearInterval(timer); ended = undefined;
+      waiting = { ...wait, state, note }; change(); own?.done(state, note);
     };
+    ended = () => own?.done("ended", "Stopped waiting for a token.");
     child.once("error", () => finish("ended", "Could not open the browser."));
     let busy = false;
     timer = setInterval(async () => {
@@ -73,10 +75,10 @@ export function browserHub(links: Link[], lock: (s: string) => string, save: () 
         const key = await clipboard.readText();
         if (waiting !== wait) return;
         if (Date.now() >= wait.until) return stop();
-        if (!matchesToken(service, key) || digest(key) === start) return;
+        if (!(own ? own.fits(key) : matchesToken(service, key)) || digest(key) === start) return;
         clearInterval(timer);
-        const name = link.hutchProfile;
-        const ok = await capture(service, name, key);
+        const name = (p.name || link.hutchProfile).slice(0, 40);
+        const ok = await capture(service, name, key, profile);
         if (waiting !== wait) return;
         if (await clipboard.readText() === key && waiting === wait) await clipboard.clear();
         if (waiting !== wait) return;
@@ -90,7 +92,14 @@ export function browserHub(links: Link[], lock: (s: string) => string, save: () 
     change();
     return wait;
   }
-  return {
+  /** Opens the page in the person's own browser profile and waits until a new token is copied there. */
+  const byHand = (profile: string, service: string, url: string, fits: (key: string) => boolean, signal: AbortSignal) => new Promise<{ ok: boolean; note: string }>((resolve, reject) => {
+    signal.addEventListener("abort", stop, { once: true });
+    const done = (state: TokenWait["state"], note: string) => { signal.removeEventListener("abort", stop); resolve({ ok: state === "saved", note }); };
+    make(profile, service, { url, fits, done }).catch(e => { signal.removeEventListener("abort", stop); reject(e); });
+  });
+  const names = () => Object.fromEntries(profiles().filter(p => p.linked).map(p => [p.id, p.name]));
+  return { byHand, names, api: {
     profiles: async () => ({ profiles: profiles(), services: tokenServices, waiting }),
     profilesLink: async (ids: string[]) => {
       const rows = profiles();
@@ -107,5 +116,5 @@ export function browserHub(links: Link[], lock: (s: string) => string, save: () 
     },
     tokenMake: async (profile: string, service: string) => make(profile, service),
     tokenStop: async () => stop(),
-  };
+  } };
 }
