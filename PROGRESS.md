@@ -84,3 +84,15 @@ Tests: 333 pass and 3 are skipped in X-RAY; 3,200 of 3,207 pass in the fork, and
 Late additions the owner asked for: a team of bots from one prompt (tried with real bots: planned, created and given a job in under 15 seconds), OpenBot's computer use removed, and a "Harness" section on the website.
 
 **Released as v0.1.0-alpha.12 and pushed to `main`.** Checked from outside afterwards: the download (257 MB), X-RAY's signature, both update files, the website's version and checksum, the README and GitHub's CI. The website was rebuilt around bots, agents, graph, IDE and harness, and its first page runs on one clock.
+
+### Build Manager, own phone app and no OpenBot service, 2026-12-22 (alpha.14)
+
+The owner asked for accounts for each Chrome profile, a Build Manager that sees all projects (own page, starred bot, phone), a live map of the bots, simple WhatsApp and X messages by bots, blocky bots, a first start of our own, and no dependence on OpenBot.
+
+Tried in test copies of the app: one sentence started two builds in two projects and one of them was finished and reviewed by a second AI; a phone-sized browser paired, got the right to start and started a build; the bots' map showed every step; WhatsApp Web and X opened in the bots' browser; a network log of the app had no address of OpenBot. The browser extension passed its end-to-end test as an unpacked developer extension. Tests: 350 pass and 3 are skipped in X-RAY; 3,210 of 3,217 pass in the fork, and the other 7 fail in OpenBot's original on Windows too.
+
+Codex reviewed twice (13 findings, then the fixes). Left as they are on purpose: search words and page paths of bots stay visible on the person's own map, though not on phones; folders that differ only in upper and lower case count as one on macOS.
+
+One window crashed once during a test and came back by itself. Its crash report points to a check inside Chromium for a focused text field that is not laid out. X-RAY now takes the focus away when a page covers the chat. The crash could not be repeated, before or after.
+
+Not tried: making real tokens with real accounts, Claude in Chrome for that, sending a real message, a real phone, and the update from alpha.13 inside the app.
