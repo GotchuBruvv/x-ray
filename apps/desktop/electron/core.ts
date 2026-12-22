@@ -1,3 +1,4 @@
+import { planWhen, phoneWhen } from "./phone-plan";
 import { projectGit } from "./projectGit.ts";
 import { askModel, setupGuide, type SetupHost } from "./setupGuide.ts";
 import { createHub } from "./hub.ts";
@@ -27,7 +28,7 @@ import { Connectors } from "./connectors.ts";
 import { freeAgain, FULL, LimitWatch, nextModel, usedUp, worst } from "./limits.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
-import { parseEvent, redactString, type XEvent } from "@xray/schema";
+import { parseEvent, phoneText, redactString, type XEvent } from "@xray/schema";
 import type { BotApi, EmbedPage, PhoneBots, XrayHost, XrayStatus } from "./embed.ts";
 import { pathToFileURL } from "node:url";
 
@@ -840,7 +841,6 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const gitSeen = new Map<string, { at: number; states: ReturnType<typeof gitStates> }>();
     const phoneGit = (folder: string) => { const old = gitSeen.get(folder); if (old && Date.now() - old.at < 4000) return old.states; const states = gitStates(folder); if (gitSeen.size > 20) gitSeen.clear(); gitSeen.set(folder, { at: Date.now(), states }); return states; };
     // only a phone that the person allowed to use the bots gets here
-    const phoneText = (s: string) => redactString(s).replace(/\S+@\S+|(?:[A-Za-z]:[\\/]|\\\\|(?:^|\s)\/)[^\n]*/g, "[private]");
     service.phoneAsk = async (ask) => {
       if (ask.what === "accounts") {
         const apps = (await accounts()).map(a => ({ name: a.id, state: !a.found ? "Not installed" : a.signedIn === true ? "Connected" : a.signedIn === false ? "Signed out" : "Unknown" }));
@@ -855,7 +855,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         const totals = new Map<string, number>();
         for (const { day, tokens } of u.days) totals.set(day, (totals.get(day) ?? 0) + tokens);
         return { daily: Array.from(totals, ([day, tokens]) => ({ day, tokens })), usage: [...u.models, ...oc].map(({ provider, model, input, cachedInput, cacheWrite, output, requests, cost }) =>
-          ({ provider, model: phoneText(model), input, cachedInput, cacheWrite, output, requests, cost })) };
+          ({ provider, model: phoneText(model).slice(0, 160), input, cachedInput, cacheWrite, output, requests, cost })) };
       }
       if (ask.what === "plans" || ask.what === "savePlan" || ask.what === "removePlan") {
         const offered = phoneProjects();
@@ -868,36 +868,24 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
             const folder = offered.find(p => p.id === ask.project)?.folder;
             if (!folder || (old && old.folder !== folder) || !mayUse(folder) || !isRealDirectory(folder)) throw new Error("Choose a listed project.");
             list = await hub.scheduleSave({ id: ask.plan, folder, goal: ask.goal ?? old?.goal ?? "", name: ask.name, lead: ask.lead,
-              when: { every: "day", time: ask.time }, on: old?.on ?? true,
+              when: planWhen(old?.when, ask.time), on: old?.on ?? true,
               leadModel: old?.lead === ask.lead ? old.leadModel : "" });
           }
         }
         return { plans: list.flatMap(p => {
           const project = offered.find(x => x.folder === p.folder);
-          return project ? [{ id: p.id, name: phoneText(p.name), project: project.id, lead: p.lead, on: p.on,
-            when: p.when.every + ("time" in p.when ? " " + p.when.time : "") }] : [];
+          return project ? [{ id: p.id, name: p.name, project: project.id, lead: p.lead, on: p.on,
+            ...phoneWhen(p.when) }] : [];
         }) };
       }
       if (ask.what === "builders") {
         const here = (await accounts()).filter((a) => a.found && a.signedIn !== false && BUILDERS.includes(a.id as Builder));
-        return { builders: await Promise.all(here.map(async (a) => ({ agent: a.id as Builder, models: (await listModels(a.id, homedir()).catch(() => [])).filter((m) => m.id && isModel(m.id)).slice(0, 150).map(({ id, name }) => ({ id, name: name.slice(0, 80) })) }))) };
+        return { builders: await Promise.all(here.map(async (a) => ({ agent: a.id as Builder, models: (await listModels(a.id, homedir()).catch(() => [])).filter((m) => m.id && isModel(m.id)).slice(0, 150).map(({ id, name }) => ({ id, name: phoneText(name).slice(0, 80) })) }))) };
       }
       if (ask.what !== "files" && ask.what !== "file") {
         if (!phoneBots) throw new Error("The bots are not ready yet.");
         const data = await phoneBots.ask(ask);
-        if (data.team) {
-          const t = data.team;
-          t.channel = phoneText(t.channel);
-          t.instructions = phoneText(t.instructions);
-          t.members = t.members.map(m => ({ name: phoneText(m.name), title: phoneText(m.title), description: phoneText(m.description) }));
-        }
-        data.bots?.forEach(b => {
-          b.name = phoneText(b.name); b.title = phoneText(b.title); b.about = phoneText(b.about);
-          b.preview = phoneText(b.preview); b.doing = phoneText(b.doing);
-        });
-        data.routines?.forEach(r => { r.name = phoneText(r.name); r.botName = phoneText(r.botName); });
-        data.channels?.forEach(c => { c.name = phoneText(c.name); });
-        data.posts?.forEach(p => { p.name = phoneText(p.name); p.text = phoneText(p.text); });
+        data.models?.forEach(m => { m.name = phoneText(m.name); });
         return data;
       }
       const folder = phoneProjects().find((p) => p.id === ask.project)?.folder;

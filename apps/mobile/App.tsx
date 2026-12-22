@@ -15,7 +15,7 @@ import { Scanner, useScanner } from "./scanner";
 import { BACK, BotForm, BotList, ChatView, IconButton, NotAllowed, type AskFn } from "./chat";
 import { Home, People, Team, Channels, Report } from "./phone";
 import { Planner } from "./planner";
-import { BuildView } from "./build";
+import { BuildView, Limits } from "./build";
 import { LiveMap } from "./map";
 import * as Secure from "expo-secure-store";
 import { useFonts } from "expo-font";
@@ -786,12 +786,13 @@ export default function App() {
                   current.current.send(action);
                   setAnswer("Sent.");
                 } catch { setAnswer("Could not send. Reconnect and try again."); }
-              }} /> : tab === "Schedule" ? <Planner key={String(online)} ask={ask} bots={bots} builds={builds} mayAsk={mayAsk} mayStart={mayStart} />
-              : ["Home", "New team", "Agents map", "Accounts", "Usage", "Channels"].includes(tab) && !mayAsk ? <NotAllowed what={tab} />
-              : tab === "Home" ? <Home bots={bots} open={visit} builds={builds} create={() => visit("")} team={() => go("New team")} build={() => go("Build")} />
+              }} /> : tab === "Schedule" ? !online || busy ? null : <Planner key={String(online)} ask={ask} bots={bots} builds={builds} mayAsk={mayAsk} mayStart={mayStart} />
+              : ["New team", "Accounts", "Channels"].includes(tab) && !mayAsk ? !online || busy ? null : <NotAllowed what={tab} />
+              : tab === "Home" ? <Home mayAsk={mayAsk} bots={bots} open={visit} builds={builds} create={() => visit("")} team={() => go("New team")} build={() => go("Build")} />
               : tab === "New team" ? <Team ask={ask} done={list => { setBots(list); go("Channels"); }} />
               : tab === "Channels" ? <Channels ask={ask} />
-              : tab === "Agents map" ? <View style={{ gap: 16 }}><People bots={bots} open={visit} /><LiveMap events={events} online={online} bots={bots} /></View>
+              : tab === "Agents map" ? <View style={{ gap: 16 }}>{mayAsk && <People bots={bots} open={visit} />}<LiveMap events={events} online={online} bots={bots} /></View>
+              : tab === "Usage" && !mayAsk ? <Limits data={builds} />
               : tab === "Usage" || tab === "Accounts" ? <Report key={tab} ask={ask} accounts={tab === "Accounts"} builds={builds} />
               : tab === "More" ? <View>{others.map((t) => <Pressable key={t} accessibilityRole="button" onPress={() => go(t)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 16, minHeight: 66, borderBottomWidth: 1, borderBottomColor: "rgba(242,242,238,0.08)", opacity: pressed ? 0.6 : 1 })}>
                 <Svg accessible={false} width={24} height={24} viewBox="0 0 24 24"><Path d={symbols[t][0]} fill="none" stroke={symbols[t][1]} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" /></Svg>

@@ -22,23 +22,26 @@ function Jobs({ ask, build, bots, builds }: Props & { build: boolean }) {
   const [target, pick] = useState(""), [lead, choose] = useState<BuildAgent>("codex"), [remove, confirm] = useState("");
   const options = build ? builds?.projects : bots;
   const rows = build ? data?.plans : data?.routines;
+  const current = rows?.find(r => r.id === edit);
+  const timed = !edit || !!current?.repeat;
   const change = (r: PhoneRoutine, set: "on" | "off" | "run") => run({ what: "routine", bot: r.bot, routine: r.id, set });
   const done = () => { select(undefined); confirm(""); };
   const save = () => {
-    if (build) void run({ what: "savePlan", project: target, name, goal: text.trim() ? text : undefined, time, lead, ...(edit ? { plan: edit } : {}) }, done);
-    else void run({ what: "saveRoutine", bot: target, name, instruction: text.trim() ? text : undefined, time, ...(edit ? { routine: edit } : {}) }, done);
+    const changed = timed && time !== current?.time ? time : undefined;
+    if (build) void run({ what: "savePlan", project: target, name, goal: text.trim() ? text : undefined, time: changed, lead, ...(edit ? { plan: edit } : {}) }, done);
+    else void run({ what: "saveRoutine", bot: target, name, instruction: text.trim() ? text : undefined, time: changed, ...(edit ? { routine: edit } : {}) }, done);
   };
   return <View style={{ gap: 12 }}>
     {status}
     {edit !== undefined ? <>
-      <Text style={s.body}>{edit ? "Change to a daily schedule" : "Run daily"} at this time on your computer</Text>
+      <Text style={s.body}>{timed ? current?.repeat === "weekdays" ? "Weekdays at this time on your computer" : "Daily at this time on your computer" : current?.when + ". Change the schedule on your computer."}</Text>
       <Field label="Name" value={name} set={title} max={60} />
-      <Field label="Time (HH:MM)" value={time} set={clock} max={5} />
+      {timed && <Field label="Time (HH:MM)" value={time} set={clock} max={5} />}
       <Text style={s.bodyMuted}>{build ? "Project" : "Bot"}</Text>
       <View style={s.row}>{options?.filter(o => !edit || o.id === target).map(o => <Button key={o.id} label={o.name} active={target === o.id} action={() => pick(o.id)} />)}</View>
       {build && <View style={s.row}>{agents.map(a => <Button key={a} label={a} active={lead === a} action={() => choose(a)} />)}</View>}
       <Field label={edit ? "Leave blank to keep the current instructions" : build ? "Build goal" : "Instructions"} value={text} set={write} />
-      <Button active label="Save daily schedule" disabled={busy || !target || !name.trim() || (!edit && !text.trim()) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)} action={save} />
+      <Button active label="Save" disabled={busy || !target || !name.trim() || (!edit && !text.trim()) || timed && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)} action={save} />
       <Button disabled={busy} label="Cancel" action={done} />
     </> : <>
       {options?.length ? <Button label={build ? "Plan a build" : "Add routine"} action={() => { done(); select(""); pick(options[0].id); title(""); clock("09:00"); write(""); }} /> :
@@ -52,7 +55,7 @@ function Jobs({ ask, build, bots, builds }: Props & { build: boolean }) {
             <Button disabled={busy} label={r.on ? "Turn off" : "Turn on"} action={() => change(r, r.on ? "off" : "on")} /></>}
           <Button disabled={busy} label="Edit" action={() => {
             select(r.id); title(r.name); write(""); pick("bot" in r ? r.bot : r.project);
-            clock(r.when.match(/\d\d:\d\d/)?.[0] ?? "09:00");
+            clock(r.time ?? "");
             if ("lead" in r) choose(agents.find(a => a === r.lead) ?? "codex");
           }} />
           {remove === r.id ? <><Button disabled={busy} danger label="Confirm delete" action={() => run("bot" in r ?

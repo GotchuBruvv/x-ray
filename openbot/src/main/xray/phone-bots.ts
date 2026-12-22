@@ -22,7 +22,7 @@ export type PhoneAsk =
   | { what: "makeTeam"; draft: string }
   | { what: "channels" }
   | { what: "channel"; channel: string; text?: string }
-  | { what: "saveRoutine"; bot: string; routine?: string; name: string; instruction?: string; time: string }
+  | { what: "saveRoutine"; bot: string; routine?: string; name: string; instruction?: string; time?: string }
   | { what: "removeRoutine"; bot: string; routine: string }
   | { what: "bots" | "models" | "routines" | "leave" }
   | { what: "chat"; bot: string; before?: string }
@@ -321,12 +321,16 @@ export function createPhoneBots({ service, host }: { service: Service; host: Hos
         case "saveRoutine":
         case "removeRoutine": {
           const agentId = agentOf(ask.bot).id;
-          if (ask.routine && !service.listRoutines(agentId).some(r => r.id === ask.routine)) throw new Error("Routine unavailable.");
+          const old = service.listRoutines(agentId).find(r => r.id === ask.routine);
+          if (ask.routine && !old) throw new Error("Routine unavailable.");
           if (ask.what === "removeRoutine") await runCauseEffect(service.deleteRoutine({ agentId, routineId: ask.routine }));
           else {
-            const input = { agentId, name: ask.name, instruction: ask.instruction, schedule: { kind: "daily" as const, time: ask.time } };
-            if (ask.routine) service.updateRoutine({ ...input, routineId: ask.routine });
-            else if (ask.instruction) service.createRoutine({ ...input, instruction: ask.instruction, active: true, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+            const input = { agentId, name: ask.name, instruction: ask.instruction };
+            const current = old && "schedule" in old.trigger ? old.trigger.schedule : undefined;
+            const kind = current?.kind === "weekdays" ? "weekdays" : "daily";
+            if (ask.routine) service.updateRoutine({ ...input, routineId: ask.routine,
+              ...(ask.time ? { schedule: { kind, time: ask.time } } : {}) });
+            else if (ask.instruction && ask.time) service.createRoutine({ ...input, schedule: { kind: "daily", time: ask.time }, instruction: ask.instruction, active: true, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
             else throw new Error("Enter instructions.");
           }
           return { routines: routines() };
@@ -433,6 +437,8 @@ export function createPhoneBots({ service, host }: { service: Service; host: Hos
           botName: agent.name,
           name: routine.name,
           when: routineWhen(routine.trigger),
+          ...("schedule" in routine.trigger && (routine.trigger.schedule.kind === "daily" || routine.trigger.schedule.kind === "weekdays")
+            ? { repeat: routine.trigger.schedule.kind, time: routine.trigger.schedule.time } : {}),
           on: routine.active,
         })),
       )

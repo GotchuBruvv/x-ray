@@ -8,12 +8,14 @@ import { say, type AskFn } from "./chat";
 
 export function useRequest(ask: AskFn, initial?: Ask) {
   const [data, setData] = useState<Answer>(), [error, fail] = useState(""), [busy, wait] = useState(false);
+  const request = React.useRef(0);
   async function run(q: Ask, done?: (a: Answer) => void) {
+    const id = ++request.current;
     wait(true); fail("");
-    try { const a = await ask(q); setData(a); done?.(a); }
-    catch (e) { fail(say(e)); } finally { wait(false); }
+    try { const a = await ask(q); if (id !== request.current) return; setData(a); done?.(a); }
+    catch (e) { if (id === request.current) fail(say(e)); } finally { if (id === request.current) wait(false); }
   }
-  useEffect(() => { if (initial) void run(initial); }, []);
+  useEffect(() => { if (initial) void run(initial); return () => { request.current++; }; }, []);
   const status = busy ? <ActivityIndicator color={white} /> : error ? <Text accessibilityRole="alert" style={{ color: "#FF806B" }}>{error}</Text> : null;
   return { data, busy, run, status };
 }
@@ -34,15 +36,15 @@ export function People({ bots, open }: Props) {
   </Pressable>)}</View>;
 }
 
-export function Home({ bots, open, builds, create, team, build }: Props & { builds: Builds | null; create: () => void; team: () => void; build: () => void }) {
+export function Home({ mayAsk, bots, open, builds, create, team, build }: Props & { mayAsk: boolean; builds: Builds | null; create: () => void; team: () => void; build: () => void }) {
   return <View style={{ gap: 16 }}>
-    <View style={s.row}><Button active label="New bot" action={create} /><Button label="New team" action={team} /><Button label="New build" action={build} /></View>
+    <View style={s.row}>{mayAsk && <><Button active label="New bot" action={create} /><Button label="New team" action={team} /></>}<Button label="New build" action={build} /></View>
     {[true, false].map(asks => {
-      const people = bots?.filter(b => asks ? b.asks : b.busy && !b.asks);
+      const people = mayAsk ? bots?.filter(b => asks ? b.asks : b.busy && !b.asks) : [];
       const jobs = builds?.builds.filter(b => asks ? b.asking : b.running && !b.asking);
       return <View key={String(asks)} style={{ gap: 10 }}>
         <Text style={s.subtitle}>{asks ? "Needs you" : "Running now"}</Text>
-        {!bots ? <ActivityIndicator /> : !people?.length && !jobs?.length ? <Text style={s.bodyMuted}>{asks ? "Nothing needs your attention." : "Nothing running."}</Text> : null}
+        {mayAsk && !bots ? <ActivityIndicator /> : !people?.length && !jobs?.length ? <Text style={s.bodyMuted}>{asks ? "Nothing needs your attention." : "Nothing running."}</Text> : null}
         {!!people?.length && <People bots={people} open={open} />}
         {jobs?.map(b => <Button key={b.id} label={b.project || b.title} action={build} />)}
       </View>;

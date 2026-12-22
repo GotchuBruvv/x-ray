@@ -28,7 +28,8 @@ function setup(messages: ConversationMessage[] = [message("1")]) {
     listAgents: () => [agent, { ...agent, id: "hidden", hiddenAt: "2026-01-01" }],
     getRuntimeSnapshot: () => snapshot,
     listModels: () => [],
-    listRoutines: () => [],
+    listRoutines: vi.fn((): object[] => []),
+    updateRoutine: vi.fn(),
     on: vi.fn(),
     off: vi.fn(),
     generateTeam: () => Effect.succeed({ channel: "Studio", instructions: "Work together", members: [{ name: "Ann", title: "Writer", description: "Write" }] }),
@@ -114,6 +115,11 @@ it("limits deletion and routine changes to visible bots", async () => {
   expect(done).toHaveBeenCalledWith("a");
   const job = { what: "saveRoutine", name: "Check", instruction: "Check it", time: "09:20", bot: "a" } as const;
   await expect(bots.ask({ ...job, routine: "gone" })).rejects.toThrow();
+  service.listRoutines.mockReturnValue([{ id: "r", trigger: { kind: "schedule", schedule: { kind: "weekdays", time: "08:00" } } }]);
+  await bots.ask({ ...job, routine: "r", time: undefined });
+  expect(service.updateRoutine.mock.calls[0][0]).not.toHaveProperty("schedule");
+  await bots.ask({ ...job, routine: "r" });
+  expect(service.updateRoutine.mock.calls[1][0].schedule).toEqual({ kind: "weekdays", time: job.time });
   await bots.ask(job);
   expect(service.createRoutine).toHaveBeenCalledWith(expect.objectContaining({ schedule: { kind: "daily", time: "09:20" } }));
 });

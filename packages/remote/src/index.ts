@@ -3,7 +3,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
-import { parseEvent, redactString, MAX_EVENT_BYTES, type XEvent } from "@xray/schema";
+import { parseEvent, phoneText, MAX_EVENT_BYTES, type XEvent } from "@xray/schema";
 import {
   Channel,
   agents,
@@ -380,7 +380,8 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   private async ask(ws: WebSocket, p: Peer, { id, ask }: AskRequest, now: number) {
     const reply = (ok: boolean, rest: { message?: string; data?: Answer }) => { if (this.peers.get(ws) === p) this.send(ws, p, { t: "answer", id, ok, ...rest }); };
     const device = this.mayAsk(p.pk, ask.what), count = () => `${this.turns.get(p.pk + " bots") ?? 0} ${["builders", "plans", "savePlan", "removePlan"].includes(ask.what) ? this.turns.get(p.pk + " start") ?? 0 : ""}`, turn = count(), still = () => count() === turn && !!this.mayAsk(p.pk, ask.what);
-    if (!device || !this.options.ask) return reply(false, { message: "On your computer, open Phone in X-RAY and turn on May use my bots for this phone." });
+    const permission = ["builders", "plans", "savePlan", "removePlan"].includes(ask.what) ? "May start builds" : "May use my bots";
+    if (!device || !this.options.ask) return reply(false, { message: `On your computer, open Phone in X-RAY and turn on ${permission} for this phone.` });
     const load = this.load.get(p.pk) ?? { times: [], busy: 0 };
     this.load.set(p.pk, load);
     load.times = load.times.filter((t) => now - t < 10_000);
@@ -394,13 +395,14 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     try {
       const data = await this.options.ask(device, ask);
       if (!still()) { if (open && p.chat === open) p.chat = undefined; return reply(false, { message: "This phone may not use the bots any more." }); }
+      if (Buffer.byteLength(JSON.stringify(data)) > 190_000) throw new Error("This reply is too large for the phone.");
       if (ask.what === "bots") p.list = JSON.stringify(data.bots ?? []);
       reply(true, { data });
       if (open && data.chat) { open.had = data.chat; if (open.again) this.botChanged(open.bot); }
     } catch (e) {
       if (open && p.chat === open) p.chat = undefined;
       if (!still()) return reply(false, { message: "This phone may not use the bots any more." });
-      const text = e instanceof Error && !e.message.includes("@") ? redactString(e.message) : "";
+      const text = e instanceof Error ? phoneText(e.message) : "";
       reply(false, { message: text && !/[\\/]/.test(text) ? text.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 200) : "That did not work." }); // no paths to the phone
     } finally { load.busy--; }
   }

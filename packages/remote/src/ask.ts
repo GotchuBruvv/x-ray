@@ -7,12 +7,12 @@ export type Ask =
   | { what: "makeTeam"; draft: string }
   | { what: "channels" }
   | { what: "channel"; channel: string; text?: string }
-  | { what: "saveRoutine"; bot: string; routine?: string; name: string; instruction?: string; time: string }
+  | { what: "saveRoutine"; bot: string; routine?: string; name: string; instruction?: string; time?: string }
   | { what: "removeRoutine"; bot: string; routine: string }
   | { what: "accounts" }
   | { what: "plans" }
   | { what: "usage"; days: 1 | 7 | 30 }
-  | { what: "savePlan"; plan?: string; project: string; name: string; goal?: string; time: string; lead: BuildAgent }
+  | { what: "savePlan"; plan?: string; project: string; name: string; goal?: string; time?: string; lead: BuildAgent }
   | { what: "removePlan"; plan: string }
   | { what: "bots" | "models" | "routines" | "leave" | "builders" }
   | { what: "chat"; bot: string; before?: string }
@@ -39,7 +39,7 @@ export interface Chat { bot: string; busy: boolean; doing: string; messages: Cha
 /** What changed in an open chat: whole messages, or only the text that was added to one. */
 export interface ChatChange { bot: string; busy: boolean; doing: string; asks: ChatAsk[]; /** the phone cannot put this together with what it has: these are all messages, and this leads to the ones before */ fresh?: { older: string | null }; order: string[]; messages: ChatMessage[]; added: { id: string; text: string }[] }
 export interface PhoneModel { id: string; name: string; provider: string }
-export interface PhoneRoutine { id: string; bot: string; botName: string; name: string; when: string; on: boolean }
+export interface PhoneRoutine { id: string; bot: string; botName: string; name: string; when: string; repeat?: "daily" | "weekdays"; time?: string; on: boolean }
 export interface PhoneFile { path: string; text: string; cut: boolean; size: number }
 /** An AI app that can build, with every model that can be chosen for it. */
 export interface PhoneBuilder { agent: BuildAgent; models: { id: string; name: string }[] }
@@ -50,7 +50,7 @@ export type Answer = {
   accounts?: { name: string; state: string }[];
   daily?: { day: string; tokens: number }[];
   usage?: { provider: string; model: string; input: number; cachedInput: number; cacheWrite: number; output: number; requests: number; cost?: number }[];
-  plans?: { id: string; project: string; name: string; when: string; on: boolean; lead: string }[];
+  plans?: { id: string; project: string; name: string; when: string; repeat?: "daily" | "weekdays"; time?: string; on: boolean; lead: string }[];
   builders?: PhoneBuilder[]; bots?: PhoneBot[]; chat?: Chat; models?: PhoneModel[]; routines?: PhoneRoutine[]; bot?: string; entries?: { name: string; path: string; dir: boolean; state?: "M" | "U" }[]; file?: PhoneFile };
 
 const ID = /^[\w.:@-]{1,200}$/;
@@ -70,15 +70,15 @@ export function parseAsk(value: unknown): Ask | null {
   if (typeof what !== "string" || !Object.hasOwn(KEYS, what) || !Object.keys(m).every((k) => k === "what" || KEYS[what].includes(k))) return null;
   if (KEYS[what].includes("bot") && !(typeof m.bot === "string" && ID.test(m.bot))) return null;
   const id = (v: unknown) => typeof v === "string" && ID.test(v);
-  const daily = () => str(m.name, 60) && typeof m.time === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(m.time);
+  const scheduled = (existing: unknown) => str(m.name, 60) && (!!existing && m.time === undefined || typeof m.time === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(m.time));
   const fine = {
     deleteBot: () => true, team: () => str(m.prompt, 4000), makeTeam: () => id(m.draft),
     channels: () => true, channel: () => id(m.channel) && optional(m.text, 4000),
     accounts: () => true, usage: () => m.days === 1 || m.days === 7 || m.days === 30,
     plans: () => true, removePlan: () => id(m.plan),
-    savePlan: () => daily() && (m.plan === undefined || id(m.plan)) && typeof m.project === "string" && PROJECT_ID.test(m.project) &&
+    savePlan: () => scheduled(m.plan) && (m.plan === undefined || id(m.plan)) && typeof m.project === "string" && PROJECT_ID.test(m.project) &&
       (m.plan ? optional(m.goal, 4000) : str(m.goal, 4000)) && (m.lead === "claude-code" || m.lead === "codex" || m.lead === "opencode" || m.lead === "antigravity"),
-    saveRoutine: () => daily() && (m.routine === undefined || id(m.routine)) && (m.routine ? optional(m.instruction, 4000) : str(m.instruction, 4000)),
+    saveRoutine: () => scheduled(m.routine) && (m.routine === undefined || id(m.routine)) && (m.routine ? optional(m.instruction, 4000) : str(m.instruction, 4000)),
     removeRoutine: () => id(m.routine),
     bots: () => true, models: () => true, routines: () => true, leave: () => true, builders: () => true, stop: () => true, fresh: () => true,
     chat: () => optional(m.before, 2000),

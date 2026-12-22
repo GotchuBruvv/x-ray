@@ -131,6 +131,10 @@ const SECRET_PATTERNS: [RegExp, string][] = [
   [/(:\/\/)[^/\s:@]+:[^/\s@]+@/g, "$1[REDACTED]@"],
 ];
 
+export function phoneText(s: string): string {
+  return redactString(s).replace(/[\w.+-]+@[\w.-]*\w|(?:file:\/\/\/|[A-Za-z]:[\\/]|\\\\|~\/|(?<![\w/])\/)[^\s"\x27<>()[\]{},;]+/gi, "[private]");
+}
+
 export function redactString(s: string): string {
   let out = s;
   for (const [re, rep] of SECRET_PATTERNS) out = out.replace(re, rep);
