@@ -42,7 +42,7 @@ export const NEWS: { version: string; items: string[] }[] = [
   ] },
 ];
 
-export type Page = "home" | "build" | "schedule" | "graph" | "pc" | "usage" | "connectors" | "phone" | "settings";
+export type Page = "home" | "build" | "schedule" | "graph" | "usage" | "connectors" | "phone" | "settings";
 export const TOUR: { page: Page; title: string; text: string }[] = [
   { page: "home", title: "Start here", text: "Watch your AI apps live while you use them as usual. X-RAY only watches the folders you chose." },
   { page: "build", title: "Build with several AIs", text: "Open a project, say what you want and choose who leads. If other AI sessions already worked there, you can carry on from them. The lead shows you its plan before it changes anything." },
@@ -50,7 +50,6 @@ export const TOUR: { page: Page; title: string; text: string }[] = [
   { page: "build", title: "It keeps going", text: "Goals, tasks and progress update while they work, and you can add to them at any time. When one AI runs out of its limit, the next one takes over from the same list. Turn on \"Work on its own\" and it asks nothing until the goal is reached." },
   { page: "schedule", title: "Schedule builds", text: "Run a build once, every hour, every day, on weekdays, on chosen days of the week, or once a month while X-RAY is open." },
   { page: "graph", title: "The map", text: "Every file, program and website an agent touched. This one is a made-up example. Click anything to see what happened, or to show a file on your computer." },
-  { page: "pc", title: "Whole PC", text: "Turn it on to see every program, service and connection on this computer. You can stop things here, and uninstall them." },
   { page: "usage", title: "What is left", text: "Tokens for each model, and how much of each limit is used. X-RAY asks again every 5 seconds." },
   { page: "connectors", title: "Connect your accounts", text: "Automatic setup in Connectors finds your accounts, and makes and stores the tokens that are missing. MCP servers, AI provider keys and the Marketplace are there too." },
   { page: "connectors", title: "Connect your browser profiles", text: "In Browser profiles, X-RAY makes its own random token and Hutch profile for each browser profile you pick. It does not read cookies or saved passwords." },

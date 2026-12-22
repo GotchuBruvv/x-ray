@@ -1,0 +1,59 @@
+import { useEffect, useRef, useState } from "react";
+import type { AiApps } from "../../electron/aiApps";
+import { api, embedded, hasBridge } from "../lib/api";
+import { plainErr } from "../lib/hub";
+import { newerVersion } from "../lib/version";
+import { ProviderIcon } from "./Icon";
+
+/** Reads the apps again when one was added, signed in or updated. */
+export function useAiApps(): [AiApps | null, () => void] {
+  const [all, setAll] = useState<AiApps | null>(null);
+  const read = () => { if (!hasBridge) return; void api.aiApps(true).then((q) => setAll((a) => a ?? q)).catch(() => {}); void api.aiApps().then(setAll).catch(() => {}); };
+  useEffect(() => { read(); return hasBridge ? api.onAiChanged(read) : undefined; }, []);
+  return [all, read];
+}
+
+/** The one plus button for AI: installs an app, signs in, adds a service such as DeepSeek, or updates what is there. */
+export function AddAi({ onTerminal, label = "Add AI", className = "btn small" }: { onTerminal: (id: string) => void; label?: string; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" className={className + " add-ai"} aria-haspopup="dialog" onClick={() => setOpen(true)}><span aria-hidden="true">+</span>{label}</button>
+    {open && <AddAiDialog onClose={() => setOpen(false)} onTerminal={(id) => { setOpen(false); onTerminal(id); }} />}
+  </>;
+}
+
+function AddAiDialog({ onClose, onTerminal }: { onClose: () => void; onTerminal: (id: string) => void }) {
+  const box = useRef<HTMLDialogElement>(null), [all, again] = useAiApps();
+  const [find, setFind] = useState(""), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [said, setSaid] = useState("");
+  useEffect(() => { box.current?.showModal(); }, []);
+  const connect = async (what: "install" | "signin" | "service", id: string) => { setErr(""); try { onTerminal(await api.aiConnect({ what, id })); } catch (e) { setErr(plainErr(e)); } };
+  const update = async (id: string | null) => {
+    setBusy(id ?? "all"); setErr(""); setSaid("");
+    try { const names = await api.aiUpdate(id); setSaid(names.length ? `Updated: ${names.join(", ")}.` : "Everything is on the newest version."); again(); } catch (e) { setErr(plainErr(e)); } finally { setBusy(""); }
+  };
+  const has = (t: string) => t.toLowerCase().includes(find.trim().toLowerCase()), openCode = all?.apps.find((a) => a.id === "opencode");
+  const services = (all?.services ?? []).filter((s) => has(`${s.name} ${s.about}`));
+  return (
+    <dialog ref={box} className="modal add-ai-dialog" aria-labelledby="add-ai-title" onClose={onClose} onClick={(e) => { if (e.target === box.current) box.current?.close(); }} onKeyDown={(e) => e.stopPropagation()}>
+      <header><h2 id="add-ai-title">Add AI</h2><button type="button" className="btn small" onClick={() => box.current?.close()}>Close</button></header>
+      <input type="search" aria-label="Find an app or service" placeholder="Find DeepSeek, OpenRouter, Grok..." value={find} onChange={(e) => setFind(e.target.value)} />
+      {err && <p className="callout err" role="alert">{err}</p>}
+      <div className="add-ai-scroll">
+        <div className="add-ai-head"><h3>Apps that build</h3><button type="button" className="btn small" disabled={!!busy || !all} onClick={() => void update(null)}>{busy === "all" ? "Updating..." : "Update all"}</button></div>
+        {said && <p className="muted" role="status">{said}</p>}
+        {!all && <p className="muted">Looking...</p>}
+        <ul className="add-ai-list">{(all?.apps ?? []).filter((a) => has(`${a.name} ${a.about}`)).map((a) => {
+          const old = a.found && !!a.latest && !!a.version && newerVersion(a.latest, a.version);
+          return <li key={a.id}><ProviderIcon provider={a.id} size={30} />
+            <div><b>{a.name}</b><p className="muted">{!a.found ? a.about : old ? `${a.version}, and ${a.latest} is out` : a.version ? `${a.version}${a.latest ? ", the newest" : ""}` : a.about}</p></div>
+            {a.found ? <>{old && <button type="button" className="btn small" disabled={!!busy} onClick={() => void update(a.id)}>{busy === a.id ? "Updating..." : "Update"}</button>}<button type="button" className="btn small" onClick={() => void connect("signin", a.id)}>{a.id === "opencode" ? "Add any service" : "Sign in"}</button></>
+              : a.canInstall ? <button type="button" className="btn small primary" onClick={() => void connect("install", a.id)}>Install</button>
+              : <button type="button" className="btn small" onClick={() => void api.openExternal("https://antigravity.google/")}>Get it</button>}</li>; })}</ul>
+        <h3>Services through OpenCode</h3>
+        <p className="muted">{openCode && !openCode.found ? "Install OpenCode above first. It runs the models of all these services." : "Their models then appear in Build. You enter the key in OpenCode's own terminal: X-RAY does not see it."}</p>
+        <ul className="add-ai-services">{services.map((s) => <li key={s.id}><button type="button" disabled={!openCode?.found} onClick={() => void connect("service", s.id)}><b>{s.name}</b><small>{s.about}</small></button></li>)}{all && !services.length && <li className="muted">Nothing found. OpenCode knows more: choose "Add any service" above.</li>}</ul>
+        {embedded && <><h3>For the bots</h3><div className="add-ai-head"><p className="muted">Bots have a list of their own, with DeepSeek, OpenRouter, Grok, Copilot, Kimi, Mistral, Cursor and others.</p><button type="button" className="btn small" onClick={() => void api.hostPage("ai-providers")}>Open it</button></div></>}
+      </div>
+    </dialog>
+  );
+}

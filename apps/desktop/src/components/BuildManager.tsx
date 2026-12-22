@@ -1,10 +1,16 @@
 import { useEffect, useState } from "react";
 import type { Project } from "../../electron/manager";
-import { api, type AppState, type TermInfo } from "../lib/api";
+import type { Builder } from "@xray/engine";
+import { NAME } from "../../../../packages/engine/src/team";
+import { api, type Account, type AppState, type TermInfo } from "../lib/api";
 import { getHub, plainErr, type BrowserProfile } from "../lib/hub";
 import { ProviderIcon } from "./Icon";
+import { AddAi } from "./AddAi";
+import { ModelSelect } from "./ModelSelect";
+import type { Models } from "./WorkerPicker";
 
 const FEW = 12;
+const LEAD = "manager.lead";
 const IDEAS = ["Fix the failing tests", "Make it work well on phones", "Bring the readme up to date", "Find and fix what is slow"];
 const ago = (t: number) => { const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? "Changed today" : d === 1 ? "Changed yesterday" : `Changed ${d} days ago`; };
 
@@ -15,12 +21,22 @@ export function ManagerPage({ app, terms, say, onApp, onOpen }: { app: AppState 
   const builds = terms.filter((t) => t.plan), busyIn = builds.filter((t) => t.exit === null || t.waitUntil !== null).map((t) => t.folder).join("|"), roots = app?.settings.roots ?? [];
   useEffect(() => { let on = true; void api.projects().then((l) => { if (on) setProjects(l); }).catch(() => { if (on) setProjects([]); }); return () => { on = false; }; }, [busyIn, roots.join("|")]);
   useEffect(() => { let on = true; void getHub()?.profiles().then((p) => { if (on) setNames(p.profiles); }).catch(() => {}); return () => { on = false; }; }, []);
+  const [apps, setApps] = useState<Account[]>([]), [models, setModels] = useState<Models>({}), [turn, setTurn] = useState(0);
+  const [lead, setLead] = useState<{ agent: Builder | ""; model: string }>(() => { try { const l = JSON.parse(localStorage.getItem(LEAD) ?? "null"); return l && (l.agent === "" || Object.hasOwn(NAME, l.agent)) && typeof l.model === "string" ? l : { agent: "", model: "" }; } catch { return { agent: "", model: "" }; } });
+  useEffect(() => api.onAiChanged(() => setTurn((n) => n + 1)), []);
+  useEffect(() => {
+    let on = true; void api.buildAgents().then((l) => { if (on) setApps(l); }).catch(() => {});
+    for (const a of Object.keys(NAME)) void api.buildModels(a).then((m) => { if (on) setModels((x) => ({ ...x, [a]: m })); }).catch(() => {});
+    return () => { on = false; };
+  }, [turn]);
+  const choose = (l: { agent: Builder | ""; model: string }) => { setLead(l); try { localStorage.setItem(LEAD, JSON.stringify(l)); } catch { /* chosen again next time */ } };
+  const usable = (Object.keys(NAME) as Builder[]).filter((a) => apps.some((x) => x.id === a && x.found && x.signedIn !== false));
   const list = projects ?? [], there = picked.filter((f) => list.some((p) => p.folder === f && !p.building)), lost = there.length < picked.length;
   const add = async () => { try { const r = await api.pickRoot(); if (r && app && !roots.includes(r)) onApp(await api.saveSetup({ ...app.settings, roots: [...roots, r] })); } catch (e) { setErr(plainErr(e)); } };
   const start = async () => {
     setBusy(true); setErr("");
     try {
-      const r = await api.manage({ request: text, folders: there });
+      const r = await api.manage({ request: text, folders: there, ...(lead.agent ? { lead: { agent: lead.agent, model: lead.model } } : {}) });
       if (!r) return;
       setText(""); setPicked([]);
       say(r.failed.length ? `${r.started.length} started, ${r.failed.length} could not: ${r.failed[0].why}` : r.started.length === 1 ? "The build started." : `${r.started.length} builds started.`);
@@ -35,8 +51,16 @@ export function ManagerPage({ app, terms, say, onApp, onOpen }: { app: AppState 
         <textarea rows={4} autoFocus aria-label="What should be built" value={text} maxLength={12000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && text.trim() && !busy && !lost) void start(); }} placeholder="For example: add dark mode to the shop, and fix the sign-in of the blog" />
         {!text && <div className="manager-ideas" role="group" aria-label="Ideas">{IDEAS.map((i) => <button key={i} type="button" className="btn ghost small" onClick={() => setText(i)}>{i}</button>)}</div>}
         {err && <p className="callout err" role="alert">{err}</p>}
-        <div className="actions"><button type="button" className="btn primary" disabled={busy || lost || !text.trim() || !projects} onClick={() => void start()}>{busy ? there.length ? "Starting..." : "Choosing the projects..." : there.length > 1 ? `Start in ${there.length} projects` : "Start"}</button>
-          <span className="muted">{lost ? <>A project you chose is being built in now, or is gone. <button type="button" className="btn small" onClick={() => setPicked(there)}>Go on without it</button></> : there.length ? `Only in ${there.map((f) => list.find((p) => p.folder === f)?.name).join(", ")}.` : "It chooses the projects itself, or choose them below."}</span></div>
+        <div className="manager-foot">
+        <div className="manager-team" role="group" aria-label="Who builds">
+          <span className="muted">Led by</span>
+          <button type="button" className="btn small" aria-pressed={!lead.agent} onClick={() => choose({ agent: "", model: "" })}>Whoever has most left</button>
+          {usable.map((a) => <button key={a} type="button" className="btn small" aria-pressed={lead.agent === a} onClick={() => choose({ agent: a, model: "" })}><ProviderIcon provider={a} size={16} />{NAME[a]}</button>)}
+          <AddAi label="Add" onTerminal={onOpen} />
+          {lead.agent && <ModelSelect models={models[lead.agent]} value={lead.model} onChange={(model) => choose({ agent: lead.agent, model })} label="Model for the lead" />}
+        </div>
+          <button type="button" className="btn primary" disabled={busy || lost || !text.trim() || !projects} onClick={() => void start()}>{busy ? there.length ? "Starting..." : "Choosing the projects..." : there.length > 1 ? `Start in ${there.length} projects` : "Start"}</button></div>
+        <p className="muted manager-say">{lost ? <>A project you chose is being built in now, or is gone. <button type="button" className="btn small" onClick={() => setPicked(there)}>Go on without it</button></> : there.length ? `Only in ${there.map((f) => list.find((p) => p.folder === f)?.name).join(", ")}.` : "It chooses the projects and the helpers from your request. To choose the projects yourself, press them below."}</p>
       </section>
       {builds.length > 0 && <section aria-labelledby="manager-runs"><h3 id="manager-runs">Builds</h3>
         <ul className="manager-builds">{builds.map((t) => {

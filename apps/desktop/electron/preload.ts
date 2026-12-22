@@ -117,12 +117,17 @@ contextBridge.exposeInMainWorld("xray", {
   termClose: (id: string) => invoke("xray:termClose", id),
   usage: (since: number) => invoke("xray:usage", since),
   limits: () => invoke("xray:limits"),
-  pcApps: () => invoke("xray:pcApps"),
   sessions: (folder: string) => invoke("xray:sessions", folder),
   connectors: (again?: boolean) => invoke("xray:connectors", again),
   connectorAdd: (o: unknown) => invoke("xray:connectorAdd", o),
   connectorPick: (o: unknown) => invoke("xray:connectorPick", o),
   projectBrowser: (o: unknown) => invoke("xray:projectBrowser", o),
+  mapWindow: (kind: string) => invoke("xray:mapWindow", kind),
+  aiApps: (quick?: boolean) => invoke("xray:aiApps", quick === true),
+  aiConnect: (o: unknown) => invoke("xray:aiConnect", o),
+  aiUpdate: (id: string | null) => invoke("xray:aiUpdate", id),
+  aiKeepNew: (on: boolean) => invoke("xray:aiKeepNew", on),
+  onAiChanged: (fn: () => void) => { const h = () => fn(); ipcRenderer.on("xray:aiChanged", h); return () => ipcRenderer.removeListener("xray:aiChanged", h); },
   projects: () => invoke("xray:projects"),
   recent: () => invoke("xray:recent"),
   manage: (o: unknown) => invoke("xray:manage", o),
@@ -136,9 +141,6 @@ contextBridge.exposeInMainWorld("xray", {
     return () => ipcRenderer.removeListener("xray:goal", h);
   },
   buildAnswer: (id: string, text: string | null) => invoke("xray:buildAnswer", { id, text }),
-  pcInstalled: (path: string) => invoke("xray:pcInstalled", path),
-  pcUninstall: (path: string) => invoke("xray:pcUninstall", path),
-  pcService: (what: string, name: string) => invoke("xray:pcService", { what, name }),
   onLimits: (fn: (v: unknown) => void) => {
     if (typeof fn !== "function") throw new TypeError("listener must be a function");
     const h = (_: unknown, v: unknown) => fn(v);
@@ -164,16 +166,7 @@ contextBridge.exposeInMainWorld("xray", {
     ipcRenderer.on("xray:terms", h);
     return () => ipcRenderer.removeListener("xray:terms", h);
   },
-  pcView: () => invoke("xray:pcView"),
-  pcStart: (admin: boolean) => invoke("xray:pcStart", admin),
-  pcStop: () => invoke("xray:pcStop"),
   processAct: (what: string, pid: number, start: number) => invoke("xray:processAct", { what, pid, start }),
-  onPc: (fn: (v: unknown) => void) => {
-    if (typeof fn !== "function") throw new TypeError("listener must be a function");
-    const h = (_: unknown, v: unknown) => fn(v);
-    ipcRenderer.on("xray:pc", h);
-    return () => ipcRenderer.removeListener("xray:pc", h);
-  },
   revealPath: (path: string) => invoke("xray:revealPath", path),
   canFileDiff: (path: string) => invoke("xray:canFileDiff", path),
   fileDiff: (path: string) => invoke("xray:fileDiff", path),

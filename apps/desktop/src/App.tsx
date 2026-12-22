@@ -13,7 +13,6 @@ import { BuildPane } from "./components/BuildPane";
 import { ManagerPage } from "./components/BuildManager";
 import { SetupPages } from "./components/SetupPages";
 import { UsagePage } from "./components/UsagePage";
-import { WholePc } from "./components/WholePc";
 import { MAC } from "./lib/os";
 import { PhonePage } from "./components/PhonePage";
 import { ConnectorsPage } from "./components/ConnectorsPage";
@@ -27,22 +26,22 @@ import { NodeMenu } from "./components/NodeMenu";
 import { Logo, Setup, CommandPalette, type Command } from "./components/Chrome";
 import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { LinkIcon } from "./components/LinkIcon";
-import { api, embedded, hasBridge, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
+import { api, embedded, hasBridge, onlyMap, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
-type Tab = "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "graph" | "usage" | "pc" | "connectors" | "phone" | "hardware" | "settings" | "bots" | "manager" | "setup-build" | "setup-tools" | "setup-accounts";
+type Tab = "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "graph" | "usage" | "connectors" | "phone" | "hardware" | "settings" | "bots" | "manager" | "setup-build" | "setup-tools" | "setup-accounts";
 /** The pages that can stand in a menu; the setup steps are only opened by the first start. */
 type MenuTab = Exclude<Tab, "bots" | "manager" | "setup-build" | "setup-tools" | "setup-accounts">;
 /** Grouped navigation order. Single-digit shortcuts 1-9 follow the first nine items in visual order. */
 const OVERVIEW: [MenuTab, string][] = [["home", "Home"]];
 const HERE: [MenuTab, string][] = [["graph", "Map"]];
-const MONITOR: [MenuTab, string][] = [["usage", "Usage"], ["pc", "Whole PC"], ["hardware", "AI computer use"]];
+const MONITOR: [MenuTab, string][] = [["usage", "Usage"], ["hardware", "AI computer use"]];
 const CONNECT: [MenuTab, string][] = [["connectors", "Connectors"], ["schedule", "Schedule"], ["phone", "Phone"]];
 const SYSTEM: [MenuTab, string][] = [["settings", "Settings"]];
 /** pages with the details panel beside them */
 const PANEL = new Set<Tab>(["graph", "bots"]);
 const isBot = (n: { sessionId?: string | null }) => !!n.sessionId?.startsWith("bot:");
 const TABS: [MenuTab, string][] = embedded
-  ? [["home", "Home"], ["graph", "Build"], ["usage", "Usage"], ["pc", "Whole PC"], ["accounts", "Accounts"], ["auto", "Automatic setup"], ["profiles", "Browser profiles"], ["hutch", "Browser automation"], ...CONNECT, ...SYSTEM]
+  ? [["home", "Home"], ["graph", "Build"], ["usage", "Usage"], ["accounts", "Accounts"], ["auto", "Automatic setup"], ["profiles", "Browser profiles"], ["hutch", "Browser automation"], ...CONNECT, ...SYSTEM]
   : [...OVERVIEW, ...HERE, ...MONITOR, ...CONNECT, ...SYSTEM];
 
 type ToastTone = "info" | "ok" | "error";
@@ -63,13 +62,14 @@ export default function App() {
   }, []);
   const handleResetLayout = useCallback(() => { setLayout(resetLayout()); }, []);
   const [app, setApp] = useState<AppState | null>(null);
-  const [tab, selectTab] = useState<Tab>(() => (!embedded && TABS.some(([t]) => t === layout.defaultTab) ? layout.defaultTab as Tab : "home"));
+  const [tab, selectTab] = useState<Tab>(() => onlyMap ? (onlyMap === "bots" ? "bots" : "graph") : (!embedded && TABS.some(([t]) => t === layout.defaultTab) ? layout.defaultTab as Tab : "home"));
   const setTab = (next: Tab) => {
+    if (onlyMap) return;
     if (!embedded || !hasBridge) return selectTab(next);
-    void api.hostPage(next === "graph" ? "build" : next === "hardware" ? "pc" : next === "schedule" ? "build-schedule" : next);
+    void api.hostPage(next === "graph" ? "build" : next === "hardware" ? "usage" : next === "schedule" ? "build-schedule" : next);
   };
   useEffect(() => {
-    if (!embedded || !hasBridge) return;
+    if (!embedded || !hasBridge || onlyMap) return;
     return api.onPage(page => {
       selectTab(page === "build" ? "graph" : page === "build-schedule" ? "schedule" : page);
       if (page === "build") setSide("build");
@@ -475,12 +475,13 @@ export default function App() {
             <div className="workspace-col">
               <div className="workspace-bar" role="group" aria-label="Workspace mode">
                 {embedded && <button className="btn small" disabled={!app?.settings.firstRunDone} onClick={toggleCapture}>{capturing ? "Stop live" : "Show live"}</button>}
-                {onlyBots ? <span className="muted" role="status">{botsNow(agents)}</span> : <div className="seg" role="group" aria-label="View mode">
+                {onlyBots ? <span className="muted" role="status">{botsNow(agents)}</span> : onlyMap ? null : <div className="seg" role="group" aria-label="View mode">
                   <button type="button" aria-pressed={buildMode === "visual"} onClick={() => changeBuildMode("visual")}>Visual map</button>
                   <button type="button" aria-pressed={buildMode === "ide"} onClick={() => changeBuildMode("ide")}>IDE mode</button>
                 </div>}
+                {embedded && !onlyMap && (buildMode === "visual" || onlyBots) && <button type="button" className="btn small own-window" onClick={() => void api.mapWindow(onlyBots ? "bots" : "build").catch((e) => notify(String((e as Error).message), "error"))}><LinkIcon name="expand" />Own window</button>}
               </div>
-              {buildMode === "ide" && !onlyBots ? (
+              {buildMode === "ide" && !onlyBots && !onlyMap ? (
                 <IdeView
                   roots={app?.settings.roots ?? []}
                   folder={buildIn ?? app?.settings.roots[0] ?? ""}
@@ -530,8 +531,7 @@ export default function App() {
               } : undefined} saved={saved} live={!!capturing} terms={terms} widgets={layout.homeWidgets} order={layout.homeOrder} onOrder={(homeOrder) => updateLayout({ homeOrder })} onToggleWidget={(k: keyof HomeWidgets) => updateLayout({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } })} onToggleLive={toggleCapture} onLive={showLive} onOpen={(id) => void loadCapture(id, "a")} onDemo={() => void loadDemo()} onGo={(t) => { setConnTab(t === "guide" ? "guide" : "accounts"); setTab(t === "guide" ? (embedded ? "auto" : "connectors") : t); }} onBuild={openBuild} />}
               {(tab === "setup-build" || tab === "setup-tools" || tab === "setup-accounts") && <SetupPages page={tab} app={app} onApp={setApp} />}
               {tab === "manager" && <ManagerPage app={app} terms={terms} say={notify} onApp={setApp} onOpen={(id) => openBuild(undefined, id)} />}
-              {tab === "usage" && <UsagePage say={notify} />}
-              {tab === "pc" && <WholePc say={notify} />}
+              {tab === "usage" && <UsagePage say={notify} onTerminal={(id) => openBuild(undefined, id)} />}
               {tab === "phone" && <PhonePage app={app} />}
               {(tab === "accounts" || tab === "auto" || tab === "profiles" || tab === "hutch") && <ConnectorsPage key={tab} only={tab} app={app} say={notify} onTerminal={openBuild} onAuto={() => setTab("auto")} />}
               {tab === "connectors" && <ConnectorsPage say={notify} onTerminal={openBuild} first={connTab} />}
@@ -555,7 +555,7 @@ export default function App() {
                 onChange={(w) => updateLayout(side === "build" ? { buildWidth: w } : { inspectorWidth: w })}
               />
             )}
-            {hasBridge && !onlyBots && <div className="side-tabs" role="group" aria-label="What to show here"><button aria-pressed={side === "details"} onClick={() => setSide("details")}>Details</button><button aria-pressed={side === "build"} onClick={() => setSide("build")}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button></div>}
+            {hasBridge && !onlyBots && !onlyMap && <div className="side-tabs" role="group" aria-label="What to show here"><button aria-pressed={side === "details"} onClick={() => setSide("details")}>Details</button><button aria-pressed={side === "build"} onClick={() => setSide("build")}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button></div>}
             {side === "build" && !onlyBots && <BuildPane folder={buildIn} openTermId={buildTermId} app={app} terms={terms} say={notify} onManager={() => setTab("manager")} planHeightPct={layout.planHeightPct} onResizePlan={(planHeightPct) => updateLayout({ planHeightPct })} onStarted={() => { showLive(); void refresh(); }} />}
             {side === "details" && <Inspector bots={onlyBots} sel={sel} setSel={setSel} state={fp.state as GraphState} proj={fp === paneB ? projB : projA} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} onError={notify} />}
           </aside>

@@ -3,7 +3,7 @@ import { redactString } from "@xray/schema";
 export const PROJECT_ID = /^[a-f0-9]{16}$/;
 const states = ["todo", "doing", "done", "blocked"] as const;
 type Step = { text: string; state: typeof states[number]; who: string };
-export const agents = ["claude-code", "codex", "antigravity"] as const;
+export const agents = ["claude-code", "codex", "antigravity", "opencode"] as const;
 export type BuildAgent = typeof agents[number];
 export type Build = {
   agent?: BuildAgent; paused?: boolean; /** who may take over: only the helpers chosen for this build */ helpers?: BuildAgent[];

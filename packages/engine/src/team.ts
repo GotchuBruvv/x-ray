@@ -1,7 +1,7 @@
 import type { BuildPlan, Builder, Worker } from "./build.ts";
 import type { Item } from "./progress.ts";
 
-export const NAME: Record<Builder, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" };
+export const NAME: Record<Builder, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity", opencode: "OpenCode" };
 
 type Model = Pick<Worker, "agent" | "model">;
 export const modelName = (w: Model) => `${NAME[w.agent]} (${w.model || "usual model"})`;

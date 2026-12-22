@@ -22,7 +22,6 @@ const TOOLS: [LinkIconName, string, string][] = [
   ["home", "Home", "What your AI apps do now, what is left to do, and the builds you planned for later."],
   ["graph", "Live map", "Each file, program and website as an agent uses it. Double-click a group to open it. Nothing of it is saved."],
   ["usage", "Usage", "How much is left of each AI plan and when it starts again."],
-  ["pc", "Whole PC", "What runs on this computer and how busy it is."],
   ["profiles", "Browser profiles", "A separate profile and token for each of your browsers, under Connectors. X-RAY reads no cookies or passwords."],
   ["accounts", "Accounts", "Which GitHub, Vercel, Cloudflare, Supabase or Hostinger account each project uses. The next step connects them."],
 ];

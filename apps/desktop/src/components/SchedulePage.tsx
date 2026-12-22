@@ -9,6 +9,7 @@ const LEAD_OPTIONS = [
   { id: "claude-code", name: "Claude Code" },
   { id: "codex", name: "Codex" },
   { id: "antigravity", name: "Antigravity" },
+  { id: "opencode", name: "OpenCode" },
 ];
 
 const lastPart = (p: string) => p.split(/[\\/]/).filter(Boolean).at(-1) ?? p;

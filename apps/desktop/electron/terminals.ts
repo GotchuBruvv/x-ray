@@ -51,7 +51,12 @@ export function findProgram(name: string, path = process.env.PATH ?? ""): { file
     if (existsSync(join(d, `${name}.exe`))) return { file: join(d, `${name}.exe`), before: [] };
     const shim = join(d, `${name}.cmd`);
     if (!existsSync(shim)) continue;
-    const script = /"%(?:~dp0|dp0%)\\?([^"%]+\.(?:c|m)?js)"/i.exec(readFileSync(shim, "utf8"))?.[1];
+    const script = /"%(?:~dp0|dp0%)\\?([^"%]+\.(?:(?:c|m)?js|exe))"/i.exec(readFileSync(shim, "utf8"))?.[1];
+    if (script?.toLowerCase().endsWith(".exe")) { // some packages bring a real program
+      const own = resolve(dirname(shim), script);
+      if (existsSync(own)) return { file: own, before: [] };
+      continue;
+    }
     const node = script && existsSync(resolve(dirname(shim), script)) ? findProgram("node", path) : null;
     if (node && extname(node.file) === ".exe") return { file: node.file, before: [resolve(dirname(shim), script!)] };
   }
@@ -211,25 +216,44 @@ export async function accounts(): Promise<Account[]> {
   let c: { loggedIn?: unknown; subscriptionType?: unknown } = {};
   try { c = JSON.parse(claude ?? ""); } catch { /* an older version that says it in words */ }
   const kind = typeof c.subscriptionType === "string" && /^[a-z0-9_ -]{1,24}$/i.test(c.subscriptionType) ? c.subscriptionType : "";
-  const others: [string, string, string][] = [["gemini-cli", "Gemini CLI", "gemini"], ["opencode", "OpenCode", "opencode"], ["ollama", "Ollama", "ollama"]];
+  const others: [string, string, string][] = [["gemini-cli", "Gemini CLI", "gemini"], ["ollama", "Ollama", "ollama"]];
   return [
     { id: "claude-code", name: "Claude Code", found: claude !== null, signedIn: typeof c.loggedIn === "boolean" ? c.loggedIn : null, plan: kind ? kind[0].toUpperCase() + kind.slice(1) : "", canLead: true },
     { id: "codex", name: "Codex", found: codex !== null, signedIn: codex === null ? null : /not logged in/i.test(codex) ? false : /logged in/i.test(codex) ? true : null, plan: /chatgpt/i.test(codex ?? "") ? "ChatGPT" : /api key/i.test(codex ?? "") ? "API key" : "", canLead: true },
     { id: "antigravity", name: "Antigravity", found: !!findProgram("agy"), signedIn: null, plan: "", canLead: true },
+    { id: "opencode", name: "OpenCode", found: !!findProgram("opencode"), signedIn: null, plan: findProgram("opencode") ? "Free models and your own keys" : "", canLead: true },
     ...others.map(([id, name, file]) => ({ id, name, found: !!findProgram(file), signedIn: null, plan: "", canLead: false })),
   ];
 }
 
 /** Models an agent offers, from what its own app already knows. An empty list means only its default can be chosen. */
 export async function listModels(agent: string, home: string): Promise<{ id: string; name: string }[]> {
-  if (agent === "claude-code") return [{ id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }]; // short names: Claude Code picks the newest
+  if (agent === "claude-code") return [{ id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }, { id: "fable", name: "Fable" }]; // short names: Claude Code picks the newest
   if (agent === "codex") {
     try {
       const all = JSON.parse(readFileSync(join(home, ".codex", "models_cache.json"), "utf8")).models as { slug?: unknown; display_name?: unknown; visibility?: unknown }[];
       return all.filter((m) => typeof m.slug === "string" && m.visibility !== "hide").slice(0, 40).map((m) => ({ id: m.slug as string, name: typeof m.display_name === "string" ? m.display_name : m.slug as string }));
     } catch { return []; }
   }
+  if (agent === "opencode") return openCodeModels();
   return (await agy(["models"])).flatMap((l) => { const [id, name] = l.split("\t"); return name && /^[\w.:-]+$/.test(id) ? [{ id, name: name.trim() }] : []; }).slice(0, 60);
+}
+
+let ocModels: { at: number; list: { id: string; name: string }[] } | null = null;
+const pretty = (id: string) => id.split(/[-_]/).map((w) => /^(gpt|glm|ai|vl)$/i.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+/** Every model of every service that is connected in OpenCode, DeepSeek and OpenRouter for example, and its own free ones. */
+export async function openCodeModels(fresh = false): Promise<{ id: string; name: string }[]> {
+  if (!fresh && ocModels && Date.now() - ocModels.at < 60_000) return ocModels.list;
+  const p = findProgram("opencode");
+  if (!p) return [];
+  const list = (await output(p, ["models"], 20_000, false)).split(/\r?\n/).map((l) => l.trim()).filter((l) => /^[\w.@-]+\/[\w.:/@+-]+$/.test(l) && l.length <= 120).slice(0, 400)
+    .map((id) => { const [by, ...rest] = id.split("/"); return { id, name: by === "opencode" ? pretty(rest.join("/")) : `${pretty(by)}: ${pretty(rest.at(-1)!)}` }; });
+  if (list.length) ocModels = { at: Date.now(), list };
+  return list;
+}
+export async function openCodeStats(days: number): Promise<string> {
+  const p = findProgram("opencode");
+  return p ? output(p, ["stats", "--json", "--models", "--cost", "--days", String(days), "--limit", "100"], 20_000, false) : "";
 }
 
 /** Antigravity's own report of what is left. It asks Google. */

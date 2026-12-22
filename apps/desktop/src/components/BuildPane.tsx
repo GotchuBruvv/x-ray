@@ -6,14 +6,16 @@ import type { BuildPlan, Builder, EarlierSession, Item, ItemState } from "@xray/
 import { api, type Account, type AppState, type TermInfo } from "../lib/api";
 import type { Project } from "../../electron/manager";
 import { ProviderIcon } from "./Icon";
-import { taskCounts } from "../../../../packages/engine/src/team";
+import { NAME, taskCounts } from "../../../../packages/engine/src/team";
 import { selectTeam, ShareSwitch, WorkerPicker, type Models } from "./WorkerPicker";
 import { LimitBars } from "./LimitBars";
 import { ResizeHandle } from "./ResizeHandle";
 import { getHub } from "../lib/hub";
 import { ProjectBrowser } from "./ProjectBrowser";
+import { AddAi } from "./AddAi";
+import { ModelSelect } from "./ModelSelect";
 
-const AGENTS: [Builder, string][] = [["claude-code", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]];
+const AGENTS = Object.entries(NAME) as [Builder, string][];
 const KEY = "build.plan";
 const BROWSER_PREF = "build.browser.v1";
 const PROGRESS_PREF = "build.progress.v1";
@@ -44,7 +46,7 @@ function loadProgressPrefs(): { basis: BasisMode; sort: SortMode } {
 type ExtPlan = BuildPlan & { yesMode?: boolean; fullPermissions?: boolean };
 const FRESH: ExtPlan = {
   folder: "", goal: "", goals: [], tasks: [], resume: false, autoSwitch: true, planFirst: true, auto: false, outside: false, browser: true, yesMode: false, fullPermissions: false, sessions: [], lead: { agent: "claude-code", model: "", effort: "" },
-  workers: [{ agent: "codex", model: "", job: "any" }, { agent: "antigravity", model: "", job: "check" }], atOnce: 2, crossCheck: true, branch: true, freedom: "ask",
+  workers: [{ agent: "codex", model: "", job: "any" }, { agent: "antigravity", model: "", job: "check" }], autoTeam: true, atOnce: 4, crossCheck: true, branch: true, freedom: "ask",
 };
 function savedBrowserPref(): boolean {
   try {
@@ -129,19 +131,21 @@ function Plan({ app, say, onOpen, onManager, chosen, busyIn }: { onManager: () =
   const goal = p.goal.trim() || (p.sessions.length ? CARRY_ON : "");
   const left = last ? [...last.progress.goals, ...last.progress.tasks].filter((x) => x.state !== "done").length : 0;
   const change = (x: Partial<ExtPlan>) => { const next = { ...p, ...x }; setP({ ...next, ...selectTeam(next, next.lead.agent, next.lead.model) }); setPreview(""); };
+  const [turn, setTurn] = useState(0);
+  useEffect(() => api.onAiChanged(() => setTurn((n) => n + 1)), []);
   useEffect(() => {
     void api.buildAgents().then((all) => {
       setFound(all);
-      if (known()) return;
+      if (known() || turn) return;
       const ready = all.filter((a) => a.canLead && a.found && a.signedIn !== false).map((a) => a.id as Builder);
       if (ready.length) setP((x) => ({ ...x, lead: { ...x.lead, agent: ready[0] }, workers: ready.slice(1).map((agent) => ({ agent, model: "", job: "any" as const })) }));
     }).catch(() => {});
     for (const [a] of AGENTS) void api.buildModels(a).then((m) => setModels((x) => ({ ...x, [a]: m }))).catch(() => {});
-  }, []);
-  const plan: ExtPlan = { ...p, goal, folder, ...selectTeam(p, p.lead.agent, p.lead.model, p.workers.filter(w => !missing(w.agent))) };
-  const pick = (a: Builder, value: string, set: (m: string) => void, label: string) => (
-    <select className="btn small" aria-label={label} value={value} onChange={(e) => set(e.target.value)}><option value="">Its usual model</option>{value && !models[a]?.some(m => m.id === value) && <option>{value}</option>}{(models[a] ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
-  );
+  }, [turn]);
+  const auto = !!p.autoTeam && !p.shareEqually, ready = AGENTS.map(([a]) => a).filter((a) => found ? !!account(a)?.found && account(a)?.signedIn !== false : a !== "opencode");
+  /** left to the lead: every app that is ready, with its usual model */
+  const team = auto ? ready.map((agent) => ({ agent, model: "", job: "any" as const })) : p.workers.filter(w => !missing(w.agent));
+  const plan: ExtPlan = { ...p, goal, folder, ...selectTeam(p, p.lead.agent, p.lead.model, team), autoTeam: auto && team.length > 1, ...(auto ? { atOnce: 4 } : {}) };
   const start = async () => {
     setBusy(true); setErr("");
     try { localStorage.setItem(KEY, JSON.stringify({ ...plan, goal: "", goals: [], tasks: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) onOpen(id, true); }
@@ -153,7 +157,7 @@ function Plan({ app, say, onOpen, onManager, chosen, busyIn }: { onManager: () =
       <div className="build-title"><h2>Build</h2><button type="button" className="btn small" onClick={onManager}>Several projects at once</button></div>
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={p.auto} aria-label="Work on its own" onClick={() => change({ auto: !p.auto, ...(!p.auto ? { autoSwitch: true } : {}) })}><i /></button><div><b>Work on its own</b><p className="muted">It makes every decision itself and goes on until the goal is reached, without asking you. It starts again when it stops early.</p></div></div>
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={!!p.yesMode} aria-label="Yes mode" onClick={() => change({ yesMode: !p.yesMode })}><i /></button><div><b>Yes mode</b><p className="muted">Answers ordinary interactive prompts (folder trust, plan approval, y/n) automatically. Never answers passwords, sign-ins, codes, CAPTCHAs, or delete prompts.</p></div></div>
-      <ShareSwitch team={plan} change={change} />
+      <ShareSwitch team={plan} change={(x) => change({ ...x, ...(x.shareEqually ? { autoTeam: false, workers: plan.workers } : {}) })} />
       {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { setP({ ...FRESH, ...last!.plan, browser: p.browser, folder, fullPermissions: false }); }}>Continue it</button></div></div>}
       {p.resume && <div className="callout"><b>Continuing the last build.</b> It keeps the goals and tasks that are already there. Choose who carries on below.<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => setP({ ...p, resume: false, goal: "", goals: [], tasks: [] })}>Start something new instead</button></div></div>}
       <label className="field"><span>Where?</span>
@@ -167,13 +171,14 @@ function Plan({ app, say, onOpen, onManager, chosen, busyIn }: { onManager: () =
 
       <fieldset><legend>Who leads?</legend>
         <p className="muted">The lead plans, hands out work and puts it together.</p>
-        <div className="choice">{AGENTS.map(([a, l]) => <button key={a} aria-pressed={p.lead.agent === a} disabled={!!missing(a)} onClick={() => change({ lead: { agent: a, model: "", effort: p.lead.effort }, workers: p.workers })}><ProviderIcon provider={a} size={22} /><span>{l}<small>{about(a)}</small></span></button>)}</div>
-        <div className="actions">{pick(p.lead.agent, p.lead.model, (model) => change({ lead: { ...p.lead, model } }), "Model for the lead")}
-          <select className="btn small" aria-label="How hard it thinks" value={p.lead.effort} onChange={(e) => change({ lead: { ...p.lead, effort: e.target.value as BuildPlan["lead"]["effort"] } })}><option value="">Usual thinking</option><option value="low">Thinks briefly</option><option value="medium">Thinks</option><option value="high">Thinks hard</option><option value="xhigh">Thinks very hard</option></select></div>
+        <div className="choice">{AGENTS.map(([a, l]) => <button key={a} aria-pressed={p.lead.agent === a} disabled={!!missing(a)} onClick={() => change({ lead: { agent: a, model: "", effort: p.lead.effort }, workers: p.workers })}><ProviderIcon provider={a} size={22} /><span>{l}<small>{about(a)}</small></span></button>)}<AddAi className="choice-add" onTerminal={(id) => onOpen(id, false)} /></div>
+        <div className="actions"><ModelSelect models={models[p.lead.agent]} value={p.lead.model} onChange={(model) => change({ lead: { ...p.lead, model } })} label="Model for the lead" />
+          {p.lead.agent !== "opencode" && <select className="btn small" aria-label="How hard it thinks" value={p.lead.effort} onChange={(e) => change({ lead: { ...p.lead, effort: e.target.value as BuildPlan["lead"]["effort"] } })}><option value="">Usual thinking</option><option value="low">Thinks briefly</option><option value="medium">Thinks</option><option value="high">Thinks hard</option><option value="xhigh">Thinks very hard</option></select>}</div>
       </fieldset>
 
-      <fieldset><legend>Who may it use?</legend>
-        <WorkerPicker team={plan} agent={p.lead.agent} model={p.lead.model} models={models} change={change} missing={missing} about={about} />
+      <fieldset><legend>Who helps?</legend>
+        <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={auto} aria-label="Choose helpers by itself" onClick={() => change(auto ? { autoTeam: false } : { autoTeam: true, shareEqually: false })}><i /></button><div><b>Choose helpers by itself</b><p className="muted">The lead decides from your request whom it needs: nobody for a small change, several at once for a large one. It may use {ready.filter((a) => a !== p.lead.agent).map((a) => NAME[a]).join(", ") || "nobody yet: add an AI above"}.</p></div></div>
+        {!auto && <WorkerPicker team={plan} agent={p.lead.agent} model={p.lead.model} models={models} change={change} missing={missing} about={about} />}
         {!!found?.some((x) => !x.canLead && x.found) && <p className="muted">Also found: {found.filter((x) => !x.canLead && x.found).map((x) => x.name).join(", ")}. X-RAY can watch {found.filter((x) => !x.canLead && x.found).length === 1 ? "it" : "them"}, but not give {found.filter((x) => !x.canLead && x.found).length === 1 ? "it" : "them"} work yet.</p>}
       </fieldset>
 
@@ -185,10 +190,10 @@ function Plan({ app, say, onOpen, onManager, chosen, busyIn }: { onManager: () =
         {p.outside && <ProjectBrowser folder={p.folder} onError={say} />}
         {p.lead.agent !== "antigravity" && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.browser && !!hutchOn} disabled={!hutchOn} onChange={() => { const next = !p.browser; try { localStorage.setItem(BROWSER_PREF, next ? "1" : "0"); } catch { /* ignore */ } change({ browser: next }); }} /><span className={"check " + (p.browser && hutchOn ? "on" : "")} aria-hidden="true" />{hutchOn === false ? "Hutch is off in Settings" : "Uses Hutch for browser work"}</label>}
         <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.branch} onChange={() => change({ branch: !p.branch })} /><span className={"check " + (p.branch ? "on" : "")} aria-hidden="true" />Keep the work on its own Git branch</label>
-        {p.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.autoSwitch} onChange={() => change({ autoSwitch: !p.autoSwitch })} /><span className={"check " + (p.autoSwitch ? "on" : "")} aria-hidden="true" />Keep going until every AI is used up</label>}
+        {plan.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.autoSwitch} onChange={() => change({ autoSwitch: !p.autoSwitch })} /><span className={"check " + (p.autoSwitch ? "on" : "")} aria-hidden="true" />Keep going until every AI is used up</label>}
         <label className="filter-row"><input type="checkbox" className="sr-only" checked={!!p.fullPermissions} onChange={() => change({ fullPermissions: !p.fullPermissions })} /><span className={"check " + (p.fullPermissions ? "on" : "")} aria-hidden="true" />Full permissions (skip agent approval prompts for this build)</label>
         {p.fullPermissions && <p className="callout warn">Passes skip-permission / sandbox-bypass flags for this build only. X-RAY still asks you to confirm before starting.</p>}
-        {p.workers.length > 0 && p.autoSwitch && <p className="muted">At 95% the lead stops, and the helper with the most left takes over with the goals, tasks, notes and the end of the terminal.</p>}
+        {plan.workers.length > 0 && p.autoSwitch && <p className="muted">At 95% the lead stops, and the helper with the most left takes over with the goals, tasks, notes and the end of the terminal.</p>}
       </fieldset>
 
       <div><b>What is left</b><LimitBars small agents={[...new Set([p.lead.agent, ...plan.workers.map((w) => w.agent)])]} /></div>

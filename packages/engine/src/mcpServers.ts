@@ -67,6 +67,14 @@ export function serverArgs(agent: "codex" | "claude-code", servers: McpServer[],
   return agent === "codex" ? flags : flags.length ? ["--mcp-config", JSON.stringify({ mcpServers: config })] : [];
 }
 
+/** The same servers in the words of OpenCode's settings. Secrets stay in variables and never in the text. */
+export function openCodeServers(servers: McpServer[]): Record<string, unknown> {
+  return Object.fromEntries(servers.filter((s) => s.on).map((s) => {
+    const refs = Object.fromEntries(s.secrets.map((key, i) => [key, `{env:${secretVar(s.id, i)}}`]));
+    return [s.id, s.kind === "http" ? { type: "remote", url: s.url, headers: refs, enabled: true } : { type: "local", command: [s.command, ...s.args], environment: refs, enabled: true }];
+  }));
+}
+
 export function hutchServer(command: string, on = true, problem = ""): McpServer {
   return { id: "hutch", name: "Hutch", from: "hutch", kind: "stdio", command, args: [], url: "", secrets: [], on, problem };
 }

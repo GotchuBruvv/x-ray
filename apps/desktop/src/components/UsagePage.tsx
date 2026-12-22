@@ -3,14 +3,18 @@ import type { UsageReport } from "@xray/engine";
 import { api, type RunningAgent } from "../lib/api";
 import { ProviderIcon } from "./Icon";
 import { LimitBars } from "./LimitBars";
-import { act, size } from "./WholePc";
+import { AddAi } from "./AddAi";
+import { act, size } from "../lib/process";
 
 const NAME: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity", "gemini-cli": "Gemini CLI", opencode: "OpenCode", cursor: "Cursor", ollama: "Ollama", lmstudio: "LM Studio", copilot: "Copilot" };
 export const tokens = (n: number) => n >= 1e9 ? (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n);
+const money = (n: number) => n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`;
+const SERVICE: Record<string, string> = { deepseek: "DeepSeek", openrouter: "OpenRouter", xai: "xAI Grok", google: "Google Gemini", moonshotai: "Moonshot Kimi", zai: "Z.AI", minimax: "MiniMax", mistral: "Mistral", groq: "Groq", "github-copilot": "GitHub Copilot", openai: "OpenAI", anthropic: "Anthropic", nvidia: "Nvidia", huggingface: "Hugging Face" };
+const serviceName = (id: string) => SERVICE[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
 const midnight = (days: number) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - days + 1); return d.getTime(); };
 
 /** What each model has used, what is left, and what is running right now, with a way to stop it. */
-export function UsagePage({ say }: { say: (m: string) => void }) {
+export function UsagePage({ say, onTerminal }: { say: (m: string) => void; onTerminal: (id: string) => void }) {
   const [days, setDays] = useState(7);
   const [u, setU] = useState<UsageReport | null>(null);
   const [run, setRun] = useState<RunningAgent[] | null>(null);
@@ -39,10 +43,15 @@ export function UsagePage({ say }: { say: (m: string) => void }) {
   const key = (d: Date) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
   const of = (d: Date) => (u?.days ?? []).filter((x) => x.day === key(d)).reduce((n, x) => n + x.tokens, 0);
   const top = Math.max(1, ...dates.map(of));
+  /** OpenCode brings models of many services; each one is added up under its own name. */
+  const by = [...(u?.models ?? []).filter((m) => m.provider === "opencode").reduce((all, m) => {
+    const name = m.model.includes("/") ? serviceName(m.model.split("/")[0]) : "OpenCode Zen", s = all.get(name) ?? { name, tokens: 0, cost: 0, models: 0 };
+    s.tokens += total(m); s.cost += m.cost ?? 0; s.models++; return all.set(name, s);
+  }, new Map<string, { name: string; tokens: number; cost: number; models: number }>()).values()];
   const doing = async (what: "stop" | "pause" | "resume" | "slow", a: RunningAgent) => { await act(what, a.pid, a.start, say); void look(); };
   return (
     <div className="view">
-      <h2>Usage</h2>
+      <div className="line page-head"><h2>Usage</h2><AddAi onTerminal={onTerminal} /></div>
       <p className="lede">What your AI agents have used, from their own logs and their own answer about your plan. X-RAY reads only the numbers, and asking uses no tokens.</p>
 
       <h3 className="sect">Running now</h3>
@@ -54,14 +63,15 @@ export function UsagePage({ say }: { say: (m: string) => void }) {
 
       <h3 className="sect">Limits</h3>
       <LimitBars />
+      {by.length > 0 && <><h3 className="sect">Services</h3><div className="service-use">{by.map((s) => <div key={s.name}><b>{s.name}</b><span className="mono">{tokens(s.tokens)}</span><small className="muted">{s.models} {s.models === 1 ? "model" : "models"}{s.cost > 0 ? `, ${money(s.cost)}` : s.name === "OpenCode Zen" ? ", free" : ""}</small></div>)}</div></>}
 
       <div className="line"><h3 className="sect">Tokens</h3><div className="seg" role="group" aria-label="Period">{[[1, "Today"], [7, "7 days"], [30, "30 days"]].map(([d, l]) => <button key={d} aria-pressed={days === d} onClick={() => setDays(d as number)}>{l}</button>)}</div></div>
       {!u && <p className="muted">Adding it up…</p>}
       {u && u.models.length === 0 && <p className="muted">Nothing used in this time.</p>}
       {u && u.models.length > 0 && <>
         {days > 1 && <div className="days" role="img" aria-label={`Tokens per day: ${dates.map((d) => `${key(d)} ${tokens(of(d))}`).join(", ")}`}>{dates.map((d, i) => <div key={i} title={`${d.toLocaleDateString()}: ${tokens(of(d))}`}><span>{days <= 7 ? tokens(of(d)) : ""}</span><i style={{ height: `${Math.max(1, (of(d) / top) * 100)}%` }} /><small>{days <= 7 ? d.toLocaleDateString([], { weekday: "short" }) : d.getDate()}</small></div>)}</div>}
-        <table className="data pc"><thead><tr><th>Model</th><th>Total</th><th>New input</th><th>Reused input</th><th>Written</th><th>Replies</th></tr></thead>
-          <tbody>{u.models.map((m) => <tr key={m.provider + m.model}><td><ProviderIcon provider={m.provider} size={20} /> <b>{m.model}</b></td><td className="mono">{tokens(total(m))}</td><td className="mono">{tokens(m.input + m.cacheWrite)}</td><td className="mono">{tokens(m.cachedInput)}</td><td className="mono">{tokens(m.output)}</td><td className="mono">{m.requests.toLocaleString()}</td></tr>)}</tbody></table>
+        <table className="data pc"><thead><tr><th>Model</th><th>Total</th><th>New input</th><th>Reused input</th><th>Written</th><th>Replies</th><th>Cost</th></tr></thead>
+          <tbody>{u.models.map((m) => <tr key={m.provider + m.model}><td><ProviderIcon provider={m.provider} size={20} /> <b>{m.model}</b></td><td className="mono">{tokens(total(m))}</td><td className="mono">{tokens(m.input + m.cacheWrite)}</td><td className="mono">{tokens(m.cachedInput)}</td><td className="mono">{tokens(m.output)}</td><td className="mono">{m.requests.toLocaleString()}</td><td className="mono">{m.cost === undefined ? "in the plan" : m.cost ? money(m.cost) : "free"}</td></tr>)}</tbody></table>
         <p className="muted">Reused input is text the model had already seen. It costs far less than new input. Antigravity keeps no token counts here.</p>
       </>}
       {u?.notes.map((n) => <p key={n} className="muted">{n}.</p>)}

@@ -38,7 +38,7 @@ export function WorkerPicker({ team, agent, model, models, change, missing = () 
         <summary><ProviderIcon provider={a} size={20} /> {NAME[a]} &middot; {chosen.length} {chosen.length === 1 ? "helper" : "helpers"} <small className="muted">{about?.(a)}</small></summary>
         {!missing(a) && <>
           <div className="actions">
-            <button type="button" className="btn small" onClick={() => update([...choices.keys()].map(make))}>All</button>
+            <button type="button" className="btn small" onClick={() => update([...choices.keys()].slice(0, 20).map(make))}>All</button>
             <button type="button" className="btn small" onClick={() => update([])}>None</button>
           </div>
           {[...choices].map(([id, name]) => {

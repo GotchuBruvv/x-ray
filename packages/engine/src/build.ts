@@ -1,13 +1,13 @@
 import { NAME, modelName } from "./team.ts";
 import type { McpServer } from "./hubTypes.ts";
-import { serverArgs, hutchServer } from "./mcpServers.ts";
+import { serverArgs, hutchServer, openCodeServers } from "./mcpServers.ts";
 import { progressRules } from "./progress.ts";
 
 /**
  * Turns the choices in the Build pane into one command for the orchestrator's own command-line app. X-RAY adds no AI of its
  * own: every agent runs with the login and limits the user already has.
  */
-export const BUILDERS = ["claude-code", "codex", "antigravity"] as const;
+export const BUILDERS = ["claude-code", "codex", "antigravity", "opencode"] as const;
 export type Builder = (typeof BUILDERS)[number];
 export const EFFORTS = ["", "low", "medium", "high", "xhigh"] as const;
 export interface Worker { agent: Builder; model: string; job: "any" | "build" | "check" }
@@ -35,6 +35,8 @@ export interface BuildPlan {
   sessions: string[];
   lead: { agent: Builder; model: string; effort: (typeof EFFORTS)[number] };
   workers: Worker[];
+  /** the lead decides from the request how many helpers it needs, and which */
+  autoTeam?: boolean;
   atOnce: number;
   /** Include the lead in the rotation and count assignments by app and model. */
   shareEqually?: boolean;
@@ -54,11 +56,11 @@ export interface BuildParts {
   /** accounts this project uses, in words, such as "GitHub: GotchuBruvv" */
   accounts?: string[];
   /** full path of each program, so that a file of the same name in the project can never be started instead */
-  programs: Partial<Record<"claude" | "codex" | "agy" | "node", string[]>>;
+  programs: Partial<Record<"claude" | "codex" | "agy" | "opencode" | "node", string[]>>;
 }
 
 const isBuilder = (x: unknown): x is Builder => BUILDERS.includes(x as Builder);
-export const isModel = (x: unknown): x is string => typeof x === "string" && /^[\w.:-]{0,80}$/.test(x) && !x.startsWith("-");
+export const isModel = (x: unknown): x is string => typeof x === "string" && /^(?![-/])[\w.:/#@+-]{0,120}$/.test(x) && !x.includes("..");
 
 const lines = (l: string[] = []) => l.map((g) => g.replace(/[\0-\x1f\x7f]+/g, " ").trim()).filter(Boolean);
 
@@ -70,7 +72,7 @@ export function checkPlan(raw: unknown): BuildPlan {
   if (o.goal.length > 12_000 || /\0/.test(o.goal)) throw new Error("That description is too long. Put the details in a file in the folder and mention it.");
   if ([o.goals, o.tasks].some((l) => l !== undefined && (!Array.isArray(l) || l.length > 60 || !l.every((g: unknown) => typeof g === "string" && g.length <= 400)))) throw new Error("Shorten the goals or tasks.");
   if (o.sessions !== undefined && (!Array.isArray(o.sessions) || o.sessions.length > 30 || !o.sessions.every((s: unknown) => typeof s === "string" && /^[a-z-]{3,20}:[\w.-]{1,120}$/.test(s)))) throw new Error("Choose the earlier sessions again.");
-  if ([o.yesMode, o.fullPermissions].some((v) => v !== undefined && typeof v !== "boolean")) throw new Error("Choose valid build permissions.");
+  if ([o.yesMode, o.fullPermissions, o.autoTeam].some((v) => v !== undefined && typeof v !== "boolean")) throw new Error("Choose valid build permissions.");
   if (Array.isArray(lead) || !isBuilder(lead.agent) || !isModel(lead.model) || !EFFORTS.includes(lead.effort)) throw new Error("Choose who leads.");
   if (!Array.isArray(o.workers) || o.workers.length > 128) throw new Error("Choose up to 128 helpers.");
   const seen = new Set<string>();
@@ -87,12 +89,13 @@ export function checkPlan(raw: unknown): BuildPlan {
   return {
     folder: o.folder, goal: o.goal.trim(), goals: lines(o.goals), tasks: lines(o.tasks), resume: o.resume === true, autoSwitch: o.autoSwitch === true, planFirst: o.planFirst === true && o.auto !== true, auto: o.auto === true, yesMode: o.yesMode === true, fullPermissions: o.fullPermissions === true, outside: o.outside === true, browser: o.browser !== false, sessions: [...new Set<string>(o.sessions ?? [])], lead: { agent: lead.agent, model: lead.model, effort: lead.effort },
     ...(o.shareEqually === undefined ? {} : { shareEqually: o.shareEqually }),
+    ...(o.autoTeam === true && !o.shareEqually ? { autoTeam: true } : {}),
     workers: o.workers.map((w: Worker) => ({ agent: w.agent, model: w.model, job: w.job })), atOnce: o.atOnce, crossCheck: o.crossCheck === true, branch: o.branch === true, freedom: o.auto === true ? "edits" : o.freedom,
   };
 }
 
 const slash = (p: string) => p.replace(/\\/g, "/");
-const PROGRAM = { "claude-code": "claude", codex: "codex", antigravity: "agy" } as const;
+const PROGRAM = { "claude-code": "claude", codex: "codex", antigravity: "agy", opencode: "opencode" } as const;
 /** How a worker's command begins, as typed in a terminal. */
 function opener(w: Worker, parts: BuildParts): string {
   const own = parts.programs[PROGRAM[w.agent]], words = w.agent === "codex" && parts.codexWrapper && parts.programs.node ? [...parts.programs.node, parts.codexWrapper] : own ?? [PROGRAM[w.agent]];
@@ -104,12 +107,13 @@ export function workerCommand(w: Worker, parts: BuildParts, auto = false, fullPe
   // isModel permits only shell-safe words and rejects leading dashes.
   if (!isModel(w.model)) throw new Error("Choose a valid model.");
   const model = w.model ? ` --model ${w.model}` : "";
-  // Antigravity has no per-run server option.
-  const extra = !parts.browser || w.agent === "antigravity" ? "" : serverArgs(w.agent, [hutchServer(slash(parts.browser))]).map(arg => " '" + arg.replaceAll("'", "'\\''") + "'").join("");
+  // Antigravity and OpenCode have no per-run server option.
+  const extra = !parts.browser || w.agent === "antigravity" || w.agent === "opencode" ? "" : serverArgs(w.agent, [hutchServer(slash(parts.browser))]).map(arg => " '" + arg.replaceAll("'", "'\\''") + "'").join("");
   switch (w.agent) {
     case "claude-code": return `${opener(w, parts)} -p "<task>"${model}${extra} ${fullPermissions ? "--dangerously-skip-permissions" : "--permission-mode " + (auto ? "auto" : "acceptEdits")}${parts.claudeSettings ? ` --settings "${slash(parts.claudeSettings)}"` : ""}`;
     case "codex": return `${opener(w, parts)} exec${extra} --skip-git-repo-check ${fullPermissions ? "--dangerously-bypass-approvals-and-sandbox" : '--sandbox workspace-write -c approval_policy="never"'}${w.model ? ` -m ${w.model}` : ""} -C "<worktree>" "<task>"`;
     case "antigravity": return `${opener(w, parts)} -p "<task>"${model} --mode ${fullPermissions ? "auto" : "accept-edits"}`;
+    case "opencode": return `${opener(w, parts)} run --standalone${auto || fullPermissions ? " --auto" : ""}${model} "<task>"`; // with a server of its own, so that it works in the folder it is started in
   }
 }
 
@@ -146,7 +150,7 @@ export function brief(p: BuildPlan, parts: BuildParts): string {
     "4. Have a different model check each change before merging it.",
   );
   else if (others) lines.push(
-    `2. You decide who does what: give each task to the worker that suits it, and do the rest yourself. At most ${p.atOnce} at once. Give each worker a complete task: the files, the limits and how to check the result, because it cannot see this conversation.`,
+    `2. ${p.autoTeam ? "The person leaves the team to you. Decide from the request how many workers it is worth: none for a small change, one to check a larger one, and several when parts can really be built side by side. Take the strongest model for hard or risky parts and a quick or free one for simple parts. Say in one sentence whom you chose and why. " : ""}You decide who does what: give each task to the worker that suits it, and do the rest yourself. At most ${p.atOnce} at once. Give each worker a complete task: the files, the limits and how to check the result, because it cannot see this conversation.`,
     "3. Run a worker by starting its command from your terminal, in the background when several work at once, with nothing on its standard input. In a Git project give each one its own worktree next to the folder, never the same files at the same time. Keep them busy: tasks that do not depend on each other run side by side.",
     p.crossCheck ? "4. Nobody checks their own work. Before you merge a change, have a different AI than the one that wrote it review it, then read the change yourself." : "4. Read every change yourself before you merge it.",
   );
@@ -171,11 +175,16 @@ export function brief(p: BuildPlan, parts: BuildParts): string {
 }
 
 /** Program name and arguments of the lead, as a list, so that nothing in the goal can be read as part of a command. */
-export function leadCommand(p: BuildPlan, parts: BuildParts): { program: "claude" | "codex" | "agy"; args: string[] } {
+export function leadCommand(p: BuildPlan, parts: BuildParts): { program: "claude" | "codex" | "agy" | "opencode"; args: string[]; env?: Record<string, string> } {
   const text = brief(p, parts), { agent, model, effort } = p.lead, free = p.freedom === "edits", web = p.browser !== false ? parts.browser : null;
+  if (agent === "opencode") {
+    // It reads its model, rights and servers from this variable. Its own server keeps them out of other windows of OpenCode.
+    const config = { ...(model ? { model } : {}), ...(p.auto || p.fullPermissions || free ? {} : { permission: { edit: "ask", bash: "ask", webfetch: "ask" } }), mcp: openCodeServers([...(web ? [hutchServer(web)] : []), ...(parts.servers ?? [])]) };
+    return { program: "opencode", args: ["--standalone", ...(p.auto || p.fullPermissions ? ["--auto"] : []), "--prompt", text], env: { OPENCODE_CONFIG_CONTENT: JSON.stringify(config) } };
+  }
   const flags = agent === "antigravity" ? [] : serverArgs(agent, [...(web ? [hutchServer(web)] : []), ...(parts.servers ?? [])], parts.programs.node?.[0], parts.bearerIds);
   if (agent === "claude-code") {
-    const allow = free ? roster(p).map((w) => `Bash(${opener(w, parts)} ${w.agent === "codex" ? "exec" : "-p"} *)`) : [];
+    const allow = free ? roster(p).map((w) => `Bash(${opener(w, parts)} ${w.agent === "codex" ? "exec" : w.agent === "opencode" ? "run" : "-p"} *)`) : [];
     if (allow.length) allow.push("Bash(git worktree *)");
     return { program: "claude", args: [...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...(p.fullPermissions === true ? ["--dangerously-skip-permissions"] : ["--permission-mode", p.auto ? "auto" : free ? "acceptEdits" : "default"]), ...flags, ...(parts.claudeSettings ? ["--settings", parts.claudeSettings] : []), ...(allow.length ? ["--allowedTools", ...new Set(allow)] : []), "--", text] };
   }

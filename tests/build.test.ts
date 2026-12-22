@@ -3,10 +3,9 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { agentsIn, brief, checkPlan, lastPlan, leadCommand, parseProgress, PcModel, progressPath, readProgress, startProgress, type BuildPlan, type Snapshot } from "@xray/engine";
+import { agentsIn, brief, checkPlan, lastPlan, leadCommand, parseProgress, progressPath, readProgress, startProgress, type BuildPlan } from "@xray/engine";
 import { ASKING, findProgram, plainText, SPENT } from "../apps/desktop/electron/terminals";
 import { isOurs } from "../apps/desktop/electron/updateKey";
-import { layPc } from "../apps/desktop/src/components/PcMap";
 
 const top = mkdtempSync(join(tmpdir(), "xray-build-"));
 afterAll(() => rmSync(top, { recursive: true, force: true }));
@@ -154,16 +153,26 @@ describe("finding programs and agents", () => {
   });
 });
 
-it("draws services, programs and sites, and keeps places steady while numbers change", () => {
-  const m = new PcModel(), s: Snapshot = { t: 1, cores: 8, cpu: 1, memUsed: 1, memTotal: 2, netIn: 0, netOut: 0, info: [], names: [], services: [["Dns", "DNS Client", "Running", 2, "Auto"]],
-    procs: [[1, 0, "chrome.exe", 1, 1, 9, 0, 0, 0], [2, 0, "svchost.exe", 1, 0, 9, 0, 0, 0], [3, 0, "idle.exe", 1, 0, 9, 0, 0, 0]], conns: [[1, "tcp", "140.82.112.3", 443, "open", 5, 5], [2, "tcp", "127.0.0.1", 80, "open", 5, 5]] };
-  const v = m.add(s), net = layPc(v, "internet");
-  expect(net.nodes.map((n) => n.label)).toEqual(["chrome", "140.82.112.3"]);
-  expect(net.edges).toHaveLength(1);
-  expect(layPc(v, "services").nodes.map((n) => n.label)).toEqual(["DNS Client", "Windows services"]);
-  expect(layPc(v, "all").nodes).toHaveLength(5);
-  const at = (p: ReturnType<typeof layPc>) => p.nodes.map((n) => [n.id, n.x, n.y]);
-  const before = at(layPc(v, "all"));
-  expect(at(layPc(m.add({ ...s, t: 2, services: undefined, procs: s.procs.map((p) => { const q = [...p] as typeof p; q[4] = 10 - p[0]; return q; }) }), "all"))).toEqual(before);
-  expect(layPc(v, "all", "github").nodes.map((n) => n.type).sort()).toEqual(["host", "process"]);
+
+describe("OpenCode, and helpers chosen by the lead", () => {
+  const parts = { claudeSettings: null, codexWrapper: null, programs: { opencode: ["C:/x/opencode.exe"] }, browser: "C:/h/hutch.exe" };
+  it("leads with its model and servers in a variable, never in the command", () => {
+    const { program, args, env } = leadCommand(plan({ lead: { agent: "opencode", model: "openrouter/deepseek/deepseek-v4.1", effort: "" }, auto: true, browser: true }), parts);
+    const config = JSON.parse(env!.OPENCODE_CONFIG_CONTENT);
+    expect([program, args.slice(0, 3)]).toEqual(["opencode", ["--standalone", "--auto", "--prompt"]]);
+    expect(config.model).toBe("openrouter/deepseek/deepseek-v4.1");
+    expect(config.mcp.hutch).toMatchObject({ type: "local", command: ["C:/h/hutch.exe"], enabled: true });
+    expect(config.permission).toBeUndefined();
+  });
+  it("asks before it changes anything when the person wants that", () => {
+    const { args, env } = leadCommand(plan({ lead: { agent: "opencode", model: "", effort: "" }, freedom: "ask" }), parts);
+    expect(args).not.toContain("--auto");
+    expect(JSON.parse(env!.OPENCODE_CONFIG_CONTENT)).toMatchObject({ permission: { edit: "ask", bash: "ask" } });
+  });
+  it("works as a helper, and the lead decides how many it needs", () => {
+    const text = brief(plan({ autoTeam: true, auto: true, workers: [{ agent: "opencode", model: "opencode/deepseek-v4.1-flash-free", job: "any" }] }), parts);
+    expect(text).toContain('"C:/x/opencode.exe" run --standalone --auto --model opencode/deepseek-v4.1-flash-free "<task>"');
+    expect(text).toMatch(/leaves the team to you/);
+    expect(brief(plan(), parts)).not.toMatch(/leaves the team to you/);
+  });
 });

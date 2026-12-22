@@ -5,13 +5,15 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 export interface ModelUsage {
-  provider: "claude-code" | "codex";
+  provider: "claude-code" | "codex" | "opencode";
   model: string;
   input: number;
   cachedInput: number;
   cacheWrite: number;
   output: number;
   requests: number;
+  /** what it cost in dollars, when the app says so */
+  cost?: number;
 }
 export interface UsageLimit { usedPercent: number; windowMinutes: number; resetsAt: number; seenAt: number }
 export interface UsageReport {
@@ -24,7 +26,7 @@ export interface UsageReport {
 }
 
 type Provider = ModelUsage["provider"];
-type Counts = Omit<ModelUsage, "provider" | "model" | "requests">;
+type Counts = Omit<ModelUsage, "provider" | "model" | "requests" | "cost">;
 type Entry = Counts & { model: string; at: number };
 type FileUsage = { entries: Map<string, Entry>; limits: UsageLimit[] };
 const cache = new Map<string, FileUsage>();
@@ -107,6 +109,22 @@ async function parseFile(path: string, provider: Provider, since: number): Promi
     if (at >= since && total(entry)) entries.set(String(entries.size), entry);
   });
   return { entries, limits };
+}
+
+/** What `opencode stats --json --models --cost` says: tokens and cost of each model, whoever offers it. */
+export function openCodeUsage(text: string): ModelUsage[] {
+  let rows: unknown;
+  try { rows = JSON.parse(text.slice(text.indexOf("{"))).models; } catch { return []; }
+  const all = new Map<string, ModelUsage>();
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const id = r?.model?.id, by = r?.model?.providerID, t = r?.tokens;
+    if (typeof id !== "string" || !t) continue;
+    const model = typeof by === "string" && by !== "opencode" ? `${by}/${id}` : id, m = all.get(model) ?? { provider: "opencode" as const, model, input: 0, cachedInput: 0, cacheWrite: 0, output: 0, requests: 0, cost: 0 };
+    m.input += count(t.input); m.output += count(t.output) + count(t.reasoning); m.cachedInput += count(t.cache?.read); m.cacheWrite += count(t.cache?.write); m.requests += count(r.steps);
+    m.cost! += typeof r.cost === "number" && r.cost > 0 ? r.cost : 0;
+    all.set(model, m);
+  }
+  return [...all.values()].filter((m) => total(m) > 0);
 }
 
 export async function readUsage(opts: { since: number; claudeDir?: string; codexDir?: string; now?: number }): Promise<UsageReport> {

@@ -1,13 +1,15 @@
 import type { BrowserWindow, WebContents } from "electron";
 import type { BotStep, Project } from "./manager.ts";
 
-export type EmbedPage = "home" | "build" | "usage" | "pc" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "build-schedule" | "bots" | "manager" | "phone" | "setup-build" | "setup-tools" | "setup-accounts";
+export type EmbedPage = "home" | "build" | "usage" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "build-schedule" | "bots" | "manager" | "phone" | "setup-build" | "setup-tools" | "setup-accounts";
 
 export interface XrayHost {
   parent(): BrowserWindow | null;
   dataDir: string;
   resources: string | null;
   onNavigate(page: string): void;
+  /** The person wants a map in a window of its own. */
+  onMapWindow?(kind: "build" | "bots"): void;
   /** What goes on in Build, for the rest of the app: builds that run, plans for later, and news about one build. */
   onStatus?(status: XrayStatus): void;
 }
@@ -35,6 +37,8 @@ export interface EmbeddedXray {
   preload: string;
   url: string;
   bind(contents: WebContents): void;
+  /** lets another window show X-RAY's maps too */
+  bindMap(contents: WebContents): void;
   openPage(page: EmbedPage): void;
   canClose(): Promise<boolean>;
   stop(): Promise<void>;
@@ -42,6 +46,6 @@ export interface EmbeddedXray {
 
 export async function startXray(host: XrayHost): Promise<EmbeddedXray> {
   const { startCore } = await import("./core.ts");
-  const { preload, url, bind, openPage, canClose, stop, bots } = await startCore(host);
-  return { preload, url, bind, openPage, canClose, stop, bots };
+  const { preload, url, bind, bindMap, openPage, canClose, stop, bots } = await startCore(host);
+  return { preload, url, bind, bindMap, openPage, canClose, stop, bots };
 }

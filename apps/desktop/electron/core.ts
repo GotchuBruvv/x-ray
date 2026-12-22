@@ -1,6 +1,7 @@
 import { projectGit } from "./projectGit.ts";
 import { askModel, setupGuide, type SetupHost } from "./setupGuide.ts";
 import { createHub } from "./hub.ts";
+import { aiApps, connectCommand, updateAiApps } from "./aiApps.ts";
 import { botEvents, findProjects, isProject, pickAnswer, pickPrompt, plansFor, settle, type BotStep, type Project } from "./manager.ts";
 import { RECIPES } from "./setupSteps.ts";
 import type { Safe } from "./connectors.ts";
@@ -16,8 +17,8 @@ import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
 import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { revealTarget } from "./fileReveal.ts";
 import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
-import { macPath, accounts, plainText, findProgram, listModels, Terminals } from "./terminals.ts";
-import { earlierTasks, earlierText, leaveNote, type EarlierText, type Installed, agentsIn, BUILDERS, brief, checkPlan, switchLead, editItem, moveItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, readUsage, type BuildParts } from "@xray/engine";
+import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, Terminals } from "./terminals.ts";
+import { earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, editItem, moveItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
@@ -84,6 +85,14 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
   let resetCheck: NodeJS.Timeout | undefined;
   let stopping: Promise<void> | undefined;
   const active = () => contents && !contents.isDestroyed() ? contents : null;
+  /** windows of their own that show only a map */
+  const extras = new Set<WebContents>();
+  const send = (channel: string, ...args: unknown[]) => { active()?.send(channel, ...args); for (const w of extras) if (!w.isDestroyed()) w.send(channel, ...args); };
+  function bindMap(target: WebContents) {
+    if (stopping || target.isDestroyed()) return;
+    extras.add(target); guard(target);
+    target.once("destroyed", () => extras.delete(target));
+  }
   const sendPage = () => { if (!shellApp) active()?.send("xray:page", page); };
   function openPage(next: EmbedPage) {
     page = next;
@@ -95,6 +104,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     active()?.removeListener("did-finish-load", sendPage);
     contents = target;
     target.on("did-finish-load", sendPage);
+    guard(target);
+    sendPage();
+  }
+  function guard(target: WebContents) {
     if (!guarded.has(target)) {
       guarded.add(target);
       // No navigation, redirects, or webviews; external links only via explicit shell.openExternal for https
@@ -102,11 +115,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       target.on("will-redirect", (e) => e.preventDefault());
       target.on("will-attach-webview", (e) => e.preventDefault());
       target.setWindowOpenHandler(({ url }) => {
-        if (active() === target && isSafeHttpsUrl(url)) void shell.openExternal(new URL(url).toString());
+        if ((active() === target || extras.has(target)) && isSafeHttpsUrl(url)) void shell.openExternal(new URL(url).toString());
         return { action: "deny" };
       });
     }
-    sendPage();
   }
 
   let pendingBatch: XEvent[] = [];
@@ -139,6 +151,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
   const extensionDir = resources ? join(resources, "browser-extension") : resolve(appRoot, "../extension/dist");
   const hookScript = resolve(appRoot, resources ? "adapters/claude-code/xray-hook.mjs" : "../../adapters/claude-code/xray-hook.mjs");
 
+  let aiTimers: NodeJS.Timeout[] = [];
   let stopHub: () => Promise<unknown> = async () => {};
   let stopSetup: () => Promise<unknown> = async () => {};
 
@@ -175,7 +188,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
   }
 
   function pushStatus() {
-    active()?.send("xray:status", snapshotState());
+    send("xray:status", snapshotState());
   }
 
   function snapshotState() {
@@ -221,8 +234,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
 
   function handle(channel: string, fn: (...args: any[]) => unknown) {
     ipcMain.handle(channel, async (event, ...args) => {
-      if (!contents || event.sender !== active()) throw new Error("unauthorized sender");
-      if (!event.senderFrame || event.senderFrame !== contents.mainFrame) throw new Error("unauthorized frame");
+      if (event.sender !== active() && !extras.has(event.sender)) throw new Error("unauthorized sender");
+      if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) throw new Error("unauthorized frame");
       return fn(...args);
     });
     channels.push(channel);
@@ -313,9 +326,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
 
   function registerIpc() {
     if (!shellApp) handle("xray:hostPage", (name: unknown) => {
-      if (!isStr(name, 32) || !["home", "build", "usage", "pc", "accounts", "auto", "profiles", "hutch", "settings", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "manager"].includes(name)) throw new Error("Invalid page");
+      if (!isStr(name, 32) || !["home", "build", "usage", "accounts", "auto", "profiles", "hutch", "settings", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "manager"].includes(name)) throw new Error("Invalid page");
       host.onNavigate(name);
     });
+    handle("xray:mapWindow", (kind: unknown) => { if ((kind !== "build" && kind !== "bots") || !host.onMapWindow) throw new Error("Maps cannot open in their own window here."); host.onMapWindow(kind); });
     handle("xray:importArtifacts", async (req: unknown) => {
       const provider = (req as { provider?: unknown } | null)?.provider;
       if (provider !== "antigravity" && provider !== "claude-code" && provider !== "codex" && provider !== "unknown")
@@ -582,7 +596,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     });
     handle("xray:demo", () => generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }));
     handle("xray:programIcon", (name: unknown) => programIcon(name));
-    const toWin = (channel: string, ...args: unknown[]) => { active()?.send(channel, ...args); tellHost(channel, args[0]); };
+    const toWin = (channel: string, ...args: unknown[]) => { send(channel, ...args); tellHost(channel, args[0]); };
     let hostTimer: NodeJS.Timeout | undefined;
     const hostStatus = async (news?: XrayStatus["news"]) => {
       if (!host.onStatus || !terminals) return;
@@ -667,7 +681,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     handle("xray:browserInstall", async () => { await hub.install(); return null; });
     const parts = (): BuildParts => {
       const file = join(service.dataDir, "build-hooks.json"), node = findProgram("node"), programs: BuildParts["programs"] = {};
-      for (const n of ["claude", "codex", "agy", "node"] as const) { const p = findProgram(n); if (p) programs[n] = [p.file, ...p.before]; }
+      for (const n of ["claude", "codex", "agy", "opencode", "node"] as const) { const p = findProgram(n); if (p) programs[n] = [p.file, ...p.before]; }
       if (node) writeFileSync(file, previewClaudeHook(join(service.dataDir, "none.json"), hookScript, `"${node.file.replace(/\\/g, "/")}"`).after);
       return { claudeSettings: node ? file : null, codexWrapper: node && existsSync(codexWrapper) ? codexWrapper : null, programs, browser: hub.command(), ...hub.parts() };
     };
@@ -677,6 +691,22 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return { ...p, folder };
     };
     handle("xray:buildAgents", () => accounts());
+    // ---------------------------------------------------------------- AI apps and services: add, sign in, keep up to date
+    handle("xray:aiApps", (_e, quick: unknown) => aiApps(quick === true));
+    handle("xray:aiConnect", async (o: unknown) => {
+      const { what, id } = (o ?? {}) as { what?: unknown; id?: unknown }, { title, file, args } = connectCommand(what, id);
+      const t = terms.open({ title, agent: null, folder: homedir(), file, args });
+      void (async () => { while (terms.get(t)?.exit === null) await new Promise((r) => setTimeout(r, 1500)); await openCodeModels(true); toWin("xray:aiChanged"); })(); // a new service brings new models
+      return t;
+    });
+    handle("xray:aiUpdate", async (id: unknown) => {
+      if (id !== null && !BUILDERS.includes(id as never)) throw new Error("Invalid agent");
+      const changed = await updateAiApps((id as Builder | null) ?? undefined); await openCodeModels(true); toWin("xray:aiChanged"); return changed;
+    });
+    handle("xray:aiKeepNew", (on: unknown) => { if (!isBool(on)) throw new Error("Invalid setting"); service.saveSettings({ aiKeepNew: on }); pushStatus(); if (on) void keepNew(); });
+    /** Never while something builds: an app that changes under a running lead can end it. */
+    const keepNew = async () => { if (stopping || !service.settings.aiKeepNew || !service.settings.firstRunDone || terms.list().some((t) => t.exit === null)) return; const changed = await updateAiApps().catch(() => []); if (changed.length) { await openCodeModels(true); toWin("xray:aiChanged"); } };
+    aiTimers = [setTimeout(() => void keepNew(), 90_000), setInterval(() => void keepNew(), 6 * 3600_000)];
     handle("xray:buildModels", (a: unknown) => { if (!BUILDERS.includes(a as never)) throw new Error("Invalid agent"); return listModels(a as string, homedir()).then(list => list.filter(m => isModel(m.id) && m.id)); });
     handle("xray:buildPreview", (raw: unknown) => brief(planIn(raw), parts()));
     /** Leads that the person stopped or paused: X-RAY leaves them alone. */
@@ -691,13 +721,13 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       starting.add(key);
       try { return await work(); } finally { starting.delete(key); }
     };
-    const NAMES: Record<Builder, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" };
+    const NAMES: Record<Builder, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity", opencode: "OpenCode" };
     /** Throws, before anything is changed, when one of the apps in a plan is not there. */
     const ready = (plan: BuildPlan, accounts: string[] = []) => {
-      const { program, args } = leadCommand(plan, { ...parts(), accounts, session: connectors.browserOf(plan.folder) ?? undefined }), found = findProgram(program);
+      const { program, args, env = {} } = leadCommand(plan, { ...parts(), accounts, session: connectors.browserOf(plan.folder) ?? undefined }), found = findProgram(program);
       if (!found) throw new Error(`X-RAY could not find ${NAMES[plan.lead.agent]} on this computer. Install it, sign in once, then try again.`);
-      for (const agent of new Set(plan.workers.map(w => w.agent))) if (!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy" }[agent])) throw new Error(`${NAMES[agent]} is not installed. Take it off the list.`);
-      return { found, args };
+      for (const agent of new Set(plan.workers.map(w => w.agent))) if (!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy", opencode: "opencode" }[agent])) throw new Error(`${NAMES[agent]} is not installed. Take it off the list.`);
+      return { found, args, env };
     };
     const earlierOf = async (plan: BuildPlan) => {
       if (!plan.sessions.length) return [];
@@ -706,7 +736,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return found;
     };
     const launch = async (plan: BuildPlan, agreed = false, first = true, /** may it still start? asked at the last moment */ still = () => true): Promise<string | null> => {
-      const mine = plan.outside ? await connectors.envFor(plan.folder) : { env: {}, words: [], secrets: [], clear: Connectors.KEYS }, { found, args } = ready(plan, mine.words);
+      const mine = plan.outside ? await connectors.envFor(plan.folder) : { env: {}, words: [], secrets: [], clear: Connectors.KEYS }, { found, args, env: own } = ready(plan, mine.words);
       terms.room();
       if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
       const earlier = first ? await earlierOf(plan) : []; // on a hand-over they are in the folder already
@@ -725,7 +755,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (earlier.length) leaveNote(plan.folder, "earlier.md", earlierText(earlier).slice(0, 400_000));
       if (plan.autoSwitch) { limits!.want(); leaveLimits(plan.folder); }
       const extra = hub.environment(plan);
-      const id = terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]), ...mine.env, ...extra.env }, clear: mine.clear, secrets: [...mine.secrets, ...extra.secrets] });
+      const id = terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]), ...own, ...mine.env, ...extra.env }, clear: mine.clear, secrets: [...mine.secrets, ...extra.secrets] });
       // this folder belongs to the new build now, so nothing that waited here may start again
       for (const t of terms.list()) if (t.id !== id && normPath(t.folder) === normPath(plan.folder)) { replaced.add(t.id); terms.set(t.id, { waitUntil: null }); terms.close(t.id); } // its last words are in the project now
       return id;
@@ -736,13 +766,14 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return known().map((p) => ({ ...p, id: createHash("sha256").update("project\0" + normPath(p.folder)).digest("hex").slice(0, 16) }));
     };
     /** From one request to builds that run: chooses the projects, asks the person once, and starts a build in each. `phone` says whether the phone that asked may still do that. */
-    const manage = async (request: string, chosen: string[], phone?: () => boolean): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null> => {
+    const manage = async (request: string, chosen: string[], phone?: () => boolean, lead?: { agent: Builder; model: string }): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null> => {
       const all = await projects();
       let room: string | null = null;
       for (const r of roots()) if (!room && existsSync(r) && !await isProject(r)) room = r;
       const planFolder = (folder: string) => { const f = canonicalizePath(folder); if (!all.some((p) => normPath(canonicalizePath(p.folder)) === normPath(f)) || !mayUse(f) || !isRealDirectory(f)) throw new Error("Choose a project from the list."); return f; };
       const here = await accounts(), used = (a: Builder) => worst(limits!.now, a) ?? 0;
-      const ready = BUILDERS.filter((a) => here.some((x) => x.id === a && x.found && x.signedIn !== false) && used(a) < FULL).sort((a, b) => Math.round((used(a) - used(b)) / 25)); // small differences keep the usual order
+      const ready: Builder[] = BUILDERS.filter((a) => here.some((x) => x.id === a && x.found && x.signedIn !== false) && used(a) < FULL).sort((a, b) => Math.round((used(a) - used(b)) / 25)); // small differences keep the usual order
+      if (lead) { if (!ready.includes(lead.agent)) throw new Error(`${NAMES[lead.agent]} is not ready, or its limit is used up. Choose another one.`); }
       let jobs = chosen.map((folder) => ({ folder: planFolder(folder), goal: request, goals: [] as string[] }));
       const fresh = new Set<string>();
       const undo = () => { for (const f of fresh) try { rmdirSync(f); } catch { /* something is in it by now */ } }; // only ever removes a folder that is still empty
@@ -752,17 +783,17 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         if (!free.length && !room) throw new Error(all.length ? "Something is already being built in every project." : "Open a folder with your projects first.");
         if (free.length === 1 && !room) jobs = [{ folder: planFolder(free[0].folder), goal: request, goals: [] }];
         else {
-          const chooser = ready.find((a): a is "claude-code" | "codex" => a !== "antigravity");
+          const chooser = ready.find((a): a is "claude-code" | "codex" => a === "claude-code" || a === "codex");
           if (!chooser) throw new Error("Choose the project below. Naming it in the request needs Claude Code or Codex.");
           const reply = await askModel(chooser, chooser === "claude-code" ? "haiku" : "", service.dataDir)(pickPrompt(request, all, !!room), AbortSignal.timeout(120_000));
           jobs = settle(pickAnswer(reply, request, all, !!room), room, (f) => fresh.add(f));
         }
       }
-        const plans = plansFor(jobs, [...ready], (f) => !!connectors.browserOf(f)).map(planIn), lead = (p: BuildPlan) => NAMES[p.lead.agent];
+        const plans = plansFor(jobs, [...ready], (f) => !!connectors.browserOf(f), lead).map(planIn), leader = (p: BuildPlan) => NAMES[p.lead.agent];
         const push = plans.filter((p) => p.outside);
         if (!phone) { const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: [plans.length === 1 ? "Start building" : `Start ${plans.length} builds`, "Cancel"], defaultId: 0, cancelId: 1, noLink: true,
-          message: plans.length === 1 ? `Let ${lead(plans[0])} build this in ${basename(plans[0].folder)} on its own?` : `Let the Build Manager start ${plans.length} builds?`,
-          detail: [...plans.map((p) => `${basename(p.folder)}${fresh.has(p.folder) ? " (new)" : ""}, led by ${lead(p)}\n${p.folder}\n${p.goal.length > 200 ? p.goal.slice(0, 200) + "..." : p.goal}`), `Nobody is asked anything on the way: they decide, change files, run commands and use the internet until the goal is reached. Ordinary questions, such as whether a folder is trusted, are answered with yes; passwords, codes and deleting never are. The safety checks of each AI app stay on. ${push.length ? `${push.map((p) => basename(p.folder)).join(", ")} may also be pushed and deployed with the accounts chosen for it.` : "Nothing is pushed or deployed."} You can stop each one at any time.`].join("\n\n") });
+          message: plans.length === 1 ? `Let ${leader(plans[0])} build this in ${basename(plans[0].folder)} on its own?` : `Let the Build Manager start ${plans.length} builds?`,
+          detail: [...plans.map((p) => `${basename(p.folder)}${fresh.has(p.folder) ? " (new)" : ""}, led by ${leader(p)}\n${p.folder}\n${p.goal.length > 200 ? p.goal.slice(0, 200) + "..." : p.goal}`), `Nobody is asked anything on the way: they decide, change files, run commands and use the internet until the goal is reached. Ordinary questions, such as whether a folder is trusted, are answered with yes; passwords, codes and deleting never are. The safety checks of each AI app stay on. ${push.length ? `${push.map((p) => basename(p.folder)).join(", ")} may also be pushed and deployed with the accounts chosen for it.` : "Nothing is pushed or deployed."} You can stop each one at any time.`].join("\n\n") });
         if (response !== 0) return null; }
         const started: { id: string; folder: string }[] = [], failed: { folder: string; why: string }[] = [];
         for (const plan of plans) try { const id = await alone(plan.folder, () => launch(plan, true, true, phone)); if (id) started.push({ id, folder: plan.folder }); } catch (e) { failed.push({ folder: plan.folder, why: (e as Error).message }); }
@@ -771,12 +802,13 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       } finally { undo(); }
     };
     const manageIn = (raw: unknown, phone?: () => boolean) => {
-      const { request, folders: list } = (raw ?? {}) as { request?: unknown; folders?: unknown };
+      const { request, folders: list, lead } = (raw ?? {}) as { request?: unknown; folders?: unknown; lead?: { agent?: unknown; model?: unknown } };
+      if (lead !== undefined && (!BUILDERS.includes(lead?.agent as never) || !isModel(lead.model))) throw new Error("Choose who leads.");
       if (!isStr(request, 12_000) || !request.trim()) throw new Error("Say what to build.");
       if (list !== undefined && (!Array.isArray(list) || list.length > 6 || !list.every((f) => isStr(f)))) throw new Error("Choose up to six projects.");
       if (managing) throw new Error("The Build Manager is just starting something. Try again in a moment.");
       managing = true;
-      return manage(request.trim(), [...new Set((list ?? []) as string[])], phone).finally(() => { managing = false; });
+      return manage(request.trim(), [...new Set((list ?? []) as string[])], phone, lead as { agent: Builder; model: string } | undefined).finally(() => { managing = false; });
     };
     let managing = false;
     handle("xray:recent", () => service.state === "stopped" ? [] : recent);
@@ -944,35 +976,6 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       !app.isPackaged && process.env.XRAY_FAKE_LIMITS ? () => readFileSync(process.env.XRAY_FAKE_LIMITS!, "utf8").trim().split("\n").map((l) => l.split(" ")).map(([agent, used, reset]) => ({ agent: agent as Builder, name: "5 hours", used: Number(used), resetsAt: Number(reset) * 1000, seenAt: Date.now() })) : undefined);
     resetCheck = setInterval(() => void watchLeads(), 15_000);
     resetCheck.unref();
-    /** Apps on a Mac are folders. Only a real one, directly in an Applications folder and not X-RAY itself, may go to the Trash. */
-    const macApp = (path: string): Installed | null => {
-      try {
-        if (!/^(\/Applications|\/Users\/[^/]+\/Applications)\/[^/]+\.app$/.test(path) || realpathSync(path) !== path || !lstatSync(path).isDirectory() || !statSync(join(path, "Contents", "Info.plist")).isFile()) return null;
-        if (`${realpathSync(app.getPath("exe"))}/`.toLowerCase().startsWith(`${path}/`.toLowerCase())) return null;
-        return { id: path, name: basename(path, ".app"), publisher: "", version: "", date: "", bytes: 0 };
-      } catch { return null; }
-    };
-    const mac = process.platform === "darwin";
-    handle("xray:pcApps", async () => mac ? ["/Applications", join(homedir(), "Applications")].flatMap((d) => { try { return readdirSync(d).flatMap((f) => macApp(join(d, f)) ?? []); } catch { return []; } }) : service.pc.apps());
-    handle("xray:pcInstalled", (path: unknown) => !isStr(path, 1024) || !isAbsolute(path) ? null : mac ? macApp(path) : service.pc.installed(path));
-    handle("xray:pcUninstall", async (id: unknown) => {
-      if (!isStr(id, 1024) || !parent()) throw new Error("Invalid request");
-      // The id stands for one exact registration. If that changes after the question, the helper no longer accepts it.
-      const found = mac ? macApp(id) : (await service.pc.apps()).find((x) => x.id === id);
-      if (!found) return "unknown";
-      const { response } = await dialog.showMessageBox(owner(), { type: "warning", title: "X-RAY", buttons: [mac ? "Move to Trash" : "Open its uninstaller", "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: `Remove ${found.name}?`, detail: mac ? `It goes to the Trash, and you can put it back from there.\n\n${id}` : `X-RAY opens the program's own uninstaller. Most ask you again before they remove anything, but some start at once.${found.publisher ? `\n\nMade by ${found.publisher}` : ""}` });
-      if (response !== 0) return "cancelled";
-      if (mac) return macApp(id) ? shell.trashItem(id).then(() => "ok", () => "failed") : "unknown";
-      return service.pc.uninstall(id);
-    });
-    handle("xray:pcService", async (o: unknown) => {
-      const { what, name } = (o ?? {}) as { what?: unknown; name?: unknown }, s = service.pc.current().services.find((x) => x.name === name);
-      if ((what !== "stop" && what !== "disable" && what !== "enable" && what !== "delete") || !s || !s.added || !parent()) return "refused";
-      const ask = { stop: ["Stop it", `Stop ${s.title}?`, "Programs that need it may stop working until it starts again."], disable: ["Turn it off", `Keep ${s.title} from starting?`, "It no longer starts by itself or when a program asks for it. You can allow it again here."], enable: ["Allow it", `Let ${s.title} start again?`, "It starts when a program asks for it."],
-        delete: ["Delete it", `Delete ${s.title} for good?`, "This cannot be undone. The program it belongs to may stop working and would have to be installed again. Turning it off is safer."] }[what];
-      const { response } = await dialog.showMessageBox(owner(), { type: "warning", title: "X-RAY", buttons: [ask[0], "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: ask[1], detail: `${ask[2]}\n\nWindows then asks for administrator rights.\nName in Windows: ${s.name}` });
-      return response === 0 ? service.pc.service(what, s.name) : "cancelled";
-    });
     let shellAllowed = false;
     handle("xray:termShell", async (folder: unknown) => {
       if (!isStr(folder) || !parent()) throw new Error("Choose a folder.");
@@ -1056,12 +1059,15 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       notify(body);
       return { ok, message };
     };
-    handle("xray:usage", (since: unknown) => { if (typeof since !== "number" || !(since > Date.now() - 40 * 864e5)) throw new Error("Invalid period"); return readUsage({ since }); });
+    handle("xray:usage", async (since: unknown) => { if (typeof since !== "number" || !(since > Date.now() - 40 * 864e5)) throw new Error("Invalid period");
+      const days = Math.max(0, Math.round((new Date().setHours(0, 0, 0, 0) - since) / 864e5)), [u, oc] = await Promise.all([readUsage({ since }), ocStats(days)]);
+      const sum = (m: typeof u.models[number]) => m.input + m.cachedInput + m.cacheWrite + m.output;
+      return { ...u, models: [...u.models, ...oc].sort((a, b) => sum(b) - sum(a)) };
+    });
+    let ocLast: { at: number; days: number; list: ReturnType<typeof openCodeUsage> } | null = null;
+    const ocStats = async (days: number) => { if (!ocLast || ocLast.days !== days || Date.now() - ocLast.at > 30_000) ocLast = { at: Date.now(), days, list: openCodeUsage(await openCodeStats(days)) }; return ocLast.list; };
     handle("xray:limits", () => limits!.want());
     handle("xray:runningAgents", async () => agentsIn(await service.pc.list()).filter((a) => a.pid !== process.pid));
-    handle("xray:pcView", () => service.pc.current());
-    handle("xray:pcStart", (admin: unknown) => { if (!isBool(admin) || stopping || shellApp?.quitting()) throw new Error("Invalid request"); return service.pc.start(admin); });
-    handle("xray:pcStop", () => service.pc.stop());
     handle("xray:processAct", async (input: unknown) => {
       const o = (input ?? {}) as { what?: unknown; pid?: unknown; start?: unknown };
       const what = (["stop", "pause", "resume", "slow", "normal"] as const).find((w) => w === o.what);
@@ -1077,7 +1083,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         if (response !== 0) return "cancelled";
       }
       if (what !== "slow" && what !== "normal") for (const t of terms.list()) { // a lead stopped or paused from here must stay that way
-        const lead = t.pid === o.pid || (await service.pc.list()).some((p) => p[0] === o.pid && p[1] === t.pid && /^(claude|codex|agy)(\.exe)?$/i.test(p[2]));
+        const lead = t.pid === o.pid || (await service.pc.list()).some((p) => p[0] === o.pid && p[1] === t.pid && /^(claude|codex|agy|opencode)(\.exe)?$/i.test(p[2]));
         if (lead) { if (what === "stop") stopped.add(t.id); else if (what === "pause") paused.add(t.id); else paused.delete(t.id); }
       }
       buildsChanged();
@@ -1175,7 +1181,6 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     if (existsSync(join(phone, "index.html"))) service.phoneDir = phone;
     let pcState = "off";
     service.onPc = (v) => {
-      if (parent()?.isVisible() || v.state !== "on") active()?.send("xray:pc", v);
       if (v.state !== pcState) { pcState = v.state; pushStatus(); }
     };
     for (const r of service.settings.roots) approvedRoots.add(normPath(canonicalizePath(r)));
@@ -1194,7 +1199,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     service.onBatch((b) => {
       recent.push(...b.filter((e) => e.kind !== "resource.sample"));
       if (recent.length > 4500) recent = recent.slice(-3000);
-      if (!active()) return;
+      if (!active() && !extras.size) return;
       pendingBatch.push(...b);
       if (pendingBatch.length > 10_000) pendingBatch = pendingBatch.slice(-10_000);
     });
@@ -1202,7 +1207,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     batchTimer = setInterval(() => {
       if (!pendingBatch.length) return;
       const b = pendingBatch; pendingBatch = [];
-      active()?.send("xray:events", b);
+      send("xray:events", b);
     }, 200);
     service.startSystemSampling(() => pushStatus());
     registerIpc();
@@ -1241,6 +1246,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     for (const channel of channels) ipcMain.removeHandler(channel);
     if (batchTimer) clearInterval(batchTimer);
     clearInterval(resetCheck);
+    aiTimers.forEach(clearTimeout);
     clearTimeout(botsQuiet);
     sharing?.abort();
     limits?.stop();
@@ -1256,7 +1262,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     service, pushStatus, running: () => !!terminals?.running,
     preload: join(__dirname, "preload.cjs"),
     url: pathToFileURL(join(__dirname, "../dist/index.html")).href + "?embed=1",
-    bind, openPage, canClose: () => confirmClose("Closing X-RAY"), stop,
+    bind, bindMap, openPage, canClose: () => confirmClose("Closing X-RAY"), stop,
     bots: { ...forBots!, step: (step: BotStep) => void botStep(step).catch(() => {}) } satisfies BotApi,
   };
 }

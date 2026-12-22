@@ -24,6 +24,8 @@ export interface Settings {
   remoteEnabled: boolean;
   browserEnabled: boolean;
   autoUpdate: boolean;
+  /** keep the AI apps on their newest version */
+  aiKeepNew: boolean;
   /** let paired phones connect over the internet too */
   remoteAway: boolean;
 }
@@ -32,7 +34,7 @@ export const ALLOWED_PROVIDERS = ["claude-code", "codex", "antigravity", "gemini
 
 const DEFAULTS: Settings = {
   firstRunDone: false, roots: [], providers: [...ALLOWED_PROVIDERS],
-  retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false, browserEnabled: false, autoUpdate: true, remoteAway: false,
+  retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false, browserEnabled: false, autoUpdate: true, aiKeepNew: true, remoteAway: false,
 };
 
 function sanitizeSettings(raw: unknown): Settings {
@@ -54,6 +56,7 @@ function sanitizeSettings(raw: unknown): Settings {
     remoteEnabled: bool(o.remoteEnabled, DEFAULTS.remoteEnabled),
     browserEnabled: bool(o.browserEnabled, DEFAULTS.browserEnabled),
     autoUpdate: bool(o.autoUpdate, DEFAULTS.autoUpdate),
+    aiKeepNew: bool(o.aiKeepNew, DEFAULTS.aiKeepNew),
     remoteAway: bool(o.remoteAway, DEFAULTS.remoteAway),
   };
 }

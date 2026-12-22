@@ -23,7 +23,7 @@ it("keeps old briefs unchanged and validates the new roster and limits", () => {
     ...[1, "true", null].map(shareEqually => ({ shareEqually })),
     ...[[], null, {}, [null], [workers[0], workers[0]], [{ ...old.lead, job: "any" }],
       Array.from({ length: 129 }, (_, i) => ({ ...workers[0], model: String(i) }))].map(workers => ({ workers })),
-    ...[{ model: "a".repeat(81) }, { model: "--flag" }, { model: 1 }, { model: "a&b" }, { job: "other" }, { agent: "shell" }]
+    ...[{ model: "a".repeat(121) }, { model: "--flag" }, { model: 1 }, { model: "a&b" }, { model: "/etc/x" }, { model: "a/../b" }, { job: "other" }, { agent: "shell" }]
       .map(w => ({ workers: [{ ...workers[0], ...w }] })),
   ]) expect(() => checkPlan({ ...shared, ...patch })).toThrow();
 });

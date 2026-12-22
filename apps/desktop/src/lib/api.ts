@@ -1,10 +1,12 @@
 import type { EmbedPage } from "../../electron/embed";
+/** A window of its own that shows one map and nothing else. */
+export const onlyMap = typeof location !== "undefined" ? (["build", "bots"] as const).find((k) => new URLSearchParams(location.search).get("only") === k) : undefined;
 export const embedded = typeof location !== "undefined" && new URLSearchParams(location.search).get("embed") === "1";
 import type { XEvent } from "@xray/schema";
 
 export interface CollectorStatus { id: string; label: string; state: string; detail: string; capabilities: string[]; limitations: string[]; events: number; lastEventAt: string | null }
 export interface AppState {
-  settings: { firstRunDone: boolean; roots: string[]; providers: string[]; retentionDays: number; retentionMB: number; launchAtLogin: boolean; captureOnLaunch: boolean; hookProjects: string[]; remoteEnabled: boolean; browserEnabled: boolean; autoUpdate: boolean; remoteAway: boolean };
+  settings: { firstRunDone: boolean; roots: string[]; providers: string[]; retentionDays: number; retentionMB: number; launchAtLogin: boolean; captureOnLaunch: boolean; hookProjects: string[]; remoteEnabled: boolean; browserEnabled: boolean; autoUpdate: boolean; aiKeepNew: boolean; remoteAway: boolean };
   capture: { state: "stopped" | "running" | "limited" | "error" };
   collectors: CollectorStatus[];
   stats: { stored: number; ingest: { accepted: number; rejectedInvalid: number; rejectedScope: number; dropped: number; duplicates: number; lastError: string | null } | null };
@@ -43,12 +45,22 @@ interface Bridge {
   connectors(again?: boolean): Promise<Connectors>;
   /** With a token it is stored encrypted. Without one a terminal opens in which the person signs in; its id comes back. */
   connectorAdd(o: { service: import("@xray/engine").Service; name?: string; token?: string }): Promise<string | null>;
+  /** opens a map in a window of its own */
+  mapWindow(kind: "build" | "bots"): Promise<void>;
+  /** the apps that can build, their versions, and the services OpenCode can add */
+  aiApps(quick?: boolean): Promise<import("../../electron/aiApps").AiApps>;
+  /** Opens a terminal in which the person installs an app, signs in or enters a key. X-RAY never sees the key. */
+  aiConnect(o: { what: "install" | "signin" | "service"; id: string }): Promise<string>;
+  /** null: every app. Returns the names of those that changed. */
+  aiUpdate(id: string | null): Promise<string[]>;
+  aiKeepNew(on: boolean): Promise<void>;
+  onAiChanged(fn: () => void): () => void;
   /** what happened in this live view before the window opened */
   recent(): Promise<XEvent[]>;
   /** every project in the watched folders, the newest first */
   projects(): Promise<import("../../electron/manager").Project[]>;
   /** The Build Manager: starts builds from one request. Without folders it chooses the projects itself. Null when the person says no. */
-  manage(o: { request: string; folders: string[] }): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null>;
+  manage(o: { request: string; folders: string[]; lead?: { agent: import("@xray/engine").Builder; model: string } }): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null>;
   /** null: let X-RAY choose */
   /** the browser profile whose accounts a project uses; null: each service on its own */
   projectBrowser(o: { folder: string; browser: string | null }): Promise<void>;
@@ -88,16 +100,8 @@ interface Bridge {
   onLimits(fn: (l: Limits) => void): () => void;
   /** a build changed its lead by itself; `to` is null when nobody was left to take over */
   onSwitched(fn: (s: { from: string; to: string | null; id: string | null; /** when it goes on by itself, 0 when not known */ at: number; problem?: string }) => void): () => void;
-  pcInstalled(path: string): Promise<import("@xray/engine").Installed | null>;
-  pcApps(): Promise<import("@xray/engine").Installed[]>;
-  pcUninstall(id: string): Promise<"ok" | "unknown" | "cancelled" | "failed">;
-  pcService(what: "stop" | "disable" | "enable" | "delete", name: string): Promise<"ok" | "refused" | "gone" | "denied" | "needed" | "cancelled" | "failed">;
   runningAgents(): Promise<import("@xray/engine").RunningAgent[]>;
   programIcon(name: string): Promise<string | null>;
-  pcView(): Promise<import("@xray/engine").PcView>;
-  pcStart(admin: boolean): Promise<void>;
-  pcStop(): Promise<void>;
-  onPc(fn: (v: import("@xray/engine").PcView) => void): () => void;
   /** Stop, pause or slow a program and what it started. Asks the user first when it would stop or freeze something. */
   processAct(what: import("@xray/engine").ProcessAction, pid: number, start: number): Promise<"ok" | "partly" | "denied" | "refused" | "gone" | "failed" | "cancelled">;
   /** "shown", or "gone" when only a folder above it is left; null when it is outside the watched folders */
