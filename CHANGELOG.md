@@ -4,6 +4,19 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.16] - 2026-12-22
+### Added
+- **Remote desktop on your phone,** with touch, trackpad, keyboard and mouse: OpenBot's own remote desktop (Sunshine and Moonlight Web), carried by X-RAY's encrypted phone link. Off until you allow it for a phone, and the computer asks each time unless you switch that off. The picture goes directly from the computer to the phone; there is no relay for it.
+- **Accounts for your bots:** WhatsApp, Instagram, Reddit, X, Gmail, Facebook, Threads, LinkedIn, TikTok, YouTube, Telegram, Discord, Pinterest, Outlook and any other website. You sign in yourself, in the bots' own browser. One switch for each site.
+- **The phone app does what the desktop does:** Home, a team from one prompt, channels, planned builds and routines, usage, accounts, and the rings of what is left.
+### Changed
+- **Bots at work is now Agents map.** Each bot looks like itself, in its own colour, with a small badge for the AI app that runs it.
+- Usage is no longer shown in Build. It is in the bar on the left.
+### Fixed
+- Automatic setup with Claude in Chrome: Claude opens a tab of its own, because it cannot see the one X-RAY opened. It says why it stopped, and there is a button to try again.
+### Removed
+- The Build Manager's page. Its bot, and builds in several projects from one sentence, stay.
+
 ## [0.1.0-alpha.15] - 2026-12-22
 ### Added
 - **One plus button for every AI,** in Usage, Build and the Build Manager. It installs an AI app, signs you in, or adds a service through OpenCode: DeepSeek, OpenRouter, Grok, Gemini, Kimi, GLM, MiniMax, Mistral, Groq, GitHub Copilot and more. You type keys into OpenCode's own terminal.

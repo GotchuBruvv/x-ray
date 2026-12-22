@@ -62,3 +62,7 @@ Status: todo | in-progress | review | done | blocked · Owner: claude | codex | 
 Connector checks and guided setup depend on T48. Dashboard and integration checks complete on build/guided-setup. Live authorization remains user-operated.
 
 U2 and U3 implemented on build/guided-setup. A real paired device is needed for the final end-to-end screen test.
+| T53 | Agents map with the bots' own look; Build Manager page removed; usage out of Build | codex+claude | done | alpha.16; reviewed by agy |
+| T54 | OpenBot's remote desktop through the phone link, viewer on the phone | codex+claude | done | alpha.16; reviewed by agy |
+| T55 | Phone app: home, teams, channels, planning, usage, accounts | codex+claude | done | alpha.16; reviewed by agy |
+| T56 | Accounts for social media and mail; Claude in Chrome in its own tab | codex+claude | done | alpha.16; reviewed by agy |

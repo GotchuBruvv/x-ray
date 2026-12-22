@@ -69,14 +69,15 @@ X-RAY is built on [OpenBot](https://github.com/openbot-hub/openbot). Its bots an
 - **Workflows and a schedule** for work that repeats, a library for files, and an email page.
 - **A whole team from one prompt.** Describe it, or paste a script, at the top of the list of agents. X-RAY names the bots, writes their instructions and puts them in one channel.
 - **A browser** that a bot can drive while you watch.
+- **Accounts for your bots.** Sign in once to WhatsApp, Instagram, Reddit, X, Gmail, Facebook, LinkedIn, Discord and more, or any other site, under **Accounts**. Your bots can use them when you ask for something, and one switch keeps them out of a site.
 - **Messages to friends.** A bot writes on WhatsApp or X for you, in its own browser, once you signed in there.
-- **See them work.** **Bots at work** is a live map of what each bot reads, writes, searches and asks the others.
+- **See them work.** **Agents map** shows every bot as itself, live, with a small badge for the AI app that runs it: what it reads, writes, searches and asks the others.
 
 You need no account, and X-RAY talks to none of OpenBot's servers. What needs them there (its phone app, hosted servers and sharing) is not in X-RAY; the phone has an app of our own.
 
 <table><tr>
 <td width="50%"><img src="docs/screenshots/app-bots.png" alt="Creating a bot: its face, name, purpose and model" /></td>
-<td width="50%"><img src="docs/screenshots/app-manager.png" alt="The Build Manager page with a text field and five projects" /></td>
+<td width="50%"><img src="docs/screenshots/app-agents.png" alt="The Agents map: a pink pixel bot with lines to its tools and a file" /></td>
 </tr><tr>
 <td width="50%"><img src="docs/screenshots/app-setup-build.png" alt="First start: build with several AIs" /></td>
 <td width="50%"><img src="docs/screenshots/app-map.png" alt="The live map beside the Build panel, with made-up activity" /></td>
@@ -84,19 +85,20 @@ You need no account, and X-RAY talks to none of OpenBot's servers. What needs th
 
 ## Build Manager
 
-One sentence is enough: "add dark mode to the shop, and fix the sign-in of the blog". The Build Manager knows the projects in your folders, picks the right ones, or makes a new one, and starts a build in each at the same time, each led by another AI. You confirm once. You can also choose who leads and with which model. It has a page of its own, is a starred bot in the list, and works from your phone when you allow that.
+One sentence is enough: "add dark mode to the shop, and fix the sign-in of the blog". The Build Manager knows the projects in your folders, picks the right ones, or makes a new one, and starts a build in each at the same time, each led by another AI. You confirm once. You can also choose who leads and with which model. It is a starred bot in the list, and works from your phone when you allow that.
 
 ## Add any AI
 
-One plus button, in **Usage**, **Build** and the **Build Manager**, installs an AI app, signs you in, or adds a service. OpenCode brings free models at once and, with your own key, DeepSeek, OpenRouter, Grok, Gemini, Kimi, GLM, MiniMax, Mistral, Groq, GitHub Copilot and more. You type the key into OpenCode's own terminal; X-RAY does not see it. Their models can lead a build or help in one, and Usage shows the tokens and cost of each service. X-RAY keeps the AI apps on their newest version while nothing is being built; one switch turns that off.
+One plus button, in **Usage** and **Build**, installs an AI app, signs you in, or adds a service. OpenCode brings free models at once and, with your own key, DeepSeek, OpenRouter, Grok, Gemini, Kimi, GLM, MiniMax, Mistral, Groq, GitHub Copilot and more. You type the key into OpenCode's own terminal; X-RAY does not see it. Their models can lead a build or help in one, and Usage shows the tokens and cost of each service. X-RAY keeps the AI apps on their newest version while nothing is being built; one switch turns that off.
 
 ## Your phone
 
-Pair it once with a code, without an account. A new phone can only watch. On your computer you decide, for each phone, whether it may control builds, start them, and use your bots.
+Pair it once with a code, without an account. A new phone can only watch. On your computer you decide, for each phone, whether it may control builds, start them, use your bots, and use your desktop.
 
 - **Bots:** chat with every bot as on the computer, answer its questions, allow what it asks to do, make new ones, change their model.
 - **Build:** one request, who leads, and the plan with the **visual map or the files in an IDE view beside it**.
-- **Map, schedule, usage, screen** and more. Light: one page, no app store, and an Android app if you prefer.
+- **Remote desktop:** your computer's screen on the phone, with touch, keyboard and mouse. It is OpenBot's own (Sunshine and Moonlight), and your computer asks you each time. The picture goes straight from the computer to the phone, so away from home it depends on both networks; on the same Wi-Fi it should work.
+- **Home, teams, channels, Agents map, schedule, usage, accounts** and more. Light: one page, no app store, and an Android app if you prefer.
 
 <p align="center"><img src="docs/screenshots/phone.png" width="900" alt="The phone app: the bots, a chat, and a build with the live map above its plan" /></p>
 
@@ -124,7 +126,7 @@ Pair it once with a code, without an account. A new phone can only watch. On you
 - **Automatic account setup:** X-RAY finds the tokens that are on this computer. For the rest, Claude Code or Codex, with the model you choose, finds its way through each website in a separate Chrome, one checked step at a time. X-RAY takes the new token itself, checks it and stores it encrypted; the assistant never sees it. If you allow it, X-RAY also reads sign-in codes from your own Gmail. Passwords, passkeys and CAPTCHAs stay with you.
 - **Browser profiles:** link Chrome, Edge, Brave or Safari profiles with X-RAY's own random token and a separate Hutch session. X-RAY reads no cookies or passwords.
 
-**What's new in `v0.1.0-alpha.15`:** a plus button for every AI, OpenCode with DeepSeek and more than 20 services, helpers chosen by themselves, a phone app with your bots and Build beside the map, maps in their own window, and colour in the menu. Whole PC and the second list of threads are gone. **In alpha.14:** the Build Manager, a live map of the bots, accounts for each Chrome profile, our own phone app again with builds from anywhere, bots made of blocks, and no connection to OpenBot's services. **In alpha.13:** all pages react to the mouse again, and half the memory. **In alpha.12:** the bots, connectors, workflows, schedule and settings of OpenBot, a whole team from one prompt, a live view that never saves, a simpler map, equal sharing of work across models, a coloured IDE mode, a switch for Hutch, and stricter update checks. OpenBot's computer use is left out. See the [changelog](CHANGELOG.md). The Mac version is still `v0.1.0-alpha.9`.
+**What's new in `v0.1.0-alpha.16`:** remote desktop on your phone, the Agents map with the bots themselves, accounts for social media and mail, and a phone app with the functions of the desktop. The Build Manager's page is gone; its bot stays. **In alpha.15:** a plus button for every AI, OpenCode with DeepSeek and more than 20 services, helpers chosen by themselves, a phone app with your bots and Build beside the map, maps in their own window, and colour in the menu. Whole PC and the second list of threads are gone. **In alpha.14:** the Build Manager, a live map of the bots, accounts for each Chrome profile, our own phone app again with builds from anywhere, bots made of blocks, and no connection to OpenBot's services. **In alpha.13:** all pages react to the mouse again, and half the memory. **In alpha.12:** the bots, connectors, workflows, schedule and settings of OpenBot, a whole team from one prompt, a live view that never saves, a simpler map, equal sharing of work across models, a coloured IDE mode, a switch for Hutch, and stricter update checks. OpenBot's computer use is left out. See the [changelog](CHANGELOG.md). The Mac version is still `v0.1.0-alpha.9`.
 
 X-RAY never goes around a limit, never reads cookies or saved passwords from your browser profiles, and has to stay open while agents work.
 

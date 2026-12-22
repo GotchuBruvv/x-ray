@@ -106,3 +106,13 @@ Tried in the real app: a build started on the phone, led by OpenCode, which chos
 Codex reviewed twice (12 and 8 findings, all fixed).
 
 Not tried: a real iPhone or Android phone, a service with a real key (DeepSeek, OpenRouter), approvals and questions of a bot answered from a phone, automatic updates of the bots' AI apps, and the update from alpha.14 inside the app.
+
+## 2026-12-22: v0.1.0-alpha.16
+
+The owner asked for: the Build Manager's page away, bots that look like themselves on an "Agents map", OpenBot's remote desktop also on the phone, a phone app with the functions of the desktop, usage out of Build and as rings on the phone, Claude in Chrome that works for the automatic setup, and accounts for social media and mail.
+
+Codex wrote the map, the phone functions, both ends of the remote desktop and the accounts until its limit was used up; Claude finished, fixed and merged them. Antigravity reviewed in four parts. It could not build: without a person it may not run commands, and its permission check stayed on. Changed on the way: the phone page keeps its strict rules and the viewer got a page without an origin; the streamer no longer outlives a session on Windows; editing a weekly routine on the phone no longer makes it daily; social sites are on until switched off, because bots could always open websites.
+
+Tried in the real app: `scripts/remote-desktop-check.mjs` pairs a phone-sized Chrome, allows the desktop, gets moving video of this screen, takes the right away again and finds nothing left running. A bot with a free model wrote, read and searched on the Agents map, started from the phone. Tests: X-RAY's all pass; in the fork the 8 that fail also fail before these changes.
+
+Not tried: a real phone, the viewer in the Android app, touch and keyboard input on the computer, remote desktop away from home (it has no relay for the picture), sign-in to real social accounts, making tokens with Claude in Chrome with real accounts, and the update from alpha.15 inside the app.

@@ -55,7 +55,7 @@ const MORE: Points = [
 const SHOTS = [
   { id: 'app-map', title: 'Map and Build', body: 'Which agent read, changed, ran and opened what. Beside it, the Build panel. Made-up activity.', alt: 'The map and the Build panel of X-RAY' },
   { id: 'app-bots', title: 'A bot in a minute', body: 'Choose a face, a name, a job and a model, or create a whole team from one prompt.', alt: 'Creating a bot in X-RAY' },
-  { id: 'app-manager', title: 'Build Manager', body: 'One request on top, every project it knows below. It builds in several at once.', alt: 'The Build Manager page of X-RAY with a text field and five projects' },
+  { id: 'app-agents', title: 'Agents map', body: 'Every bot as itself, and what it reads, writes and searches, while it works.', alt: 'The Agents map of X-RAY: a pixel bot with lines to its tools and a file' },
   { id: 'app-add', title: 'Add any AI', body: 'Install an app, sign in, or add a service such as DeepSeek. All behind one plus button.', alt: 'The Add AI window of X-RAY with apps and services' },
   { id: 'phone', title: 'On your phone', body: 'Bots, chats, and a build with the live map above its plan.', alt: 'Three screens of the X-RAY phone app' },
   { id: 'app-start', title: 'The first start', body: 'Choose free models or your own plan. No account is needed.', alt: 'The first start of X-RAY: six bots made of blocks above the words One team, all your AIs' },
