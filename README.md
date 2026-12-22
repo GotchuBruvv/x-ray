@@ -51,11 +51,11 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 |---|---|
 | **Multi-agent** | Claude Code, Codex and Antigravity build one project side by side, up to 12 at once, and check each other. |
 | **Multi-bot** | Bots with their own names, models and memory, working together in channels. |
-| **Graph** | Every file, program and website they touch, live, with how sure X-RAY is. |
+| **Graph** | The files, programs and websites they touch, live, with how sure X-RAY is. |
 | **IDE** | The files in colour while they change, with tabs and the state in Git. |
 | **Multimodal** | Type or speak, and add pictures and files. |
 | **Multi-account, multi-project** | Each project uses its own accounts and browser profile. Several build at the same time. |
-| **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords, codes and CAPTCHAs stay with you. |
+| **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 
 ## A team of bots
 

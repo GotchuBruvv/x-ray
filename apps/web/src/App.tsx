@@ -34,13 +34,13 @@ const BUILD: Points = [
   ['Open a project', 'X-RAY finds what Claude Code, Codex, Antigravity or Gemini CLI already did there. Pick the sessions to carry on from.'],
   ['Agree on the plan', 'One AI leads. It shows you its goals and tasks and waits. Change them, or switch on Work on its own.'],
   ['Let them work side by side', 'The lead gives each task to the AI that suits it, or shares the work equally. A different AI checks it.'],
-  ['Pass it on at 95%', 'Limits are checked every 5 seconds. At 95% the next AI takes over with the same list, notes and context.'],
+  ['Pass it on at 95%', 'Limits are checked every 5 seconds. With automatic switching on, the next AI takes over at 95% with the same list, notes and context.'],
 ];
 
 const HARNESS: { id: SceneId; title: string; text: string }[] = [
   { id: 'account', title: 'The right account for each project', text: 'Every project builds with its own GitHub, Vercel, Cloudflare, Supabase or Hostinger account, and in the linked browser profile you name. You never sign out of anything.' },
   { id: 'project', title: 'Projects in parallel', text: 'Several projects build at the same time, each in its own folder with its own agents, plan and accounts.' },
-  { id: 'agent', title: 'Autonomous agents', text: 'Switch on Work on its own, and they plan, build and check until the goal is reached. Passwords, codes and CAPTCHAs stay with you.' },
+  { id: 'agent', title: 'Autonomous agents', text: 'Switch on Work on its own, and they plan, build and check until the goal is reached. Passwords and CAPTCHAs stay with you.' },
   { id: 'modal', title: 'Multimodal', text: 'Type or speak, and add pictures and files.' },
 ];
 const MORE: Points = [

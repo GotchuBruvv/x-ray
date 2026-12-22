@@ -15,6 +15,7 @@ const TEXT = {
   create: "Create bots",
   again: "Create the rest",
   close: "Close",
+  over: "Start over",
   planning: "Planning the team...",
   channel: "Putting them in one channel...",
   failed: "The team was not created. Try again.",
@@ -22,22 +23,25 @@ const TEXT = {
   notSent: "The team is ready, but it did not get the job. Try again, or write to it in its channel.",
 } as const;
 
+// Outside the component, because opening another server and coming back makes a new one: the team must not start again.
+const [open, setOpen] = createSignal(false);
+const [prompt, setPrompt] = createSignal("");
+const [step, setStep] = createSignal<string | null>(null);
+const [start, setStart] = createSignal(false);
+const [problem, setProblem] = createSignal<string | null>(null);
+// What is done already, so that a second try after a problem carries on and makes no bot twice.
+const [team, setTeam] = createSignal<AgentTeamDraft | null>(null);
+const [made, setMade] = createSignal<readonly { id: string; name: string }[]>([]);
+let channelId = "";
+let channelSaved = false;
+let jobId = "";
+
 /** One prompt becomes several bots with names, jobs and instructions, and a channel in which they work together. */
 export function TeamFromPrompt() {
   const { createTeamMember } = useAgentActions();
   const channels = useChannels();
   const { activeServerId } = useServers();
   const field = createUniqueId();
-  const [open, setOpen] = createSignal(false);
-  const [prompt, setPrompt] = createSignal("");
-  const [start, setStart] = createSignal(false);
-  const [step, setStep] = createSignal<string | null>(null);
-  const [problem, setProblem] = createSignal<string | null>(null);
-  // What is done already, so that a second try after a problem carries on and makes no bot twice.
-  const [team, setTeam] = createSignal<AgentTeamDraft | null>(null);
-  const [made, setMade] = createSignal<readonly { id: string; name: string }[]>([]);
-  let channelId = "";
-  let channelSaved = false;
 
   function change(text: string): void {
     setPrompt(text);
@@ -52,6 +56,8 @@ export function TeamFromPrompt() {
     setMade([]);
     channelId = "";
     channelSaved = false;
+    jobId = "";
+    setProblem(null);
   }
 
   async function create(): Promise<void> {
@@ -99,11 +105,12 @@ export function TeamFromPrompt() {
       channelSaved = true;
       await channels.open(channelId);
       stay();
+      jobId ||= crypto.randomUUID(); // the same one on a retry, so that the job is not done twice
       if (
         start() &&
         !(await channels.command({
           type: "send",
-          operationId: crypto.randomUUID(),
+          operationId: jobId,
           channelId,
           text: wish,
           recipientAgentId: null,
@@ -167,6 +174,11 @@ export function TeamFromPrompt() {
             <Button type="submit" size="sm" loading={step() !== null} disabled={!prompt().trim()}>
               {made().length > 0 ? TEXT.again : TEXT.create}
             </Button>
+            <Show when={made().length > 0}>
+              <Button type="button" size="sm" variant="ghost" disabled={step() !== null} onClick={finish}>
+                {TEXT.over}
+              </Button>
+            </Show>
             <Button type="button" size="sm" variant="ghost" disabled={step() !== null} onClick={() => setOpen(false)}>
               {TEXT.close}
             </Button>

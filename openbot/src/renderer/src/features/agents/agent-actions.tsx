@@ -109,6 +109,7 @@ const AgentActions = createSimpleContext({
 
     /** X-RAY: creates one bot of a team without opening it, so that the next one can follow. */
     async function createTeamMember(member: AgentTeamMember, operationId: string): Promise<AgentProfile | null> {
+      const server = activeServerId();
       const created = await agentsPort().agent.createAgent({
         name: member.name,
         description: member.description,
@@ -122,12 +123,15 @@ const AgentActions = createSimpleContext({
         operationId,
       });
       // the bot is there already, so a title that was not saved is no reason to stop
-      const agent = member.title
-        ? await agentsPort()
-            .agent.updateAgent({ agentId: created.id, title: member.title })
-            .catch(() => created)
-        : created;
-      return scopeIsCurrent() ? addNewAgent(agent) : null;
+      const agent =
+        member.title && activeServerId() === server
+          ? await agentsPort()
+              .agent.updateAgent({ agentId: created.id, title: member.title })
+              .catch(() => created)
+          : created;
+      if (!scopeIsCurrent()) return null;
+      // on another server its list must not get this bot, but the team remembers it
+      return activeServerId() === server ? addNewAgent(agent) : createStoredProfile(toAgentProfile(agent));
     }
 
     function editAgent(agentId: string) {

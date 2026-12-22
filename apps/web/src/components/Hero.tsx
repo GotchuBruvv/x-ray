@@ -7,7 +7,7 @@ import { Wordmark } from './marks';
 const VIEWS: { id: SceneId; word: string; text: string }[] = [
   { id: 'agent', word: 'agent', text: 'Claude Code, Codex and Antigravity work off one list of tasks, side by side.' },
   { id: 'bot', word: 'bot', text: 'A team of bots with their own names, models and memory. One prompt creates it.' },
-  { id: 'graph', word: 'graph', text: 'Every file, program and website your agents touch, drawn live.' },
+  { id: 'graph', word: 'graph', text: 'The files, programs and websites your agents touch, drawn live.' },
   { id: 'ide', word: 'IDE', text: 'Read the code while it changes, in colour, with tabs and the state in Git.' },
   { id: 'modal', word: 'modal', text: 'Speak, type, or add pictures and files.' },
   { id: 'account', word: 'account', text: 'Each project works with its own accounts and browser profile.' },
