@@ -69,12 +69,16 @@ const Auth = createSimpleContext({
       }
       setLocalUseState(on);
     }
+    let started = false;
     // The choice can be lost when the computer stops before it is written. Whoever finished the first start without an
     // account is not asked for one again.
     createEffect(
-      () => centralAuth().status === "signed_out" && !localUse(),
-      (asks) => {
-        if (!asks) return;
+      () => centralAuth().status,
+      (status) => {
+        // only how the app starts: whoever goes back to the sign-in screen or signs out later wants to see it
+        if (status === "loading" || started) return;
+        started = true;
+        if (status !== "signed_out" || readLocalUse()) return;
         void window.openbot
           ?.getSetupState?.()
           .then((setup) => {

@@ -13,7 +13,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 - X-RAY does not ask for an account again after the computer stopped unexpectedly.
 ### Changed
 - **Build is connected with the rest:** the menu shows when a build runs or waits for your answer, and every page tells you when one is finished, stuck or passed on.
-- **Much lighter:** about half the memory and a quarter of the processor time while nothing happens. AI programs that no bot uses stop after 20 seconds, moving bots cost less, and the floating bot dock is off until you switch it on in Settings.
+- **Much lighter:** about half the memory and a quarter of the processor time while nothing happens. AI programs that no bot uses stop after a minute, moving bots cost less, and the floating bot dock is off until you switch it on in Settings.
 - OpenBot's advertisements in the list of agents are gone.
 
 ## [0.1.0-alpha.12] - 2026-12-22

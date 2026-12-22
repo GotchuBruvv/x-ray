@@ -51,10 +51,12 @@ export class XrayHost {
   #contents: WebContents | null = null;
   #theme: "dark" | "light" = "dark";
   #stopped = false;
+  #status: XrayStatus | null = null;
 
   constructor(parent: () => BrowserWindow | null) {
     this.#parent = parent;
     handleTrusted(XRAY_CHANNELS.info, () => this.#info());
+    handleTrusted(XRAY_CHANNELS.status, () => this.#status);
     handleTrusted(XRAY_CHANNELS.open, decodePage, (page) => this.#runtime?.openPage(page));
     handleTrusted(XRAY_CHANNELS.theme, decodeTheme, (theme) => {
       this.#theme = theme;
@@ -163,6 +165,8 @@ export class XrayHost {
         if (window && !window.isDestroyed()) window.webContents.send(XRAY_CHANNELS.navigate, page);
       },
       onStatus: (status) => {
+        const { builds, planned } = status;
+        this.#status = { builds, planned }; // for a window that opens later; news is told once
         const window = this.#parent();
         if (window && !window.isDestroyed()) window.webContents.send(XRAY_CHANNELS.status, status);
       },

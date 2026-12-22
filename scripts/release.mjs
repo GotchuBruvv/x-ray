@@ -72,6 +72,9 @@ try {
   run("bun run build", app);
   run(`bunx electron-builder --win --x64 --publish never "-c.directories.output=${outDir}"`, app);
 
+  // Nothing is published when the finished app does not open or its pages do not react to the mouse.
+  execFileSync("node", [join(root, "scripts/smoke-app.mjs"), join(outDir, "win-unpacked", "X-RAY.exe")], { stdio: "inherit" });
+
   // 3. Sign installer
   const exe = join(outDir, `X-RAY-${newVer}-win-x64.exe`);
   if (!existsSync(exe)) throw new Error(`Installer missing: ${exe}`);

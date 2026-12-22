@@ -41,6 +41,7 @@ export interface XrayHostApi {
   open(page: XrayPage): Promise<void>;
   setTheme(theme: "dark" | "light"): Promise<void>;
   onNavigate(listener: (page: string) => void): () => void;
+  status(): Promise<XrayStatus | null>;
   onStatus(listener: (status: XrayStatus) => void): () => void;
 }
 

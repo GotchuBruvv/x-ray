@@ -2101,6 +2101,7 @@ const xrayHost: XrayHostApi = {
     ipcRenderer.on(XRAY_CHANNELS.navigate, receive);
     return () => ipcRenderer.off(XRAY_CHANNELS.navigate, receive);
   },
+  status: () => ipcRenderer.invoke(XRAY_CHANNELS.status),
   onStatus: (listener) => {
     const receive = (_event: unknown, status: XrayStatus) => listener(status);
     ipcRenderer.on(XRAY_CHANNELS.status, receive);

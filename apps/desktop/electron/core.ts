@@ -545,7 +545,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const hostStatus = async (news?: XrayStatus["news"]) => {
       if (!host.onStatus || !terminals) return;
       const planned = (await hub.schedules().catch(() => [])).filter((s) => s.on && s.next).map((s) => ({ id: s.id, name: s.name, at: s.next! })).sort((a, b) => a.at.localeCompare(b.at)).slice(0, 20);
-      const builds = terminals.list().filter((t) => t.exit === null && t.plan).map((t) => {
+      const builds = terminals.list().filter((t) => t.plan && (t.exit === null || t.waitUntil !== null)).map((t) => {
         const all = [...(t.progress?.goals ?? []), ...(t.progress?.tasks ?? [])];
         return { id: t.id, title: t.title, project: t.folder.split(/[\\/]/).filter(Boolean).at(-1) ?? "", state: t.waitUntil !== null ? "waiting" as const : t.asking ? "asking" as const : "running" as const, done: all.filter((x) => x.state === "done").length, total: all.length };
       });
@@ -669,6 +669,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       for (const t of terms.list()) if (t.id !== id && normPath(t.folder) === normPath(plan.folder)) { replaced.add(t.id); terms.set(t.id, { waitUntil: null }); terms.close(t.id); } // its last words are in the project now
       return id;
     };
+    setTimeout(() => void hostStatus(), 1500); // what is planned already, before anything changes
     const hub = createHub(service.dataDir, safe, connectors, () => toWin("xray:hubChanged"), handle, planIn,
       plan => alone(plan.folder, () => launch(plan, !plan.fullPermissions)), service.settings.firstRunDone, parent);
     stopHub = hub.stop;

@@ -178,7 +178,7 @@ const LONG_START_TIMEOUT_MS = 180_000;
 const PROVIDER_IDLE_RELEASE_MS = 4 * 60_000;
 const SLOW_WAKE_IDLE_RELEASE_MS = 10 * 60_000;
 const SLOW_WAKE_PROVIDERS: ReadonlySet<AgentProvider> = new Set(["codex", "devin"]);
-const PROVIDER_UNASSIGNED_RELEASE_MS = 20_000; // its models are listed by then; it starts again when an agent gets it
+const PROVIDER_UNASSIGNED_RELEASE_MS = 45_000; // its models are listed by then; it starts again when an agent gets it
 const PROVIDER_IDLE_CHECK_MS = 20_000;
 
 export interface ProviderIdleRelease {
