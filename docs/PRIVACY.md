@@ -69,3 +69,13 @@ The [remote link threat model](REMOTE.md#threat-model) assumes trusted endpoints
 Remote desktop requires permission for each phone. It starts off. X-RAY asks on the computer for each session by default. Turning off **Ask me each time** lets any phone with that permission connect without another prompt. A phone can save what it sees, type, paste text, use the mouse and act in your open accounts. This includes anything visible on screen even if the build feed hides it.
 
 The encrypted phone link carries viewer files and signalling. The desktop keeps the viewer grant and cookie local. WebRTC carries the screen and input. Stop the session from **Phone** and remove permission to prevent reconnection. For WebRTC outside private mode, Cloudflare and Google STUN servers can see the connecting IP address. No TURN server is configured for desktop sessions.
+
+## Social and mail
+
+Accounts opens a separate window in the selected bots' persistent browser. Bots shown together share the same browser storage and permission switches. Every site is on until you switch it off, because bots could always open websites. Bots are told to post, send, follow, buy or change something only when you ask for it. Switching a site off keeps bots from opening it in the built-in browser and keeps the sign-in; tabs that you open yourself still work. It does not revoke access in other browsers or tools.
+
+Chromium keeps the session. To say whether you are signed in, X-RAY looks at the names and domains of cookies and drops their values at once. It never keeps or sends cookie values, messages, passwords or codes. A cookie is a hint, not proof of a working session. Some sites use other storage or a shared login. Sign out clears local site data and can affect related services. It does not revoke sessions on other devices.
+
+X-RAY saves site names, HTTPS home addresses and permissions locally by browser profile. The list_accounts tool reports only allowed names, starting addresses and sign-in states. A bot using the browser for your request can see the page. Ask it to read only what it needs.
+
+With My own Chrome, Claude in Chrome sees the setup page and the new token. Claude uses the site's copy button. X-RAY checks the clipboard and uses the existing connector vault. Passwords, codes and CAPTCHAs are yours to handle.

@@ -24,3 +24,7 @@ OpenBot is Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialno
 The desktop gateway uses public Cloudflare and Google STUN servers outside private mode and no ICE servers in private mode. It no longer requests ICE servers from an OpenBot account.
 
 X-RAY connects paired phones through `src/main/xray/phone-screen.ts` and the existing screen gateway. A phone gets a loopback session tied to its encrypted link for up to 12 hours. HostService uses the phone name for confirmation. The phone policy uses its own preference file and asks by default. The local server panel remains under **Server settings > Remote desktop**. The phone link works without team membership, publication or sign-in.
+
+## Social and mail
+
+The embedded Accounts page uses the guarded social bridge in xray-host. application-services groups bots by shared, agent or named browser profile. BrowserHost.accountSession uses the same partition and proxy as a bot tab. main/xray/social.ts handles personal sign-in windows, name-only session checks and local permission settings. backend/xray-accounts.ts supplies the site rules for requests, existing tool tabs and list_accounts. The account tool excludes external chats. No browser session is copied between profiles.

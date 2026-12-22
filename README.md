@@ -1,5 +1,7 @@
 <h1 align="center">X-RAY</h1>
 
+In **Accounts > Social and mail**, sign in yourself and choose which sites bots sharing a browser can use.
+
 <p align="center"><img src="docs/assets/banner.png" width="960" alt="X-RAY: every AI, one goal, one screen" /></p>
 
 <p align="center">

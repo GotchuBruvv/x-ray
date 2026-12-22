@@ -1,3 +1,4 @@
+import { Social } from "./Social";
 import { LinkIcon } from "./LinkIcon";
 import { HutchSetupStep } from "./hub/HubSetupSteps";
 import { BrowserCard } from "./BrowserCard";
@@ -50,7 +51,7 @@ export function ConnectorsPage({ say, onTerminal, first = "accounts", only, app,
 
   if (only) return (
     <div className="view connectors">
-      {only === "accounts" && <><h2>Accounts</h2><p className="lede">GitHub, Vercel, Cloudflare, Supabase and Hostinger, and which project uses which account.</p><AccountsTab say={say} onTerminal={onTerminal} onAuto={() => onAuto?.()} /></>}
+      {only === "accounts" && <><h2>Accounts</h2>{embedded && <Social />}<p className="lede">GitHub, Vercel, Cloudflare, Supabase and Hostinger, and which project uses which account.</p><AccountsTab say={say} onTerminal={onTerminal} onAuto={() => onAuto?.()} /></>}
       {only === "auto" && <><h2>Automatic setup</h2><Guide enabled={enabled} onChange={setEnabled} /></>}
       {only === "profiles" && <><h2>Browser profiles</h2><ProfilesTab say={say} /></>}
       {only === "hutch" && <>

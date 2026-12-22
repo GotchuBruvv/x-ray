@@ -33,6 +33,7 @@ export type Connectors = import("../../electron/connectors").ConnectorView & { b
 
 interface Bridge {
   /** finds, makes and stores tokens in the background; `state` says how far it is */
+  social(input: unknown): Promise<import("../components/Social").AccountsView>;
   setupGuide(action: "start" | "state" | "cancel", input?: unknown): Promise<import("@xray/engine").SetupState>;
   buildAgents(): Promise<Account[]>;
   /** the build last started in a folder, when it can be continued */

@@ -922,6 +922,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }, change: () => toWin("xray:hubChanged"),
       // Development only: a file with other addresses, so that the whole way can be tried without a real account.
       ...(!app.isPackaged && process.env.XRAY_SETUP_FIXTURE ? setupFixture(process.env.XRAY_SETUP_FIXTURE) : {}) });
+    handle("xray:social", (input: unknown) => host.social?.(input));
     handle("xray:setupGuide", guide);
     stopSetup = () => guide("cancel", null);
     const leaveLimits = (folder: string) => { try { leaveNote(folder, "limits.json", JSON.stringify({ checked: new Date(limits!.now.at).toISOString(), limits: limits!.now.list.map((x) => ({ ai: NAMES[x.agent], window: x.name, usedPercent: Math.round(x.used), startsAgain: x.resetsAt ? new Date(x.resetsAt).toISOString() : null })) }, null, 2)); } catch { /* the build works without it */ } };

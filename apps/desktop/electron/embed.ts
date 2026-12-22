@@ -8,6 +8,7 @@ export interface XrayHost {
   parent(): BrowserWindow | null;
   dataDir: string;
   resources: string | null;
+  social?(input: unknown): Promise<unknown>;
   onNavigate(page: string): void;
   /** The person wants a map in a window of its own. */
   onMapWindow?(kind: "build" | "bots"): void;
