@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, type NativeScrollEvent } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { token, type Answer, type Ask, type Chat, type ChatAsk, type ChatMessage, type PhoneBot, type PhoneModel, type PhoneRoutine } from "@xray/remote/protocol";
+import { token, type Answer, type Ask, type Chat, type ChatAsk, type ChatMessage, type PhoneBot, type PhoneModel } from "@xray/remote/protocol";
 import { Bot } from "./bot";
 import { Markdown } from "./markdown";
 import { bg, Button, error, faint, line, line2, monoFont, muted, s, surface, surface2, text2, warn, white } from "./views";
@@ -26,9 +26,9 @@ function ago(at: string) {
 const plain = (t: string) => t.replace(/```\w*|[*`#]+|(^|\s)-(?=\s)/g, " ").replace(/\s+/g, " ").trim();
 
 /** Shown while the person has not allowed this phone to use the bots. */
-export function NotAllowed({ what }: { what: string }) {
+export function NotAllowed({ what, start }: { what: string; start?: boolean }) {
   return <View style={[s.card, { gap: 10 }]}><Text accessibilityRole="header" style={s.subtitle}>Allow it on your computer</Text>
-    <Text style={s.body}>{what} is off for this phone. In X-RAY on your computer, open Phone and turn on "May use my bots" next to this phone.</Text></View>;
+    <Text style={s.body}>{what} is off for this phone. In X-RAY on your computer, open Phone and turn on {start ? "permission to start builds" : "May use my bots"} next to this phone.</Text></View>;
 }
 
 export function BotList({ bots, online, onOpen, onNew }: { bots: PhoneBot[] | null; online: boolean; onOpen: (id: string) => void; onNew: () => void }) {
@@ -69,6 +69,7 @@ const IDEAS = [["Researcher", "Finds things out on the web, compares sources and
 /** Makes a bot, or changes one. */
 export function BotForm({ ask, bot, onDone }: { ask: AskFn; bot?: PhoneBot; onDone: (id: string, bots?: PhoneBot[]) => void }) {
   const [name, setName] = useState(bot?.name ?? ""), [about, setAbout] = useState(bot?.about ?? ""), [model, setModel] = useState(bot?.model ?? ""), [models, setModels] = useState<PhoneModel[] | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [remove, confirm] = useState(false);
   const long = (bot?.about.length ?? 0) >= 600; // only the beginning came here, so it must not be written back
   useEffect(() => { let on = true; ask({ what: "models" }).then((a) => { if (on) setModels(a.models ?? []); }).catch(() => { if (on) setModels([]); }); return () => { on = false; }; }, []);
   const save = async () => {
@@ -86,6 +87,15 @@ export function BotForm({ ask, bot, onDone }: { ask: AskFn; bot?: PhoneBot; onDo
     <View style={{ gap: 7 }}><Text style={s.body}>Model</Text><ModelPicker models={models} value={model} onChange={setModel} none={bot ? undefined : "One that is ready"} /></View>
     {!!err && <Text accessibilityRole="alert" style={{ color: error, fontSize: 14 }}>{err}</Text>}
     <Button active label={busy ? "One moment..." : bot ? "Save" : "Make this bot"} disabled={busy || !name.trim() || (!bot && !about.trim())} action={() => void save()} />
+    {bot && (remove ? <>
+      <Text style={s.body}>Delete {bot.name} and its chats? This cannot be undone.</Text>
+      <Button danger disabled={busy} label="Yes, delete" action={async () => {
+        setBusy(true);
+        try { onDone("", (await ask({ what: "deleteBot", bot: bot.id })).bots); }
+        catch (e) { setErr(say(e)); setBusy(false); }
+      }} />
+      <Button disabled={busy} label="Cancel" action={() => confirm(false)} />
+    </> : <Button danger disabled={busy} label="Delete bot" action={() => confirm(true)} />)}
   </View>;
 }
 
@@ -166,22 +176,4 @@ export function ChatView({ bot, chat, online, ask, onOlder, onBack, onEdit }: { 
         : <Pressable accessibilityRole="button" accessibilityLabel="Send" disabled={!online || busy || !text.trim()} onPress={() => void send()} style={{ width: 46, height: 46, alignItems: "center", justifyContent: "center", backgroundColor: white, opacity: !online || busy || !text.trim() ? 0.35 : 1 }}>{busy ? <ActivityIndicator color={bg} /> : <Glyph d="M12 19V5M6 11l6-6 6 6" color={bg} />}</Pressable>}
     </View>
   </View>;
-}
-
-/** What the bots do on a schedule. */
-export function Schedule({ ask, bots }: { ask: AskFn; bots: PhoneBot[] | null }) {
-  const [list, setList] = useState<PhoneRoutine[] | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState("");
-  useEffect(() => { let on = true; ask({ what: "routines" }).then((a) => { if (on) setList(a.routines ?? []); }).catch((e) => { if (on) setErr(say(e)); }); return () => { on = false; }; }, []);
-  const change = async (r: PhoneRoutine, set: "on" | "off" | "run") => { setBusy(r.id); setErr(""); try { setList((await ask({ what: "routine", bot: r.bot, routine: r.id, set })).routines ?? []); } catch (e) { setErr(say(e)); } finally { setBusy(""); } };
-  return <>
-    {!!err && <Text accessibilityRole="alert" style={{ color: error, fontSize: 14 }}>{err}</Text>}
-    {!list && !err && <ActivityIndicator color={muted} style={{ padding: 30 }} />}
-    {list && !list.length && <Text style={s.body}>Nothing is planned. Ask a bot to do something every day, for example "Every morning at 8, tell me what is on today".</Text>}
-    {list?.map((r) => { const look = bots?.find((b) => b.id === r.bot)?.look; return <View key={r.bot + r.id} style={{ flexDirection: "row", gap: 13, alignItems: "center", paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: line, opacity: r.on ? 1 : 0.65 }}>
-      {look && <Bot look={look} size={36} />}
-      <View style={{ flex: 1, minWidth: 0, gap: 3 }}><Text style={{ color: white, fontSize: 16, fontWeight: "600" }}>{r.name}</Text><Text style={{ color: muted, fontSize: 14 }}>{r.when}, {r.botName}</Text></View>
-      <Button label="Run now" disabled={!!busy} action={() => void change(r, "run")} />
-      <Button label={r.on ? "On" : "Off"} active={r.on} disabled={!!busy} accessibilityLabel={`${r.name}: ${r.on ? "on, turn off" : "off, turn on"}`} action={() => void change(r, r.on ? "off" : "on")} />
-    </View>; })}
-  </>;
 }

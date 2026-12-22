@@ -7,6 +7,7 @@ import type {
   ConversationMessage,
   RoutineTrigger,
 } from "@openbot/contracts/ipc";
+import type { AgentTeamDraft } from "@openbot/contracts/ipc-agent-team";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { HostService } from "../host-service";
@@ -16,6 +17,13 @@ import type { HostService } from "../host-service";
  * question has this form (packages/remote/src/ask.ts in the X-RAY project keeps the same types).
  */
 export type PhoneAsk =
+  | { what: "deleteBot"; bot: string }
+  | { what: "team"; prompt: string }
+  | { what: "makeTeam"; draft: string }
+  | { what: "channels" }
+  | { what: "channel"; channel: string; text?: string }
+  | { what: "saveRoutine"; bot: string; routine?: string; name: string; instruction?: string; time?: string }
+  | { what: "removeRoutine"; bot: string; routine: string }
   | { what: "bots" | "models" | "routines" | "leave" }
   | { what: "chat"; bot: string; before?: string }
   | { what: "say"; bot: string; text: string; key: string }
@@ -32,6 +40,7 @@ export interface PhoneBots {
 
 type Service = Pick<
   AgentService,
+  | "generateTeam" | "deleteAgent" | "channels" | "createRoutine" | "deleteRoutine"
   | "listAgents"
   | "getRuntimeSnapshot"
   | "listModels"
@@ -50,7 +59,7 @@ type Service = Pick<
 >;
 type Host = Pick<
   HostService,
-  "readAgentConversationPage" | "listAgentConversationReads" | "markAgentConversationRead" | "conversationSender"
+  "readAgentConversationPage" | "listAgentConversationReads" | "markAgentConversationRead" | "conversationSender" | "channelActor"
 >;
 
 const PAGE = 30;
@@ -127,6 +136,9 @@ export function createPhoneBots({ service, host }: { service: Service; host: Hos
     else if (event.type === "turn-completed" || event.type === "turn-started") doing.delete(event.agentId);
   });
 
+  const drafts = new Map<string, { plan: AgentTeamDraft; until: number; ids: string[]; busy: boolean }>();
+  const channels = () => service.channels.store.list(host.channelActor().id, true)
+    .filter(c => !c.archived && c.members.every(m => visible().some(a => a.id === m.agentId)));
   const visible = () => service.listAgents().filter((agent) => !agent.hiddenAt);
   const agentOf = (id: string): AgentSummary => {
     const agent = visible().find((candidate) => candidate.id === id);
@@ -249,6 +261,73 @@ export function createPhoneBots({ service, host }: { service: Service; host: Hos
   return {
     async ask(ask) {
       switch (ask.what) {
+        case "deleteBot":
+          agentOf(ask.bot);
+          await runCauseEffect(service.deleteAgent(ask.bot));
+          return { bots: bots() };
+        case "team": {
+          const plan = await runCauseEffect(service.generateTeam({ prompt: ask.prompt }));
+          const draft = randomUUID();
+          for (const [id, item] of drafts) if (item.until < Date.now()) drafts.delete(id);
+          if (drafts.size >= 12) drafts.delete(drafts.keys().next().value!);
+          drafts.set(draft, { plan, until: Date.now() + 900_000, ids: [], busy: false });
+          return { team: { draft, channel: plan.channel, instructions: plan.instructions,
+            members: plan.members.map(({ name, title, description }) => ({ name, title, description })) } };
+        }
+        case "makeTeam": {
+          const item = drafts.get(ask.draft);
+          if (!item || item.until < Date.now() || item.busy) throw new Error("Ask for a new team proposal.");
+          item.busy = true;
+          const { plan, ids } = item;
+          try {
+            for (const member of plan.members.slice(ids.length)) {
+              const agent = await runCauseEffect(service.createAgentProfile({
+                name: member.name, title: member.title, description: member.description,
+                avatarSeed: randomUUID(), avatarHue: null, startOnRunnableProvider: true,
+              }));
+              ids.push(agent.id);
+            }
+            await runCauseEffect(service.channels.command({
+              type: "save", operationId: ask.draft, channelId: ask.draft,
+              draft: { name: plan.channel, title: "", instructions: plan.instructions,
+                members: ids.map(agentId => ({ agentId })), leadAgentId: ids[0] ?? null },
+            }, host.channelActor()));
+            drafts.delete(ask.draft);
+            return { bots: bots() };
+          } finally { item.busy = false; }
+        }
+        case "channels":
+          return { channels: channels().slice(0, 200).map(({ id, name }) => ({ id, name })) };
+        case "channel": {
+          const channelId = ask.channel;
+          if (!channels().some(c => c.id === channelId)) throw new Error("Channel unavailable.");
+          if (ask.text) await runCauseEffect(service.channels.command({
+            type: "send", operationId: randomUUID(), channelId, text: ask.text,
+            recipientAgentId: null, replyToMessageId: null, attachmentDraftIds: [],
+          }, host.channelActor()));
+          const names = new Map(visible().map(a => [a.id, a.name]));
+          return { posts: service.channels.store.messages(channelId, undefined, 30).flatMap(m => {
+            const post = phoneMessage(m.message, names);
+            return post && !m.superseded ? [{ name: names.get(m.author.id) ?? "Member", text: post.text.slice(0, 2000) }] : [];
+          }) };
+        }
+        case "saveRoutine":
+        case "removeRoutine": {
+          const agentId = agentOf(ask.bot).id;
+          const old = service.listRoutines(agentId).find(r => r.id === ask.routine);
+          if (ask.routine && !old) throw new Error("Routine unavailable.");
+          if (ask.what === "removeRoutine") await runCauseEffect(service.deleteRoutine({ agentId, routineId: ask.routine }));
+          else {
+            const input = { agentId, name: ask.name, instruction: ask.instruction };
+            const current = old && "schedule" in old.trigger ? old.trigger.schedule : undefined;
+            const kind = current?.kind === "weekdays" ? "weekdays" : "daily";
+            if (ask.routine) service.updateRoutine({ ...input, routineId: ask.routine,
+              ...(ask.time ? { schedule: { kind, time: ask.time } } : {}) });
+            else if (ask.instruction && ask.time) service.createRoutine({ ...input, schedule: { kind: "daily", time: ask.time }, instruction: ask.instruction, active: true, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+            else throw new Error("Enter instructions.");
+          }
+          return { routines: routines() };
+        }
         case "bots":
           return { bots: bots() };
         case "leave":
@@ -351,6 +430,8 @@ export function createPhoneBots({ service, host }: { service: Service; host: Hos
           botName: agent.name,
           name: routine.name,
           when: routineWhen(routine.trigger),
+          ...("schedule" in routine.trigger && (routine.trigger.schedule.kind === "daily" || routine.trigger.schedule.kind === "weekdays")
+            ? { repeat: routine.trigger.schedule.kind, time: routine.trigger.schedule.time } : {}),
           on: routine.active,
         })),
       )

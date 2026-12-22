@@ -64,7 +64,7 @@ function Composer({ data, online, mayStart, answer, send, ask }: { ask: AskFn; d
       {helpers.length < 12 && <ModelPicker label="Add a helper" models={every.filter((m) => !helpers.includes(m.id) && m.id !== `${agent}|${model}`)} value="" onChange={(id) => { if (id) setHelpers([...helpers, id]); }} none="Add a helper" />}</View>}
     {projects.length > 0 && <View style={{ gap: 8 }}><Text style={s.bodyMuted}>{there.length ? "Only in these projects" : "It chooses the projects itself, or tap them"}</Text><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{projects.slice(0, 24).map((p) => { const on = there.includes(p.id); return chip(p.id, p.name + (p.building ? ", building" : ""), on, () => setPicked(on ? there.filter((x) => x !== p.id) : [...there, p.id]), p.building || (!on && there.length >= 6), "checkbox"); })}</View></View>}
     {lost && <Button label="Go on without the project that is busy" action={() => setPicked(there)} />}
-    {!mayStart && <Text style={[s.bodyMuted, { color: warn }]}>On your computer, open Phone in X-RAY and turn on "May start builds" for this phone.</Text>}
+    {online && !mayStart && <Text style={[s.bodyMuted, { color: warn }]}>On your computer, open Phone in X-RAY and turn on "May start builds" for this phone.</Text>}
     <Button active label={there.length > 1 ? `Start in ${there.length} projects` : "Start building"} disabled={!online || !mayStart || lost || !text.trim()} action={() => { if (send(text.trim(), there, { ...(agent ? { agent, ...(model ? { model } : {}) } : {}), ...(helpers.length ? { helpers: helpers.map(split) } : {}) })) { setText(""); setPicked([]); } }} />
     {!!answer && <Text accessibilityRole="alert" style={s.body}>{answer}</Text>}
   </View>;
@@ -101,7 +101,7 @@ export function BuildView({ data, online, mayStart, allowed, mayAsk, answer, sen
   const project = (build && projects.find((p) => p.name === build.project)?.id) || projects.find((p) => p.id === picked)?.id || projects[0]?.id;
   const pane = <View style={wide ? { flex: 1.25, minWidth: 0, gap: 12 } : { gap: 12 }}>
     <Segments label="Beside the build" value={side} options={[["map", "Visual map"], ["ide", "IDE"]]} onChange={setSide} />
-    {side === "map" ? <LiveMap events={events} online={online} most={build && !wide ? 7 : 14} /> : !mayAsk ? <NotAllowed what="Looking at files" /> : <>
+    {side === "map" ? <LiveMap events={events} online={online} most={build && !wide ? 7 : 14} /> : !online ? null : !mayAsk ? <NotAllowed what="Looking at files" /> : <>
       {!build && projects.length > 1 && <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>{projects.map((p) => <Button key={p.id} label={p.name} active={p.id === project} action={() => setPicked(p.id)} />)}</ScrollView>}
       {project ? <Ide key={project} project={project} ask={ask} height={wide ? Math.max(420, height - 210) : Math.max(280, Math.round(height * 0.44))} /> : <Text style={s.bodyMuted}>On your computer, choose a folder with projects on X-RAY's Home page.</Text>}</>}
   </View>;

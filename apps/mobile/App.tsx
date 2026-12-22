@@ -12,7 +12,9 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { Scanner, useScanner } from "./scanner";
-import { BACK, BotForm, BotList, ChatView, IconButton, NotAllowed, Schedule, type AskFn } from "./chat";
+import { BACK, BotForm, BotList, ChatView, IconButton, NotAllowed, type AskFn } from "./chat";
+import { Home, People, Team, Channels, Report } from "./phone";
+import { Planner } from "./planner";
 import { BuildView, Limits } from "./build";
 import { LiveMap } from "./map";
 import { UsageStrip } from "./usage";
@@ -72,12 +74,16 @@ type NoticeBanner = { tone: "info" | "warn" | "error"; title: string; body?: str
 const storage = "xray.phone.v1",
   native = Platform.OS !== "web";
 /** The five at the bottom, and what More opens. */
-const main = ["Bots", "Build", "Map", "Schedule", "More"] as const, others = ["Usage", "Desktop", "Alerts", "Live", "Replay", "Changes", "Hardware", "Settings"] as const;
+const main = ["Home", "Bots", "Build", "Agents map", "More"] as const, others = ["Schedule", "New team", "Channels", "Accounts", "Usage", "Desktop", "Alerts", "Live", "Replay", "Changes", "Hardware", "Settings"] as const;
 type Tab = (typeof main)[number] | (typeof others)[number];
 const symbols: Record<Tab, [path: string, color: string, about: string]> = {
   Bots: ["M7 8h10v9H7zM12 8V4M9.5 12v1.5M14.5 12v1.5M4 11v3M20 11v3M9 17v3M15 17v3", "#FF7AA8", ""],
   Build: ["M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5L15 12l-3-3z", "#3DD6F5", ""],
-  Map: ["M4 4h5v5H4zM15 15h5v5h-5zM15 4h5v5h-5zM9 6.5h6M6.5 9v8.5H15", "#B48CFF", ""],
+  Home: ["M3 11L12 3l9 8v10h-6v-7H9v7H3z", "#5EE0A0", ""],
+  Channels: ["M4 5h16v12H9l-5 4z", "#5EA0FF", "Group chats"],
+  Accounts: ["M4 20a8 8 0 0 1 16 0M8 7a4 4 0 1 0 8 0a4 4 0 1 0-8 0", "#FFB84D", "Connected apps and services"],
+  "New team": ["M12 4v16M4 12h16", "#FF7AA8", "Make bots from one prompt"],
+  "Agents map": ["M4 4h5v5H4zM15 15h5v5h-5zM15 4h5v5h-5zM9 6.5h6M6.5 9v8.5H15", "#B48CFF", ""],
   Schedule: ["M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", "#FF6B57", ""],
   More: ["M4 7h16M4 12h16M4 17h16", "#C9C9C5", ""],
   Usage: ["M4 20h16M7 20v-7M12 20V5M17 20v-10", "#5EE0A0", "What is left of your plans"],
@@ -155,7 +161,7 @@ export default function App() {
   const ask = useRef<AskFn>((question) => new Promise((done, fail) => {
     const id = token(), client = current.current;
     if (!client) return fail(new Error("Not connected to your computer."));
-    const timer = setTimeout(() => { waiting.current.delete(id); fail(new Error("Your computer did not answer. Try again.")); }, 45_000);
+    const timer = setTimeout(() => { waiting.current.delete(id); fail(new Error("Your computer did not answer. Try again.")); }, question.what === "team" || question.what === "makeTeam" ? 180_000 : 45_000);
     waiting.current.set(id, { done, fail, timer });
     try { client.send({ t: "ask", id, ask: question }); } catch { clearTimeout(timer); waiting.current.delete(id); fail(new Error("Not connected to your computer.")); }
   })).current;
@@ -174,7 +180,7 @@ export default function App() {
     forgetQuestions();
     setAnswer("");
   };
-  const [tab, select] = useState<Tab>("Bots"),
+  const [tab, select] = useState<Tab>("Home"),
     [events, update] = useState<XEvent[]>([]),
     [frozen, freeze] = useState<XEvent[]>([]);
   const [alerts, notify] = useState<Notice[]>([]),
@@ -502,7 +508,7 @@ export default function App() {
     try {
       await keep.clear();
       save(undefined);
-      select("Bots");
+      select("Home");
       setBots(null);
       setChat(null);
       openBot(null);
@@ -564,6 +570,7 @@ export default function App() {
   const go = (t: Tab) => { if (t === "Replay") freeze(events); if (t !== "Settings") setConfirmUnpair(false); setNotice((n) => n?.tone === "info" ? n : null); select(t); };
   const opened = bot && bots?.find((b) => b.id === bot.id), talking = !!saved && tab === "Bots" && !!opened && !bot?.form;
   const place = !saved ? "Pair desktop" : tab === "Bots" && bot?.form ? (opened ? opened.name : "New bot") : tab;
+  const visit = (id: string) => { openBot({ id, form: !id }); go("Bots"); };
   const asks = bots?.filter((b) => b.asks).length ?? 0;
 
   const statusBadge: {
@@ -781,9 +788,14 @@ export default function App() {
                   current.current.send(action);
                   setAnswer("Sent.");
                 } catch { setAnswer("Could not send. Reconnect and try again."); }
-              }} /> : tab === "Map" ? <LiveMap events={events} online={online} />
-              : tab === "Schedule" ? (mayAsk ? <Schedule key={String(online)} ask={ask} bots={bots} /> : online ? <NotAllowed what="Seeing what is planned" /> : null)
-              : tab === "Usage" ? <Limits data={builds} />
+              }} /> : tab === "Schedule" ? !online || busy ? null : <Planner key={String(online)} ask={ask} bots={bots} builds={builds} mayAsk={mayAsk} mayStart={mayStart} />
+              : ["New team", "Accounts", "Channels"].includes(tab) && !mayAsk ? !online || busy ? null : <NotAllowed what={tab} />
+              : tab === "Home" ? <Home mayAsk={mayAsk} bots={bots} open={visit} builds={builds} create={() => visit("")} team={() => go("New team")} build={() => go("Build")} />
+              : tab === "New team" ? <Team ask={ask} done={list => { setBots(list); go("Channels"); }} />
+              : tab === "Channels" ? <Channels ask={ask} />
+              : tab === "Agents map" ? <View style={{ gap: 16 }}>{mayAsk && <People bots={bots} open={visit} />}<LiveMap events={events} online={online} bots={bots} /></View>
+              : tab === "Usage" && !mayAsk ? <Limits data={builds} />
+              : tab === "Usage" || tab === "Accounts" ? <Report key={tab} ask={ask} accounts={tab === "Accounts"} builds={builds} />
               : tab === "More" ? <View>{others.map((t) => <Pressable key={t} accessibilityRole="button" onPress={() => go(t)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 16, minHeight: 66, borderBottomWidth: 1, borderBottomColor: "rgba(242,242,238,0.08)", opacity: pressed ? 0.6 : 1 })}>
                 <Svg accessible={false} width={24} height={24} viewBox="0 0 24 24"><Path d={symbols[t][0]} fill="none" stroke={symbols[t][1]} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" /></Svg>
                 <View style={{ flex: 1 }}><Text style={{ color: white, fontSize: 17 }}>{t}{t === "Alerts" && alerts.length ? ` (${alerts.length})` : ""}</Text><Text style={{ color: muted, fontSize: 13.5 }}>{symbols[t][2]}</Text></View></Pressable>)}</View>

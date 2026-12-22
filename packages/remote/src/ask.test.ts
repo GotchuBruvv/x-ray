@@ -72,8 +72,57 @@ it("goes on with a chat when another right changes while it opens", async () => 
 });
 it("tells a phone no paths, and cuts off one that sends something else", async () => {
   server.setControl(pk(), true, "bots");
-  expect(await put({ what: "file", project: "0123456789abcdef", path: "a.ts" })).toMatchObject({ ok: false, message: "That did not work." });
+  expect(await put({ what: "file", project: "0123456789abcdef", path: "a.ts" })).toMatchObject({ ok: false, message: "ENOENT [private]" });
   const gone = new Promise<void>((r) => (client.onClose = r));
   client.send({ t: "ask", id: token(), ask: { what: "delete", bot: "a" } } as never);
   await gone;
+});
+
+it("checks every phone management request and rejects extra fields", () => {
+  const jobs: Ask[] = [
+    { what: "team", prompt: "Studio" }, { what: "makeTeam", draft: "a" }, { what: "channels" },
+    { what: "channel", channel: "a", text: "Hi" }, { what: "deleteBot", bot: "a" },
+    { what: "usage", days: 7 }, { what: "accounts" }, { what: "plans" }, { what: "removePlan", plan: "a" },
+    { what: "removeRoutine", bot: "a", routine: "r" },
+    { what: "saveRoutine", bot: "a", name: "Check", time: "09:00", instruction: "Look" },
+    { what: "savePlan", name: "Build", project: "0123456789abcdef", time: "09:00", lead: "codex", goal: "Test" },
+  ];
+  for (const job of jobs) {
+    expect(parseAsk(job)).toEqual(job);
+    expect(parseAsk({ ...job, folder: "x" })).toBeNull();
+    for (const k of Object.keys(job)) expect(parseAsk({ ...job, [k]: "x".repeat(4001) })).toBeNull();
+  }
+  expect(parseAsk({ ...jobs.at(-1), time: "24:00" })).toBeNull();
+  expect(parseAsk({ what: "usage", days: 2 })).toBeNull();
+});
+
+it("requires start even when bots are allowed for scheduled builds", async () => {
+  server.setControl(pk(), true, "bots");
+  expect((await put({ what: "plans" })).ok).toBe(false);
+  server.setControl(pk(), true, "start");
+  expect((await put({ what: "plans" })).ok).toBe(true);
+});
+
+it("keeps account addresses out of failure messages", async () => {
+  server.setControl(pk(), true, "bots");
+  ask.mockRejectedValueOnce(new Error("Unavailable for person@example.invalid"));
+  expect(await put({ what: "accounts" })).toMatchObject({ ok: false, message: "Unavailable for [private]" });
+});
+
+it("keeps the connection after a large reply and explains build access", async () => {
+  server.setControl(pk(), true, "bots");
+  expect((await put({ what: "plans" })).message).toContain("May start builds");
+  ask.mockResolvedValueOnce({ posts: [{ name: "Ann", text: "\u4e2d".repeat(70000) }] });
+  expect(await put({ what: "channel", channel: "a" })).toMatchObject({ ok: false, message: expect.stringContaining("too large") });
+  expect((await put({ what: "bots" })).ok).toBe(true);
+});
+
+it("only allows missing times on edits", () => {
+  for (const q of [{ what: "savePlan", name: "Test", project: "0123456789abcdef", goal: "Test", lead: "codex" },
+    { what: "saveRoutine", name: "Test", bot: "a", instruction: "Check" }]) {
+    expect(parseAsk(q)).toBeNull();
+    const edit = { ...q, ...(q.bot ? { routine: "r" } : { plan: "p" }) };
+    expect(parseAsk(edit)).toEqual(edit);
+    expect(parseAsk({ ...edit, time: "25:00" })).toBeNull();
+  }
 });
