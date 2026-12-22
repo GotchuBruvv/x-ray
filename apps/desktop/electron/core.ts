@@ -362,6 +362,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         return { ...offer, qrSvg };
       } catch { throw new Error("Could not create the pairing QR code. Restart Remote and try again."); }
     });
+    handle("xray:phoneScreen", (action?: unknown) => {
+      if (action !== undefined && action !== "stop" && typeof action !== "boolean") throw Error("Invalid screen setting");
+      return service.phoneScreen?.control(action) ?? { ready: false, ask: true, phone: null };
+    });
     handle("xray:remoteDevices", () => service.remoteDevices());
     handle("xray:shareScreen", async (id: unknown) => {
       const owner = parent();
@@ -1319,6 +1323,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     preload: join(__dirname, "preload.cjs"),
     url: pathToFileURL(join(__dirname, "../dist/index.html")).href + "?embed=1",
     bind, bindMap, openPage, canClose: () => confirmClose("Closing X-RAY"), stop,
+    phoneScreen: (next: import("./embed.ts").PhoneScreen) => { service.phoneScreen = next; },
     phoneBots: (next: PhoneBots) => { phoneBots = next; return (bot?: string) => service.botChanged(bot); },
     bots: { ...forBots!, step: (step: BotStep) => void botStep(step).catch(() => {}) } satisfies BotApi,
   };

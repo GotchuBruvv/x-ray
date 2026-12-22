@@ -2139,7 +2139,7 @@ if (!hasSingleInstanceLock) {
       teardown.push(0, "X-RAY pages", () => xrayHost.stop());
       void xrayHost.start().catch((error) => logger.warn("X-RAY's pages did not start.", toLogValue(error)));
       if (!localServerChild) {
-        const changed = xrayHost.connectPhones(createPhoneBots({ service, host }));
+        const changed = xrayHost.connectPhones(createPhoneBots({ service, host }), host.phoneScreen());
         const tellPhones = (event: Parameters<typeof phoneEventBot>[0]) => {
           const bot = phoneEventBot(event);
           if (bot !== null) changed(bot);

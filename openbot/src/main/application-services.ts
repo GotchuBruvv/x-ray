@@ -2110,6 +2110,8 @@ export async function createApplicationServices({
   const remoteNetworkRoute = createRemoteNetworkRoutePreferenceStore(
     join(app.getPath("userData"), REMOTE_NETWORK_ROUTE_PREFERENCE_FILE),
   );
+  // X-RAY phones ask by default, independent of team access.
+  const phonePolicy = createRemoteControlPolicyStore(join(app.getPath("userData"), "xray-phone-control.json"), true);
   const remoteControlPolicy = createRemoteControlPolicyStore(join(app.getPath("userData"), REMOTE_CONTROL_POLICY_FILE));
   const appBehavior = new AppBehaviorService({
     path: join(app.getPath("userData"), APP_BEHAVIOR_PREFERENCE_FILE),
@@ -2160,6 +2162,7 @@ export async function createApplicationServices({
       sessionPreferences.load(),
       externalLinkPreference.load(),
       remoteNetworkRoute.load(),
+      phonePolicy.load(),
       remoteControlPolicy.load(),
       appBehavior.load(),
     ],
@@ -4767,6 +4770,7 @@ export async function createApplicationServices({
     unattended: false,
     remoteDesktopRuntimePaths: remoteDesktopRuntime,
     systemVersion: process.getSystemVersion(),
+    phonePolicy,
     remoteControlPolicy,
     ...(hostedServer || serverModeEnvironment || localServerChild
       ? {}

@@ -427,8 +427,15 @@ export class RemoteScreenGateway {
     return [...this.#sessions.values()].map((session) => structuredClone(session.snapshot));
   }
 
-  readonly createLocalTestSession = Effect.fn("RemoteScreenGateway.createLocalTestSession")(
-    function* (this: RemoteScreenGateway): Effect.fn.Return<RemoteDesktopSession, RemoteWorkflowError> {
+  createLocalTestSession() {
+    return this.createLoopbackSession(undefined);
+  }
+
+  readonly createLoopbackSession = Effect.fn("RemoteScreenGateway.createLocalTestSession")(
+    // X-RAY phones share the loopback listener, with normal confirmation and ICE.
+    function* (this: RemoteScreenGateway, phone: {
+      memberId: string; teamSessionId: string; signal: AbortSignal; starting(): void; closed(): void;
+    } | undefined): Effect.fn.Return<RemoteDesktopSession, RemoteWorkflowError> {
       const server = createServer((request, response) => {
         let url: URL;
         try {
@@ -462,17 +469,20 @@ export class RemoteScreenGateway {
         );
         const session = yield* this.createSession({
           serverId: "local",
-          memberId: LOCAL_TEST_MEMBER_ID,
-          teamSessionId: randomUUID(),
-          teamSessionExpiresAt: new Date(Date.now() + 180_000).toISOString(),
+          memberId: phone?.memberId ?? LOCAL_TEST_MEMBER_ID,
+          teamSessionId: phone?.teamSessionId ?? randomUUID(),
+          teamSessionExpiresAt: new Date(Date.now() + (phone ? 43_200_000 : 180_000)).toISOString(),
+          ...(phone ? { signal: phone.signal, starting: phone.starting } : {}),
           publicHttpBaseUrl: `http://127.0.0.1:${port}`,
         });
+        if (phone) server.once("close", phone.closed);
         this.#localTestServers.set(session.id, server);
         return session;
       }).pipe(
         Effect.catch(({ cause: error }) =>
           Effect.gen({ self: this }, function* () {
             server.close();
+            server.closeAllConnections();
             return yield* new RemoteWorkflowError({ cause: error });
           }),
         ),
@@ -579,6 +589,7 @@ export class RemoteScreenGateway {
     const starting = { memberId: input.memberId, teamSessionId: input.teamSessionId, refused: false };
     this.#requestsAfterQuestion.add(starting);
     yield* this.#confirm(input).pipe(
+      Effect.tap(() => Effect.sync(() => input.starting?.())),
       Effect.andThen(
         this.#ensureRuntime().pipe(
           Effect.catchDefect((defect) => Effect.fail(new RemoteWorkflowError({ cause: defect }))),
@@ -587,7 +598,7 @@ export class RemoteScreenGateway {
       ),
       Effect.ensuring(Effect.sync(() => this.#requestsAfterQuestion.delete(starting))),
     );
-    if (starting.refused) return yield* new RemoteWorkflowError({ cause: remoteControlDeclined() });
+    if (starting.refused || input.signal?.aborted) return yield* new RemoteWorkflowError({ cause: remoteControlDeclined() });
     if (this.#testSessionId)
       return yield* new RemoteWorkflowError({
         cause: new RemoteScreenError(409, "session_capacity_reached", sourceText("error.remote.testActive")),
@@ -1139,7 +1150,7 @@ export class RemoteScreenGateway {
         getDisplayScreenOrigin: this.#options.getDisplayScreenOrigin,
         getIceServers: () =>
           Effect.gen({ self: this }, function* () {
-            if (this.#sessions.size > 0 && [...this.#sessions.keys()].every((id) => this.#localTestServers.has(id)))
+            if (this.#sessions.size > 0 && [...this.#sessions.values()].every((s) => s.memberId === LOCAL_TEST_MEMBER_ID))
               return [];
             return yield* dependencies.iceServers();
           }).pipe(Effect.mapError(({ cause }) => new RemoteDesktopOperationError({ cause }))),
@@ -1376,6 +1387,7 @@ export class RemoteScreenGateway {
 }
 
 export interface RemoteScreenSessionRequest {
+  starting?: () => void; // X-RAY phone status after approval
   serverId: string;
   memberId: string;
   teamSessionId: string;

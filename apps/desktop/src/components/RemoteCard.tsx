@@ -10,6 +10,15 @@ const plainErr = (e: unknown, fallback: string) => {
 };
 
 export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?: boolean }) {
+  const [screen, setScreen] = useState<Awaited<ReturnType<typeof api.phoneScreen>>>();
+  useEffect(() => {
+    if (!hasBridge || !api.phoneScreen) return;
+    let live = true;
+    const refresh = () => void api.phoneScreen().then(value => { if (live) setScreen(value); }).catch(() => {});
+    refresh();
+    const timer = window.setInterval(refresh, 2000);
+    return () => { live = false; window.clearInterval(timer); };
+  }, []);
   const [devices, setDevices] = useState<RemoteDevice[]>([]);
   const [offer, setOffer] = useState<RemoteOffer | null>(null);
   const [request, setRequest] = useState<PairRequest | null>(null);
@@ -116,6 +125,22 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
           <LinkIcon name="qr" /> {enabled ? "Pair a phone" : "Enable and pair a phone"}
         </button>
       )}
+      {screen && <>
+        <div className="row">
+          <h3>Remote desktop</h3>
+          <span className="note">{screen.ready ? "Ready" : "Runtime unavailable"}</span>
+        </div>
+        <label className="filter-row" style={{ justifyContent: "flex-start", gap: 10 }}>
+          <input type="checkbox" role="switch" className="sr-only" checked={screen.ask} disabled={busy || !screen.ready}
+            onChange={e => { const ask = e.target.checked; void run(async () => setScreen(await api.phoneScreen(ask))); }} />
+          <span className={"check " + (screen.ask ? "on" : "")} aria-hidden="true" />Ask me each time
+        </label>
+        {!screen.ask && <div className="note">Phones with screen access can control this computer without asking.</div>}
+        {screen.phone && <div className="row">
+          <span>{screen.phone}</span>
+          <button className="btn small" onClick={() => void run(async () => setScreen(await api.phoneScreen("stop")))}>Stop</button>
+        </div>}
+      </>}
       {(enabled || devices.length > 0) && <div className="note">Phones ({devices.length}/5)</div>}
       {devices.map((device) => (
         <div className="row" style={{flexWrap:"wrap",gap:10}} key={device.id}>
