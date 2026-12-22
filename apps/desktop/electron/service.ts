@@ -143,10 +143,10 @@ export class XRayService {
   screenSink(id: string) { return this.link?.screenSink(id); }
 
   remoteDevices() {
-    return this.devices().list().map(({ pk, deviceName, control, start, bots }) => ({ id: pk, deviceName, control: control === true, start: start === true, bots: bots === true }));
+    return this.devices().list().map(({ pk, deviceName, control, start, bots, screen }) => ({ id: pk, deviceName, control: control === true, start: start === true, bots: bots === true, screen: screen === true }));
   }
 
-  remoteControl(id: string, allowed: boolean, what: "control" | "start" | "bots" = "control") {
+  remoteControl(id: string, allowed: boolean, what: "control" | "start" | "bots" | "screen" = "control") {
     if (this.link) return this.link.setControl(id, allowed, what);
     const device = this.devices().list().find(d => d.pk === id);
     if (!device) throw new Error("Unknown phone");

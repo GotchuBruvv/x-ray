@@ -63,3 +63,7 @@ The schema filters resource IDs, display strings, operation details and rename o
 ## Remote access
 
 The [remote link threat model](REMOTE.md#threat-model) assumes trusted endpoints and a private pairing display. Compare both displays in person and approve only known phones. Restrict the listener to a private LAN. Authenticated encryption protects application traffic while IPs, timing and message sizes remain observable. Static keys lack forward secrecy. Every approved phone can copy the published stream. Revocation stops future access and leaves prior copies intact. A phone gets no terminal and no file browsing unless you allow it the bots, which can run commands for it.
+
+## Remote desktop
+
+Desktop previews require separate permission on the computer. Existing phones start with this permission off. A phone can save anything visible while sharing. For WebRTC outside private mode, Cloudflare and Google STUN servers can see the connecting IP address. No TURN server is configured for desktop sessions.

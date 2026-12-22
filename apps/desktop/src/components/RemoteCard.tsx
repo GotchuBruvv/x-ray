@@ -123,7 +123,7 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
           {enabled && <button className="btn small" aria-label={"Share screen with " + device.deviceName} disabled={busy} onClick={() => void run(() => api.shareScreen(device.id), "Screen sharing unavailable.")}>
             <LinkIcon name="screen" /> Share screen
           </button>}
-          {([["control", "May control builds"], ["start", "May start builds"], ["bots", "May use my bots"]] as const).map(([what, label]) => (
+          {([["control", "May control builds"], ["start", "May start builds"], ["bots", "May use my bots"], ["screen", "May use remote desktop"]] as const).map(([what, label]) => (
             <label className="filter-row phone-control" key={what}>
               <input type="checkbox" className="sr-only" checked={device[what] === true} disabled={busy} onChange={(e) => {
                 const allowed = e.currentTarget.checked;

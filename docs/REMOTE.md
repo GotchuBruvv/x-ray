@@ -69,3 +69,7 @@ Limits include five trusted devices, five sockets including pending requests, a 
 Assume trusted endpoints and a private pairing display. The link aims to protect event content and authenticity against LAN observers and active intermediaries. IPs, public phone keys, message sizes and timing remain visible. A copied code permits an approval attempt and can consume the offer. Compare both displays in person. A fingerprint alone is insufficient authorization.
 
 There is no relay, command channel, file browser or remote write API. Every trusted phone sees the same published stream. A compromised phone can copy what it receives. Revocation prevents future access and cannot erase prior copies. Static keys provide no forward secrecy. Rotate compromised keys, clear trust and pair again. Availability attacks, malicious desktop data, compromised OS storage, clipboard leakage and network isolation are outside this protocol's guarantees. Do not expose the listener to the internet or forward its port.
+
+## Remote desktop
+
+On the computer, open Phone and turn on May use remote desktop for the paired phone. Open Desktop on the phone and choose Share screen on the computer. The preview is view only. Turning off the permission ends sharing.

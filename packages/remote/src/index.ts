@@ -325,20 +325,21 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   reject(id: string) {
     this.pending.get(id)?.(false);
   }
-  setControl(pk: string, allowed: boolean, what: "control" | "start" | "bots" = "control") {
+  setControl(pk: string, allowed: boolean, what: "control" | "start" | "bots" | "screen" = "control") {
     const device = this.store.list().find(d => d.pk === pk);
     if (!device || typeof allowed !== "boolean") throw Error("Invalid device or permission");
     this.store.save({ ...device, [what]: allowed });
     this.turns.set(`${pk} ${what}`, (this.turns.get(`${pk} ${what}`) ?? 0) + 1);
     for (const [ws, p] of this.peers)
       if (p.pk === pk) {
+        if (what === "screen" && !allowed && p.viewer) p.viewer = {};
         if (what === "bots" && !allowed) p.list = p.chat = undefined;
         this.send(ws, p, this.rights(pk));
       }
   }
   private rights(pk: string): Reply {
     const device = this.store.list().find(d => d.pk === pk);
-    return { t: "control", allowed: device?.control === true, start: device?.start === true, bots: device?.bots === true };
+    return { t: "control", allowed: device?.control === true, start: device?.start === true, bots: device?.bots === true, screen: device?.screen === true };
   }
   private async act(ws: WebSocket, p: Peer, action: Action | BuildRequest, now: number) {
     const reply = (ok: boolean, message: string) => {
@@ -466,6 +467,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   }
   /** Bind the share to one existing socket. Never follow a reconnect or broadcast frames. */
   screenSink(id: string) {
+    if (!this.store.list().some(d => d.pk === id && d.screen === true)) return;
     const match = [...this.peers].find(([ws, p]) => p.pk === id && p.viewer && ws.readyState === WebSocket.OPEN);
     if (!match) return;
     const [ws, peer] = match;

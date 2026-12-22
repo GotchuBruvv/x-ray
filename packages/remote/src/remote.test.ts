@@ -74,7 +74,7 @@ it("pairs only after matching approval, streams redacted data, snapshots and res
   client.send({ t: "subscribe" });
   client.send({ t: "snapshot_request", live: true });
   await vi.waitFor(() => expect(received[2]?.t).toBe("snapshot"));
-  expect(received[1]).toEqual({ t: "control", allowed: false, start: false, bots: false });
+  expect(received[1]).toEqual({ t: "control", allowed: false, start: false, bots: false, screen: false });
   const event = makeEvent({
     kind: "file.write",
     source: "fixture",
@@ -227,7 +227,7 @@ it("starts builds only for a phone that may, apart from the right to control", a
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: no.id, ok: false }));
   expect(startBuild).not.toHaveBeenCalled();
   server.setControl(pk, true, "start");
-  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: true, bots: false }));
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: true, bots: false, screen: false }));
   const yes = { ...no, id: token() };
   client.send(yes as never);
   await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "acted", id: yes.id, ok: true, message: "Building in shop." }));
@@ -256,7 +256,7 @@ it("checks permission live, rejects unseen builds and ignores repeated actions",
   client.send(denied);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: denied.id, ok: false }));
   server.setControl(pk, true);
-  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: false, bots: false }));
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: false, bots: false, screen: false }));
   const first = pause();
   client.send(first);
   await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "acted", id: first.id, ok: true, message: "Build paused." }));
@@ -267,7 +267,7 @@ it("checks permission live, rejects unseen builds and ignores repeated actions",
   client.send(unknown);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: unknown.id, ok: false, message: "Build unavailable." }));
   server.setControl(pk, false);
-  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: false, start: false, bots: false }));
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: false, start: false, bots: false, screen: false }));
   const revoked = pause();
   client.send(revoked);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: revoked.id, ok: false, message: "Control is off." }));
@@ -385,7 +385,13 @@ it("binds desktop frames to an approved socket and stops on revocation", async (
   await approve();
   const pk = store.list()[0].pk;
   expect(server.screenSink(pk)).toBeUndefined();
+  const rights: Reply[] = [];
+  client.onMessage = m => rights.push(m);
   client.send({ t: "watchDesktop", on: true });
+  client.send({ t: "snapshot_request" });
+  await vi.waitFor(() => expect(rights.some(m => m.t === "snapshot")).toBe(true));
+  expect(server.screenSink(pk)).toBeUndefined();
+  server.setControl(pk, true, "screen");
   await vi.waitFor(() => expect(server.screenSink(pk)).toBeDefined());
   const send = server.screenSink(pk)!;
   const messages: Reply[] = [];
@@ -402,6 +408,8 @@ it("binds desktop frames to an approved socket and stops on revocation", async (
   await vi.waitFor(() => expect(server.screenSink(pk)).toBeDefined());
   expect(send("stale")).toBe(false);
   const next = server.screenSink(pk)!;
+  server.setControl(pk, false, "screen");
+  expect(next("revoked")).toBe(false);
   server.revoke(pk);
   expect(next("later")).toBe(false);
   expect(server.screenSink(pk)).toBeUndefined();

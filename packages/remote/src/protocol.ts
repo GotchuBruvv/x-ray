@@ -143,7 +143,7 @@ export type Status = {
 export type Notice = { level: string; title: string; body: string };
 export type Reply =
   | { t: "desktop"; jpeg: string }
-  | { t: "control"; allowed: boolean; /** may start builds */ start?: boolean; /** may use the bots and look at project files */ bots?: boolean }
+  | { t: "control"; allowed: boolean; /** may start builds */ start?: boolean; /** may use the bots and look at project files */ bots?: boolean; screen?: boolean }
   | ({ t: "acted"; id: string } & ActionResult)
   | ({ t: "builds" } & Builds)
   | { t: "answer"; id: string; ok: boolean; message?: string; data?: Answer }

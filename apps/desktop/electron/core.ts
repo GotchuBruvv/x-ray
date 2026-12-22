@@ -417,15 +417,15 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }
     });
     handle("xray:remoteControl", async (id: unknown, allowed: unknown, what: unknown = "control") => {
-      if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id) || !isBool(allowed) || (what !== "control" && what !== "start" && what !== "bots")) throw new Error("Invalid phone permission");
+      if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id) || !isBool(allowed) || (what !== "control" && what !== "start" && what !== "bots" && what !== "screen")) throw new Error("Invalid phone permission");
       const device = service.remoteDevices().find(d => d.id === id);
       if (!device) throw new Error("Unknown phone");
       if (allowed) {
         if (!parent()) throw new Error("Open X-RAY first.");
         const { response } = await dialog.showMessageBox(owner(), {
           type: "warning", title: "X-RAY", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1, noLink: true,
-          message: `Allow ${device.deviceName} (${id.slice(0, 8)}) to ${what === "bots" ? "use your bots" : what === "start" ? "start builds" : "control builds"}?`,
-          detail: what === "bots" ? "This phone can read your chats with the bots, write to them, answer their questions, allow what they ask to do, stop them, let them forget a chat, make and change bots, and switch or run at once what they do on a schedule. The bots work on this computer with your accounts. It can also look at the files of your projects, except those that usually hold keys. Allow it only for a phone that is always with you."
+          message: `Allow ${device.deviceName} (${id.slice(0, 8)}) to ${what === "screen" ? "use your desktop" : what === "bots" ? "use your bots" : what === "start" ? "start builds" : "control builds"}?`,
+          detail: what === "screen" ? "Only allow a phone you trust with your screen, keyboard and mouse." : what === "bots" ? "This phone can read your chats with the bots, write to them, answer their questions, allow what they ask to do, stop them, let them forget a chat, make and change bots, and switch or run at once what they do on a schedule. The bots work on this computer with your accounts. It can also look at the files of your projects, except those that usually hold keys. Allow it only for a phone that is always with you."
             : what === "start" ? "This phone can tell the Build Manager to build in any of your projects, and you are not asked again on this computer. The builds decide, change files, run commands and use the internet on their own. A project that has a browser profile may also be pushed and deployed with its accounts. Allow it only for a phone that is always with you."
             : "This phone can pause, resume, stop and hand over builds. It cannot start builds, type, answer questions, or allow anything.",
         });

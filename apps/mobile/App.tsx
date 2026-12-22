@@ -755,10 +755,10 @@ export default function App() {
               )}
               {tab === "Desktop" ? (
                 <View style={[s.card, {gap: 14}]}>
-                  <Text style={s.kicker}>{frame ? "LIVE DISPLAY" : "REMOTE DESKTOP"}</Text>
+                  <Text style={s.kicker}>{frame ? "VIEW ONLY" : "REMOTE DESKTOP"}</Text>
                   {frame ? <ScrollView horizontal maximumZoomScale={3}>
                     <Image accessibilityLabel="Shared desktop" resizeMode="contain" style={{width: 820, height: 480}} source={{uri: "data:image/jpeg;base64," + frame}} />
-                  </ScrollView> : <Text style={s.bodyMuted}>On your computer, open Phone and choose Share screen next to this device. Leave this tab to stop sharing. Sessions last up to five minutes.</Text>}
+                  </ScrollView> : <Text style={s.bodyMuted}>On your computer, open Phone, turn on May use remote desktop and choose Share screen next to this device. Leave this tab to stop sharing. Sessions last up to five minutes.</Text>}
                   <Text style={s.bodyMuted}>For keyboard and mouse access, set up Chrome Remote Desktop on the computer first. It uses its own sign-in and permission settings.</Text>
                   <Button label="Open Chrome Remote Desktop" action={() => {
                     void Linking.openURL("https://remotedesktop.google.com/access").catch(() => setNotice({tone:"error", title:"Open remotedesktop.google.com/access in your browser"}));

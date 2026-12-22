@@ -4811,17 +4811,11 @@ export async function createApplicationServices({
     },
     writeRemoteDesktopClipboard: (text) => clipboard.writeText(text),
     getRemoteDesktopIceServers: () =>
-      Effect.try({
-        try: () => {
-          if (developmentRemoteRole === "host" || remoteNetworkRoute.get().route === "private") return [];
-          const identity = teamStore.getIdentity();
-          if (!identity) throw new Error(sourceText("error.app.remoteIdentityUnavailable"));
-          const iceServers = teamWebRtcBridge.getIceServers(identity.serverId);
-          if (iceServers.length === 0) throw new Error(sourceText("error.app.iceServersMissing"));
-          return iceServers;
-        },
-        catch: (cause) => new RemoteWorkflowError({ cause }),
-      }),
+      Effect.succeed(
+        remoteNetworkRoute.get().route === "private"
+          ? []
+          : [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }],
+      ),
   });
   teardown.push(TEARDOWN_ORDER.host, "the local host", () => runCauseEffect(host.shutdown()));
   providerAccountsHost.watchChanges(service, () => host.providerAccountsListening());
