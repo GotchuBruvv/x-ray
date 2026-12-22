@@ -82,3 +82,5 @@ Codex wrote the equal sharing of work and the coloured IDE mode. Antigravity and
 Tests: 333 pass and 3 are skipped in X-RAY; 3,200 of 3,207 pass in the fork, and the other 7 fail in OpenBot's original on Windows too. Not tried: the in-app update from alpha.11, account setup with real accounts, phone pairing, and equal sharing with several real models.
 
 Late additions the owner asked for: a team of bots from one prompt (tried with real bots: planned, created and given a job in under 15 seconds), OpenBot's computer use removed, and a "Harness" section on the website.
+
+**Released as v0.1.0-alpha.12 and pushed to `main`.** Checked from outside afterwards: the download (257 MB), X-RAY's signature, both update files, the website's version and checksum, the README and GitHub's CI. The website was rebuilt around bots, agents, graph, IDE and harness, and its first page runs on one clock.
