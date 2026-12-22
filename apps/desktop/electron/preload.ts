@@ -131,7 +131,6 @@ contextBridge.exposeInMainWorld("xray", {
   onAiChanged: (fn: () => void) => { const h = () => fn(); ipcRenderer.on("xray:aiChanged", h); return () => ipcRenderer.removeListener("xray:aiChanged", h); },
   projects: () => invoke("xray:projects"),
   recent: () => invoke("xray:recent"),
-  manage: (o: unknown) => invoke("xray:manage", o),
   connectorRemove: (id: string) => invoke("xray:connectorRemove", id),
   browserInstall: () => invoke("xray:browserInstall"),
   buildAuto: (id: string, on: boolean) => invoke("xray:buildAuto", { id, on }),

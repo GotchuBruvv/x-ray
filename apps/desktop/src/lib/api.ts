@@ -60,7 +60,6 @@ interface Bridge {
   /** every project in the watched folders, the newest first */
   projects(): Promise<import("../../electron/manager").Project[]>;
   /** The Build Manager: starts builds from one request. Without folders it chooses the projects itself. Null when the person says no. */
-  manage(o: { request: string; folders: string[]; lead?: { agent: import("@xray/engine").Builder; model: string }; /** only these may help; every app without it */ helpers?: import("@xray/engine").Worker[] }): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null>;
   /** null: let X-RAY choose */
   /** the browser profile whose accounts a project uses; null: each service on its own */
   projectBrowser(o: { folder: string; browser: string | null }): Promise<void>;

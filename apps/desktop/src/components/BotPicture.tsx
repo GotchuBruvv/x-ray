@@ -31,7 +31,7 @@ const FACES: Record<string, Block[]> = {
 const shade = (hex: string, by: number) => "#" + [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) || 0; return Math.round(by <= 1 ? v * by : v + (255 - v) * (by - 1)).toString(16).padStart(2, "0"); }).join("");
 
 export function drawBot(ctx: CanvasRenderingContext2D, look: BotLook, logo: HTMLCanvasElement | undefined, left: number, top: number, size: number, up = false) {
-  const shape = SHAPES[look.shape], color = look.color;
+  const shape = Object.hasOwn(SHAPES, look.shape) ? SHAPES[look.shape] : SHAPES.cercle, color = look.color;
   const [x, y, w, h] = shape.body[0];
   const face = Object.hasOwn(FACES, look.expression) ? FACES[look.expression] : eyes(7, 2);
   ctx.save();
@@ -68,7 +68,7 @@ export function BotPicture({ node: { look, provider }, size }: { node: GNode; si
     if (!ctx || !look) return;
     const paint = () => {
       ctx.clearRect(0, 0, 64, 64);
-      drawBot(ctx, look, iconBitmap(provider ? "brand/" + provider : null), 0, 0, 64);
+      drawBot(ctx, look, iconBitmap(provider && provider !== "unknown" ? "brand/" + provider : null), 0, 0, 64);
     };
     paint();
     return onIconsChanged(paint);
