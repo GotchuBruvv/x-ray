@@ -4,6 +4,22 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.17] - 2026-12-23
+### Added
+- **OpenDive, experimental.** Say what to do in the island at the top of the screen (Ctrl+Alt+Space), and it clicks and types on this computer. It proves each step and asks before it sends, buys or deletes. A click, a key or Esc twice stops it. Off until you accept its warning. Windows only. Works without a model for plain requests, and with a local model, Ollama, LM Studio, any compatible server, Claude Code or Codex for free ones. A program of its own in `opendive/`.
+- **Profiles for your accounts.** Main, Work and as many as you like, each with its own WhatsApp, Gmail, Instagram and so on. Bots choose the right one.
+- **The browser extension during setup.** X-RAY sees whether Claude in Chrome is in the chosen profile, opens its page there when it is missing, and goes on by itself after you press Add to Chrome.
+### Changed
+- **A phone connects by scanning the code alone** and may then do everything, also use the remote desktop, until you untick a box. The computer shows a message when one connects, and asks before a remote desktop only if you switch that on. Phones that were paired before keep their boxes; "Allow everything" ticks them all.
+- **The phone app fills the screen,** without a white strip at the top. The remote desktop fills it too, upright and turned, with its buttons floating above.
+- **Much simpler.** Home asks one question. The menu has six entries and "More". The first start has two steps. Accounts are in one place on the left.
+- **Light glass and round corners,** also for the island. The title bar has the colour of the app.
+### Fixed
+- Nothing opens OpenBot's site, its extension or its links any more. Sign-ins return to X-RAY itself.
+### Removed
+- From the menu: Dashboard, Workflows, CRM and e-mail pages, usage rings and counters. What you pinned yourself stays, and a right click on the menu brings back the rest.
+- On the phone: Live, Replay, Changes and Hardware.
+
 ## [0.1.0-alpha.16] - 2026-12-22
 ### Added
 - **Remote desktop on your phone,** with touch, trackpad, keyboard and mouse: OpenBot's own remote desktop (Sunshine and Moonlight Web), carried by X-RAY's encrypted phone link. Off until you allow it for a phone, and the computer asks each time unless you switch that off. The picture goes directly from the computer to the phone; there is no relay for it.

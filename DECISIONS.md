@@ -53,3 +53,10 @@ by launch time on the same device. Resolve sessions chronologically and reconsid
 matches as roots arrive through the inclusive −10 to +2 second window. A unique
 match yields a probable `OBSERVED_IN` edge with reason `launch-time proximity`.
 Multiple candidates remain ambiguous. Neither inference establishes process identity.
+
+## 2026-12-23: scanning the code is the permission, and OpenDive
+
+- The owner asked for phones that connect without a question and with every right. The one-time code already proves that somebody saw the screen, so X-RAY approves at once and tells the computer. The six digits are gone from the phone.
+- The owner asked for OpenDive, which reverses the earlier choice to have no computer use. Bots still get no tools for it: only the person starts it, in the island. It is marked experimental everywhere and is off until its warning is accepted.
+- OpenDive is written for X-RAY in Rust (`opendive/`, MIT) and does not use OpenBot's computer-use driver. Its choices are in `opendive/docs/adr/0001-shape.md`.
+- The boxy look became soft corners and light glass. The bots stay made of blocks.

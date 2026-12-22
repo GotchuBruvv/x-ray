@@ -99,9 +99,9 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
         </label>)}</div>
       </section>)}
 
-      {(enabled || devices.length > 0) && <details className="more-options"><summary>Options</summary>
+      {hasBridge && <details className="more-options"><summary>Options</summary>
         <Box on={enabled} set={(on) => run(() => api.remoteEnable(on))} busy={busy}>Phones may connect</Box>
-        <Box on={away} set={(on) => run(() => api.remoteAway(on))} busy={busy || !enabled}>Away from home too <small className="muted">Encrypted, through X-RAY's relay. The picture of the remote desktop needs a direct connection.</small></Box>
+        <Box on={away} set={(on) => run(() => api.remoteAway(on))} busy={busy}>Away from home too <small className="muted">Encrypted, through X-RAY's relay. The picture of the remote desktop needs a direct connection.</small></Box>
         {screen && <Box on={screen.ask} set={(on) => run(async () => setScreen(await api.phoneScreen(on)))} busy={busy}>Ask me here before each remote desktop session</Box>}
         {screen && !screen.ready && <p className="muted">Remote desktop is not available: its program is missing in this copy of X-RAY.</p>}
       </details>}

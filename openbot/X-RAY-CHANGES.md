@@ -17,14 +17,17 @@ OpenBot is Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialno
 - **First start:** three more steps: Build, X-RAY's other pages, and the automatic account connection.
 - **Left out:** pictures of OpenBot's website and app stores.
 - **Teams:** one prompt creates several bots and their channel (`src/renderer/src/xray/TeamFromPrompt.tsx`, `generateTeam`).
-- **No computer use:** agents get no tools for the screen, mouse and keyboard, and the driver is not in the installer. The unused code is still here.
+- **OpenDive in the island:** `src/renderer/src/xray/DiveIsland.tsx`. The engine is X-RAY's own, in `../opendive` under the MIT licence.
+- **Title bar, soft corners and light glass:** `window-appearance.ts`, `skin.css`.
+- **No links to OpenBot:** `src/main/xray/own-page.ts`. The `openbot://` links are not used and are given back.
+- **No computer use for agents:** they get no tools for the screen, mouse and keyboard, and the driver is not in the installer. The unused code is still here.
 
 ## Remote desktop
 
 The desktop gateway uses public Cloudflare and Google STUN servers outside private mode and no ICE servers in private mode. It no longer requests ICE servers from an OpenBot account.
 
-X-RAY connects paired phones through `src/main/xray/phone-screen.ts` and the existing screen gateway. A phone gets a loopback session tied to its encrypted link for up to 12 hours. HostService uses the phone name for confirmation. The phone policy uses its own preference file and asks by default. The local server panel remains under **Server settings > Remote desktop**. The phone link works without team membership, publication or sign-in.
+X-RAY connects paired phones through `src/main/xray/phone-screen.ts` and the existing screen gateway. A phone gets a loopback session tied to its encrypted link for up to 12 hours. HostService uses the phone name for confirmation. The phone policy uses its own preference file and does not ask by default. The local server panel remains under **Server settings > Remote desktop**. The phone link works without team membership, publication or sign-in.
 
 ## Social and mail
 
-The embedded Accounts page uses the guarded social bridge in xray-host. application-services groups bots by shared, agent or named browser profile. BrowserHost.accountSession uses the same partition and proxy as a bot tab. main/xray/social.ts handles personal sign-in windows, name-only session checks and local permission settings. backend/xray-accounts.ts supplies the site rules for requests, existing tool tabs and list_accounts. The account tool excludes external chats. No browser session is copied between profiles.
+The embedded Accounts page uses the guarded social bridge in xray-host. Main is the shared browser; every other account profile is one of the named browser profiles. BrowserHost.profileSession uses the same partition and proxy as a bot tab. The tool `use_account_profile` sets the profile for the tabs that a chat opens next; bots with a browser of their own cannot use it. main/xray/social.ts handles personal sign-in windows, name-only session checks and local permission settings. backend/xray-accounts.ts supplies the site rules for requests, existing tool tabs and list_accounts. The account tool excludes external chats. No browser session is copied between profiles.
