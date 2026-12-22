@@ -7,6 +7,7 @@ import { botEvents, findProjects, isProject, pickAnswer, pickPrompt, plansFor, s
 import { RECIPES } from "./setupSteps.ts";
 import type { Safe } from "./connectors.ts";
 import { desktopCapturer, screen, powerMonitor } from "electron";
+import { openDive } from "./opendive.ts";
 import { app, Notification, safeStorage, ipcMain, dialog, shell, type WebContents } from "electron";
 import { join, relative, resolve, isAbsolute, extname, sep, dirname, basename } from "node:path";
 import { existsSync, rmdirSync, writeFileSync, statSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -155,6 +156,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
 
   let aiTimers: NodeJS.Timeout[] = [];
   let stopHub: () => Promise<unknown> = async () => {};
+  let stopDive = () => {};
+  let diveAct: import("./embed.ts").EmbeddedXray["dive"] = async () => { throw new Error("X-RAY is still starting."); };
   let stopSetup: () => Promise<unknown> = async () => {};
 
   // ---------------------------------------------------------------- the bots of the app around X-RAY
@@ -329,7 +332,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
 
   function registerIpc() {
     if (!shellApp) handle("xray:hostPage", (name: unknown) => {
-      if (!isStr(name, 32) || !["home", "build", "usage", "accounts", "auto", "profiles", "hutch", "settings", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots"].includes(name)) throw new Error("Invalid page");
+      if (!isStr(name, 32) || !["home", "build", "usage", "accounts", "auto", "profiles", "hutch", "settings", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "opendive", "chat"].includes(name)) throw new Error("Invalid page");
       host.onNavigate(name);
     });
     handle("xray:mapWindow", (kind: unknown) => { if ((kind !== "build" && kind !== "bots") || !host.onMapWindow) throw new Error("Maps cannot open in their own window here."); host.onMapWindow(kind); });
@@ -898,7 +901,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const hub = createHub(service.dataDir, safe, connectors, () => toWin("xray:hubChanged"), handle, planIn,
       plan => alone(plan.folder, () => launch(plan, !plan.fullPermissions)), service.settings.firstRunDone, parent);
     stopHub = hub.stop;
-    const guide = setupGuide({ dir: service.dataDir, command: hub.command, sessions: hub.linkedNames, byHand: hub.byHand, roots: () => [...new Set([...roots(), ...approvedRoots])], vault: connectors,
+    const guide = setupGuide({ dir: service.dataDir, command: hub.command, sessions: hub.linkedNames, byHand: hub.byHand, extension: hub.extension, roots: () => [...new Set([...roots(), ...approvedRoots])], vault: connectors,
       install: async (signal) => {
         let s = await hub.hutch();
         if (s.on) s = await hub.install();
@@ -906,6 +909,19 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }, change: () => toWin("xray:hubChanged"),
       // Development only: a file with other addresses, so that the whole way can be tried without a real account.
       ...(!app.isPackaged && process.env.XRAY_SETUP_FIXTURE ? setupFixture(process.env.XRAY_SETUP_FIXTURE) : {}) });
+    const dive = openDive({ dir: service.dataDir, exe: resources ? join(resources, "opendive", "opendive.exe") : resolve(appRoot, "../../opendive/target/release/opendive.exe"), lock: safe.lock, unlock: safe.open,
+      tell: (event) => host.onDive?.({ event }),
+      change: () => { toWin("xray:opendiveEvent", null); void dive.handle("state", null).then((state) => host.onDive?.({ state })); },
+      // the island opens by itself; the message is for who looks elsewhere
+      needsPerson: (text) => { if (Notification.isSupported()) { const n = new Notification({ title: "OpenDive needs you", body: text.slice(0, 200) }); n.on("click", () => host.openDive?.("")); n.show(); } } });
+    diveAct = async (action, input) => { const state = await dive.handle(action, input); if (action !== "state") { host.onDive?.({ state }); toWin("xray:opendiveEvent", null); } return state; };
+    handle("xray:opendive", (action: unknown, input: unknown) => {
+      if (action !== "open") return diveAct(action, input);
+      if (typeof input !== "string" || input.length > 4000) throw new Error("Invalid request");
+      host.openDive?.(input);
+      return diveAct("state", null);
+    });
+    stopDive = dive.stop;
     handle("xray:social", (input: unknown) => host.social?.(input));
     handle("xray:setupGuide", guide);
     stopSetup = () => guide("cancel", null);
@@ -1336,6 +1352,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     await endTerminals();
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise(resolve => { timer = setTimeout(resolve, 60_000); });
+    stopDive();
     await Promise.allSettled([service.shutdown(), Promise.race([stopSetup(), timeout])]);
     clearTimeout(timer);
   }
@@ -1347,6 +1364,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     bind, bindMap, openPage, canClose: () => confirmClose("Closing X-RAY"), stop,
     phoneScreen: (next: import("./embed.ts").PhoneScreen) => { service.phoneScreen = next; },
     phoneBots: (next: PhoneBots) => { phoneBots = next; return (bot?: string) => service.botChanged(bot); },
+    dive: (action: unknown, input: unknown) => diveAct(action, input),
     bots: { ...forBots!, step: (step: BotStep) => void botStep(step).catch(() => {}) } satisfies BotApi,
   };
 }

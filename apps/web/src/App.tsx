@@ -8,19 +8,19 @@ import { Scene } from './components/Pixels';
 import { IdeDemo, TeamDemo } from './components/Demos';
 import { logo } from './lib/logos';
 import { Get } from './components/Get';
+import { DiveDemo, DiveRace } from './components/Dive';
 import { Relay } from './components/Relay';
 import { REPO, VERSION } from './release';
 
-const NAV = [['bots', 'Bots'], ['agents', 'Agents'], ['graph', 'Graph'], ['ide', 'IDE'], ['harness', 'Harness'], ['privacy', 'Privacy']] as const;
+const NAV = [['bots', 'Bots'], ['agents', 'Agents'], ['graph', 'Graph'], ['dive', 'OpenDive'], ['harness', 'Harness'], ['privacy', 'Privacy']] as const;
 type Points = [string, string][];
 
 const NEW: [SceneId, string, string][] = [
-  ['modal', 'A plus for every AI', 'One button adds OpenCode, DeepSeek, OpenRouter, Grok, Gemini and more, with free models or your own key.'],
-  ['agent', 'Your bots on your phone', 'Chat with them, answer what they ask, and make new ones. No account, and encrypted from end to end.'],
-  ['graph', 'Build in your pocket', 'One request from your phone, and the live map or the files right beside the plan.'],
-  ['project', 'Helpers by themselves', 'The lead decides from your request whom it needs. Or choose the models, and give certain tasks to one of them, also while it runs.'],
-  ['bot', 'Maps in their own window', 'Put the map of your builds or your bots on a second screen.'],
-  ['account', 'Always the newest', 'X-RAY keeps your AI apps up to date while nothing is being built.'],
+  ['modal', 'OpenDive, experimental', 'Say what to do in the island at the top of your screen, and it clicks and types on your computer.'],
+  ['agent', 'Your phone connects by itself', 'Scan the code once. Remote desktop, bots and builds are there, and fill the screen when you turn the phone.'],
+  ['account', 'Two WhatsApps, three Gmails', 'Profiles keep your accounts apart, and your bots write from the right one.'],
+  ['project', 'Half the buttons', 'One question on Home, a short menu, and a first start in two steps.'],
+  ['bot', 'Soft and clear', 'Light glass and round corners. The bots stay blocky.'],
 ];
 
 const BOTS: Points = [
@@ -35,6 +35,15 @@ const BUILD: Points = [
   ['Agree on the plan', 'One AI leads. It shows you its goals and tasks and waits. Change them, or switch on Work on its own.'],
   ['Let them work side by side', 'The lead gives each task to the AI that suits it, or shares the work equally. A different AI checks it.'],
   ['Pass it on at 95%', 'Limits are checked every 5 seconds. With automatic switching on, the next AI takes over at 95% with the same list, notes and context.'],
+];
+
+/** opendive/docs/benchmarks/clicks.json, rounded */
+const DECIDING = 233;
+const DIVE: Points = [
+  ['Fast because it reads', 'Programs tell Windows about their own buttons. OpenDive asks for those, not for a picture, and looks again only where something changed.'],
+  ['Your model, or none', 'Plain requests need no model. For free ones use a local model, Ollama, LM Studio, any server, Claude Code or Codex.'],
+  ['It asks first', 'Before it sends, buys or deletes something. Passwords stay with you, and it never opens a command line by itself.'],
+  ['It learns the way', 'What worked once is done again without a model. It keeps the steps, never what was typed.'],
 ];
 
 const HARNESS: { id: SceneId; title: string; text: string }[] = [
@@ -76,7 +85,7 @@ const AGENTS = [
 const KEPT = ['Files read and changed', 'Programs and commands run', 'Addresses connected to', 'Searches and pages opened', 'Plans an agent shares'];
 const NEVER = ['What your files say', 'Your full prompts', 'Full web pages', 'Hidden model reasoning'];
 
-const TOTAL = 9;
+const TOTAL = 10;
 /** Every section is built the same way: number, title, one sentence, then what there is to see. */
 function Section({ id, n, tag, title, lead, children, last }: { id: string; n: number; tag: string; title: ReactNode; lead: string; children: ReactNode; last?: boolean }) {
   const box = useRef<HTMLElement>(null), seen = useSeen(box);
@@ -149,7 +158,7 @@ export function App() {
       <main>
         <Hero />
 
-        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="Every AI behind one button, and your whole team on your phone. Without an account.">
+        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="It uses your computer for you, connects your phone by itself, and got much simpler.">
           <ul className="news">{NEW.map(([id, t, d]) => <li key={t}><Scene id={id} /><strong>{t}</strong><p>{d}</p></li>)}</ul>
           <p className="fine"><a href={`${REPO}/blob/main/CHANGELOG.md`}>Everything that changed</a></p>
         </Section>
@@ -185,16 +194,23 @@ export function App() {
           <IdeDemo />
         </Section>
 
-        <Section id="harness" n={6} tag="Harness" title={<>One harness, <span className="outline">all your AIs</span></>} lead="Made to be the best multimodal, multi-agent, multi-bot tool for efficient coding and automation.">
+        <Section id="dive" n={6} tag="OpenDive" title={<>It uses your <span className="outline">computer</span><span className="exp">Experimental</span></>} lead="Say it in the island at the top of your screen. OpenDive clicks and types it, proves every step, and stops the moment you touch the mouse.">
+          <DiveDemo />
+          <DiveRace deciding={DECIDING} />
+          <Four points={DIVE} />
+          <p className="fine">Experimental: it can click the wrong thing, so stay at the computer. Measured on a laptop with an RTX 4060, on OpenDive’s own practice window. OpenAI’s Skydive reports 17 to 26 times faster answers than its older way of using a computer, and gives no times in milliseconds, so nobody can compare the two directly. OpenDive has not run OSWorld, the test that Skydive reports. <a href={`${REPO}/blob/main/opendive/docs/performance.md`}>All numbers and how they were measured</a></p>
+        </Section>
+
+        <Section id="harness" n={7} tag="Harness" title={<>One harness, <span className="outline">all your AIs</span></>} lead="Made to be the best multimodal, multi-agent, multi-bot tool for efficient coding and automation.">
           <ul className="duo">{HARNESS.map((x) => <li key={x.title}><Scene id={x.id} /><div><strong>{x.title}</strong><p>{x.text}</p></div></li>)}</ul>
           <ul className="cells more">{MORE.map(([t, d], i) => <li key={t}><small>{String(i + 1).padStart(2, '0')}</small><strong>{t}</strong><p>{d}</p></li>)}</ul>
         </Section>
 
-        <Section id="app" n={7} tag="The app" title="Seen for real" lead="Pictures of the version you download.">
+        <Section id="app" n={8} tag="The app" title="Seen for real" lead="Pictures of the version you download.">
           <Shots />
         </Section>
 
-        <Section id="privacy" n={8} tag="Privacy" title={<>It stays <span className="outline">here</span></>} lead="No X-RAY account, no name and no tracking. Live activity is shown and not saved. Your bots, chats and files are kept on your computer.">
+        <Section id="privacy" n={9} tag="Privacy" title={<>It stays <span className="outline">here</span></>} lead="No X-RAY account, no name and no tracking. Live activity is shown and not saved. Your bots, chats and files are kept on your computer.">
           <div className="two">
             <div><h3>On the map</h3><ul>{KEPT.map((x) => <li key={x}>{x}</li>)}</ul></div>
             <div><h3 className="outline">Never on the map</h3><ul>{NEVER.map((x) => <li key={x}>{x}</li>)}</ul></div>
@@ -202,7 +218,7 @@ export function App() {
           <p className="fine">The AI services you sign in to get what you send them, and know the account you have with them. Passwords and keys X-RAY recognises are blanked out. It can miss unusual ones, so check a report before you share it. <a href={`${REPO}/blob/main/docs/PRIVACY.md`}>Full privacy notes</a></p>
         </Section>
 
-        <Section id="download" n={9} tag="Download" title={<>Get it on <span className="outline">everything</span></>} lead="The app runs on your computer. Your phone and your browser connect to it." last>
+        <Section id="download" n={10} tag="Download" title={<>Get it on <span className="outline">everything</span></>} lead="The app runs on your computer. Your phone and your browser connect to it." last>
           <Get />
         </Section>
       </main>

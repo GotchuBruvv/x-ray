@@ -2134,6 +2134,17 @@ if (!hasSingleInstanceLock) {
           ),
       });
       teardown.push(0, "X-RAY pages", () => xrayHost.stop());
+      const island = built.dynamicIsland;
+      xrayHost.setIsland({
+        get windows() {
+          return island.windows;
+        },
+        windowAt: (displayId) => island.windowAt(displayId),
+        show: async () => {
+          if (!island.preference.enabled) await runCauseEffect(island.setPreference({ ...island.preference, enabled: true }));
+          else if (island.windows.length === 0) await Effect.runPromise(island.reconcileWindow());
+        },
+      });
       void xrayHost.start().catch((error) => logger.warn("X-RAY's pages did not start.", toLogValue(error)));
       if (!localServerChild) {
         const changed = xrayHost.connectPhones(createPhoneBots({ service, host }), host.phoneScreen());

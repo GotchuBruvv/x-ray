@@ -30,7 +30,7 @@ pub fn check(p: &mut dyn Planner) -> Res<opendive_protocol::ModelUse> {
     use opendive_protocol::*;
     let button = |id: u32, name: &str| Node { id, key: id.to_string(), role: Role::Button, name: name.into(), value: None, on: None, enabled: true, focused: false, secret: false, rect: Rect { x: 0, y: id as i32 * 40, w: 90, h: 30 }, source: Source::Native };
     let snapshot = Snapshot { window: WindowRef { handle: 1, pid: 1, app: "test".into(), title: "Test".into() }, nodes: vec![button(4, "Cancel"), button(7, "Continue"), button(9, "Help")], ..Default::default() };
-    let (steps, usage) = p.plan(&opendive_core::PlanRequest { goal: "go on to the next page", snapshot: &snapshot, history: &[], picture: None }, &opendive_core::gate::Gate::default().begin())?;
+    let (steps, usage) = p.plan(&opendive_core::PlanRequest { goal: "go on to the next page", snapshot: &snapshot, history: &[], picture: None }, &opendive_core::gate::Gate::default().begin(), &mut |_| true)?;
     match steps.first() { Some(Step { op: Op::Click, target: Some(Target::Id(7)), .. }) => Ok(usage), _ => Err(Fault::Unsupported("The model answered, but did not find the right button in a simple test. A larger one may do better.".into())) }
 }
 pub use http::{ask, Http};

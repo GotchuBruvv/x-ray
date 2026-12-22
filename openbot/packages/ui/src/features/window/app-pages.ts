@@ -16,11 +16,13 @@ export interface AppPages {
   /** above the agents, below the agents, in the marketplace, and in the settings */
   first: readonly AppPage[];
   after: readonly AppPage[];
+  /** behind the button with three dots */
+  more: readonly AppPage[];
   marketplace: readonly AppPage[];
   settings: readonly AppPage[];
 }
 
-const NONE: AppPages = { first: [], after: [], marketplace: [], settings: [] };
+const NONE: AppPages = { first: [], after: [], more: [], marketplace: [], settings: [] };
 const [appPages, setAppPagesSignal] = createSignal<AppPages>(NONE);
 
 export { appPages };
@@ -31,9 +33,9 @@ export function setAppPages(pages: AppPages): void {
 const EXPANDED_KEY = "xray.railExpanded";
 function readExpanded(): boolean {
   try {
-    return localStorage.getItem(EXPANDED_KEY) === "1";
+    return localStorage.getItem(EXPANDED_KEY) !== "0";
   } catch {
-    return false;
+    return true;
   }
 }
 const [railExpanded, setRailExpandedSignal] = createSignal(readExpanded());

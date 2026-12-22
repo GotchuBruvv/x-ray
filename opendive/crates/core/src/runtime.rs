@@ -15,12 +15,13 @@ pub struct Options {
     pub wait_ms: u64,
     /// the same for a control that a model expects: it may have made it up
     pub guess_ms: u64,
+    pub still_ms: u64,
     /// how long a change is waited for after a click
     pub prove_ms: u64,
     pub model_calls: u32,
 }
 impl Default for Options {
-    fn default() -> Self { Options { rules: Rules::default(), dry: false, learn: false, approval_s: 60, wait_ms: 6000, guess_ms: 1500, prove_ms: 700, model_calls: 8 } }
+    fn default() -> Self { Options { rules: Rules::default(), dry: false, learn: false, approval_s: 60, wait_ms: 6000, guess_ms: 1500, still_ms: 350, prove_ms: 700, model_calls: 8 } }
 }
 pub struct Runtime<P: Platform> {
     pub platform: P,
@@ -36,6 +37,7 @@ pub struct Runtime<P: Platform> {
     scope: HashSet<u32>,
     patience: u64,
 }
+const CIRCLES: &str = "I am going round in circles here. Please do the next step or say it differently.";
 enum End { Next, Done(String), Person(String) }
 struct Run { done: Vec<(Step, Option<(Role, String)>)>, history: Vec<String>, unproven: usize, usage: ModelUse }
 
@@ -118,27 +120,43 @@ impl<P: Platform> Runtime<P> {
             if let Ruling::Hand(w) | Ruling::Never(w) = policy::window(&snap.window, &self.options.rules) { return Ok(End::Person(w)) }
             // An app that describes nothing of itself is read from its pixels.
             if snap.nodes.iter().filter(|n| n.role.actionable()).count() < 3 { let more = self.platform.read_pixels(&snap); snap.nodes.extend(more); }
-            let planner = self.planner.as_mut().expect("checked before");
+            let mut planner = self.planner.take().expect("checked before");
             let picture = if planner.sees() && snap.nodes.len() < 3 { self.platform.picture(snap.rect, 960) } else { None };
-            let answer = planner.plan(&PlanRequest { goal, snapshot: &snap, history: &run.history, picture }, permit);
+            // Ids count for the look they were read in: from here on the names do.
+            let named = |s: &Step| {
+                let mut s = s.clone();
+                if let Some(Target::Id(id)) = s.target { if let Some(n) = snap.nodes.iter().find(|n| n.id == id) { s.target = Some(Target::Name(format!("#{}\u{1f}{}", n.key, n.name))) } }
+                s
+            };
+            let state = state_hash(&snap);
+            let (mut begun, mut end, mut circles) = (0, None, false);
+            let history = run.history.clone();
+            let answer = planner.plan(&PlanRequest { goal, snapshot: &snap, history: &history, picture }, permit, &mut |s| {
+                if matches!(s.op, Op::Done | Op::RequestUser) || end.is_some() { return end.is_none() }
+                // The same beginning in the same state would only end the same way again.
+                if begun == 0 && !tried.insert((state, serde_json::to_string(s).unwrap_or_default())) { circles = true; return false }
+                let r = self.steps(&[named(s)], permit, run);
+                begun += 1;
+                if !matches!(r, Ok(End::Next)) { end = Some(r) }
+                end.is_none()
+            });
+            self.planner = Some(planner);
             permit.pass().map_err(bare)?;
+            if circles { return Ok(End::Person(CIRCLES.into())) }
             let (steps, u) = match answer {
                 Ok(x) => x,
-                Err(Fault::Unsupported(w)) if wrong == 0 => { wrong += 1; run.usage.calls += 1; run.history.push(format!("your last answer was not usable: {w}")); continue }
+                Err(Fault::Unsupported(w)) if wrong == 0 && begun == 0 => { wrong += 1; run.usage.calls += 1; run.history.push(format!("your last answer was not usable: {w}")); continue }
+                // what was whole is done already; the rest is asked for again
+                Err(Fault::Unsupported(_)) if begun > 0 => (vec![], ModelUse { calls: 1, ..Default::default() }),
                 Err(f) => return Err(bare(f)),
             };
             run.usage.calls += u.calls; run.usage.prompt_tokens += u.prompt_tokens; run.usage.output_tokens += u.output_tokens; run.usage.ms += u.ms;
             run.usage.cached_tokens = match (run.usage.cached_tokens, u.cached_tokens) { (None, x) | (x, None) => x, (Some(a), Some(b)) => Some(a + b) };
             self.say(Event::ModelAnswered { task: self.task, usage: u });
-            self.say(Event::Routed { task: self.task, route: Route::Model, steps: steps.len() });
-            // The same plan in the same state would only fail the same way again.
-            if !tried.insert((state_hash(&snap), serde_json::to_string(&steps).unwrap_or_default())) { return Ok(End::Person("I am going round in circles here. Please do the next step or say it differently.".into())) }
-            // Ids count for the look they were read in: from here on the names do.
-            let steps: Vec<Step> = steps.into_iter().map(|mut s| {
-                if let Some(Target::Id(id)) = s.target { if let Some(n) = snap.nodes.iter().find(|n| n.id == id) { s.target = Some(Target::Name(format!("#{}\u{1f}{}", n.key, n.name))) } }
-                s
-            }).collect();
-            match self.steps(&steps, permit, run) {
+            self.say(Event::Routed { task: self.task, route: Route::Model, steps: steps.len().max(begun) });
+            if begun == 0 && steps.first().is_some_and(|s| !matches!(s.op, Op::Done | Op::RequestUser)) && !tried.insert((state, serde_json::to_string(&steps[0]).unwrap_or_default())) { return Ok(End::Person(CIRCLES.into())) }
+            let result = match end { Some(r) => r, None => self.steps(&steps.iter().skip(begun).map(named).collect::<Vec<_>>(), permit, run) };
+            match result {
                 Ok(End::Done(note)) => {
                     if self.options.learn && run.unproven == 0 && !self.options.dry { self.book.learn(goal, app, &run.done); }
                     return Ok(End::Done(note));
@@ -168,6 +186,9 @@ impl<P: Platform> Runtime<P> {
         let Some(target) = &s.target else { return Ok((self.look()?, None)) };
         let until = now_us() + self.patience * 1000;
         let mut pixels = false;
+        // A model can make up a control. While nothing moves on the screen, none is coming.
+        let guess = self.patience < self.options.wait_ms;
+        let mut moved = now_us();
         loop {
             permit.pass()?;
             let mut snap = self.look()?;
@@ -189,8 +210,9 @@ impl<P: Platform> Runtime<P> {
             if left == 0 || (pixels && s.op != Op::WaitFor && left < self.patience / 2) { return Err(Fault::Stale(format!("I cannot find \"{name}\" in {}.", snap.window.title))) }
             // Pixels are read only when the app itself had a moment to show the control and did not.
             let told = self.platform.wait_change(left.min(40));
-            if !told { self.platform.doubt() }
-            if until - now_us().min(until) < (self.patience * 1000).saturating_sub(300_000) { pixels = true }
+            if told { moved = now_us() } else { self.platform.doubt() }
+            if guess && pixels && now_us() - moved > self.options.still_ms * 1000 { return Err(Fault::Stale(format!("there is no control called \"{name}\". If the goal is reached already, answer: done"))) }
+            if until - now_us().min(until) < (self.patience * 1000).saturating_sub(if guess { 150_000 } else { 300_000 }) { pixels = true }
         }
     }
 
@@ -333,9 +355,11 @@ mod tests {
     struct Script(Vec<Vec<Step>>, Rc<RefCell<u32>>);
     impl Planner for Script {
         fn name(&self) -> String { "script".into() }
-        fn plan(&mut self, _: &PlanRequest, _: &Permit) -> Res<(Vec<Step>, ModelUse)> {
+        fn plan(&mut self, _: &PlanRequest, _: &Permit, early: &mut dyn FnMut(&Step) -> bool) -> Res<(Vec<Step>, ModelUse)> {
             *self.1.borrow_mut() += 1;
-            Ok((if self.0.len() > 1 { self.0.remove(0) } else { self.0[0].clone() }, ModelUse { calls: 1, prompt_tokens: 100, output_tokens: 10, ..Default::default() }))
+            let steps = if self.0.len() > 1 { self.0.remove(0) } else { self.0[0].clone() };
+            for s in &steps { if !early(s) { break } }
+            Ok((steps, ModelUse { calls: 1, prompt_tokens: 100, output_tokens: 10, ..Default::default() }))
         }
     }
     #[test]

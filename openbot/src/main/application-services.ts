@@ -1,4 +1,5 @@
 import { installAccounts } from "./xray/social";
+import { ownPage } from "./xray/own-page";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -1345,7 +1346,8 @@ export async function createApplicationServices({
   const externalLinks = new ExternalLinkOpener({
     preference: externalLinkPreference,
     platform: process.platform,
-    openDefault: (url) => shell.openExternal(url),
+    // X-RAY does not use OpenBot's site or extension. A link to them that is left anywhere leads to X-RAY's own page.
+    openDefault: (url) => shell.openExternal(ownPage(url)),
     onFallback: (fallback) =>
       sendToRenderer(
         BrowserWindow.getFocusedWindow() ?? windows.getMainWindow(),
@@ -1353,7 +1355,7 @@ export async function createApplicationServices({
         fallback,
       ),
   });
-  const openLink = (url: string) => runCauseEffect(externalLinks.open(url));
+  const openLink = (url: string) => runCauseEffect(externalLinks.open(ownPage(url)));
   let criticalActionTargets: { agents: AgentService; host: HostService; remoteServers: RemoteServerManager } | null =
     null;
   const windowKind = aboveAppsWindowKind(Boolean(hostedServer || serverModeEnvironment || localServerChild));

@@ -75,6 +75,7 @@ fn clause(s: &str) -> Option<Step> {
         return x.starts_with(['"', '\u{201c}']).then(|| Step::new(Op::TypeText).with(bare(x)));
     }
     if let Some(x) = after(s, &["press", "hit"]) {
+        if x.chars().count() == 1 { return Some(Step::new(Op::KeyChord).with(&x.to_lowercase())); }
         return Some(match chord(x) { Some(c) => Step::new(Op::KeyChord).with(&c), None => Step::new(Op::Click).on(bare(x)) });
     }
     if let Some(x) = after(s, &["click on", "click", "tap on", "tap"]) { return Some(Step::new(Op::Click).on(bare(x))); }
@@ -135,6 +136,7 @@ mod tests {
         assert_eq!(parse("type \"Milk, bread and eggs\" into Title then press Ctrl + S."), Some(vec![s(Op::SetValue).on("Title").with("Milk, bread and eggs"), s(Op::KeyChord).with("ctrl+s")]));
         assert_eq!(parse("click Find and Replace"), Some(vec![s(Op::Click).on("Find and Replace")]));
         assert_eq!(parse("set Font size to 14"), Some(vec![s(Op::SetValue).on("Font size").with("14")]));
+        assert_eq!(parse("press 7"), Some(vec![s(Op::KeyChord).with("7")]));
         assert_eq!(parse("press OK"), Some(vec![s(Op::Click).on("OK")]));
         assert_eq!(parse("open the File menu"), Some(vec![s(Op::Click).on("File")]));
     }

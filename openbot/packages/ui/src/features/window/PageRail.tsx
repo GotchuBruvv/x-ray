@@ -291,7 +291,10 @@ export type PageRailPinnablePage = (typeof PAGE_RAIL_PINNABLE_PAGES)[number];
 
 export const PAGE_RAIL_HIDEABLE_ITEMS = ["credits", "marketplace", "help", "serverResources"] as const;
 export type PageRailHideableItem = (typeof PAGE_RAIL_HIDEABLE_ITEMS)[number];
-export const PAGE_RAIL_HIDDEN_BY_DEFAULT: ReadonlySet<PageRailHideableItem> = new Set(["serverResources"]);
+/** A right click on the menu shows them again. */
+export const PAGE_RAIL_HIDDEN_BY_DEFAULT: ReadonlySet<PageRailHideableItem> = new Set(["serverResources", "credits", "marketplace", "help"]);
+/** What the menu behind the three dots offers beside X-RAY's own pages. Others stay where the person pinned them. */
+const PLAIN_MORE: ReadonlySet<PageRailPinnablePage> = new Set(["schedule", "library", "providers"]);
 
 export interface PageRailProps {
   hidden: boolean;
@@ -352,6 +355,8 @@ function RailMoreMenu(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   pages: readonly RailPage[];
+  own: readonly AppPage[];
+  onMarketplace?: (() => void) | undefined;
   current: PageRailPage | null;
   pinned: readonly PageRailPinnablePage[];
   shown: readonly PageRailPinnablePage[];
@@ -387,6 +392,22 @@ function RailMoreMenu(props: {
       </MotionTooltip>
       <DropdownMenu.Portal>
         <DropdownMenu.Content class="agent-context-menu window-rail-more-menu" aria-label={t("app.rail.more")}>
+          <For each={props.own} keyed={(page) => page.id}>
+            {(page) => (
+              <DropdownMenu.Item onSelectAfterClose={() => page().open()}>
+                {page().icon()}
+                <span>{page().label}</span>
+              </DropdownMenu.Item>
+            )}
+          </For>
+          <Show when={props.own.length > 0 && props.onMarketplace}>
+            {(open) => (
+              <DropdownMenu.Item onSelectAfterClose={() => open()()}>
+                <RailIcon name="marketplace" class="agent-context-icon size-4" />
+                <span>{t("app.rail.marketplace")}</span>
+              </DropdownMenu.Item>
+            )}
+          </Show>
           <For each={props.pages} keyed={(page) => page.id}>
             {(page) => (
               <div role="none" class="window-rail-more-row" data-pinned={pinned(page().id) ? "" : undefined}>
@@ -621,6 +642,8 @@ export function PageRail(props: PageRailProps) {
     }
     return list;
   });
+  /** X-RAY's menu is short: no rings, no counters, only places to go. */
+  const simple = () => appPages().first.length > 0;
   const pinnedPages = createMemo(() => pages().filter((page) => props.pinned.includes(page.id)));
   const shownPinnedPages = createMemo(() => pinnedPages().slice(0, pageSlots()));
   const shown = (item: PageRailHideableItem) => !props.hiddenItems?.includes(item);
@@ -694,7 +717,9 @@ export function PageRail(props: PageRailProps) {
           <RailMoreMenu
             open={moreOpen()}
             onOpenChange={setMoreOpen}
-            pages={pages()}
+            pages={simple() ? pages().filter((page) => PLAIN_MORE.has(page.id) || props.pinned.includes(page.id)) : pages()}
+            own={appPages().more}
+            onMarketplace={props.onMarketplace}
             current={props.current}
             pinned={props.pinned}
             shown={shownPinnedPages().map((page) => page.id)}
@@ -722,7 +747,7 @@ export function PageRail(props: PageRailProps) {
                 />
               )}
             </Show>
-            <For each={ringLayout().shown} keyed={(ring) => ring.provider}>
+            <For each={simple() ? [] : ringLayout().shown} keyed={(ring) => ring.provider}>
               {(ring) => (
                 <RailUsage
                   groups={[ring()]}
@@ -732,7 +757,7 @@ export function PageRail(props: PageRailProps) {
                 />
               )}
             </For>
-            <Show when={ringLayout().more.length}>
+            <Show when={!simple() && ringLayout().more.length}>
               <RailUsage
                 groups={ringLayout().more}
                 overflow
@@ -741,10 +766,10 @@ export function PageRail(props: PageRailProps) {
                 onRefresh={props.onRefreshUsage}
               />
             </Show>
-            <For each={props.customAgentUsage ?? []} keyed={(row) => row.id}>
+            <For each={simple() ? [] : (props.customAgentUsage ?? [])} keyed={(row) => row.id}>
               {(row) => <CustomAgentUsageButton row={row()} onOpen={props.onUsage} />}
             </For>
-            <For each={props.mediaCredits ?? []} keyed={(row) => row.key}>
+            <For each={simple() ? [] : (props.mediaCredits ?? [])} keyed={(row) => row.key}>
               {(row) => <MediaCreditsButton row={row()} onOpen={() => props.onMediaCredits?.(row().provider)} />}
             </For>
             <Show when={shown("credits") && props.onCredits}>

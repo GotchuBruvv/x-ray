@@ -69,6 +69,8 @@ contextBridge.exposeInMainWorld("xray", {
   browserList: () => invoke("xray:browserList"),
   browserRevoke: (id: string) => invoke("xray:browserRevoke", id),
   browserFolder: () => invoke("xray:browserFolder"),
+  opendive: (action: string, input?: unknown) => invoke("xray:opendive", action, input),
+  onOpendive: (fn: (e: unknown) => void) => { const h = (_: unknown, e: unknown) => fn(e); ipcRenderer.on("xray:opendiveEvent", h); return () => ipcRenderer.removeListener("xray:opendiveEvent", h); },
   remoteOfferCancel: () => invoke("xray:remoteOfferCancel"),
   getState: () => invoke("xray:getState"),
   pickRoot: () => invoke("xray:pickRoot"),

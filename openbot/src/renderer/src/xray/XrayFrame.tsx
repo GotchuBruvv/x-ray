@@ -31,7 +31,8 @@ export function XrayFrame() {
         openXrayPage(page);
         return;
       }
-      if (page === "schedule") windowPage.openSchedule(null);
+      if (page === "chat") windowPage.showAgents();
+      else if (page === "schedule") windowPage.openSchedule(null);
       else if (page === "connectors") {
         windowPage.leavePricing();
         settings.setSkillsMarketplaceOpen(true);

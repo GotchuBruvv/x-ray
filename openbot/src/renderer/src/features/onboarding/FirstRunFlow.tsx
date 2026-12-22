@@ -37,7 +37,7 @@ const STEP_NAMES = {
   choose: "Welcome",
   plan: "Your AI apps",
   computer: "This computer",
-  build: "Your projects",
+  build: "Your folder",
   accounts: "Your accounts",
   tools: "What you get",
 } as const satisfies Record<FirstRunStep, string>;
@@ -98,7 +98,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
 
   const stepsFor = (path: FirstRunPath): FirstRunStep[] => {
     // X-RAY's own steps: what Build does and which folders it may use, its other pages, then the accounts it connects
-    const own: FirstRunStep[] = xrayAvailable() ? ["build", "accounts", "tools"] : [];
+    const own: FirstRunStep[] = xrayAvailable() ? ["build", "accounts"] : [];
     return path === "plan" ? ["choose", "plan", ...own] : ["choose", ...own];
   };
   const steps = () => stepsFor(state.path);

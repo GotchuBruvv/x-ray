@@ -1,7 +1,7 @@
 import { clipboard } from "electron";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, readFileSync, lstatSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, lstatSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { profileNames, matchesToken, tokenServices, type BrowserProfile, type TokenWait } from "@xray/engine";
@@ -15,7 +15,7 @@ const browsers = [
 ] as const;
 
 function available() {
-  const rows: { browser: BrowserProfile["browser"]; dir: string; name: string; account: string; file: string }[] = [];
+  const rows: { browser: BrowserProfile["browser"]; dir: string; name: string; account: string; file: string; data?: string }[] = [];
   if (mac) rows.push({ browser: "safari", dir: "Default", name: "Default", account: "", file: "/usr/bin/open" });
   if (!mac && process.platform !== "win32") return rows;
   const local = process.env.LOCALAPPDATA || join(homedir(), "AppData/Local");
@@ -26,12 +26,16 @@ function available() {
     const paths = mac ? ["/Applications", join(homedir(), "Applications")].map(d => join(d, app + ".app/Contents/MacOS", app)) :
       [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], local].flatMap(d => d ? [join(d, winDir, "Application", exe + ".exe")] : []);
     const file = paths.find(p => existsSync(p)) ?? "";
-    for (const p of profileNames(readFileSync(state, "utf8"))) rows.push({ browser, file, ...p });
+    for (const p of profileNames(readFileSync(state, "utf8"))) rows.push({ browser, file, data: join(state, "..", p.dir), ...p });
   } catch { /* Browser absent or inaccessible. */ }
   return rows;
 }
 const slug = (browser: string, dir: string) => browser + "-" + dir.toLowerCase().replace(" ", "-");
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+
+/** Claude in Chrome, by Anthropic. */
+export const EXTENSION = "fcoeoabgfenejglbffodgkkbkcdhcgfn";
+const hasExtension = (data: string | undefined) => { try { return !!data && readdirSync(join(data, "Extensions", EXTENSION)).some(v => /^\d/.test(v)); } catch { return false; } };
 
 export function browserHub(links: Link[], lock: (s: string) => string, save: () => void, change: () => void,
   capture: (service: string, name: string, key: string, profile: string) => Promise<boolean>, discover = available) {
@@ -103,8 +107,18 @@ export function browserHub(links: Link[], lock: (s: string) => string, save: () 
     const done = (state: TokenWait["state"], note: string) => { signal.removeEventListener("abort", stop); resolve({ ok: state === "saved", note }); };
     make(profile, service, { url, fits, done, automate }).catch(e => { signal.removeEventListener("abort", stop); reject(e); });
   });
+  /** Chrome lets nobody add an extension but the person. So its page is opened in the right profile, and one press there is enough. */
+  const extension = async (profile: string, signal: AbortSignal, ask: () => void, every = 1500, time = 5 * 60_000): Promise<boolean> => {
+    const find = () => discover().find(x => slug(x.browser, x.dir) === profile), p = find();
+    if (!p?.file || p.browser === "safari") return false;
+    if (hasExtension(p.data)) return true;
+    ask();
+    spawn(p.file, ["--profile-directory=" + p.dir, `https://chromewebstore.google.com/detail/claude/${EXTENSION}`], { shell: false, stdio: "ignore", windowsHide: true }).once("error", () => {}).unref();
+    for (const until = Date.now() + time; Date.now() < until && !signal.aborted; await new Promise(r => setTimeout(r, every))) if (hasExtension(find()?.data)) { await new Promise(r => setTimeout(r, every * 2)); return true; } // it needs a moment to start
+    return false;
+  };
   const names = () => Object.fromEntries(profiles().filter(p => p.linked).map(p => [p.id, p.name]));
-  return { byHand, names, api: {
+  return { byHand, extension, names, api: {
     profiles: async () => ({ profiles: profiles(), services: tokenServices, waiting }),
     profilesLink: async (ids: string[]) => {
       const rows = profiles();

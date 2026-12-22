@@ -32,6 +32,9 @@ export type Connectors = import("../../electron/connectors").ConnectorView & { b
 
 interface Bridge {
   /** finds, makes and stores tokens in the background; `state` says how far it is */
+  opendive(action: "open" | "state" | "accept" | "off" | "run" | "stop" | "answer" | "model" | "get" | "cancelGet" | "removeLocal" | "options" | "forget", input?: unknown): Promise<import("../../electron/opendive").DiveState>;
+  /** its settings or its model changed */
+  onOpendive(fn: (e: unknown) => void): () => void;
   social(input: unknown): Promise<import("../components/Social").AccountsView>;
   setupGuide(action: "start" | "state" | "cancel", input?: unknown): Promise<import("@xray/engine").SetupState>;
   buildAgents(): Promise<Account[]>;
@@ -151,7 +154,7 @@ interface Bridge {
   setRetention(d: number): Promise<number>;
   openExternal(u: string): Promise<void>;
   onEvents(fn: (b: XEvent[]) => void): () => void;
-  hostPage(page: EmbedPage | "schedule" | "connectors" | "phone" | "ai-providers"): Promise<void>;
+  hostPage(page: EmbedPage | "schedule" | "connectors" | "phone" | "ai-providers" | "chat"): Promise<void>;
   onPage(fn: (page: EmbedPage) => void): () => void;
   onTheme(fn: (theme: "dark" | "light") => void): () => void;
   onStatus(fn: (s: AppState) => void): () => void;

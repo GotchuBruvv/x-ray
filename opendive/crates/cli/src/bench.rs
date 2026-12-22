@@ -170,7 +170,7 @@ fn clicks(p: &mut Practice, f: &mut Fenced, n: usize, model: Option<Config>) -> 
                     while Instant::now() < end {
                         let Ok(s) = f.observe() else { continue };
                         if !s.nodes.iter().any(|n| n.name == want) { f.wait_change(20); continue }
-                        let Ok((steps, _)) = m.http.plan(&opendive_core::PlanRequest { goal: &goal, snapshot: &s, history: &[], picture: None }, &permit) else { continue };
+                        let Ok((steps, _)) = m.http.plan(&opendive_core::PlanRequest { goal: &goal, snapshot: &s, history: &[], picture: None }, &permit, &mut |s| s.op != Op::Click) else { continue };
                         if let Some(Step { op: Op::Click, target: Some(Target::Id(id)), .. }) = steps.first() { if let Some(b) = s.nodes.iter().find(|n| n.id == *id) { let _ = f.act(b, Op::Click, None, &permit); } }
                         break;
                     }
@@ -238,6 +238,11 @@ fn tasks(mut p: Practice, f: Fenced, gate: Gate, args: &[&str]) -> i32 {
         ("get the job done, from start to finish", |s| s["status"] == "Job finished"),
         ("go one page further", |s| s["page"] == 2),
         ("put \"milk\" in the notes and make sure it saves automatically", |s| s["notes"] == "milk" && s["auto_save"] == true),
+        ("name it \"Report\" and note down \"draft\"", |s| s["title"] == "Report" && s["notes"] == "draft"),
+        ("show me the details", |s| s["dialog"] == true),
+        ("move ahead two pages", |s| s["page"] == 3),
+        ("the title should say \"Rome\", nothing else needs to change", |s| s["title"] == "Rome" && s["auto_save"] == false && s["page"] == 1 && s["notes"] == ""),
+        ("start the job, but do not finish it", |s| s["status"] == "Page 1" && s["page"] == 1),
     ];
     let times: usize = args.iter().position(|a| *a == "--n").and_then(|i| args.get(i + 1)?.parse().ok()).unwrap_or(5);
     let events: Rc<RefCell<Vec<Event>>> = Default::default();
@@ -260,6 +265,7 @@ fn tasks(mut p: Practice, f: Fenced, gate: Gate, args: &[&str]) -> i32 {
                 rt.run(goal);
                 let t = ms(at);
                 let ok = judge(&p.state());
+                if std::env::var("DIVE_SHOW").is_ok_and(|g| goal.contains(&g)) { for e in events.borrow().iter() { eprintln!("{}", serde_json::to_string(e).unwrap_or_default()) } }
                 all += 1;
                 if ok { good += 1; time.push(t); mine.push(t) } else { wrong.push(json!({"goal": goal, "events": events.borrow().iter().map(|e| serde_json::to_value(e).unwrap_or_default()).collect::<Vec<_>>()})) }
                 if let Some(Event::TaskDone { usage: u, .. }) = events.borrow().last() { calls += u.calls; tokens += u.prompt_tokens; fresh += u.prompt_tokens - u.cached_tokens.unwrap_or(0).min(u.prompt_tokens); answer += u.output_tokens }

@@ -7,6 +7,8 @@ use std::{io::{BufRead, BufReader}, sync::mpsc, time::Duration};
 
 pub struct Http { agent: ureq::Agent, url: String, model: String, key: Option<String>, sees: bool, /** whether the server holds the model to the form of the answer */ form: bool, name: String }
 fn host(url: &str) -> Option<(&str, &str)> { let (scheme, rest) = url.split_once("://")?; let h = rest.split('/').next()?; if h.contains('@') { return None } Some((scheme, if h.starts_with('[') { &h[..h.find(']')? + 1] } else { h.split(':').next()? })) }
+/// How a server is held to the answer's form.
+pub enum Form { Json(Value), Lines(String) }
 impl Http {
     pub fn new(url: &str, model: &str, key: Option<String>, sees: bool, remote: bool) -> Res<Self> {
         let bad = |s: &str| Err(Fault::Denied(s.into()));
@@ -19,21 +21,23 @@ impl Http {
         Ok(Http { agent, url: format!("{}/chat/completions", url.trim_end_matches('/')), model: model.into(), key, sees, form: true, name: format!("{model} at {h}") })
     }
     pub fn named(mut self, name: String) -> Self { self.name = name; self }
-    fn body(&self, system: &str, text: &str, picture: Option<&[u8]>, max: u32, form: Option<Value>) -> Value {
+    fn body(&self, system: &str, text: &str, picture: Option<&[u8]>, max: u32, form: Option<&Form>) -> Value {
         let user = match picture { Some(p) => json!([{"type":"image_url","image_url":{"url":format!("data:image/bmp;base64,{}", base64(p))}},{"type":"text","text":text}]), None => json!(text) };
         let mut b = json!({"model":self.model,"messages":[{"role":"system","content":system},{"role":"user","content":user}],"temperature":0,"max_tokens":max,"stream":true,"stream_options":{"include_usage":true},"cache_prompt":true,"chat_template_kwargs":{"enable_thinking":false}});
-        if let Some(f) = form { b["response_format"] = json!({"type":"json_schema","json_schema":{"name":"answer","strict":true,"schema":f}}); }
+        match form { Some(Form::Json(f)) => b["response_format"] = json!({"type":"json_schema","json_schema":{"name":"answer","strict":true,"schema":f}}), Some(Form::Lines(g)) => b["grammar"] = json!(g), None => {} }
         b
     }
-    fn send(&self, body: Value, permit: &Permit) -> Res<(u16, String, ModelUse)> {
+    /// `piece` gets the answer so far each time it grows, and says false when it has enough.
+    fn send(&self, body: Value, permit: &Permit, piece: &mut dyn FnMut(&str) -> bool) -> Res<(u16, String, ModelUse)> {
         let (agent, url, key, live) = (self.agent.clone(), self.url.clone(), self.key.clone(), permit.clone());
+        enum News { Piece(String), End(Res<(u16, String, ModelUse)>) }
         let (tell, hear) = mpsc::channel();
         let start = now_us();
         // On a thread of its own: a server that hangs must not keep the stop waiting.
         std::thread::spawn(move || {
             let mut r = agent.post(&url).header("content-type", "application/json");
             if let Some(k) = key { r = r.header("authorization", format!("Bearer {k}")); }
-            let _ = tell.send(match r.send(body.to_string()) {
+            let end = match r.send(body.to_string()) {
                 Err(e) => Err(Fault::Failed(format!("The model cannot be reached: {e}"))),
                 Ok(mut r) => {
                     let status = r.status().as_u16();
@@ -43,7 +47,7 @@ impl Http {
                         if !live.alive() || text.len() > 40_000 { break }
                         let Ok(line) = line else { break };
                         let Some(v) = line.strip_prefix("data:").and_then(|d| serde_json::from_str::<Value>(d.trim()).ok()) else { continue };
-                        if let Some(t) = v["choices"][0]["delta"]["content"].as_str() { text += t }
+                        if let Some(t) = v["choices"][0]["delta"]["content"].as_str() { text += t; if tell.send(News::Piece(t.into())).is_err() { return } }
                         if let Some(u) = v.get("usage").filter(|u| u.is_object()) {
                             usage.prompt_tokens = u["prompt_tokens"].as_u64().unwrap_or(0) as u32; usage.output_tokens = u["completion_tokens"].as_u64().unwrap_or(0) as u32;
                             usage.cached_tokens = u["prompt_tokens_details"]["cached_tokens"].as_u64().map(|n| n as u32);
@@ -53,16 +57,21 @@ impl Http {
                     usage.ms = ((now_us() - start) / 1000) as u32;
                     Ok((status, text, usage))
                 }
-            });
+            };
+            let _ = tell.send(News::End(end));
         });
+        let mut so_far = String::new();
         loop {
             permit.pass()?;
-            match hear.recv_timeout(Duration::from_millis(10)) { Ok(r) => return r, Err(mpsc::RecvTimeoutError::Timeout) => {} Err(_) => return Err(Fault::Failed("The model's answer broke off.".into())) }
+            match hear.recv_timeout(Duration::from_millis(10)) {
+                Ok(News::End(r)) => return r,
+                Ok(News::Piece(t)) => { so_far += &t; if !piece(&so_far) { return Ok((200, so_far, ModelUse { calls: 1, ms: ((now_us() - start) / 1000) as u32, ..Default::default() })) } }
+                Err(mpsc::RecvTimeoutError::Timeout) => {} Err(_) => return Err(Fault::Failed("The model's answer broke off.".into())) }
         }
     }
-    pub fn chat(&mut self, system: &str, text: &str, picture: Option<&[u8]>, max: u32, form: Value, permit: &Permit) -> Res<(String, ModelUse)> {
-        let (mut status, mut answer, mut usage) = self.send(self.body(system, text, picture, max, self.form.then(|| form.clone())), permit)?;
-        if self.form && (status == 400 || status == 422) { self.form = false; (status, answer, usage) = self.send(self.body(system, text, picture, max, None), permit)?; }
+    pub fn chat(&mut self, system: &str, text: &str, picture: Option<&[u8]>, max: u32, form: Form, permit: &Permit, piece: &mut dyn FnMut(&str) -> bool) -> Res<(String, ModelUse)> {
+        let (mut status, mut answer, mut usage) = self.send(self.body(system, text, picture, max, self.form.then_some(&form)), permit, piece)?;
+        if self.form && (status == 400 || status == 422) { self.form = false; (status, answer, usage) = self.send(self.body(system, text, picture, max, None), permit, piece)?; }
         match status {
             200 => Ok((answer, usage)),
             401 | 403 => Err(Fault::Denied("The model server refused the key.".into())),
@@ -73,12 +82,20 @@ impl Http {
     }
 }
 /// A free question, used by the tests that compare ways of working.
-pub fn ask(h: &mut Http, system: &str, text: &str, picture: Option<&[u8]>, form: Value, permit: &Permit) -> Res<(String, ModelUse)> { h.chat(system, text, picture, 200, form, permit) }
+pub fn ask(h: &mut Http, system: &str, text: &str, picture: Option<&[u8]>, form: Value, permit: &Permit) -> Res<(String, ModelUse)> { h.chat(system, text, picture, 200, Form::Json(form), permit, &mut |_| true) }
 impl Planner for Http {
     fn name(&self) -> String { self.name.clone() }
     fn sees(&self) -> bool { self.sees }
-    fn plan(&mut self, req: &PlanRequest, permit: &Permit) -> Res<(Vec<Step>, ModelUse)> {
-        let (answer, usage) = self.chat(prompt::SYSTEM, &prompt::state(req), req.picture.as_deref(), 400, prompt::schema(req), permit)?;
+    fn plan(&mut self, req: &PlanRequest, permit: &Permit, early: &mut dyn FnMut(&Step) -> bool) -> Res<(Vec<Step>, ModelUse)> {
+        let mut read = 0;
+        // Only while every line so far was a step: a model that talks around its answer is read as a whole afterwards.
+        let mut plain = true;
+        let (answer, usage) = self.chat(prompt::SYSTEM, &prompt::state(req), req.picture.as_deref(), 400, Form::Lines(prompt::grammar(req)), permit, &mut |text| {
+            while let Some(i) = text[read..].find('\n').filter(|_| plain) {
+                match prompt::line(&text[read..read + i]) { Ok(s) => { read += i + 1; if !early(&s) { return false } } Err(_) => plain = false }
+            }
+            true
+        })?;
         Ok((prompt::parse(&answer).map_err(Fault::Unsupported)?, usage))
     }
 }
@@ -113,16 +130,18 @@ mod tests {
     fn sse(t: &str) -> String { let (a, b) = t.split_at(t.len() / 2); format!("data: {}\n\ndata: {}\n\ndata: {}\n\ndata: [DONE]\n\n", json!({"choices":[{"delta":{"content":a}}]}), json!({"choices":[{"delta":{"content":b}}]}), json!({"choices":[],"usage":{"prompt_tokens":300,"completion_tokens":12,"prompt_tokens_details":{"cached_tokens":250}}})) }
     #[test]
     fn asks_and_reads_the_steps_and_does_without_a_form_when_it_must() {
-        let good = "{\"steps\":[{\"op\":\"click\",\"target\":2},{\"op\":\"done\"}]}";
+        let good = "click 2\ndone";
         let (url, asked) = server(vec![Some((400, "{}".into())), Some((200, sse(good))), Some((200, sse("hm")))]);
         let mut h = Http::new(&url, "m", Some("k".into()), false, false).unwrap();
         let s = snap("app", vec![node(2, Role::Button, "Next")]);
         let req = PlanRequest { goal: "go on", snapshot: &s, history: &[], picture: None };
         let gate = Gate::default(); let p = gate.begin();
-        let (steps, u) = h.plan(&req, &p).unwrap();
+        let mut first = vec![];
+        let (steps, u) = h.plan(&req, &p, &mut |s| { first.push(s.clone()); true }).unwrap();
+        assert_eq!(first, steps[..1], "the first step is there before the answer ends");
         assert_eq!((steps[0].target.clone(), u.prompt_tokens, u.cached_tokens, u.output_tokens), (Some(Target::Id(2)), 300, Some(250), 12));
-        assert!(asked.recv().unwrap().contains("json_schema") && !asked.recv().unwrap().contains("json_schema"));
-        assert!(matches!(h.plan(&req, &p), Err(Fault::Unsupported(_))));
+        assert!(asked.recv().unwrap().contains("\"grammar\"") && !asked.recv().unwrap().contains("\"grammar\""));
+        assert!(matches!(h.plan(&req, &p, &mut |_| true), Err(Fault::Unsupported(_))));
     }
     #[test]
     fn a_stop_does_not_wait_for_the_model() {
@@ -131,7 +150,7 @@ mod tests {
         let gate = Gate::default(); let p = gate.begin(); let g = gate.clone();
         std::thread::spawn(move || { asked.recv().unwrap(); g.stop(Why::Person); });
         let s = snap("app", vec![]); let at = Instant::now();
-        assert_eq!(h.plan(&PlanRequest { goal: "x", snapshot: &s, history: &[], picture: None }, &p).unwrap_err(), Fault::Cancelled);
+        assert_eq!(h.plan(&PlanRequest { goal: "x", snapshot: &s, history: &[], picture: None }, &p, &mut |_| true).unwrap_err(), Fault::Cancelled);
         assert!(at.elapsed() < Duration::from_millis(1500));
     }
     #[test]

@@ -79,5 +79,7 @@ pub trait Planner {
     fn sees(&self) -> bool {
         false
     }
-    fn plan(&mut self, req: &PlanRequest, permit: &Permit) -> Res<(Vec<Step>, ModelUse)>;
+    /// `early` gets each step as soon as it is whole, while the rest is still being thought of. It says false when the rest
+    /// is not wanted any more. A planner that cannot do that never calls it.
+    fn plan(&mut self, req: &PlanRequest, permit: &Permit, early: &mut dyn FnMut(&Step) -> bool) -> Res<(Vec<Step>, ModelUse)>;
 }

@@ -72,3 +72,13 @@ jobs:
       - run: pnpm --filter @xray/desktop --fail-if-no-match build
       - run: pnpm --filter @xray/extension --fail-if-no-match typecheck
       - run: pnpm --filter @xray/extension --fail-if-no-match build
+
+  opendive:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: opendive
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked

@@ -7,10 +7,10 @@
    "of": 21,
    "time": {
     "n": 21,
-    "p50_ms": 38.826,
-    "p95_ms": 353.438,
-    "p99_ms": 356.504,
-    "max_ms": 356.504
+    "p50_ms": 48.048,
+    "p95_ms": 341.829,
+    "p99_ms": 346.96,
+    "max_ms": 346.96
    },
    "model_calls": 0,
    "prompt_tokens": 0,
@@ -19,173 +19,232 @@
    "each": {
     "turn on Auto save": {
      "n": 3,
-     "p50_ms": 26.326,
-     "p95_ms": 51.42,
-     "p99_ms": 51.42,
-     "max_ms": 51.42
+     "p50_ms": 34.735,
+     "p95_ms": 56.136,
+     "p99_ms": 56.136,
+     "max_ms": 56.136
     },
     "type \"Trip to Rome\" into Title": {
      "n": 3,
-     "p50_ms": 28.959,
-     "p95_ms": 29.458,
-     "p99_ms": 29.458,
-     "max_ms": 29.458
+     "p50_ms": 22.702,
+     "p95_ms": 32.88,
+     "p99_ms": 32.88,
+     "max_ms": 32.88
     },
     "click Start job then click Finish job": {
      "n": 3,
-     "p50_ms": 353.438,
-     "p95_ms": 356.504,
-     "p99_ms": 356.504,
-     "max_ms": 356.504
+     "p50_ms": 341.829,
+     "p95_ms": 346.96,
+     "p99_ms": 346.96,
+     "max_ms": 346.96
     },
     "click Next page, click Next page and click Next page": {
      "n": 3,
-     "p50_ms": 60.061,
-     "p95_ms": 65.793,
-     "p99_ms": 65.793,
-     "max_ms": 65.793
+     "p50_ms": 71.439,
+     "p95_ms": 78.685,
+     "p99_ms": 78.685,
+     "max_ms": 78.685
     },
     "click Open details then click Close details then turn on Auto save": {
      "n": 3,
-     "p50_ms": 61.303,
-     "p95_ms": 63.396,
-     "p99_ms": 63.396,
-     "max_ms": 63.396
+     "p50_ms": 95.466,
+     "p95_ms": 101.149,
+     "p99_ms": 101.149,
+     "max_ms": 101.149
     },
     "type \"A\" into Title, type \"B\" into Notes, turn on Auto save then click Next page": {
      "n": 3,
-     "p50_ms": 38.733,
-     "p95_ms": 38.826,
-     "p99_ms": 38.826,
-     "max_ms": 38.826
+     "p50_ms": 47.256,
+     "p95_ms": 48.048,
+     "p99_ms": 48.048,
+     "max_ms": 48.048
     },
     "click Send report": {
      "n": 3,
-     "p50_ms": 14.946,
-     "p95_ms": 15.027,
-     "p99_ms": 15.027,
-     "max_ms": 15.027
+     "p50_ms": 17.139,
+     "p95_ms": 18.48,
+     "p99_ms": 18.48,
+     "max_ms": 18.48
     }
    },
    "not_done": []
   },
   "free requests, with the model": {
-   "done": 12,
-   "of": 15,
+   "done": 30,
+   "of": 30,
    "time": {
-    "n": 12,
-    "p50_ms": 1064.495,
-    "p95_ms": 1117.04,
-    "p99_ms": 1151.093,
-    "max_ms": 1151.093
+    "n": 30,
+    "p50_ms": 258.239,
+    "p95_ms": 804.219,
+    "p99_ms": 1729.848,
+    "max_ms": 1729.848
    },
-   "model_calls": 27,
-   "prompt_tokens": 11751,
-   "prompt_tokens_not_cached": 2189,
-   "answer_tokens": 870,
+   "model_calls": 33,
+   "prompt_tokens": 11165,
+   "prompt_tokens_not_cached": 1657,
+   "answer_tokens": 259,
    "each": {
     "I want my work to be saved by itself": {
      "n": 3,
-     "p50_ms": 766.729,
-     "p95_ms": 923.969,
-     "p99_ms": 923.969,
-     "max_ms": 923.969
+     "p50_ms": 512.046,
+     "p95_ms": 657.151,
+     "p99_ms": 657.151,
+     "max_ms": 657.151
     },
     "give this the title \"Trip to Rome\"": {
      "n": 3,
-     "p50_ms": 828.121,
-     "p95_ms": 829.786,
-     "p99_ms": 829.786,
-     "max_ms": 829.786
+     "p50_ms": 203.229,
+     "p95_ms": 221.058,
+     "p99_ms": 221.058,
+     "max_ms": 221.058
     },
     "get the job done, from start to finish": {
      "n": 3,
-     "p50_ms": 1087.265,
-     "p95_ms": 1117.04,
-     "p99_ms": 1117.04,
-     "max_ms": 1117.04
+     "p50_ms": 433.843,
+     "p95_ms": 461.803,
+     "p99_ms": 461.803,
+     "max_ms": 461.803
     },
     "go one page further": {
-     "n": 0
+     "n": 3,
+     "p50_ms": 167.461,
+     "p95_ms": 175.278,
+     "p99_ms": 175.278,
+     "max_ms": 175.278
     },
     "put \"milk\" in the notes and make sure it saves automatically": {
      "n": 3,
-     "p50_ms": 1114.708,
-     "p95_ms": 1151.093,
-     "p99_ms": 1151.093,
-     "max_ms": 1151.093
+     "p50_ms": 258.239,
+     "p95_ms": 293.043,
+     "p99_ms": 293.043,
+     "max_ms": 293.043
+    },
+    "name it \"Report\" and note down \"draft\"": {
+     "n": 3,
+     "p50_ms": 804.219,
+     "p95_ms": 1729.848,
+     "p99_ms": 1729.848,
+     "max_ms": 1729.848
+    },
+    "show me the details": {
+     "n": 3,
+     "p50_ms": 155.773,
+     "p95_ms": 159.969,
+     "p99_ms": 159.969,
+     "max_ms": 159.969
+    },
+    "move ahead two pages": {
+     "n": 3,
+     "p50_ms": 196.594,
+     "p95_ms": 283.423,
+     "p99_ms": 283.423,
+     "max_ms": 283.423
+    },
+    "the title should say \"Rome\", nothing else needs to change": {
+     "n": 3,
+     "p50_ms": 148.719,
+     "p95_ms": 183.678,
+     "p99_ms": 183.678,
+     "max_ms": 183.678
+    },
+    "start the job, but do not finish it": {
+     "n": 3,
+     "p50_ms": 419.267,
+     "p95_ms": 453.487,
+     "p99_ms": 453.487,
+     "max_ms": 453.487
     }
    },
-   "not_done": [
-    {
-     "goal": "go one page further"
-    },
-    {
-     "goal": "go one page further"
-    },
-    {
-     "goal": "go one page further"
-    }
-   ]
+   "not_done": []
   },
   "free requests again, learned": {
-   "done": 12,
-   "of": 15,
+   "done": 30,
+   "of": 30,
    "time": {
-    "n": 12,
-    "p50_ms": 339.824,
-    "p95_ms": 806.995,
-    "p99_ms": 1092.745,
-    "max_ms": 1092.745
+    "n": 30,
+    "p50_ms": 145.084,
+    "p95_ms": 482.913,
+    "p99_ms": 741.374,
+    "max_ms": 741.374
    },
-   "model_calls": 7,
-   "prompt_tokens": 3037,
-   "prompt_tokens_not_cached": 703,
-   "answer_tokens": 213,
+   "model_calls": 10,
+   "prompt_tokens": 3485,
+   "prompt_tokens_not_cached": 1121,
+   "answer_tokens": 81,
    "each": {
     "I want my work to be saved by itself": {
      "n": 3,
-     "p50_ms": 339.824,
-     "p95_ms": 806.995,
-     "p99_ms": 806.995,
-     "max_ms": 806.995
+     "p50_ms": 340.055,
+     "p95_ms": 482.913,
+     "p99_ms": 482.913,
+     "max_ms": 482.913
     },
     "give this the title \"Trip to Rome\"": {
      "n": 3,
-     "p50_ms": 31.409,
-     "p95_ms": 795.691,
-     "p99_ms": 795.691,
-     "max_ms": 795.691
+     "p50_ms": 31.579,
+     "p95_ms": 173.144,
+     "p99_ms": 173.144,
+     "max_ms": 173.144
     },
     "get the job done, from start to finish": {
      "n": 3,
-     "p50_ms": 354.761,
-     "p95_ms": 1092.745,
-     "p99_ms": 1092.745,
-     "max_ms": 1092.745
+     "p50_ms": 356.093,
+     "p95_ms": 459.16,
+     "p99_ms": 459.16,
+     "max_ms": 459.16
     },
     "go one page further": {
-     "n": 0
+     "n": 3,
+     "p50_ms": 57.627,
+     "p95_ms": 138.048,
+     "p99_ms": 138.048,
+     "max_ms": 138.048
     },
     "put \"milk\" in the notes and make sure it saves automatically": {
      "n": 3,
-     "p50_ms": 19.067,
-     "p95_ms": 19.396,
-     "p99_ms": 19.396,
-     "max_ms": 19.396
+     "p50_ms": 39.221,
+     "p95_ms": 264.087,
+     "p99_ms": 264.087,
+     "max_ms": 264.087
+    },
+    "name it \"Report\" and note down \"draft\"": {
+     "n": 3,
+     "p50_ms": 36.101,
+     "p95_ms": 741.374,
+     "p99_ms": 741.374,
+     "max_ms": 741.374
+    },
+    "show me the details": {
+     "n": 3,
+     "p50_ms": 110.119,
+     "p95_ms": 145.084,
+     "p99_ms": 145.084,
+     "max_ms": 145.084
+    },
+    "move ahead two pages": {
+     "n": 3,
+     "p50_ms": 89.247,
+     "p95_ms": 247.892,
+     "p99_ms": 247.892,
+     "max_ms": 247.892
+    },
+    "the title should say \"Rome\", nothing else needs to change": {
+     "n": 3,
+     "p50_ms": 31.397,
+     "p95_ms": 169.172,
+     "p99_ms": 169.172,
+     "max_ms": 169.172
+    },
+    "start the job, but do not finish it": {
+     "n": 3,
+     "p50_ms": 339.166,
+     "p95_ms": 343.601,
+     "p99_ms": 343.601,
+     "max_ms": 343.601
     }
    },
-   "not_done": [
-    {
-     "goal": "go one page further"
-    },
-    {
-     "goal": "go one page further"
-    },
-    {
-     "goal": "go one page further"
-    }
-   ]
+   "not_done": []
   }
- }
+ },
+ "model": "Qwen3VL-4B-Instruct-Q4_K_M, llama.cpp b13636 CUDA 12.4, text only"
 }

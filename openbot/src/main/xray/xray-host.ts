@@ -5,8 +5,8 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
-import { app, BrowserWindow, session, type WebContents } from "electron";
-import { isXrayPage, XRAY_CHANNELS, type XrayHostInfo, type XrayPage, type XrayStatus } from "../../xray-pages";
+import { app, BrowserWindow, globalShortcut, screen, session, type WebContents } from "electron";
+import { type DiveNews, type DiveState, isXrayPage, XRAY_CHANNELS, type XrayHostInfo, type XrayPage, type XrayStatus } from "../../xray-pages";
 import { connectXray, type XrayBots } from "../../backend/xray-link";
 import { applicationContentType } from "../application-content-type";
 import type { PhoneScreen } from "./phone-screen";
@@ -33,6 +33,7 @@ interface XrayRuntime {
   canClose(): Promise<boolean>;
   stop(): Promise<void>;
   bots: XrayBots;
+  dive(action: unknown, input: unknown): Promise<DiveState>;
   phoneScreen(screen: PhoneScreen): void;
   phoneBots(bots: PhoneBots): (bot?: string) => void;
 }
@@ -43,6 +44,8 @@ interface XrayBundle {
     dataDir: string;
     resources: string | null;
     social(input: unknown): Promise<unknown>;
+    onDive(news: DiveNews): void;
+    openDive(goal: string): void;
     onNavigate(page: string): void;
     onMapWindow(kind: "build" | "bots"): void;
     onStatus(status: XrayStatus): void;
@@ -52,6 +55,15 @@ interface XrayBundle {
 function isXrayBundle(value: unknown): value is XrayBundle {
   return typeof value === "object" && value !== null && "startXray" in value && typeof value.startXray === "function";
 }
+
+/** The island at the top of the screen, as far as OpenDive needs it. */
+export interface Island {
+  readonly windows: BrowserWindow[];
+  windowAt(displayId: number): BrowserWindow | null;
+  /** switched on, in case the person had hidden it */
+  show(): Promise<void>;
+}
+const DIVE_KEYS = "Control+Alt+Space";
 
 /** Runs X-RAY's Home, Build, Usage, Whole PC, Accounts and Browser setup inside this app. */
 export class XrayHost {
@@ -63,11 +75,13 @@ export class XrayHost {
   #stopped = false;
   readonly #maps = new Map<"build" | "bots", BrowserWindow>();
   #status: XrayStatus | null = null;
+  #island: Island | null = null;
 
   constructor(parent: () => BrowserWindow | null) {
     this.#parent = parent;
     handleTrusted(XRAY_CHANNELS.info, () => this.#info());
     handleTrusted(XRAY_CHANNELS.status, () => this.#status);
+    handleTrusted(XRAY_CHANNELS.dive, decodeDive, async ({ action, input }) => (await this.start()).dive(action, input));
     handleTrusted(XRAY_CHANNELS.open, decodePage, (page) => this.#runtime?.openPage(page));
     handleTrusted(XRAY_CHANNELS.theme, decodeTheme, (theme) => {
       this.#theme = theme;
@@ -127,12 +141,34 @@ export class XrayHost {
     };
   }
 
+  setIsland(island: Island): void {
+    this.#island = island;
+  }
+
+  #tellIsland(news: DiveNews): void {
+    if ("state" in news) {
+      const on = news.state.accepted && news.state.available && !this.#stopped;
+      if (on && !globalShortcut.isRegistered(DIVE_KEYS)) globalShortcut.register(DIVE_KEYS, () => void this.#openDive(""));
+      if (!on && globalShortcut.isRegistered(DIVE_KEYS)) globalShortcut.unregister(DIVE_KEYS);
+    }
+    for (const window of this.#island?.windows ?? []) window.webContents.send(XRAY_CHANNELS.diveNews, news);
+  }
+
+  async #openDive(goal: string): Promise<void> {
+    const island = this.#island;
+    if (!island) return;
+    await island.show().catch((error) => logger.warn("The island did not open.", toLogValue(error)));
+    const window = island.windowAt(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id);
+    window?.webContents.send(XRAY_CHANNELS.diveNews, { open: goal } satisfies DiveNews);
+  }
+
   canClose(): Promise<boolean> {
     return this.#runtime && !this.#stopped ? this.#runtime.canClose() : Promise.resolve(true);
   }
 
   async stop(): Promise<void> {
     this.#stopped = true;
+    if (globalShortcut.isRegistered(DIVE_KEYS)) globalShortcut.unregister(DIVE_KEYS);
     connectXray(null);
     for (const window of this.#maps.values()) if (!window.isDestroyed()) window.destroy();
     const runtime = this.#runtime ?? (await this.#starting?.catch(() => null));
@@ -224,6 +260,8 @@ export class XrayHost {
       dataDir: join(app.getPath("userData"), "data"),
       resources: app.isPackaged ? root : null,
       social: async (input) => accounts?.request(input),
+      onDive: (news) => this.#tellIsland(news),
+      openDive: (goal) => void this.#openDive(goal),
       onNavigate: (page) => {
         const window = this.#parent();
         if (window && !window.isDestroyed()) window.webContents.send(XRAY_CHANNELS.navigate, page);
@@ -238,7 +276,10 @@ export class XrayHost {
     });
     this.#serve(dirname(fileURLToPath(runtime.url)));
     this.#runtime = runtime;
-    if (!this.#stopped) connectXray(runtime.bots);
+    if (!this.#stopped) {
+      connectXray(runtime.bots);
+      void runtime.dive("state", null).then((state) => this.#tellIsland({ state }));
+    }
     return runtime;
   }
 }
@@ -252,6 +293,12 @@ function isXrayUrl(value: unknown): boolean {
 function decodePage(value: unknown): XrayPage {
   if (!isXrayPage(value)) throw new Error("Unknown X-RAY page.");
   return value;
+}
+
+function decodeDive(value: unknown): { action: "state" | "run" | "stop" | "answer"; input: unknown } {
+  const { action, input } = (value ?? {}) as { action?: unknown; input?: unknown };
+  if (action !== "state" && action !== "run" && action !== "stop" && action !== "answer") throw new Error("Unknown action.");
+  return { action, input };
 }
 
 function decodeTheme(value: unknown): "dark" | "light" {

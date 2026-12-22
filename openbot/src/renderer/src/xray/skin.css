@@ -1,4 +1,4 @@
-/* X-RAY look: ink and bone, square corners, condensed display type. Loaded last, so that it only changes tokens
+/* X-RAY look: ink and bone, soft corners, light glass, condensed display type. Loaded last, so that it only changes tokens
    and shared controls and leaves every OpenBot feature and layout as it is. */
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
@@ -13,19 +13,19 @@
     "Geist Variable", "Segoe UI Variable Text", "Segoe UI", "Noto Sans Arabic", system-ui, sans-serif;
   --openbot-font-mono-default: "Geist Mono Variable", "Cascadia Code", Consolas, ui-monospace, monospace;
 
-  --openbot-radius-xs: 0px;
-  --openbot-radius-sm: 0px;
-  --openbot-radius-md: 0px;
-  --openbot-radius-lg: 0px;
-  --openbot-radius-card: 0px;
-  --openbot-radius-xl: 0px;
-  --openbot-radius-bubble: 0px;
-  --openbot-radius-bubble-inset: 0px;
-  --openbot-radius-modal: 0px;
-  --openbot-radius-media-preview: 0px;
-  --openbot-radius-grouped: 0px;
-  --openbot-radius-pill: 0px;
-  --openbot-radius-logo: 0%;
+  --openbot-radius-xs: 6px;
+  --openbot-radius-sm: 8px;
+  --openbot-radius-md: 10px;
+  --openbot-radius-lg: 12px;
+  --openbot-radius-card: 16px;
+  --openbot-radius-xl: 18px;
+  --openbot-radius-bubble: 18px;
+  --openbot-radius-bubble-inset: 14px;
+  --openbot-radius-modal: 22px;
+  --openbot-radius-media-preview: 14px;
+  --openbot-radius-grouped: 16px;
+  --openbot-radius-pill: 999px;
+  --openbot-radius-logo: 24%;
 
   --openbot-bg-native-canvas: #050505;
   --openbot-bg-native-sidebar: #050505;
@@ -46,13 +46,13 @@
   --openbot-bg-overlay: rgba(5, 5, 5, 0.92);
   --openbot-dialog-overlay: rgba(5, 5, 5, 0.6);
   --openbot-dialog-ring: rgba(242, 242, 238, 0.26);
-  --openbot-bg-glass: rgba(11, 11, 11, 0.94);
-  --openbot-bg-chrome-glass: rgba(11, 11, 11, 0.97);
+  --openbot-bg-glass: rgba(22, 22, 25, 0.72);
+  --openbot-bg-chrome-glass: rgba(20, 20, 23, 0.78);
   --openbot-border-chrome-glass: rgba(242, 242, 238, 0.13);
   --openbot-glass-surface: rgba(242, 242, 238, 0.06);
   --openbot-glass-surface-hover: rgba(242, 242, 238, 0.1);
   --openbot-glass-border: rgba(242, 242, 238, 0.2);
-  --openbot-glass-highlight: transparent;
+  --openbot-glass-highlight: rgba(255, 255, 255, 0.16);
   --openbot-marketplace-detail-bg: #0b0b0b;
   --openbot-border: rgba(242, 242, 238, 0.13);
   --openbot-border-strong: rgba(242, 242, 238, 0.26);
@@ -116,8 +116,8 @@
   --openbot-bg-overlay: rgba(242, 242, 238, 0.92);
   --openbot-dialog-overlay: rgba(5, 5, 5, 0.2);
   --openbot-dialog-ring: rgba(5, 5, 5, 0.3);
-  --openbot-bg-glass: rgba(234, 234, 229, 0.94);
-  --openbot-bg-chrome-glass: rgba(234, 234, 229, 0.97);
+  --openbot-bg-glass: rgba(250, 250, 247, 0.72);
+  --openbot-bg-chrome-glass: rgba(250, 250, 247, 0.8);
   --openbot-border-chrome-glass: rgba(5, 5, 5, 0.14);
   --openbot-glass-surface: rgba(5, 5, 5, 0.04);
   --openbot-glass-surface-hover: rgba(5, 5, 5, 0.08);
@@ -382,9 +382,9 @@
   }
 }
 
-/* ---- Dynamic Island: a square plate in ink with a hairline edge */
+/* ---- Dynamic Island: a drop of dark glass */
 :root {
-  --openbot-bg-notch: #050505;
+  --openbot-bg-notch: rgba(13, 13, 17, 0.84);
   --openbot-bg-host-inset: #0b0b0b;
   --openbot-shadow-dynamic-island: transparent;
   --openbot-question-option: #f2f2ee;
@@ -395,11 +395,6 @@
   --openbot-question-badge-soft: rgba(242, 242, 238, 0.12);
   --openbot-message-badge-text: #f2f2ee;
   --openbot-message-badge-soft: rgba(242, 242, 238, 0.12);
-}
-
-.dynamic-island :is(.dynamic-island-silhouette, .dynamic-island-silhouette-body, .dynamic-island-toggle),
-.dynamic-island-external .dynamic-island-silhouette {
-  border-radius: 0 !important;
 }
 
 .pixel-picture {
@@ -413,36 +408,31 @@
   color: #f2f2ee;
 }
 
-/* A row of teeth along the lower edge, cut out of the plate itself. */
-.dynamic-island {
-  --xray-tooth: 8px;
-  --xray-teeth: 5px;
+.dynamic-island-external {
+  --dynamic-island-external-compact-radius: 20px;
+  --dynamic-island-external-expanded-radius: 30px;
 }
 
-.dynamic-island .dynamic-island-silhouette-body {
-  mask:
-    linear-gradient(#000 0 0) top / 100% calc(100% - var(--xray-teeth) + 1px) no-repeat,
-    conic-gradient(from -40deg at 50% 100%, #000 80deg, #0000 0) bottom / var(--xray-tooth) var(--xray-teeth) round
-    no-repeat;
-}
-
-/* The floating plate has teeth along both long edges. */
-.dynamic-island-external .dynamic-island-silhouette {
-  mask:
-    linear-gradient(#000 0 0) center / 100% calc(100% - 2 * var(--xray-teeth) + 2px) no-repeat,
-    conic-gradient(from -40deg at 50% 100%, #000 80deg, #0000 0) bottom / var(--xray-tooth) var(--xray-teeth) round
-    no-repeat,
-    conic-gradient(from 140deg at 50% 0%, #000 80deg, #0000 0) top / var(--xray-tooth) var(--xray-teeth) round no-repeat;
-}
-
+/* Light falls on the glass from above, runs along its edge and leaves a shine at the bottom. */
 .dynamic-island-external .dynamic-island-silhouette,
-.dynamic-island-silhouette-body {
+.dynamic-island:not(.dynamic-island-external) .dynamic-island-silhouette-body {
+  background-image:
+    radial-gradient(120% 90% at 50% -30%, rgba(255, 255, 255, 0.2), transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08), transparent 38%, transparent 72%, rgba(255, 255, 255, 0.05));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
+    inset 0 -10px 22px -14px rgba(150, 190, 255, 0.38) !important;
+}
+
+.dynamic-island-external .dynamic-island-silhouette-body {
+  background: transparent;
   box-shadow: none !important;
 }
 
 .composer,
 [class*="composer"] {
-  --composer-pill-radius: 0px;
+  --composer-pill-radius: 22px;
 }
 
 /* X-RAY's own steps of the first start fill the space beside the list. */
@@ -735,6 +725,14 @@ body:has(.first-run-screen) .ui-toaster {
   --tone: #ffb84d;
 }
 
+[data-tone="xray-opendive"] {
+  --tone: #ffb84d;
+}
+
+[data-tone="xray-accounts"] {
+  --tone: #5fd38d;
+}
+
 [data-tone="xray-build"] {
   --tone: #3dd6f5;
 }
@@ -820,4 +818,244 @@ body:has(.first-run-screen) .ui-toaster {
   line-height: 1.2;
   text-align: center;
   white-space: normal;
+}
+
+/* OpenDive in the island */
+.dive-island {
+  display: grid;
+  gap: 10px;
+  padding: 8px 18px 16px;
+  color: #f2f2ee;
+  font-size: 13.5px;
+  user-select: text;
+}
+
+.dive-island form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.dive-island input {
+  border-radius: 14px;
+  min-width: 0;
+  padding: 11px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+
+.dive-island input:focus {
+  border-color: #ffb84d;
+}
+
+.dive-island button {
+  border-radius: 12px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid #4a4a4a;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dive-island button[data-main] {
+  border-color: #f2f2ee;
+  background: #f2f2ee;
+  color: #050505;
+}
+
+.dive-island button[data-stop] {
+  border-color: #ff6b57;
+  background: #ff6b57;
+  color: #050505;
+}
+
+.dive-island button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.dive-island p {
+  margin: 0;
+}
+
+.dive-island-head,
+.dive-island-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dive-island-head strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dive-island-tag {
+  border-radius: 999px;
+  padding: 1px 8px;
+  background: #ffb84d;
+  color: #050505;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.dive-island-quiet {
+  color: #a4a49e;
+  font-size: 12px;
+}
+
+.dive-island ol {
+  max-height: 150px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.dive-island li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  animation: dive-step 140ms steps(4);
+}
+
+.dive-island li > i,
+.dive-ear > i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #777;
+}
+
+.dive-island li[data-state="now"] > i,
+.dive-ear[data-state="now"] > i {
+  background: #5ea0ff;
+  animation: xray-mark 0.7s steps(2) infinite;
+}
+
+.dive-island li[data-state="verified"] > i,
+.dive-ear[data-state="verified"] > i {
+  background: #5ee0a0;
+}
+
+.dive-island li[data-state="unknown"] > i,
+.dive-ear[data-state="unknown"] > i {
+  background: #ffb84d;
+}
+
+.dive-island li[data-state="failed"] > i,
+.dive-ear[data-state="failed"] > i {
+  background: #ff6b57;
+}
+
+.dive-ear {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.dive-ear > svg,
+.dive-ear > .block-bot {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+@keyframes dive-step {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dive-island li,
+  .dive-island li[data-state="now"] > i,
+  .dive-ear > i {
+    animation: none;
+  }
+}
+
+/* ---- The title bar on Windows has the colour of the app; the page begins below it. */
+body {
+  padding-top: env(titlebar-area-height, 0px);
+}
+
+:root:not([data-surface]) body::before {
+  content: "";
+  position: fixed;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: env(titlebar-area-height, 0px);
+  -webkit-app-region: drag;
+}
+
+/* ---- Light glass. A soft glow far behind gives it something to show. */
+.app-frame {
+  background:
+    radial-gradient(60% 55% at 100% 100%, rgba(94, 160, 255, 0.11), transparent 70%),
+    radial-gradient(45% 45% at 0% 100%, rgba(255, 184, 77, 0.08), transparent 70%),
+    var(--openbot-bg-canvas);
+}
+
+.window-rail {
+  margin: 0 8px 8px;
+  border: 1px solid var(--openbot-border);
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.02));
+}
+
+:root[data-openbot-color-scheme="light"] .window-rail {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.4));
+}
+
+.window-rail-button {
+  border-radius: 12px;
+}
+
+.window-rail-button[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+:root[data-openbot-color-scheme="light"] .window-rail-button[aria-current="page"] {
+  background: rgba(5, 5, 5, 0.08);
+}
+
+/* One outline around each page: the app draws it, and X-RAY's pages fill it from edge to edge. */
+.app-window > .app-frame-edge-layout::before {
+  border-radius: 20px;
+}
+
+.app-window > .app-frame-edge-layout:has(> .xray-frame[data-shown])::before {
+  inset-block-start: 0;
+}
+
+.app-frame > .xray-frame[data-shown] {
+  margin: 1px 0 0 1px;
+  border-radius: 19px;
+}
+
+.agent-context-menu,
+.ui-popover-menu-surface {
+  backdrop-filter: blur(22px) saturate(1.4);
+}
+
+.xray-welcome-choice button {
+  border-radius: 20px;
 }

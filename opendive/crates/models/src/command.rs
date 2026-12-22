@@ -7,7 +7,7 @@ pub struct Command { program: String, args: Vec<String> }
 impl Command { pub fn new(program: &str, args: &[String]) -> Self { Command { program: program.into(), args: args.to_vec() } } }
 impl Planner for Command {
     fn name(&self) -> String { std::path::Path::new(&self.program).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default() }
-    fn plan(&mut self, req: &PlanRequest, permit: &Permit) -> Res<(Vec<Step>, ModelUse)> {
+    fn plan(&mut self, req: &PlanRequest, permit: &Permit, _: &mut dyn FnMut(&Step) -> bool) -> Res<(Vec<Step>, ModelUse)> {
         let at = Instant::now();
         let mut c = Run::new(&self.program);
         c.args(&self.args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).current_dir(std::env::temp_dir());

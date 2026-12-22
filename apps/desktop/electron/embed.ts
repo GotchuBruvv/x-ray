@@ -2,13 +2,16 @@ import type { BrowserWindow, WebContents } from "electron";
 import type { Answer, Ask } from "@xray/remote";
 import type { BotStep, Project } from "./manager.ts";
 
-export type EmbedPage = "home" | "build" | "usage" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "build-schedule" | "bots" | "phone" | "setup-build" | "setup-tools" | "setup-accounts";
+export type EmbedPage = "home" | "opendive" | "build" | "usage" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "build-schedule" | "bots" | "phone" | "setup-build" | "setup-tools" | "setup-accounts";
 
 export interface XrayHost {
   parent(): BrowserWindow | null;
   dataDir: string;
   resources: string | null;
   social?(input: unknown): Promise<unknown>;
+  /** OpenDive runs in the island at the top of the screen: what it shows, and a wish to open it with a request in it */
+  onDive?(news: { state: import("./opendive.ts").DiveState } | { event: unknown }): void;
+  openDive?(goal: string): void;
   onNavigate(page: string): void;
   /** The person wants a map in a window of its own. */
   onMapWindow?(kind: "build" | "bots"): void;
@@ -47,6 +50,7 @@ export interface EmbeddedXray {
   /** Connects the bots to paired phones. Call what it returns whenever something happened at a bot. */
   phoneBots(bots: PhoneBots): (bot?: string) => void;
   bots: BotApi;
+  dive(action: unknown, input: unknown): Promise<import("./opendive.ts").DiveState>;
   preload: string;
   url: string;
   bind(contents: WebContents): void;
@@ -59,6 +63,6 @@ export interface EmbeddedXray {
 
 export async function startXray(host: XrayHost): Promise<EmbeddedXray> {
   const { startCore } = await import("./core.ts");
-  const { preload, url, bind, bindMap, openPage, canClose, stop, bots, phoneBots, phoneScreen } = await startCore(host);
-  return { preload, url, bind, bindMap, openPage, canClose, stop, bots, phoneBots, phoneScreen };
+  const { preload, url, bind, bindMap, openPage, canClose, stop, bots, phoneBots, phoneScreen, dive } = await startCore(host);
+  return { preload, url, bind, bindMap, openPage, canClose, stop, bots, phoneBots, phoneScreen, dive };
 }

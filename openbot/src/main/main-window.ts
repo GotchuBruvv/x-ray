@@ -81,10 +81,10 @@ import type { RemoteWorkflowError } from "./remote-service-effects";
 import { sendToRenderer } from "./renderer-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 import type { UpdateService } from "./update-service";
-import { followWindowGlass, glassWindowOptions } from "./window-appearance";
+import { followWindowGlass, glassWindowOptions, followTitleBar, ownTitleBar } from "./window-appearance";
 import { followWindowButtonSide, WINDOW_BUTTON_INSET } from "./window-buttons";
 
-const MAIN_WINDOW_DARK_BACKGROUND = "#0b0d0e";
+const MAIN_WINDOW_DARK_BACKGROUND = "#050505";
 const logger = createOpenBotLogger("main-window");
 
 const FIRST_LOAD_ATTEMPTS = 3;
@@ -344,7 +344,7 @@ export function createMainWindowController({
       currentMainWindowBounds(),
       screen.getAllDisplays().map((display) => display.workArea),
       screen.getDisplayNearestPoint(cursor).workArea,
-      { width: 1200, height: 820 },
+      { width: 1380, height: 860 },
       { width: minimumSize.minWidth, height: minimumSize.minHeight },
     );
     const window = new BrowserWindow({
@@ -359,7 +359,7 @@ export function createMainWindowController({
       icon: appIconPath,
       ...(process.platform === "darwin"
         ? { titleBarStyle: "hidden" as const, trafficLightPosition: WINDOW_BUTTON_INSET }
-        : {}),
+        : ownTitleBar()),
       webPreferences: {
         preload: join(__dirname, "../preload/index.cjs"),
         contextIsolation: true,
@@ -373,6 +373,7 @@ export function createMainWindowController({
     });
     hideMenuBar(window);
     followWindowGlass(window, MAIN_WINDOW_DARK_BACKGROUND);
+    followTitleBar(window);
 
     window.once("ready-to-show", () => {
       performance.mark("openbot:window-ready");

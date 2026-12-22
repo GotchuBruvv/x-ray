@@ -43,5 +43,5 @@ impl Drop for Local { fn drop(&mut self) { let _ = self.child.kill(); let _ = se
 impl Planner for Local {
     fn name(&self) -> String { self.http.name() }
     fn sees(&self) -> bool { self.http.sees() }
-    fn plan(&mut self, req: &PlanRequest, permit: &Permit) -> Res<(Vec<Step>, ModelUse)> { self.http.plan(req, permit) }
+    fn plan(&mut self, req: &PlanRequest, permit: &Permit, early: &mut dyn FnMut(&Step) -> bool) -> Res<(Vec<Step>, ModelUse)> { self.http.plan(req, permit, early) }
 }
