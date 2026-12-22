@@ -55,3 +55,17 @@ export function isXrayPage(value: unknown): value is XrayPage {
 
 /** Marks X-RAY's own Build Manager among the bots, so that the list can show its star. */
 export const BUILD_MANAGER_SEED = "xray-build-manager";
+
+/** Apps whose sign-in or messages go through OpenBot's own service. X-RAY does not use it, so they are not offered. */
+export const NEEDS_OPENBOT_SERVICE: ReadonlySet<string> = new Set([
+  "slack",
+  "discord",
+  "telegram",
+  "gmail",
+  "google-calendar",
+  "google-drive",
+  "google-docs",
+  "google-sheets",
+  "google-slides",
+  "meta-ads",
+]);

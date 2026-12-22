@@ -109,6 +109,7 @@ import {
   webhookFiltersZodSchema,
 } from "./routine-tool-schema";
 import { WORKFLOW_ANSWER_TOOL_DEFINITION, WORKFLOW_TOOL_DEFINITIONS } from "./workflows/workflow-tools";
+import { NEEDS_OPENBOT_SERVICE } from "../xray-pages";
 import { XRAY_TOOL_DEFINITIONS } from "./xray-tools";
 
 interface OpenBotToolDefinition {
@@ -381,7 +382,7 @@ export const MARKETPLACE_APP_IDS: readonly string[] = [
   OUTLOOK_MAIL_SLUG,
   OUTLOOK_CALENDAR_SLUG,
   ...CONNECTOR_IDS,
-];
+].filter((id) => !NEEDS_OPENBOT_SERVICE.has(id));
 
 export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   ...CHANNEL_TOOL_DEFINITIONS,

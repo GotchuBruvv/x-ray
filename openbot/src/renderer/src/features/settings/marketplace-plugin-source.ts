@@ -14,6 +14,7 @@ import {
 import { OUTLOOK_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/outlook-mcp-v1";
 import type { MarketplacePluginDetail } from "@openbot/ui/features/settings/marketplace-plugins";
 import { createSignal } from "solid-js";
+import { NEEDS_OPENBOT_SERVICE } from "../../../../xray-pages";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { MARKETPLACE_PLUGINS } from "./marketplace-plugin-catalog";
 
@@ -29,10 +30,14 @@ const [loadedPlugins, setLoadedPlugins] = createSignal<readonly MarketplacePlugi
 let loadedAt = Number.NEGATIVE_INFINITY;
 let pending: Promise<void> | null = null;
 
+function offered(plugins: MarketplacePluginDetail[]): MarketplacePluginDetail[] {
+  return plugins.filter((plugin) => !NEEDS_OPENBOT_SERVICE.has(plugin.slug));
+}
+
 export function marketplacePlugins(): readonly MarketplacePluginDetail[] {
   const base = loadedPlugins() ?? BUNDLED_PLUGINS;
   const listed = new Set(base.map((plugin) => plugin.slug));
-  return [...base, ...OUTLOOK_BUILT_IN_PLUGINS.filter((plugin) => !listed.has(plugin.slug))];
+  return offered([...base, ...OUTLOOK_BUILT_IN_PLUGINS.filter((plugin) => !listed.has(plugin.slug))]);
 }
 
 export function marketplacePluginsForServer(server: ServerSummary | undefined): MarketplacePluginDetail[] {
@@ -41,7 +46,7 @@ export function marketplacePluginsForServer(server: ServerSummary | undefined): 
   const base = pluginsForHost(loadedPlugins() ?? BUNDLED_PLUGINS, BUNDLED_SLUGS, hostLoadsCatalog);
   if (!supportsOutlook) return base.filter((plugin) => !OUTLOOK_SLUGS.has(plugin.slug));
   const listed = new Set(base.map((plugin) => plugin.slug));
-  return [...base, ...OUTLOOK_BUILT_IN_PLUGINS.filter((plugin) => !listed.has(plugin.slug))];
+  return offered([...base, ...OUTLOOK_BUILT_IN_PLUGINS.filter((plugin) => !listed.has(plugin.slug))]);
 }
 
 export function loadMarketplacePlugins(read: () => Promise<PluginCatalog | null>): Promise<void> {

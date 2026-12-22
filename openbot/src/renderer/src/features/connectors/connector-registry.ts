@@ -14,6 +14,7 @@ import { type OnePasswordConnectorPort, onePasswordConnectorPort } from "./onepa
 import { createPasswordManagerConnector } from "./password-manager-connector";
 import { type PasswordManagerPort, passwordManagerPort } from "./password-manager-port";
 import { createWhatsAppConnector, type WhatsAppAgentPort, type WhatsAppPort } from "./whatsapp-connector";
+import { NEEDS_OPENBOT_SERVICE } from "../../../../xray-pages";
 
 export type ConnectorSet = Partial<Record<ConnectorId, ConnectorController>>;
 
@@ -72,7 +73,7 @@ export function createConnectorRegistry(
     const current = server();
     const set = current?.kind === "local" ? sets.computer : sets.server;
     return CONNECTOR_IDS.map((id): ConnectorEntry => {
-      const access = connectorAccess(id, current);
+      const access = NEEDS_OPENBOT_SERVICE.has(id) ? "hidden" : connectorAccess(id, current);
       if (access !== "available") return { id, access };
       const controller = set[id];
       if (controller?.available()) return { id, access, controller };

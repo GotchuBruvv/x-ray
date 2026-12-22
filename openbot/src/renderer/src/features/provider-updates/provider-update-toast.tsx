@@ -148,6 +148,25 @@ const disposers = new Map<AgentProviderId, () => void>();
 const notificationsOwner = createRoot(() => getOwner());
 const closedOffers = new Map<AgentProviderId, string>();
 
+/** Each version is announced once, not again at every start: the notice would lie on top of the page each time. */
+const TOLD_KEY = "xray.providerUpdatesTold";
+function readTold(): Record<string, unknown> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(TOLD_KEY) ?? "{}");
+    return typeof saved === "object" && saved !== null ? { ...saved } : {};
+  } catch {
+    return {};
+  }
+}
+const toldBefore = readTold();
+function rememberTold(provider: AgentProviderId, version: string): void {
+  try {
+    localStorage.setItem(TOLD_KEY, JSON.stringify({ ...readTold(), [provider]: version }));
+  } catch {
+    // it is then announced once more
+  }
+}
+
 function releaseProviderUpdateToast(provider: AgentProviderId): void {
   const timer = dismissTimers.get(provider);
   if (timer !== undefined) window.clearTimeout(timer);
@@ -247,10 +266,14 @@ export function showProviderUpdateToast(update: ProviderUpdate, onUpdate: () => 
   live.present(update);
   live.setAct(onUpdate);
   live.setOffer(presentation.updatable ? update.availableVersion : null);
+  if (presentation.updatable && update.availableVersion) rememberTold(update.provider, update.availableVersion);
 }
 
 export function providerUpdateOfferClosed(provider: AgentProviderId, availableVersion: string | null): boolean {
-  return availableVersion !== null && closedOffers.get(provider) === availableVersion;
+  return (
+    availableVersion !== null &&
+    (closedOffers.get(provider) === availableVersion || toldBefore[provider] === availableVersion)
+  );
 }
 
 export function hideProviderUpdateToast(provider: AgentProviderId): void {
