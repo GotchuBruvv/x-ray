@@ -347,7 +347,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       if (p.pk === pk) {
         if (what === "screen" && !allowed) {
           if (p.viewer) p.viewer = {};
-          p.screen?.end();
+          if (p.screen) { p.screen.end(); this.send(ws, p, { t: "screen", is: "state", state: "failed", code: "not-allowed" }); }
         }
         if (what === "bots" && !allowed) p.list = p.chat = undefined;
         this.send(ws, p, this.rights(pk));

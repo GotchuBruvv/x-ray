@@ -195,7 +195,7 @@ export class XRayService {
           act: async (device, action) => this.phoneAct?.(device, action) ?? { ok: false, message: "Build unavailable." },
           start: async (device, request) => this.phoneStart?.(device, request) ?? { ok: false, message: "Build unavailable." },
           ask: async (_device, ask) => { if (!this.phoneAsk) throw new Error("X-RAY is still starting."); return this.phoneAsk(ask); },
-          host, port: 47616, web: this.phoneDir, ...(this.settings.remoteAway ? { room: desktopRoom(this.dataDir), site: "https://x-ray-steel.vercel.app/phone/" } : {}), device: "X-RAY Desktop", keys: desktopKeys(this.dataDir), store: this.devices(),
+          host, port: Number(process.env.XRAY_REMOTE_PORT) || 47616, web: this.phoneDir, ...(this.settings.remoteAway ? { room: desktopRoom(this.dataDir), site: "https://x-ray-steel.vercel.app/phone/" } : {}), device: "X-RAY Desktop", keys: desktopKeys(this.dataDir), store: this.devices(),
         });
         server.on("pairRequest", ({ id, deviceName, fingerprint }) => {
           if (this.link === server && this.onPairRequest) this.onPairRequest({ id, deviceName, fingerprint });

@@ -1,4 +1,4 @@
-.social { container-type: inline-size; }
+.social { container-type: inline-size; grid-template-columns: minmax(0, 1fr); max-width: 880px; }
 .social-actions, .social-row, .social-row label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .social-actions, .social details { padding: 12px 0; }
 .social select { max-width: 38cqw; }

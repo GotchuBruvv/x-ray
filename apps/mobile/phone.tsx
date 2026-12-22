@@ -1,3 +1,4 @@
+import { agentNames } from "./build";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import type { Answer, Ask, Builds, PhoneBot } from "@xray/remote/protocol";
@@ -6,6 +7,7 @@ import { Button, ProviderLogo, s, white, muted, line2 } from "./views";
 import { Limits } from "./build";
 import { say, type AskFn } from "./chat";
 
+const NAMES: Record<string, string> = { ...agentNames, "gemini-cli": "Gemini CLI", ollama: "Ollama", github: "GitHub", vercel: "Vercel", supabase: "Supabase", cloudflare: "Cloudflare", hostinger: "Hostinger" };
 export function useRequest(ask: AskFn, initial?: Ask) {
   const [data, setData] = useState<Answer>(), [error, fail] = useState(""), [busy, wait] = useState(false);
   const request = React.useRef(0);
@@ -94,7 +96,7 @@ export function Report({ ask, accounts, builds }: { ask: AskFn; accounts: boolea
       <View style={s.row}>{([1, 7, 30] as const).map(d => <Button key={d} label={d === 1 ? "Today" : d + " days"} active={days === d} disabled={busy} action={() => run({ what: "usage", days: d }, () => pick(d))} />)}</View>}
     {status}
     {data && !data.accounts?.length && !data.usage?.length && <Text style={s.bodyMuted}>{accounts ? "No accounts found." : "No usage recorded."}</Text>}
-    {data?.accounts?.map((a, i) => <View style={s.rowBetween} key={i}><Text style={[s.body, { flexShrink: 1 }]}>{a.name}</Text><Text style={s.bodyMuted}>{a.state}</Text></View>)}
+    {data?.accounts?.map((a, i) => <View style={s.rowBetween} key={i}><Text style={[s.body, { flexShrink: 1 }]}>{NAMES[a.name] ?? a.name}</Text><Text style={s.bodyMuted}>{a.state}</Text></View>)}
     {total !== undefined && <Text style={s.subtitle}>{total.toLocaleString()} tokens</Text>}
     {days > 1 && !!data?.daily?.length && <View style={s.card}>
       <Text style={s.body}>Daily tokens from local logs</Text>

@@ -88,7 +88,7 @@ const symbols: Record<Tab, [path: string, color: string, about: string]> = {
   Schedule: ["M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", "#FF6B57", ""],
   More: ["M4 7h16M4 12h16M4 17h16", "#C9C9C5", ""],
   Usage: ["M4 20h16M7 20v-7M12 20V5M17 20v-10", "#5EE0A0", "What is left of your plans"],
-  Desktop: ["M3 4h18v13H3zM12 17v4M7 21h10", "#5EA0FF", "Look at your computer's screen"],
+  Desktop: ["M3 4h18v13H3zM12 17v4M7 21h10", "#5EA0FF", "See and control your computer"],
   Alerts: ["M5 17h14l-2-4V9a5 5 0 0 0-10 0v4zM10 20h4", "#FFB84D", "What your computer reported"],
   Live: ["M2 12h5l3-8 4 16 3-8h5", "#3DD6F5", "Every step as it happens"],
   Replay: ["M4 10a8 8 0 1 1 1 7M4 4v6h6M12 8v5l3 2", "#B48CFF", "Go back in what you saw"],
@@ -307,7 +307,7 @@ export default function App() {
           compare("");
           setConfirmUnpair(false);
           setNotice(null);
-          if (code) select("Build");
+          if (code) select("Home");
           client.send({ t: "subscribe" });
           client.send({ t: "snapshot_request", live: true });
           break;
