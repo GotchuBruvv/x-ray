@@ -18,3 +18,7 @@ OpenBot is Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialno
 - **Left out:** pictures of OpenBot's website and app stores.
 - **Teams:** one prompt creates several bots and their channel (`src/renderer/src/xray/TeamFromPrompt.tsx`, `generateTeam`).
 - **No computer use:** agents get no tools for the screen, mouse and keyboard, and the driver is not in the installer. The unused code is still here.
+
+## Social and mail
+
+The embedded Accounts page uses the guarded social bridge in xray-host. application-services groups bots by shared, agent or named browser profile. BrowserHost.accountSession uses the same partition and proxy as a bot tab. main/xray/social.ts handles personal sign-in windows, name-only session checks and local permission settings. backend/xray-accounts.ts supplies the site rules for requests, existing tool tabs and list_accounts. The account tool excludes external chats. No browser session is copied between profiles.

@@ -3063,7 +3063,7 @@ export class OpenBotToolRouter {
         this.#messaging.store.linkForThread(executionThreadId) !== null ||
         this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId) ||
         !this.#memberRequesters(senderAgentId, params.turnId).every((personId) => this.#personCanAdminister(personId));
-      return yield* Effect.promise(() => runXrayTool(params.tool, params.arguments, external));
+      return yield* Effect.promise(() => runXrayTool(params.tool, params.arguments, external, senderAgentId));
     }
 
     if (params.tool === "list_agents") {

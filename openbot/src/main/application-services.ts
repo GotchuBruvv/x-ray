@@ -1,3 +1,4 @@
+import { installAccounts } from "./xray/social";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -1943,6 +1944,11 @@ export async function createApplicationServices({
     hideFromWindowSwitchers: hidePanelFromWindowSwitchers,
   });
   teardown.push(TEARDOWN_ORDER.browser, "the browser", () => runCauseEffect(browser.destroy()));
+  installAccounts(() => store.list().map(({ id, name }) => {
+    const profile = agentBrowserProfile(store.get(id)!);
+    const group = profile.kind === "shared" ? "shared" : profile.kind === "agent" ? "agent:" + id : "profile:" + profile.profileId;
+    return { id, name, group };
+  }), (id) => runCauseEffect(browser.accountSession(id)));
   await runCauseEffect(browser.restore(store.list().map((agent) => ({ id: agent.id, threadId: agent.threadId }))));
   performance.mark("openbot:services.browser");
   const browserPictureInPicture = new BrowserPictureInPicture({

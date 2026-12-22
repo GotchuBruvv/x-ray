@@ -63,3 +63,13 @@ The schema filters resource IDs, display strings, operation details and rename o
 ## Remote access
 
 The [remote link threat model](REMOTE.md#threat-model) assumes trusted endpoints and a private pairing display. Compare both displays in person and approve only known phones. Restrict the listener to a private LAN. Authenticated encryption protects application traffic while IPs, timing and message sizes remain observable. Static keys lack forward secrecy. Every approved phone can copy the published stream. Revocation stops future access and leaves prior copies intact. A phone gets no terminal and no file browsing unless you allow it the bots, which can run commands for it.
+
+## Social and mail
+
+Accounts opens a separate window in the selected bots' persistent browser. Bots shown together share the same browser storage and permission switches. Every site is on until you switch it off, because bots could always open websites. Bots are told to post, send, follow, buy or change something only when you ask for it. Switching a site off keeps bots from opening it in the built-in browser and keeps the sign-in; tabs that you open yourself still work. It does not revoke access in other browsers or tools.
+
+Chromium keeps the session. To say whether you are signed in, X-RAY looks at the names and domains of cookies and drops their values at once. It never keeps or sends cookie values, messages, passwords or codes. A cookie is a hint, not proof of a working session. Some sites use other storage or a shared login. Sign out clears local site data and can affect related services. It does not revoke sessions on other devices.
+
+X-RAY saves site names, HTTPS home addresses and permissions locally by browser profile. The list_accounts tool reports only allowed names, starting addresses and sign-in states. A bot using the browser for your request can see the page. Ask it to read only what it needs.
+
+With My own Chrome, Claude in Chrome sees the setup page and the new token. Claude uses the site's copy button. X-RAY checks the clipboard and uses the existing connector vault. Passwords, codes and CAPTCHAs are yours to handle.

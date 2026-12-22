@@ -131,7 +131,7 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
         })}
       </div>)}
     </div>
-    {!running && setup?.lines.some(l => l.state === "failed") && <ul className="guide-failed">{setup.lines.filter(l => l.state === "failed" && !who(l.profile, l.service)).slice(0, 6).map(l => <li key={l.profile + l.service}><b>{nameOf(l.profile)}, {NAMES[l.service]}:</b> {l.note}</li>)}</ul>}
+    {!running && setup?.lines.some(l => l.state === "failed") && <ul className="guide-failed">{setup.lines.filter(l => l.state === "failed" && !who(l.profile, l.service)).map(l => <li key={l.profile + l.service}><b>{nameOf(l.profile)}, {NAMES[l.service]}:</b> {l.note} <button className="btn ghost small" disabled={busy} onClick={() => void start([l.profile], [l.service])}>Try again</button></li>)}</ul>}
 
     <fieldset className="guide-options" disabled={running || busy}>
       <legend>3. How</legend>

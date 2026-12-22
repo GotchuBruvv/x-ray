@@ -91,6 +91,7 @@ contextBridge.exposeInMainWorld("xray", {
   demo: () => invoke("xray:demo"),
   importArtifacts: (req: unknown) => invoke("xray:importArtifacts", req),
   programIcon: (name: string) => invoke("xray:programIcon", name),
+  social: (input: unknown) => invoke("xray:social", input),
   setupGuide: (action: string, input?: unknown) => invoke("xray:setupGuide", action, input),
   buildAgents: () => invoke("xray:buildAgents"),
   buildModels: (agent: string) => invoke("xray:buildModels", agent),

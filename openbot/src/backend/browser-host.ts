@@ -1,3 +1,4 @@
+import { accounts, personalWindows } from "./xray-accounts";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isIP } from "node:net";
@@ -1398,6 +1399,8 @@ export class BrowserHost {
     const normalizedUrl = yield* browserSync(() => normalizeBrowserUrl(url));
     const tabSession = privateSession || !ownerAgentId ? undefined : yield* this.#agentTabSession(ownerAgentId);
     yield* this.#applyProfileProxy(tabSession);
+    if (openedBy !== "person" && !privateSession && accounts?.blocked(tabSession ? this.#persistentTabSession(tabSession) : this.#session, normalizedUrl))
+      return yield* browserFailure(new Error("This site is off for bots in Accounts. Ask the user to allow it."));
     if (!this.#hasTabCapacity(ownerThreadId, ownerAgentId))
       yield* this.#makeRoom(ownerThreadId, ownerAgentId, openedBy);
     if (!this.#hasTabCapacity(ownerThreadId, ownerAgentId)) {
@@ -3657,6 +3660,8 @@ export class BrowserHost {
             );
           if (url) {
             const normalizedUrl = yield* browserSync(() => normalizeBrowserUrl(url));
+            if (accounts?.blocked(this.#tabSession(tab), normalizedUrl))
+              return yield* browserFailure(new Error("This site is off for bots in Accounts. Ask the user to allow it."));
             tab.requestedUrl = normalizedUrl;
             yield* loadKeepingCommittedPage(() => tab.contents.loadURL(normalizedUrl, browserLoadOptions())).pipe(
               Effect.catch((failure) =>
@@ -3986,6 +3991,12 @@ export class BrowserHost {
     );
   }
 
+  readonly accountSession = Effect.fn("BrowserHost.accountSession")(function* (this: BrowserHost, agentId: string) {
+    const group = yield* this.#agentTabSession(agentId);
+    yield* this.#applyProfileProxy(group);
+    return group ? this.#persistentTabSession(group) : this.#session;
+  }).bind(this);
+
   readonly #agentTabSession = Effect.fn("BrowserHost.agentTabSession")(function* (
     this: BrowserHost,
     agentId: string,
@@ -4292,6 +4303,13 @@ export class BrowserHost {
     app.userAgentFallback = sessionBrowserUserAgent(app.userAgentFallback);
     target.setUserAgent(sessionBrowserUserAgent(target.getUserAgent()), preferredBrowserLanguageCodes());
     const hintRequests = new BrowserHintRequests();
+    target.webRequest.onBeforeRequest((details, callback) => {
+      // Only pages, not the pictures or buttons that other sites take from there; and never what the person opened.
+      if (details.resourceType !== "mainFrame" && details.resourceType !== "subFrame") return callback({});
+      const contents = details.webContents;
+      const personal = contents && (personalWindows.has(contents) || [...this.#tabs.values()].some((tab) => tab.contents === contents && tab.openedByPerson));
+      callback({ cancel: !personal && !!accounts?.blocked(target, details.url) });
+    });
     target.webRequest.onBeforeSendHeaders((details, callback) => {
       this.#pageRequests.started(details);
       const contents = details.webContents;
@@ -5294,6 +5312,9 @@ export class BrowserHost {
     tab: Pick<BrowserTab, "id" | "ownerThreadId" | "ownerAgentId"> & { sharedThreadIds?: ReadonlySet<string> },
     chatOf: (threadId: string) => BrowserAgentChat | null = this.#agentChat,
   ): boolean {
+    const live = this.#tabs.get(tab.id);
+    if (live && !live.contents.isDestroyed() &&
+        accounts?.blocked(this.#tabSession(live), live.contents.getURL() || live.requestedUrl)) return false;
     const ownerAgentId = params.ownerAgentId ?? null;
     if (tab.ownerThreadId === params.threadId) return tab.ownerAgentId === null || tab.ownerAgentId === ownerAgentId;
     if (tab.ownerAgentId === null || tab.ownerAgentId !== ownerAgentId) return false;

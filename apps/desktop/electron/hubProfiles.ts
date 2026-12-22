@@ -49,14 +49,14 @@ export function browserHub(links: Link[], lock: (s: string) => string, save: () 
     if (waiting?.state === "waiting") { waiting = { ...waiting, state: "ended", note: "Stopped waiting for a token." }; change(); const tell = ended; ended = undefined; tell?.(); }
   }
   /** `url` and `fits` replace what is usual for a service; `done` hears how it ended. */
-  async function make(profile: string, service: string, own?: { url: string; fits: (key: string) => boolean; done: (state: TokenWait["state"], note: string) => void }): Promise<TokenWait> {
+  async function make(profile: string, service: string, own?: { automate?: ((name: string, account: string) => Promise<void>) | undefined; url: string; fits: (key: string) => boolean; done: (state: TokenWait["state"], note: string) => void }): Promise<TokenWait> {
     const p = discover().find(x => slug(x.browser, x.dir) === profile), s = own ? { url: own.url } : tokenServices.find(x => x.id === service), link = links.find(l => l.id === profile);
     if (!p?.file || !s || !link) throw new Error("Choose a linked profile and a service.");
     stop();
     const current = generation, start = digest(await clipboard.readText());
     if (generation !== current || !links.includes(link)) throw new Error("The request ended.");
-    const child = spawn(p.file, p.browser === "safari" ? ["-a", "Safari", s.url] : ["--profile-directory=" + p.dir, s.url], { shell: false, stdio: "ignore", windowsHide: true });
-    child.unref();
+    const child = own?.automate ? undefined : spawn(p.file, p.browser === "safari" ? ["-a", "Safari", s.url] : ["--profile-directory=" + p.dir, s.url], { shell: false, stdio: "ignore", windowsHide: true });
+    child?.unref();
     const wait: TokenWait = { profile, service, state: "waiting", until: Date.now() + 300000, note: "Copy the new token within five minutes." };
     waiting = wait;
     const finish = (state: TokenWait["state"], note: string) => {
@@ -65,9 +65,15 @@ export function browserHub(links: Link[], lock: (s: string) => string, save: () 
       waiting = { ...wait, state, note }; change(); own?.done(state, note);
     };
     ended = () => own?.done("ended", "Stopped waiting for a token.");
-    child.once("error", () => finish("ended", "Could not open the browser."));
+    child?.once("error", () => finish("ended", "Could not open the browser."));
+    if (own?.automate) {
+      change();
+      try { await own.automate(p.name, p.account); }
+      catch (error) { if (waiting === wait) { ended = undefined; stop(); } throw error; }
+      if (waiting !== wait) return wait;
+    }
     let busy = false;
-    timer = setInterval(async () => {
+    const check = async () => {
       if (busy || waiting !== wait) return;
       busy = true;
       if (Date.now() >= wait.until) return stop();
@@ -88,15 +94,17 @@ export function browserHub(links: Link[], lock: (s: string) => string, save: () 
         }
         finish(ok ? "saved" : "refused", ok ? "The token was saved." : "The service refused the token.");
       } catch { finish("refused", "Could not save the token."); } finally { busy = false; }
-    }, 1000);
+    };
+    timer = setInterval(check, 1000);
+    if (own?.automate) void check();
     change();
     return wait;
   }
   /** Opens the page in the person's own browser profile and waits until a new token is copied there. */
-  const byHand = (profile: string, service: string, url: string, fits: (key: string) => boolean, signal: AbortSignal) => new Promise<{ ok: boolean; note: string }>((resolve, reject) => {
+  const byHand = (profile: string, service: string, url: string, fits: (key: string) => boolean, signal: AbortSignal, automate?: (name: string, account: string) => Promise<void>) => new Promise<{ ok: boolean; note: string }>((resolve, reject) => {
     signal.addEventListener("abort", stop, { once: true });
     const done = (state: TokenWait["state"], note: string) => { signal.removeEventListener("abort", stop); resolve({ ok: state === "saved", note }); };
-    make(profile, service, { url, fits, done }).catch(e => { signal.removeEventListener("abort", stop); reject(e); });
+    make(profile, service, { url, fits, done, automate }).catch(e => { signal.removeEventListener("abort", stop); reject(e); });
   });
   const names = () => Object.fromEntries(profiles().filter(p => p.linked).map(p => [p.id, p.name]));
   return { byHand, names, api: {

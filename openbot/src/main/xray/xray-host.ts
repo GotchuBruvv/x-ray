@@ -1,3 +1,4 @@
+import { accounts } from "../../backend/xray-accounts";
 import { existsSync, realpathSync } from "node:fs";
 import { readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -39,6 +40,7 @@ interface XrayBundle {
     parent(): BrowserWindow | null;
     dataDir: string;
     resources: string | null;
+    social(input: unknown): Promise<unknown>;
     onNavigate(page: string): void;
     onMapWindow(kind: "build" | "bots"): void;
     onStatus(status: XrayStatus): void;
@@ -218,6 +220,7 @@ export class XrayHost {
       parent: this.#parent,
       dataDir: join(app.getPath("userData"), "data"),
       resources: app.isPackaged ? root : null,
+      social: async (input) => accounts?.request(input),
       onNavigate: (page) => {
         const window = this.#parent();
         if (window && !window.isDestroyed()) window.webContents.send(XRAY_CHANNELS.navigate, page);

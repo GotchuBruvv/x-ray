@@ -1,3 +1,4 @@
+import { accounts, forBot } from "./xray-accounts";
 import { isAbsolute } from "node:path";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
@@ -145,8 +146,12 @@ export function reportXrayItem(
 /** The question to the person can stay open for long, and a tool call must not wait that long. */
 const ASK_MS = 50_000;
 
-export async function runXrayTool(tool: string, args: unknown, external: boolean): Promise<OpenBotToolResponse> {
+export async function runXrayTool(tool: string, args: unknown, external: boolean, agent = ""): Promise<OpenBotToolResponse> {
   if (external) return openBotToolFailure("Only the user of this app can work with their projects, not a chat outside it.");
+  if (tool === "list_accounts") {
+    try { return openBotToolResult({ accounts: forBot(await accounts?.list(agent) ?? []) }); }
+    catch { return openBotToolFailure("Could not check Accounts."); }
+  }
   const link = bots;
   if (!link) return openBotToolFailure("X-RAY's Build is not running here. Tell the user to open the Build page once.");
   if (tool === "list_projects") {
