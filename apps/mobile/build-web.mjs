@@ -24,12 +24,16 @@ for (const n of [180, 192, 512]) cpSync(r(`./assets/web/${n}.png`), `${out}/icon
 cpSync(r("./remote-desktop/viewer.html"), `${out}/viewer.html`);
 writeFileSync(`${out}/app.webmanifest`, JSON.stringify({ name: "X-RAY", short_name: "X-RAY", description: "Watch your AI agents from your phone.", start_url: "/phone/", scope: "/phone/", display: "standalone", background_color: "#050505", theme_color: "#050505",
   icons: [192, 512].flatMap((n) => ["any", "maskable"].map((purpose) => ({ src: `/phone/icon-${n}.png`, sizes: `${n}x${n}`, type: "image/png", purpose }))) }));
-const html = readFileSync(`${out}/index.html`, "utf8").replace("</head>", `  <link rel="manifest" href="/phone/app.webmanifest" />
+const html = readFileSync(`${out}/index.html`, "utf8")
+  .replace(/<meta\s+name="viewport"[^>]*>/gi, "")
+  .replace("</head>", `  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <style>html,body,#root{background:#050505;overscroll-behavior:none}</style>
+    <link rel="manifest" href="/phone/app.webmanifest" />
     <link rel="apple-touch-icon" href="/phone/icon-180.png" />
     <meta name="theme-color" content="#050505" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="X-RAY" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   </head>`);
 writeFileSync(`${out}/index.html`, html);
 console.log("phone web app built");

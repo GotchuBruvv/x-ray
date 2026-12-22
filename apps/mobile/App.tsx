@@ -49,9 +49,8 @@ import {
 import { compareEvents } from "@xray/graph";
 import type { XEvent } from "@xray/schema";
 import {
-  Monitor,
+  Alerts,
   Logo,
-  monoFont,
   Badge,
   Banner,
   Button,
@@ -67,7 +66,6 @@ type ConnState =
   | "restoring"
   | "offline"
   | "connecting"
-  | "awaiting_approval"
   | "connected"
   | "error";
 type NoticeBanner = { tone: "info" | "warn" | "error"; title: string; body?: string };
@@ -75,8 +73,8 @@ type NoticeBanner = { tone: "info" | "warn" | "error"; title: string; body?: str
 const storage = "xray.phone.v1",
   native = Platform.OS !== "web";
 /** The five at the bottom, and what More opens. */
-const main = ["Home", "Bots", "Build", "Agents map", "More"] as const, others = ["Schedule", "New team", "Channels", "Accounts", "Usage", "Desktop", "Alerts", "Live", "Replay", "Changes", "Hardware", "Settings"] as const;
-type Tab = (typeof main)[number] | (typeof others)[number];
+const main = ["Home", "Bots", "Build", "Desktop", "More"] as const, others = ["Agents map", "Schedule", "Channels", "Accounts", "Usage", "Alerts", "Settings"] as const;
+type Tab = (typeof main)[number] | (typeof others)[number] | "New team";
 const symbols: Record<Tab, [path: string, color: string, about: string]> = {
   Bots: ["M7 8h10v9H7zM12 8V4M9.5 12v1.5M14.5 12v1.5M4 11v3M20 11v3M9 17v3M15 17v3", "#FF7AA8", ""],
   Build: ["M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5L15 12l-3-3z", "#3DD6F5", ""],
@@ -90,17 +88,29 @@ const symbols: Record<Tab, [path: string, color: string, about: string]> = {
   Usage: ["M4 20h16M7 20v-7M12 20V5M17 20v-10", "#5EE0A0", "What is left of your plans"],
   Desktop: ["M3 4h18v13H3zM12 17v4M7 21h10", "#5EA0FF", "See and control your computer"],
   Alerts: ["M5 17h14l-2-4V9a5 5 0 0 0-10 0v4zM10 20h4", "#FFB84D", "What your computer reported"],
-  Live: ["M2 12h5l3-8 4 16 3-8h5", "#3DD6F5", "Every step as it happens"],
-  Replay: ["M4 10a8 8 0 1 1 1 7M4 4v6h6M12 8v5l3 2", "#B48CFF", "Go back in what you saw"],
-  Changes: ["M3 7h18M17 3l4 4-4 4M21 17H3l4-4M3 17l4 4", "#5EE0A0", "Files that were changed"],
-  Hardware: ["M5 5h14v14H5zM9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3", "#FF9F5A", "Processor and memory"],
   Settings: ["M3 7h6M13 7h8M3 17h10M17 17h4M9 5h4v4H9zM13 15h4v4h-4z", "#C9C9C5", "This phone and your computer"],
 };
 /** Safari keeps the page as high as before when the keyboard opens; this follows what is really visible. */
 function useVisibleHeight() {
-  const [h, set] = useState<number | undefined>(() => native ? undefined : globalThis.visualViewport?.height);
-  useEffect(() => { const v = native ? null : globalThis.visualViewport; if (!v) return; const on = () => { set(v.height); if (v.scale === 1) window.scrollTo(0, 0); }; v.addEventListener("resize", on); return () => v.removeEventListener("resize", on); }, []);
-  return h;
+  const [height, set] = useState<number>();
+  useEffect(() => {
+    const v = native ? null : window.visualViewport;
+    if (!v) return;
+    // Standalone Safari can report a shorter viewport even with the keyboard closed.
+    const measure = () => {
+      const typing = document.activeElement?.matches("input, textarea, [contenteditable=true]");
+      set(typing && v.scale === 1 && window.innerHeight - v.height > 100 ? v.height : undefined);
+    };
+    v.addEventListener("resize", measure);
+    document.addEventListener("focusin", measure);
+    document.addEventListener("focusout", measure);
+    return () => {
+      v.removeEventListener("resize", measure);
+      document.removeEventListener("focusin", measure);
+      document.removeEventListener("focusout", measure);
+    };
+  }, []);
+  return height;
 }
 function localAddress(host: string) {
   const parts = host.split(".");
@@ -147,8 +157,7 @@ export default function App() {
     [connState, setConnState] = useState<ConnState>(
       "restoring",
     ),
-    [loadingSnapshot, setLoadingSnapshot] = useState(false),
-    [fp, compare] = useState(""),
+
     [confirmUnpair, setConfirmUnpair] = useState(false);
   const [builds, setBuilds] = useState<Builds | null>(null);
   const [allowed, setAllowed] = useState(false);
@@ -178,8 +187,7 @@ export default function App() {
     setAnswer("");
   };
   const [tab, select] = useState<Tab>("Home"),
-    [events, update] = useState<XEvent[]>([]),
-    [frozen, freeze] = useState<XEvent[]>([]);
+    [events, update] = useState<XEvent[]>([]);
   const [alerts, notify] = useState<Notice[]>([]),
     [status, setStatus] = useState<Status>();
   const current = useRef<RemoteClient | null>(null);
@@ -189,8 +197,7 @@ export default function App() {
   const online = connState === "connected";
   const busy =
     connState === "restoring" ||
-    connState === "connecting" ||
-    connState === "awaiting_approval";
+    connState === "connecting";
 
   function stop(nextState: ConnState = "offline") {
     clearTimeout(again.current.timer);
@@ -199,8 +206,7 @@ export default function App() {
     c?.close();
     resetBuilds();
     setConnState(nextState);
-    setLoadingSnapshot(false);
-    compare("");
+
     setNotice(null);
     camera(false);
     scanLock.current = false;
@@ -245,15 +251,6 @@ export default function App() {
       return;
     }
     current.current = client;
-    setNotice(
-      code
-        ? null
-        : {
-            tone: "info",
-            title: "CONNECTING",
-            body: reach === "relay" ? "Reaching your computer over the internet…" : "Reaching your computer over this Wi-Fi…",
-          },
-    );
     let pages: XEvent[] = [];
     let incoming: XEvent[] | undefined = [];
     let heard = false;
@@ -271,8 +268,7 @@ export default function App() {
         }
         resetBuilds();
         setConnState("offline");
-        setLoadingSnapshot(false);
-        compare("");
+
         camera(false);
         scanLock.current = false;
         setNotice({
@@ -303,8 +299,7 @@ export default function App() {
           resetBuilds();
           setDesktopName(m.device || "Desktop");
           setConnState("connected");
-          setLoadingSnapshot(true);
-          compare("");
+
           setConfirmUnpair(false);
           setNotice(null);
           if (code) select("Home");
@@ -359,7 +354,7 @@ export default function App() {
             );
             incoming = undefined;
             pages = [];
-            setLoadingSnapshot(false);
+
           }
           break;
         case "events":
@@ -386,20 +381,11 @@ export default function App() {
       }
     };
     try {
-      const digits = client.connect(
+      client.connect(
         data.target,
         code,
         Platform.OS + " phone",
       );
-      if (code) {
-        compare(digits);
-        setConnState("awaiting_approval");
-        setNotice({
-          tone: "warn",
-          title: "WAITING FOR DESKTOP APPROVAL",
-          body: "Confirm all six digits match your desktop screen before approving.",
-        });
-      }
     } catch {
       current.current = null;
       setConnState("error");
@@ -498,7 +484,6 @@ export default function App() {
     setConfirmUnpair(false);
     setDesktopName("");
     update([]);
-    freeze([]);
     notify([]);
     setStatus(undefined);
     try {
@@ -551,7 +536,7 @@ export default function App() {
     try { a = (await ask({ what: "chat", bot: chat.bot, before })).chat; } finally { paging.current = false; }
     if (a) setChat((c) => { if (c?.bot !== a.bot || c.older !== before) return c; /* it was opened again or emptied since */ const have = new Set(c.messages.map((m) => m.id)); return { ...c, older: a.older, messages: [...a.messages.filter((m) => !have.has(m.id)), ...c.messages] }; });
   };
-  const go = (t: Tab) => { if (t === "Replay") freeze(events); if (t !== "Settings") setConfirmUnpair(false); setNotice((n) => n?.tone === "info" ? n : null); select(t); };
+  const go = (t: Tab) => { if (t !== "Settings") setConfirmUnpair(false); setNotice((n) => n?.tone === "info" ? n : null); select(t); };
   const opened = bot && bots?.find((b) => b.id === bot.id), talking = !!saved && tab === "Bots" && !!opened && !bot?.form;
   const place = !saved ? "Pair desktop" : tab === "Bots" && bot?.form ? (opened ? opened.name : "New bot") : tab;
   const visit = (id: string) => { openBot({ id, form: !id }); go("Bots"); };
@@ -563,8 +548,6 @@ export default function App() {
   } =
     connState === "connected"
       ? { label: "LIVE", tone: "live" }
-      : connState === "awaiting_approval"
-        ? { label: "PAIRING", tone: "pairing" }
         : connState === "connecting"
           ? { label: "CONNECTING", tone: "warn" }
           : connState === "restoring"
@@ -572,20 +555,27 @@ export default function App() {
             : connState === "error"
               ? { label: "ERROR", tone: "error" }
               : { label: "OFFLINE", tone: "muted" };
-
+  const [full, setFull] = useState(false);
+  const screen = saved && tab === "Desktop" && online && current.current;
+  const immersive = !!screen && full;
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={[{ backgroundColor: bg }, visible ? { height: visible } : { flex: 1 }]}>
+      <SafeAreaView edges={immersive ? [] : visible ? ["top", "left", "right"] : undefined}
+        style={[{ backgroundColor: bg }, native ? { flex: 1 } : { position: "fixed", inset: 0, height: visible } as any]}>
         <StatusBar barStyle="light-content" />
         <KeyboardAvoidingView style={{ flex: 1, minHeight: 0 }} enabled={Platform.OS === "ios"} behavior="padding">
-        {talking && opened ? <ChatView key={opened.id} bot={opened} chat={chat?.bot === opened.id ? chat : null} online={online && mayAsk} ask={ask} onOlder={older} onBack={() => openBot(null)} onEdit={() => openBot({ id: opened.id, form: true })} /> : <>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 18, paddingVertical: 10, minHeight: 64, borderBottomWidth: 1, borderBottomColor: "rgba(242,242,238,0.08)" }}>
-          {saved && ((others as readonly string[]).includes(tab) || (tab === "Bots" && bot?.form)) ? <View style={{ marginLeft: -12 }}><IconButton d={BACK} label="Back" onPress={() => tab === "Bots" ? openBot(opened ? { id: opened.id } : null) : go("More")} /></View> : <Logo size={22} />}
+        {connState === "connecting" ? <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16 }}>
+          <ActivityIndicator color={white} />
+          <Text style={s.body}>Connecting to your computer...</Text>
+          <Button label="Cancel" action={() => stop("offline")} />
+        </View> : talking && opened ? <ChatView key={opened.id} bot={opened} chat={chat?.bot === opened.id ? chat : null} online={online && mayAsk} ask={ask} onOlder={older} onBack={() => openBot(null)} onEdit={() => openBot({ id: opened.id, form: true })} /> : <>
+        {!immersive && <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 18, paddingVertical: 10, minHeight: 64, borderBottomWidth: 1, borderBottomColor: "rgba(242,242,238,0.08)" }}>
+          {saved && ((others as readonly string[]).includes(tab) || tab === "New team" || (tab === "Bots" && bot?.form)) ? <View style={{ marginLeft: -12 }}><IconButton d={BACK} label="Back" onPress={() => tab === "Bots" ? openBot(opened ? { id: opened.id } : null) : go(tab === "New team" ? "Bots" : "More")} /></View> : <Logo size={22} />}
           <Text accessibilityRole="header" numberOfLines={1} style={[s.title, { fontSize: 34, lineHeight: 40, flex: 1 }]}>{place}</Text>
           <Badge label={statusBadge.label} tone={statusBadge.tone} dot accessibilityLabel={`Connection status: ${statusBadge.label}`} />
-        </View>
-        {saved && tab !== "Usage" && <UsageStrip limits={builds?.limits} onPress={() => go("Usage")} />}
-        <ScrollView
+        </View>}
+        {!immersive && saved && tab !== "Usage" && <UsageStrip limits={builds?.limits} onPress={() => go("Usage")} />}
+        {screen ? <Desktop client={screen} inbox={desktop} foreground={foreground} onFull={setFull} /> : <ScrollView
           key={saved ? tab + (bot?.form ? "form" : "") : "pair"}
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
@@ -596,7 +586,6 @@ export default function App() {
             gap: 12,
             width: "100%",
             maxWidth: tab === "Build" ? 1500 : 760,
-            ...(tab === "Desktop" && online ? { flexGrow: 1, maxWidth: undefined, paddingHorizontal: 8, paddingBottom: 8 } : {}),
             alignSelf: "center",
           }}
         >
@@ -605,14 +594,7 @@ export default function App() {
               tone={notice.tone}
               title={notice.title}
               body={notice.body}
-              busy={connState === "connecting" || connState === "awaiting_approval"}
-              actionLabel={
-                connState === "connecting" ? "Cancel" : "Dismiss"
-              }
-              onAction={() => {
-                if (connState === "connecting") stop("offline");
-                else setNotice(null);
-              }}
+              actionLabel="Dismiss" onAction={() => setNotice(null)}
             />
           )}
 
@@ -631,41 +613,9 @@ export default function App() {
             </View>
           ) : !saved ? (
             <View style={s.card}>
-              {fp ? (
-                <View style={{ alignItems: "center", gap: 14, paddingVertical: 8 }}>
-                  <Text style={s.kicker}>02 / COMPARE VERIFICATION CODE</Text>
-                  <Text
-                    accessible
-                    accessibilityRole="text"
-                    accessibilityLiveRegion="polite"
-                    accessibilityLabel={`Verification code ${fp.split("").join(" ")}`}
-                    style={[
-                      s.title,
-                      {
-                        fontSize: 38,
-                        letterSpacing: 8,
-                        color: white,
-                        fontFamily: monoFont,
-                      },
-                    ]}
-                  >
-                    {fp}
-                  </Text>
-                  <Text style={[s.bodyMuted, { textAlign: "center" }]}>
-                    Approve on X-RAY Desktop only if all six digits match. Reject
-                    if anything differs.
-                  </Text>
-                  <Button
-                    label="Cancel pairing"
-                    danger
-                    action={() => stop("offline")}
-                  />
-                </View>
-              ) : (
-                <>
                   <Text style={s.kicker}>CONNECT YOUR COMPUTER</Text>
                   <Text style={s.bodyMuted}>
-                    Open Phone in X-RAY on your computer and choose Enable and pair a phone, or Pair a phone if already enabled. Scan the QR code or paste the link here. Compare the six digits before approving. This phone reconnects automatically.
+                    On your computer, open X-RAY, choose Phone, then Connect a phone. Scan the code. From then on this phone connects by itself.
                   </Text>
                   {scan ? (
                     <View style={{ gap: 10 }}>
@@ -734,8 +684,6 @@ export default function App() {
                       </Text>
                     )}
                   </View>
-                </>
-              )}
             </View>
           ) : (
             <>
@@ -747,10 +695,8 @@ export default function App() {
                   action={() => connect(saved)}
                 />
               )}
-              {tab === "Desktop" ? (
-                online && current.current && <Desktop client={current.current} inbox={desktop} foreground={foreground} />
-              ) : tab === "Bots" ? (!mayAsk && !busy && online ? <NotAllowed what="Using your bots" /> : bot?.form ? <BotForm ask={ask} bot={opened || undefined} onDone={(id, list) => { if (list) setBots(list); openBot(id ? { id } : null); }} />
-                : <BotList bots={bots} online={online && mayAsk} onOpen={(id) => openBot({ id })} onNew={() => openBot({ id: "", form: true })} />
+              {tab === "Bots" ? (!mayAsk && !busy && online ? <NotAllowed what="Using your bots" /> : bot?.form ? <BotForm ask={ask} bot={opened || undefined} onDone={(id, list) => { if (list) setBots(list); openBot(id ? { id } : null); }} />
+                : <><BotList bots={bots} online={online && mayAsk} onOpen={(id) => openBot({ id })} onNew={() => openBot({ id: "", form: true })} />{mayAsk && <Button label="New team" action={() => go("New team")} />}</>
               ) : tab === "Build" ? <BuildView data={builds} online={online} mayStart={mayStart} allowed={allowed} mayAsk={mayAsk} answer={answer} ask={ask} events={events} send={(request, projects, choice) => {
                 if (!mayStart || !current.current) return false;
                 try {
@@ -844,19 +790,12 @@ export default function App() {
                   </View>
                 </>
               ) : (
-                <Monitor
-                  tab={tab}
-                  events={tab === "Replay" ? frozen : events}
-                  alerts={alerts}
-                  status={status}
-                  loadingSnapshot={loadingSnapshot}
-                  online={online}
-                />
+                <Alerts events={events} alerts={alerts} status={status} />
               )}
             </>
           )}
-        </ScrollView>
-        {saved && <View accessibilityRole="tablist" style={{ flexDirection: "row", borderTopWidth: 1, borderTopColor: "rgba(242,242,238,0.1)", backgroundColor: bg }}>{main.map((t) => { const on = t === tab || (t === "More" && (others as readonly string[]).includes(tab)); return (
+        </ScrollView>}
+        {!immersive && saved && <View accessibilityRole="tablist" style={{ flexDirection: "row", borderTopWidth: 1, borderTopColor: "rgba(242,242,238,0.1)", backgroundColor: bg }}>{main.map((t) => { const on = t === tab || (t === "Bots" && tab === "New team") || (t === "More" && (others as readonly string[]).includes(tab)); return (
           <Pressable key={t} accessibilityRole="tab" accessibilityLabel={t === "Bots" && asks ? `Bots, ${asks} ask you something` : t} accessibilityState={{ selected: on }} onPress={() => { if (t === "Bots" && on) openBot(null); go(t); }} style={{ flex: 1, minHeight: 58, alignItems: "center", justifyContent: "center", gap: 4, backgroundColor: on ? "rgba(242,242,238,0.07)" : "transparent" }}>
             <Svg accessible={false} width={23} height={23} viewBox="0 0 24 24"><Path d={symbols[t][0]} fill="none" stroke={symbols[t][1]} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" opacity={on ? 1 : 0.75} /></Svg>
             <Text numberOfLines={1} style={{ color: on ? white : muted, fontSize: 11.5 }}>{t}</Text>
