@@ -5,7 +5,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { app, type BrowserWindow, session, type WebContents } from "electron";
-import { isXrayPage, XRAY_CHANNELS, type XrayHostInfo, type XrayPage } from "../../xray-pages";
+import { isXrayPage, XRAY_CHANNELS, type XrayHostInfo, type XrayPage, type XrayStatus } from "../../xray-pages";
 import { applicationContentType } from "../application-content-type";
 import { handleTrusted } from "../trusted-ipc";
 
@@ -35,6 +35,7 @@ interface XrayBundle {
     dataDir: string;
     resources: string | null;
     onNavigate(page: string): void;
+    onStatus(status: XrayStatus): void;
   }): Promise<XrayRuntime>;
 }
 
@@ -160,6 +161,10 @@ export class XrayHost {
       onNavigate: (page) => {
         const window = this.#parent();
         if (window && !window.isDestroyed()) window.webContents.send(XRAY_CHANNELS.navigate, page);
+      },
+      onStatus: (status) => {
+        const window = this.#parent();
+        if (window && !window.isDestroyed()) window.webContents.send(XRAY_CHANNELS.status, status);
       },
     });
     this.#serve(dirname(fileURLToPath(runtime.url)));

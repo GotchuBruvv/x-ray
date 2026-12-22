@@ -18,8 +18,8 @@ import { documentFocused } from "../../document-focus";
 import { documentStillFaces } from "../../document-rendering";
 import { observeOnScreen } from "../../on-screen";
 
-const AVATAR_FPS = 80;
-const BACKGROUND_AVATAR_FPS = 30;
+const AVATAR_FPS = 30; // X-RAY draws the bots in pixels, which costs more for each picture and needs fewer of them
+const BACKGROUND_AVATAR_FPS = 10;
 
 interface PlushMood {
   state: PlushState;

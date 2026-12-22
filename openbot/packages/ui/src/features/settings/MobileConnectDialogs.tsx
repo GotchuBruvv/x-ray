@@ -30,7 +30,7 @@ import type { SettingsMobileConnectStore } from "./stores/mobile-connect-store";
 
 type Store = SettingsMobileConnectStore;
 
-const QR_SIZE = 176;
+const QR_SIZE = 288; // the sign-in code is dense: at 176 one square was two pixels, too fine for many phone cameras
 const CONNECTED_CLOSE_MS = 1_400;
 const LINK_VISIBLE_SECONDS = 60;
 

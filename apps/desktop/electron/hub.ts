@@ -139,7 +139,7 @@ export function createHub(dir: string, safe: Safe, connectors: Connectors, chang
   if (setup && !damaged) void hutch.startup(app.getVersion()).catch(() => {});
   return {
     stop: () => { schedules.stop(); return browser.tokenStop(); },
-    install: api.hutchInstall, hutch: api.hutch, command: hutch.command,
+    install: api.hutchInstall, hutch: api.hutch, command: hutch.command, schedules: api.schedules,
     parts: () => ({ servers: servers(), bearerIds: data.servers.filter(x => x.bearer).map(x => x.row.id), profiles: data.links.map(l => l.hutchProfile).filter(n => /^[a-z0-9-]{1,50}$/.test(n)) }),
     environment(plan: BuildPlan) {
       const env: Record<string, string> = {}, secrets: string[] = [];

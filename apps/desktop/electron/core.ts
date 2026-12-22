@@ -25,7 +25,7 @@ import { freeAgain, FULL, LimitWatch, nextModel, usedUp, worst } from "./limits.
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
 import { parseEvent, redactString, type XEvent } from "@xray/schema";
-import type { EmbedPage, XrayHost } from "./embed.ts";
+import type { EmbedPage, XrayHost, XrayStatus } from "./embed.ts";
 import { pathToFileURL } from "node:url";
 
 function isSafeHttpsUrl(u: unknown): u is string {
@@ -540,7 +540,25 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     });
     handle("xray:demo", () => generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }));
     handle("xray:programIcon", (name: unknown) => programIcon(name));
-    const toWin = (channel: string, ...args: unknown[]) => active()?.send(channel, ...args);
+    const toWin = (channel: string, ...args: unknown[]) => { active()?.send(channel, ...args); tellHost(channel, args[0]); };
+    let hostTimer: NodeJS.Timeout | undefined;
+    const hostStatus = async (news?: XrayStatus["news"]) => {
+      if (!host.onStatus || !terminals) return;
+      const planned = (await hub.schedules().catch(() => [])).filter((s) => s.on && s.next).map((s) => ({ id: s.id, name: s.name, at: s.next! })).sort((a, b) => a.at.localeCompare(b.at)).slice(0, 20);
+      const builds = terminals.list().filter((t) => t.exit === null && t.plan).map((t) => {
+        const all = [...(t.progress?.goals ?? []), ...(t.progress?.tasks ?? [])];
+        return { id: t.id, title: t.title, project: t.folder.split(/[\\/]/).filter(Boolean).at(-1) ?? "", state: t.waitUntil !== null ? "waiting" as const : t.asking ? "asking" as const : "running" as const, done: all.filter((x) => x.state === "done").length, total: all.length };
+      });
+      host.onStatus({ builds, planned, ...(news ? { news } : {}) });
+    };
+    /** Changes come in bursts while terminals write, so the app around hears of them at most once a second. */
+    function tellHost(channel: string, detail: unknown) {
+      if (!host.onStatus || !["xray:terms", "xray:hubChanged", "xray:goal", "xray:switched"].includes(channel)) return;
+      const d = detail as { title?: string; what?: "done" | "blocked" | "stuck"; from?: string; to?: string | null } | undefined;
+      if (channel === "xray:goal" && d?.what) return void hostStatus({ title: d.title ?? "", what: d.what });
+      if (channel === "xray:switched" && d?.from && d.from !== d.to) return void hostStatus({ title: d.from, what: "switched", to: d.to ?? null });
+      hostTimer ??= setTimeout(() => { hostTimer = undefined; void hostStatus(); }, 1000);
+    }
     service.phoneBuilds = () => phoneBuilds(terminals?.list() ?? [], limits?.now.list ?? [], paused);
     const buildsChanged = throttleBuilds(() => service.buildsChanged());
     terminals = new Terminals((id, data, end) => toWin("xray:term", { id, data, end }), () => { toWin("xray:terms", terminals!.list()); pointOut(); buildsChanged(); });

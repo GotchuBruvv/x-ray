@@ -4,6 +4,18 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.13] - 2026-12-22
+### Fixed
+- **Home, Build, Usage, Whole PC, Accounts and the other pages of X-RAY did not react to the mouse** in alpha.12. All of them do again.
+- Schedule had nothing to add with. It now has **Schedule a bot** and **Schedule a build**, and lists the builds that are planned.
+- Notices about updates lay on top of buttons and stayed there. They are at the bottom now and go away by themselves.
+- The code for signing in a phone is much larger, so that a phone camera can read it.
+- X-RAY does not ask for an account again after the computer stopped unexpectedly.
+### Changed
+- **Build is connected with the rest:** the menu shows when a build runs or waits for your answer, and every page tells you when one is finished, stuck or passed on.
+- **Much lighter:** about half the memory and a quarter of the processor time while nothing happens. AI programs that no bot uses stop after 20 seconds, moving bots cost less, and the floating bot dock is off until you switch it on in Settings.
+- OpenBot's advertisements in the list of agents are gone.
+
 ## [0.1.0-alpha.12] - 2026-12-22
 ### Added
 - **A team of bots.** The app is now a fork of [OpenBot](https://github.com/openbot-hub/openbot) 0.94.0 in X-RAY's look: bots with their own model, memory and files, channels, threads, connectors, skills, workflows, schedule, library, email, and its settings. It works without an account and without OpenBot's analytics.

@@ -1,6 +1,7 @@
 import { type AppPage, setAppPages } from "@openbot/ui/features/window/app-pages";
 import type { XrayPage } from "../../../xray-pages";
 import { openXrayPage, xrayAvailable, xrayPage } from "./xray-pages";
+import { buildMark, followXray } from "./xray-status";
 
 const ICONS: Partial<Record<XrayPage, string>> = {
   home: "M3 11l9-8 9 8v10h-6v-6H9v6H3z",
@@ -14,8 +15,9 @@ const ICONS: Partial<Record<XrayPage, string>> = {
   settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
 };
 
-function page(id: XrayPage, label: string): AppPage {
+function page(id: XrayPage, label: string, mark?: AppPage["mark"]): AppPage {
   return {
+    ...(mark ? { mark } : {}),
     id: `xray-${id}`,
     label,
     current: () => xrayPage() === id,
@@ -39,8 +41,9 @@ function page(id: XrayPage, label: string): AppPage {
 /** Puts X-RAY's own pages into the menus. */
 export function addXrayPages(): void {
   if (!xrayAvailable()) return;
+  followXray();
   setAppPages({
-    first: [page("home", "Home"), page("build", "Build")],
+    first: [page("home", "Home"), page("build", "Build", buildMark)],
     after: [page("usage", "Usage"), page("pc", "Whole PC")],
     marketplace: [
       page("accounts", "Accounts"),

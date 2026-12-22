@@ -21,6 +21,7 @@ export const XRAY_CHANNELS = {
   open: "xray-host:open",
   theme: "xray-host:theme",
   navigate: "xray-host:navigate",
+  status: "xray-host:status",
 } as const;
 
 export interface XrayHostInfo {
@@ -28,11 +29,19 @@ export interface XrayHostInfo {
   problem: string | null;
 }
 
+/** What goes on in Build. The same shape as XrayStatus in ../apps/desktop/electron/embed.ts. */
+export interface XrayStatus {
+  builds: { id: string; title: string; project: string; state: "running" | "asking" | "waiting"; done: number; total: number }[];
+  planned: { id: string; name: string; at: string }[];
+  news?: { title: string; what: "done" | "blocked" | "stuck" | "switched"; to?: string | null };
+}
+
 export interface XrayHostApi {
   info(): Promise<XrayHostInfo>;
   open(page: XrayPage): Promise<void>;
   setTheme(theme: "dark" | "light"): Promise<void>;
   onNavigate(listener: (page: string) => void): () => void;
+  onStatus(listener: (status: XrayStatus) => void): () => void;
 }
 
 export function isXrayPage(value: unknown): value is XrayPage {

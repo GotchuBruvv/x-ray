@@ -7,6 +7,15 @@ export interface XrayHost {
   dataDir: string;
   resources: string | null;
   onNavigate(page: string): void;
+  /** What goes on in Build, for the rest of the app: builds that run, plans for later, and news about one build. */
+  onStatus?(status: XrayStatus): void;
+}
+
+export interface XrayStatus {
+  builds: { id: string; title: string; project: string; state: "running" | "asking" | "waiting"; done: number; total: number }[];
+  planned: { id: string; name: string; at: string }[];
+  /** set once, when something happened that the person wants to know on any page */
+  news?: { title: string; what: "done" | "blocked" | "stuck" | "switched"; to?: string | null };
 }
 
 export interface EmbeddedXray {

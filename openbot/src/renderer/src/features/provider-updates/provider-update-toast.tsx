@@ -22,7 +22,8 @@ import {
   untrack,
 } from "solid-js";
 
-const PERSISTENT = Number.POSITIVE_INFINITY;
+/** Settings shows the same offer, so the notice goes away by itself instead of lying on top of the page. */
+const SHOWN_MS = 12_000;
 
 function toastId(provider: AgentProviderId): string {
   return `provider-update-${provider}`;
@@ -225,7 +226,7 @@ function liveToast(provider: AgentProviderId, update: ProviderUpdate): LiveProvi
     icon: parts.icon,
     description: parts.description,
     action: { label: parts.label, onClick: parts.onClick },
-    duration: PERSISTENT,
+    duration: SHOWN_MS,
     onDismiss: () => {
       if (liveToasts.get(provider) !== parts.live) return;
       const closed = parts.offeredVersion();

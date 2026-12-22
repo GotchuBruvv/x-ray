@@ -217,6 +217,12 @@
   overflow: hidden;
 }
 
+/* The page container takes no clicks in this layout; its content has to ask for them. */
+.app-frame-edge-layout[data-window-page-kind] > .window-page.xray-frame[data-shown],
+.app-frame-edge-layout[data-window-page-kind] > .window-page.xray-frame[data-shown] * {
+  pointer-events: auto;
+}
+
 /* The view stays in the page, or its builds and terminals would start again. */
 .app-frame > .xray-frame:not([data-shown]) {
   position: absolute;
@@ -316,6 +322,78 @@
   display: flex;
   align-items: center;
   gap: var(--openbot-space-2);
+}
+
+/* ---- Schedule: add a bot or a build, and see the builds that are planned */
+.xray-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-3);
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  order: 1;
+  margin-top: var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  background: var(--openbot-bg-surface);
+  pointer-events: auto;
+}
+
+.schedule-pane:has(> .xray-schedule) {
+  display: flex;
+  flex-direction: column;
+}
+
+.schedule-pane:has(> .xray-schedule) > :not(.xray-schedule) {
+  flex: 1;
+  min-height: 0;
+}
+
+.xray-schedule-add,
+.xray-schedule-builds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.xray-schedule-builds {
+  font-size: var(--openbot-text-sm);
+  color: var(--openbot-text-muted);
+}
+
+.xray-schedule-builds button {
+  padding: var(--openbot-space-1) var(--openbot-space-2);
+  border: 1px solid var(--openbot-border);
+  background: none;
+  color: var(--openbot-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* ---- Build in the menu: something runs there, or waits for an answer */
+.window-rail-button[data-mark]::after {
+  position: absolute;
+  top: 6px;
+  left: 26px;
+  width: 7px;
+  height: 7px;
+  background: #34d399;
+  content: "";
+}
+
+.window-rail-button[data-mark="ask"]::after {
+  background: #ffb84d;
+  animation: xray-mark 1s steps(2) infinite;
+}
+
+@keyframes xray-mark {
+  50% {
+    opacity: 0.2;
+  }
 }
 
 /* ---- Dynamic Island: a square plate in ink with a hairline edge */

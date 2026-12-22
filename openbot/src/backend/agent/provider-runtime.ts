@@ -175,11 +175,11 @@ const USAGE_RESET_PROVIDERS: ReadonlySet<AgentProvider> = new Set(["codex"]);
 const accountReadDecoder = (provider: AgentProvider) =>
   provider === "codex" ? decodeCodexAccountReadResult : decodeAccountReadResult;
 const LONG_START_TIMEOUT_MS = 180_000;
-const PROVIDER_IDLE_RELEASE_MS = 10 * 60_000;
-const SLOW_WAKE_IDLE_RELEASE_MS = 30 * 60_000;
+const PROVIDER_IDLE_RELEASE_MS = 4 * 60_000;
+const SLOW_WAKE_IDLE_RELEASE_MS = 10 * 60_000;
 const SLOW_WAKE_PROVIDERS: ReadonlySet<AgentProvider> = new Set(["codex", "devin"]);
-const PROVIDER_UNASSIGNED_RELEASE_MS = 60_000;
-const PROVIDER_IDLE_CHECK_MS = 60_000;
+const PROVIDER_UNASSIGNED_RELEASE_MS = 20_000; // its models are listed by then; it starts again when an agent gets it
+const PROVIDER_IDLE_CHECK_MS = 20_000;
 
 export interface ProviderIdleRelease {
   afterMs: number;
@@ -280,7 +280,7 @@ const PROVIDER_RESTART_POLL_MS = 1_000;
 const REPLACED_CLIENT_STOP_WARN_MS = 30_000;
 export const PROVIDER_BACKGROUND_WORK_WAIT_MS = 4 * 60 * 60_000;
 const FAILED_MODEL_LIST_RETRY_DELAYS_MS = [2_000, 15_000];
-const MODEL_LIST_REREAD_MS = PROVIDER_IDLE_RELEASE_MS;
+const MODEL_LIST_REREAD_MS = 10 * 60_000;
 const KILLED = /\bsignal SIGKILL\b/u;
 const SPAWN_ENVIRONMENT_PROVIDERS: readonly AgentProvider[] = [
   "grok",

@@ -20,6 +20,7 @@ export function App(props: AppProps = {}) {
         </WindowAmbientMotion>
       </AppProviders>
       <Toaster
+        position="bottom-right"
         hidden={nativeBrowserPageShown()}
         offset={nativeBrowserPageToastOffset()}
         onToastShown={reportNotification}

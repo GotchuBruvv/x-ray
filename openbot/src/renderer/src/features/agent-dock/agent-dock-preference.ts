@@ -26,7 +26,7 @@ export interface AgentDockPreference {
 }
 
 const DEFAULT_PREFERENCE: AgentDockPreference = {
-  shown: !import.meta.env.DEV,
+  shown: false, // a window of its own over all others: X-RAY opens it only when it is switched on in Settings
   placement: "screen",
   display: { kind: "window" },
   edge: "right",

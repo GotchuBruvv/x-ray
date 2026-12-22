@@ -154,7 +154,7 @@ import { decodeAcceptedOwnerTransfer, decodeOwnerTransfer } from "@openbot/contr
 import { decodeChannelCompactAvailability } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
 import { composerFilePreview } from "@openbot/ui/features/conversation/composer-file-preview";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
-import { XRAY_CHANNELS, type XrayHostApi } from "../xray-pages";
+import { XRAY_CHANNELS, type XrayHostApi, type XrayStatus } from "../xray-pages";
 import {
   decodeAccountUsageFromMain,
   decodeAgent,
@@ -2100,6 +2100,11 @@ const xrayHost: XrayHostApi = {
     };
     ipcRenderer.on(XRAY_CHANNELS.navigate, receive);
     return () => ipcRenderer.off(XRAY_CHANNELS.navigate, receive);
+  },
+  onStatus: (listener) => {
+    const receive = (_event: unknown, status: XrayStatus) => listener(status);
+    ipcRenderer.on(XRAY_CHANNELS.status, receive);
+    return () => ipcRenderer.off(XRAY_CHANNELS.status, receive);
   },
 };
 contextBridge.exposeInMainWorld("xrayHost", xrayHost);

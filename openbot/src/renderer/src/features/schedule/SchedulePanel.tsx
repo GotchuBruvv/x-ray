@@ -1,3 +1,5 @@
+import type { JSX } from "@solidjs/web";
+import { ScheduleBar } from "../../xray/ScheduleBar";
 import type {
   RoutineCalendar as HostCalendar,
   RoutineCalendarRunStatus,
@@ -50,6 +52,8 @@ interface ScheduleViewProps extends SchedulePanelProps {
   onOpenRoutine: (routine: ScheduleRoutine) => void;
   onOpenWorkflow: (workflowId: string) => void;
   onCreateRoutine: (agentId: string) => void;
+  /** X-RAY: stands above the calendar */
+  bar?: JSX.Element;
   routinePorts?: ((agentId: string) => RoutinesPort) | undefined;
 }
 
@@ -143,6 +147,7 @@ export function SchedulePanel(props: SchedulePanelProps) {
       onOpenRoutine={openRoutine}
       onOpenWorkflow={(workflowId) => windowPage.openWorkflows(null, { serverId: props.serverId, workflowId })}
       onCreateRoutine={createRoutine}
+      bar={<ScheduleBar agents={agentList()} onCreate={createRoutine} />}
       routinePorts={routinePorts()}
     />
   );
@@ -331,6 +336,7 @@ export function ScheduleView(props: ScheduleViewProps) {
   const headerFrame = createPageHeaderFrame();
   return (
     <div class="schedule-pane">
+      {props.bar}
       <RoutineCalendar
         routines={routines()}
         runs={runs()}

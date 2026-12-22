@@ -8,6 +8,8 @@ export interface AppPage {
   icon: () => JSX.Element;
   current: () => boolean;
   open: () => void;
+  /** something runs there, or waits for the person */
+  mark?: () => "run" | "ask" | undefined;
 }
 
 export interface AppPages {

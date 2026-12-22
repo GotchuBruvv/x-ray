@@ -10,7 +10,7 @@ import {
   withReadCredits,
 } from "@openbot/contracts/ipc";
 import { currentText } from "@openbot/ui/text";
-import { createMemo, createSignal, createStore, flush, onCleanup, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, flush, onCleanup, onSettled } from "solid-js";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
 import { createSimpleContext } from "../../simple-context";
 import { accountPort } from "./account-port";
@@ -69,6 +69,20 @@ const Auth = createSimpleContext({
       }
       setLocalUseState(on);
     }
+    // The choice can be lost when the computer stops before it is written. Whoever finished the first start without an
+    // account is not asked for one again.
+    createEffect(
+      () => centralAuth().status === "signed_out" && !localUse(),
+      (asks) => {
+        if (!asks) return;
+        void window.openbot
+          ?.getSetupState?.()
+          .then((setup) => {
+            if (setup.completed) setLocalUse(true);
+          })
+          .catch(() => undefined);
+      },
+    );
     const [accountUsageState, setAccountUsageState] = createStore<{
       targetKey: string | null;
       data: AccountUsage | null;

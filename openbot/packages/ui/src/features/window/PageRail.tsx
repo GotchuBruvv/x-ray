@@ -66,6 +66,7 @@ function RailButton(props: {
   suppressTooltip?: boolean;
   card?: () => JSX.Element;
   current?: boolean;
+  mark?: "run" | "ask" | undefined;
   class?: string;
   menu?: readonly RailMenuItem[] | undefined;
   onClick: (button: HTMLElement) => void;
@@ -78,6 +79,7 @@ function RailButton(props: {
       variant="ghost"
       type="button"
       class={props.class ? `window-rail-button ${props.class}` : "window-rail-button"}
+      data-mark={props.mark}
       aria-label={props.label}
       aria-current={props.current ? "page" : undefined}
       onPointerEnter={() => props.onPreload?.()}
@@ -496,6 +498,7 @@ function AppPageButtons(props: { pages: readonly AppPage[]; suppressTooltip: boo
         <RailButton
           label={page().label}
           current={page().current()}
+          mark={page().mark?.()}
           suppressTooltip={props.suppressTooltip}
           onClick={() => page().open()}
         >
