@@ -46,8 +46,8 @@ export function addXrayPages(): void {
   followXray();
   setAppPages({
     first: [page("home", "Home"), page("opendive", "OpenDive"), page("build", "Build", buildMark)],
-    after: [page("accounts", "Accounts"), page("phone", "Phone")],
-    more: [page("bots", "Agents map", botsMark), page("usage", "Usage")],
+    after: [page("accounts", "Accounts"), page("usage", "Usage"), page("phone", "Phone")],
+    more: [page("bots", "Agents map", botsMark)],
     marketplace: [],
     settings: [page("settings", "Live view, Hutch & folders")],
   });

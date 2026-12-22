@@ -45,8 +45,8 @@ try {
     if (await inside("window.__hit") !== true) problems.push(`${page}: "${at.name}" did not get the click`); else console.log(`  ${page}: ok`);
   };
   const more = async (name) => { await x.locator('.window-rail-button[aria-label="More"], .window-rail-button[aria-haspopup]').first().click(); await wait(600); await x.getByRole("menuitem", { name }).first().click(); await wait(1500); };
-  for (const page of ["Home", "OpenDive", "Build", "Accounts", "Phone"]) { await open(page); await check(page); }
-  for (const page of ["Agents map", "Usage"]) { await more(page); await check(page); }
+  for (const page of ["Home", "OpenDive", "Build", "Accounts", "Usage", "Phone"]) { await open(page); await check(page); }
+  await more("Agents map"); await check("Agents map");
   await more("Schedule"); await x.getByRole("button", { name: "Schedule a build" }).click(); await wait(1500); await check("Schedule a build");
 } catch (e) { problems.push(e.message.split("\n")[0]); }
 await stop();

@@ -116,3 +116,13 @@ Codex wrote the map, the phone functions, both ends of the remote desktop and th
 Tried in the real app: `scripts/remote-desktop-check.mjs` pairs a phone-sized Chrome, allows the desktop, gets moving video of this screen, takes the right away again and finds nothing left running. A bot with a free model wrote, read and searched on the Agents map, started from the phone. Tests: X-RAY's all pass; in the fork the 8 that fail also fail before these changes.
 
 Not tried: a real phone, the viewer in the Android app, touch and keyboard input on the computer, remote desktop away from home (it has no relay for the picture), sign-in to real social accounts, making tokens with Claude in Chrome with real accounts, and the update from alpha.15 inside the app.
+
+## 2026-12-23: v0.1.0-alpha.17
+
+The owner asked for: phones that connect by scanning alone, a phone app that fills the screen, the browser extension set up by itself, accounts with profiles, a much simpler app with a soft glass look, and OpenDive, which uses the computer from the island. The usage rings and the Usage page stay in the menu on the left, as the owner asked.
+
+Codex wrote the phone layout and reviewed OpenDive read-only (15 findings, all fixed). Claude wrote the rest.
+
+Tried in the real app: `scripts/remote-desktop-check.mjs` (no question on the computer, all rights, moving video, landscape), `scripts/look.mjs` (every page, also at six widths from 420 to 3600), and OpenDive from the island before the review fixes. OpenDive's measurements and how they were taken are in `opendive/docs/performance.md`. Skydive publishes no absolute times, so there is no direct comparison, and OSWorld was not run.
+
+Not tried: a real iPhone, real social accounts, adding the extension in a real first start, OpenDive's model download inside the app, choosing a subscription for it with the mouse, OpenDive from the island after the review fixes, the light theme, and the update from alpha.16 inside the app.

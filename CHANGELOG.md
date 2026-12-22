@@ -12,12 +12,13 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 ### Changed
 - **A phone connects by scanning the code alone** and may then do everything, also use the remote desktop, until you untick a box. The computer shows a message when one connects, and asks before a remote desktop only if you switch that on. Phones that were paired before keep their boxes; "Allow everything" ticks them all.
 - **The phone app fills the screen,** without a white strip at the top. The remote desktop fills it too, upright and turned, with its buttons floating above.
-- **Much simpler.** Home asks one question. The menu has six entries and "More". The first start has two steps. Accounts are in one place on the left.
+- **Much simpler.** Home asks one question. The menu is one short list and "More". The first start has four short steps, each with a moving example: several AIs that build together, agents, OpenDive, and the phone. Accounts are in one place on the left.
 - **Light glass and round corners,** also for the island. The title bar has the colour of the app.
 ### Fixed
+- On a large window the pages of X-RAY were squeezed into a narrow column. They now grow with the window.
 - Nothing opens OpenBot's site, its extension or its links any more. Sign-ins return to X-RAY itself.
 ### Removed
-- From the menu: Dashboard, Workflows, CRM and e-mail pages, usage rings and counters. What you pinned yourself stays, and a right click on the menu brings back the rest.
+- From the menu: Dashboard, Workflows, CRM and e-mail pages. The usage rings and the Usage page stay in the bar on the left. What you pinned yourself stays, and a right click on the menu brings back the rest.
 - On the phone: Live, Replay, Changes and Hardware.
 
 ## [0.1.0-alpha.16] - 2026-12-22

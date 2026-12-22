@@ -218,6 +218,11 @@ input:focus-visible + .check { outline: 2px solid var(--accent); outline-offset:
 /* ---------------------------------------------------------------- generic views */
 /* Every page has the same edges: the scroll bar stands at the window, and wide windows keep the content readable. */
 .view { --edge: 28px; overflow: auto; padding: 26px max(var(--edge), calc((100% - 1360px) / 2)) 44px; min-height: 0; }
+/* On a large window a page grows with it, instead of standing small in the middle. Never give .view itself a max-width: its side margins would eat the page. */
+@media (min-width: 1700px) { .view { zoom: 1.15; } }
+@media (min-width: 2100px) { .view { zoom: 1.35; } }
+@media (min-width: 2900px) { .view { zoom: 1.7; } }
+@media (min-width: 3400px) { .view { zoom: 2; } }
 .view h2 { font-size: 20px; letter-spacing: -.02em; margin: 0 0 4px; font-weight: 620; }
 .view .lede { color: var(--muted); margin: 0 0 18px; max-width: 760px; }
 .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
@@ -985,6 +990,7 @@ body[data-resizing="horizontal"], body[data-resizing="horizontal"] * { cursor: r
 
   .view { --edge: 14px; padding-block: 16px 28px; }
   .view h2 { font-size: 34px; }
+  .view table.data { display: block; overflow-x: auto; }
   .home h1 { font-size: clamp(44px, 13vw, 68px); }
   .home .lede { font-size: 14px; }
   .rec-list button { grid-template-columns: 1fr auto; gap: 6px 12px; }
@@ -1096,11 +1102,9 @@ button.stat:hover { border-color: var(--text); }
 .accounts-parts { margin: 6px 0 16px; width: fit-content; }
 
 /* ---------------------------------------------------------------- soft shapes and light glass */
-.card, .conn-service-card, .dive-ways > div, .dive-ways > form, .home-doors button, .stat, .seg, .btn:not(.primary):not(.ghost), .dive-model, .social ul, .social-row { border-color: var(--line); }
+.card, .conn-service-card, .dive-ways > div, .dive-ways > form, .dive-card, .home-doors button, .stat, .seg, .btn:not(.primary):not(.ghost), .social-row { border-color: var(--line); }
 .seg button[aria-pressed="true"] { box-shadow: none; }
 .phone-page .remote-card { border: 0; padding-top: 0; }
-.dive-model { border-top: 0; }
-.social ul { border-top: 0; } .social-row:last-child { border-bottom: 0; }
 /* the steps of the first start stand in a larger page, whose background goes on behind them */
 :root:not([data-setup]) body { background: radial-gradient(60% 60% at 100% 100%, rgba(94, 160, 255, .1), transparent 70%), radial-gradient(45% 45% at 0% 100%, rgba(255, 184, 77, .07), transparent 70%), var(--bg); }
 .btn, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea, .search-trigger, .nav-item, .tab, .home-doors button, .stat, .conn-use-item, .guide-ways label, .guide-profiles label, .file-row { border-radius: var(--radius-sm); }
@@ -1109,9 +1113,9 @@ button.stat:hover { border-color: var(--text); }
 .root-chip { padding-left: 12px; }
 kbd { border-radius: 5px; }
 .seg { border-radius: 12px; } .seg button { border-radius: 9px; }
-.card, .callout, .modal, .plan, .conn-service-card, .dive-warning, .dive-ways > div, .dive-ways > form, .home-doors button, .toast, .palette, .node-menu, .feedback-bar, .qr-frame, .setup-card, .stat { border-radius: var(--radius); }
+.card, .callout, .modal, .plan, .conn-service-card, .dive-warning, .dive-ways > div, .dive-ways > form, .dive-card, .home-doors button, .toast, .palette, .node-menu, .feedback-bar, .qr-frame, .setup-card, .stat { border-radius: var(--radius); }
 .modal { border-radius: 22px; }
-.card, .conn-service-card, .dive-ways > div, .dive-ways > form, .home-doors button, .stat, .seg { background: var(--glass); box-shadow: var(--glass-edge); }
+.card, .conn-service-card, .dive-ways > div, .dive-ways > form, .dive-card, .home-doors button, .stat, .seg { background: var(--glass); box-shadow: var(--glass-edge); }
 .btn:not(.primary):not(.ghost):not(.danger):not(.record):not(.jump-live):not([aria-pressed="true"]):not([aria-expanded="true"]) { background: var(--glass); box-shadow: var(--glass-edge); }
 .btn:not(.primary):not(.ghost):not([aria-pressed="true"]):not([aria-expanded="true"]):hover, .home-doors button:hover { background: rgba(127, 127, 127, .2); }
 .modal, .palette, .node-menu, .toast { background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(22px) saturate(1.4); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }

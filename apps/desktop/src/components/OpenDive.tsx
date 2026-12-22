@@ -27,25 +27,26 @@ export function OpenDive() {
   if (!s.accepted) return <div className="view dive">{head}
     <section className="dive-warning" role="note" aria-labelledby="dive-warn">
       <h3 id="dive-warn">Before you switch it on</h3>
-      <p><b>This is experimental. It can make mistakes, such as clicking the wrong thing or changing something you did not mean.</b></p>
+      <p>This is experimental. It can make mistakes, such as clicking the wrong thing or changing something you did not mean.</p>
       <ul>
-        <li>It uses your mouse, your keyboard and your open programs, with the accounts you are signed in to.</li>
-        <li>It asks before it sends, buys or deletes something. It finds such buttons by their names, so it can miss one.</li>
-        <li>Save your work first, and stay at the computer while it runs.</li>
-        <li><b>To stop it: click or type anywhere, or press Esc twice.</b></li>
+        <li><b>It uses your computer</b><span>Your mouse, your keyboard and your open programs, with the accounts you are signed in to.</span></li>
+        <li><b>It asks first</b><span>Before it sends, buys or deletes something. It finds such buttons by their names, so it can miss one.</span></li>
+        <li><b>Stay with it</b><span>Save your work first, and stay at the computer while it runs.</span></li>
+        <li><b>To stop it</b><span>Click or type anywhere, or press Esc twice.</span></li>
       </ul>
-      <button className="btn primary" onClick={() => void run("accept")}>I understand, switch it on</button>
+      <button className="btn primary dive-big" onClick={() => void run("accept")}>I understand, switch it on</button>
     </section>{error && <p className="callout err" role="alert">{error}</p>}</div>;
   return <div className="view dive">{head}
-    <section className="dive-open">
-      <button className="btn primary" disabled={s.running !== "ready"} onClick={() => void run("open", "")}>{s.running === "starting" ? "Starting..." : "Open the island"}</button>
-      <span>or press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> anywhere</span>
-    </section>
-    <p className="muted">It runs at the top of your screen, above all programs. Click, type or press Esc twice to stop it.</p>
     {error && <p className="callout err" role="alert">{error}</p>}
     {s.running === "failed" && <p className="callout err" role="alert">{s.note} <button className="btn small" onClick={() => void run("accept")}>Start again</button></p>}
-    <div className="dive-try">{TRY.map((t) => <button key={t} className="btn small" disabled={s.running !== "ready"} onClick={() => void run("open", t)}>{t}</button>)}</div>
+    <div className="dive-cols">
+    <section className="dive-card"><h3>Start</h3><div className="dive-open">
+      <button className="btn primary dive-big" disabled={s.running !== "ready"} onClick={() => void run("open", "")}>{s.running === "starting" ? "Starting..." : "Open the island"}</button>
+      <span>or press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> anywhere</span></div>
+    <p className="muted">It runs at the top of your screen, above all programs. Click, type or press Esc twice to stop it.</p>
+    <div className="dive-try"><span className="muted">Try</span>{TRY.map((t) => <button key={t} className="btn small" disabled={s.running !== "ready"} onClick={() => void run("open", t)}>{t}</button>)}</div></section>
     <Model s={s} run={run} />
+    </div>
     <details className="more-options"><summary>Options</summary>
       <label className="dive-row"><input type="checkbox" checked={s.learn} onChange={(e) => void run("options", { learn: e.target.checked })} /><span>Remember what worked, so that it is faster next time <small className="muted">Keeps the steps, never what was typed.</small></span></label>
       <form className="dive-row" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget, v = String(new FormData(f).get("app")).trim(); if (v) void run("options", { blocked: [...new Set([...s.blocked, v])] }).then((ok) => { if (ok) f.reset(); }); }}><span>Programs it must not touch</span><input name="app" maxLength={60} placeholder="excel" aria-label="Program name" /><button className="btn small">Add</button></form>
@@ -77,7 +78,7 @@ function Subscription({ s, run }: { s: DiveState; run: (a: Parameters<typeof api
 function Model({ s, run }: { s: DiveState; run: (a: Parameters<typeof api.opendive>[0], i?: unknown) => Promise<boolean> }) {
   const m = s.model, [open, show] = useState(false), [remote, allow] = useState(m.remote);
   const label = m.kind === "none" ? "No model" : m.name || (s.note ? "Not connected" : "Loading...");
-  return <section className="dive-model">
+  return <section className="dive-card" data-open={open || undefined}><h3>Model</h3>
     <div className="dive-row"><LinkIcon name="providers" /><div><b>{label}</b><small className="muted">{m.kind === "none" ? "Plain requests work, such as: click Save, then press Ctrl+S. A model also understands free ones." : s.note}</small></div><button className="btn small" aria-expanded={open} onClick={() => show(!open)}>{open ? "Close" : m.kind === "none" ? "Connect a model" : "Change"}</button></div>
     {open && <div className="dive-ways">
       <div data-on={m.kind === "local" || undefined}><b>On this computer</b><p className="muted">Free and private: nothing leaves this computer. Qwen3-VL 4B, {gb(s.local.bytes)} GB to download. Needs about 4 GB of free graphics memory to be quick.</p>

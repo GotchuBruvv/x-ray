@@ -642,7 +642,7 @@ export function PageRail(props: PageRailProps) {
     }
     return list;
   });
-  /** X-RAY's menu is short: no rings, no counters, only places to go. */
+  /** X-RAY's menu is short: places to go, and the usage. */
   const simple = () => appPages().first.length > 0;
   const pinnedPages = createMemo(() => pages().filter((page) => props.pinned.includes(page.id)));
   const shownPinnedPages = createMemo(() => pinnedPages().slice(0, pageSlots()));
@@ -747,7 +747,7 @@ export function PageRail(props: PageRailProps) {
                 />
               )}
             </Show>
-            <For each={simple() ? [] : ringLayout().shown} keyed={(ring) => ring.provider}>
+            <For each={ringLayout().shown} keyed={(ring) => ring.provider}>
               {(ring) => (
                 <RailUsage
                   groups={[ring()]}
@@ -757,7 +757,7 @@ export function PageRail(props: PageRailProps) {
                 />
               )}
             </For>
-            <Show when={!simple() && ringLayout().more.length}>
+            <Show when={ringLayout().more.length}>
               <RailUsage
                 groups={ringLayout().more}
                 overflow
@@ -766,10 +766,10 @@ export function PageRail(props: PageRailProps) {
                 onRefresh={props.onRefreshUsage}
               />
             </Show>
-            <For each={simple() ? [] : (props.customAgentUsage ?? [])} keyed={(row) => row.id}>
+            <For each={props.customAgentUsage ?? []} keyed={(row) => row.id}>
               {(row) => <CustomAgentUsageButton row={row()} onOpen={props.onUsage} />}
             </For>
-            <For each={simple() ? [] : (props.mediaCredits ?? [])} keyed={(row) => row.key}>
+            <For each={props.mediaCredits ?? []} keyed={(row) => row.key}>
               {(row) => <MediaCreditsButton row={row()} onOpen={() => props.onMediaCredits?.(row().provider)} />}
             </For>
             <Show when={shown("credits") && props.onCredits}>

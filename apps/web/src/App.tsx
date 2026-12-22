@@ -19,7 +19,7 @@ const NEW: [SceneId, string, string][] = [
   ['modal', 'OpenDive, experimental', 'Say what to do in the island at the top of your screen, and it clicks and types on your computer.'],
   ['agent', 'Your phone connects by itself', 'Scan the code once. Remote desktop, bots and builds are there, and fill the screen when you turn the phone.'],
   ['account', 'Two WhatsApps, three Gmails', 'Profiles keep your accounts apart, and your bots write from the right one.'],
-  ['project', 'Half the buttons', 'One question on Home, a short menu, and a first start in two steps.'],
+  ['project', 'Half the buttons', 'One question on Home, a short menu, and a first start that shows each part in motion.'],
   ['bot', 'Soft and clear', 'Light glass and round corners. The bots stay blocky.'],
 ];
 
@@ -62,12 +62,13 @@ const MORE: Points = [
 ];
 
 const SHOTS = [
-  { id: 'app-map', title: 'Map and Build', body: 'Which agent read, changed, ran and opened what. Beside it, the Build panel. Made-up activity.', alt: 'The map and the Build panel of X-RAY' },
+  { id: 'app-home', title: 'Home', body: 'One question, three doors, and one short menu with your usage at the bottom.', alt: 'The Home page of X-RAY: Ask a bot, Build something, Use this computer' },
+  { id: 'app-opendive', title: 'OpenDive', body: 'Experimental. It is off until you read the warning and switch it on.', alt: 'The OpenDive page of X-RAY with its warning' },
+  { id: 'app-accounts', title: 'Accounts', body: 'A profile for work, one for home, each with its own WhatsApp, Gmail and more.', alt: 'The Accounts page of X-RAY with a list of apps to connect' },
   { id: 'app-bots', title: 'A bot in a minute', body: 'Choose a face, a name, a job and a model, or create a whole team from one prompt.', alt: 'Creating a bot in X-RAY' },
-  { id: 'app-agents', title: 'Agents map', body: 'Every bot as itself, and what it reads, writes and searches, while it works.', alt: 'The Agents map of X-RAY: a pixel bot with lines to its tools and a file' },
-  { id: 'app-add', title: 'Add any AI', body: 'Install an app, sign in, or add a service such as DeepSeek. All behind one plus button.', alt: 'The Add AI window of X-RAY with apps and services' },
-  { id: 'phone', title: 'On your phone', body: 'Bots, chats, and a build with the live map above its plan.', alt: 'Three screens of the X-RAY phone app' },
-  { id: 'app-start', title: 'The first start', body: 'Choose free models or your own plan. No account is needed.', alt: 'The first start of X-RAY: six bots made of blocks above the words One team, all your AIs' },
+  { id: 'phone', title: 'On your phone', body: 'Scan the code once. Home, bots and everything else fill the screen.', alt: 'Three screens of the X-RAY phone app' },
+  { id: 'app-start', title: 'The first start', body: 'Choose free models or your own plan. No account is needed.', alt: 'The first start of X-RAY' },
+  { id: 'app-tour', title: 'Every part, in motion', body: 'Building, agents, OpenDive and the phone: each step of the first start plays an example.', alt: 'The phone step of the first start, with a computer and a phone that steers it' },
 ];
 
 const LEVELS = [
@@ -144,7 +145,7 @@ function Shots() {
           </button>
         ))}
       </div>
-      <div className="frame media" id="shot" role="tabpanel" aria-labelledby={`t-${s.id}`}><img key={s.id} src={`/capture/${s.id}.png`} alt={s.alt} width="1424" height="861" loading="lazy" /></div>
+      <div className="frame media" id="shot" role="tabpanel" aria-labelledby={`t-${s.id}`}><img key={s.id} src={`/capture/${s.id}.png`} alt={s.alt} width="1380" height="860" loading="lazy" /></div>
     </div>
   );
 }

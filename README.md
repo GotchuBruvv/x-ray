@@ -26,7 +26,7 @@
 </h3>
 
 <p align="center">
-  <img src="docs/screenshots/app-start.png" width="960" alt="The first start of X-RAY: six bots made of blocks above the words One team, all your AIs" /><br/>
+  <img src="docs/screenshots/app-start.png" width="960" alt="The first start of X-RAY" /><br/>
   <sub>The first start. Each bot has its own model, memory and folder.</sub>
 </p>
 
@@ -93,8 +93,8 @@ You need no account, and X-RAY talks to none of OpenBot's servers. What needs th
 <td width="50%"><img src="docs/screenshots/app-bots.png" alt="Creating a bot: its face, name, purpose and model" /></td>
 <td width="50%"><img src="docs/screenshots/app-agents.png" alt="The Agents map: a pink pixel bot with lines to its tools and a file" /></td>
 </tr><tr>
-<td width="50%"><img src="docs/screenshots/app-setup-build.png" alt="First start: build with several AIs" /></td>
-<td width="50%"><img src="docs/screenshots/app-map.png" alt="The live map beside the Build panel, with made-up activity" /></td>
+<td width="50%"><img src="docs/screenshots/app-home.png" alt="Home: Ask a bot, Build something, Use this computer" /></td>
+<td width="50%"><img src="docs/screenshots/app-accounts.png" alt="Accounts: a profile, and the apps to connect" /></td>
 </tr></table>
 
 ## Build Manager
@@ -107,14 +107,14 @@ One plus button, in **Usage** and **Build**, installs an AI app, signs you in, o
 
 ## Your phone
 
-Pair it once with a code, without an account. A new phone can only watch. On your computer you decide, for each phone, whether it may control builds, start them, use your bots, and use your desktop.
+Scan the code once, without an account, and the phone is connected. It may then do everything: control and start builds, use your bots, and use your desktop. On your computer you can untick any of it, for each phone. So show the code only to phones you trust.
 
 - **Bots:** chat with every bot as on the computer, answer its questions, allow what it asks to do, make new ones, change their model.
 - **Build:** one request, who leads, and the plan with the **visual map or the files in an IDE view beside it**.
-- **Remote desktop:** your computer's screen on the phone, with touch, keyboard and mouse. It is OpenBot's own (Sunshine and Moonlight), and your computer asks you each time. The picture goes straight from the computer to the phone, so away from home it depends on both networks; on the same Wi-Fi it should work.
+- **Remote desktop:** your computer's screen on the phone, with touch, keyboard and mouse. It is OpenBot's own (Sunshine and Moonlight), and your computer asks first only if you switch that on. The picture goes straight from the computer to the phone, so away from home it depends on both networks; on the same Wi-Fi it should work.
 - **Home, teams, channels, Agents map, schedule, usage, accounts** and more. Light: one page, no app store, and an Android app if you prefer.
 
-<p align="center"><img src="docs/screenshots/phone.png" width="900" alt="The phone app: the bots, a chat, and a build with the live map above its plan" /></p>
+<p align="center"><img src="docs/screenshots/phone.png" width="900" alt="The phone app: Home, the bots and Build" /></p>
 
 ## Build with several AIs
 
@@ -140,7 +140,7 @@ Pair it once with a code, without an account. A new phone can only watch. On you
 - **Automatic account setup:** X-RAY finds the tokens that are on this computer. For the rest, Claude Code or Codex, with the model you choose, finds its way through each website in a separate Chrome, one checked step at a time. X-RAY takes the new token itself, checks it and stores it encrypted; the assistant never sees it. If you allow it, X-RAY also reads sign-in codes from your own Gmail. Passwords, passkeys and CAPTCHAs stay with you.
 - **Browser profiles:** link Chrome, Edge, Brave or Safari profiles with X-RAY's own random token and a separate Hutch session. X-RAY reads no cookies or passwords.
 
-**What's new in `v0.1.0-alpha.17`:** OpenDive (experimental), which uses the computer for you from the island; phones that connect by scanning alone, and a remote desktop that fills the phone in both directions; several accounts for each app, in profiles; a short menu, one question on Home and a first start in two steps; light glass and round corners. **In alpha.16:** remote desktop on your phone, the Agents map with the bots themselves, accounts for social media and mail, and a phone app with the functions of the desktop. The Build Manager's page is gone; its bot stays. **In alpha.15:** a plus button for every AI, OpenCode with DeepSeek and more than 20 services, helpers chosen by themselves, a phone app with your bots and Build beside the map, maps in their own window, and colour in the menu. Whole PC and the second list of threads are gone. **In alpha.14:** the Build Manager, a live map of the bots, accounts for each Chrome profile, our own phone app again with builds from anywhere, bots made of blocks, and no connection to OpenBot's services. **In alpha.13:** all pages react to the mouse again, and half the memory. **In alpha.12:** the bots, connectors, workflows, schedule and settings of OpenBot, a whole team from one prompt, a live view that never saves, a simpler map, equal sharing of work across models, a coloured IDE mode, a switch for Hutch, and stricter update checks. OpenBot's computer use is left out. See the [changelog](CHANGELOG.md). The Mac version is still `v0.1.0-alpha.9`.
+**What's new in `v0.1.0-alpha.17`:** OpenDive (experimental), which uses the computer for you from the island; phones that connect by scanning alone, and a remote desktop that fills the phone in both directions; several accounts for each app, in profiles; a short menu, one question on Home and a first start that shows each part in motion; light glass and round corners. **In alpha.16:** remote desktop on your phone, the Agents map with the bots themselves, accounts for social media and mail, and a phone app with the functions of the desktop. The Build Manager's page is gone; its bot stays. **In alpha.15:** a plus button for every AI, OpenCode with DeepSeek and more than 20 services, helpers chosen by themselves, a phone app with your bots and Build beside the map, maps in their own window, and colour in the menu. Whole PC and the second list of threads are gone. **In alpha.14:** the Build Manager, a live map of the bots, accounts for each Chrome profile, our own phone app again with builds from anywhere, bots made of blocks, and no connection to OpenBot's services. **In alpha.13:** all pages react to the mouse again, and half the memory. **In alpha.12:** the bots, connectors, workflows, schedule and settings of OpenBot, a whole team from one prompt, a live view that never saves, a simpler map, equal sharing of work across models, a coloured IDE mode, a switch for Hutch, and stricter update checks. OpenBot's computer use is left out. See the [changelog](CHANGELOG.md). The Mac version is still `v0.1.0-alpha.9`.
 
 X-RAY never goes around a limit, never reads cookies or saved passwords from your browser profiles, and has to stay open while agents work.
 

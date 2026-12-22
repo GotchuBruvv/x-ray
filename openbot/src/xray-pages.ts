@@ -13,8 +13,9 @@ export const XRAY_PAGES = [
   "bots",
   "phone",
   "setup-build",
-  "setup-tools",
   "setup-accounts",
+  "setup-opendive",
+  "setup-phone",
 ] as const;
 export type XrayPage = (typeof XRAY_PAGES)[number];
 
