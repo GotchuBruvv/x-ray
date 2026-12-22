@@ -47,6 +47,7 @@ import { setDiskRestoreProbe } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { LATEST_SCHEMA_VERSION, NewerDatabaseError } from "../backend/openbot-database-schema";
 import { perfTime } from "../backend/perf-probe-hooks";
+import { reportXrayTurn } from "../backend/xray-link";
 import { OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
 import { watchAppArchive } from "./app-archive-watch";
 import { readAppVariant, resolveAppIconPath, resolveLogoColorIconPath, resolveMenuBarIconPath } from "./app-icon";
@@ -230,6 +231,7 @@ import { configureWindowsGpu, windowsGpuRelaunchArguments } from "./windows-gpu-
 import { clearWindowsNotifications } from "./windows-notification-history";
 import { restartOutsideWindowsPackage } from "./windows-package-restart";
 import { applyWindowsTaskbarIcon, setWindowTaskbarIdentity, type WindowsTaskbarIdentity } from "./windows-taskbar-icon";
+import { addBuildManager } from "./xray/build-manager";
 import { XRAY_SCHEME, XrayHost } from "./xray/xray-host";
 
 guardConsoleOutput([process.stdout, process.stderr], () => {
@@ -1874,6 +1876,12 @@ if (!hasSingleInstanceLock) {
             ? { ...event, snapshot: host.tasksForCurrentReader(event.snapshot) }
             : event,
         );
+        if (event.type === "turn-started" || event.type === "turn-completed")
+          reportXrayTurn(
+            service.listAgents().find((agent) => agent.id === event.agentId),
+            event.turnId,
+            event.type === "turn-started",
+          );
         switch (event.type) {
           case "error":
             if (refreshesProvidersOnAuthError && classifyUserError(event.message) === "auth")
@@ -2129,6 +2137,12 @@ if (!hasSingleInstanceLock) {
       });
       teardown.push(0, "X-RAY pages", () => xrayHost.stop());
       void xrayHost.start().catch((error) => logger.warn("X-RAY's pages did not start.", toLogValue(error)));
+      if (!localServerChild)
+        teardown.push(
+          0,
+          "Build Manager",
+          addBuildManager(app.getPath("userData"), { service, sidebarPins: built.sidebarPins }),
+        );
       const tray = backgroundTray;
       const syncBackground = () => {
         tray.sync(appBehavior.keepRunningInBackground);

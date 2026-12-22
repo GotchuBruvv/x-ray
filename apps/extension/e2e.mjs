@@ -38,7 +38,7 @@ await page.bringToFront(); const [child] = await Promise.all([ctx.waitForEvent("
 await page.bringToFront(); const other = await ctx.newPage(); log("new tab claims watched opener", await sw.evaluate(async (id) => (await chrome.tabs.query({})).some((t) => t.openerTabId === id && !t.url.includes("sqlite")), tabId)); await other.goto("https://unwatched.example.org/secret"); await other.waitForTimeout(1500);
 await pop.reload(); await pop.waitForSelector("#watch:not([hidden])"); await pop.waitForTimeout(400);  log("popup says", await pop.textContent("#explain"));
 await pop.click("#stop"); await pop.waitForFunction(() => /^Not/.test(document.querySelector("#title").textContent)); await page.goto("https://nodejs.org/after-stopping"); await page.waitForTimeout(1500);
-await x.waitForTimeout(1500); await x.getByRole("button", { name: "Web & programs", exact: true }).click(); await x.waitForTimeout(600); 
+await x.waitForTimeout(1500); 
 const caps = await x.evaluate(() => window.__seen.filter((e) => e.source === "browser.extension"));
 for (const e of caps) console.log("  ", e.kind, "|", e.actor.provider, "|", e.resource.id, "|", e.links?.title ?? "");
 log("link in new tab recorded", caps.some((e) => e.resource.id === "https://sqlite.org/wal.html"));

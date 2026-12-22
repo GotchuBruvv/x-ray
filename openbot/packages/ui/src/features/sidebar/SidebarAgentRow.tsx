@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { createSignal, Show } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
+import { STARRED_SEED } from "../window/app-pages";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { agentAccessLockLabel } from "../agents/agent-access";
 import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
@@ -109,7 +110,9 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
           <span class="agent-row-heading">
             <span class="agent-row-title">
               <span class="agent-row-name">
-                <strong dir="auto">{rowProps.agent.name}</strong>
+                <strong dir="auto" data-starred={rowProps.agent.avatarSeed === STARRED_SEED ? "" : undefined}>
+                  {rowProps.agent.name}
+                </strong>
                 <Show when={lockLabel()}>
                   <span class="agent-row-access" title={lockLabel()}>
                     <Lock aria-hidden="true" />

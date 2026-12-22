@@ -314,7 +314,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
 
   function registerIpc() {
     if (!shellApp) handle("xray:hostPage", (name: unknown) => {
-      if (!isStr(name, 32) || !["home", "build", "usage", "pc", "accounts", "auto", "profiles", "hutch", "settings", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots"].includes(name)) throw new Error("Invalid page");
+      if (!isStr(name, 32) || !["home", "build", "usage", "pc", "accounts", "auto", "profiles", "hutch", "settings", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "manager"].includes(name)) throw new Error("Invalid page");
       host.onNavigate(name);
     });
     handle("xray:importArtifacts", async (req: unknown) => {
@@ -401,20 +401,21 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         sharing = undefined;
       }
     });
-    handle("xray:remoteControl", async (id: unknown, allowed: unknown) => {
-      if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id) || !isBool(allowed)) throw new Error("Invalid phone permission");
+    handle("xray:remoteControl", async (id: unknown, allowed: unknown, what: unknown = "control") => {
+      if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id) || !isBool(allowed) || (what !== "control" && what !== "start")) throw new Error("Invalid phone permission");
       const device = service.remoteDevices().find(d => d.id === id);
       if (!device) throw new Error("Unknown phone");
       if (allowed) {
         if (!parent()) throw new Error("Open X-RAY first.");
         const { response } = await dialog.showMessageBox(owner(), {
           type: "warning", title: "X-RAY", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1, noLink: true,
-          message: `Allow ${device.deviceName} (${id.slice(0, 8)}) to control builds?`,
-          detail: "This phone can pause, resume, stop and hand over builds. It cannot start builds, type, answer questions, or allow anything.",
+          message: `Allow ${device.deviceName} (${id.slice(0, 8)}) to ${what === "start" ? "start" : "control"} builds?`,
+          detail: what === "start" ? "This phone can tell the Build Manager to build in any of your projects, and you are not asked again on this computer. The builds decide, change files, run commands and use the internet on their own. A project that has a browser profile may also be pushed and deployed with its accounts. Allow it only for a phone that is always with you."
+            : "This phone can pause, resume, stop and hand over builds. It cannot start builds, type, answer questions, or allow anything.",
         });
         if (response !== 0) return;
       }
-      service.remoteControl(id, allowed);
+      service.remoteControl(id, allowed, what);
     });
     handle("xray:remoteRevoke", (id: unknown) => {
       if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id)) throw new Error("Invalid device ID");
@@ -602,7 +603,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (channel === "xray:switched" && d?.from && d.from !== d.to) return void hostStatus({ title: d.from, what: "switched", to: d.to ?? null });
       hostTimer ??= setTimeout(() => { hostTimer = undefined; void hostStatus(); }, 1000);
     }
-    service.phoneBuilds = () => phoneBuilds(terminals?.list() ?? [], limits?.now.list ?? [], paused);
+    service.phoneBuilds = () => phoneBuilds(terminals?.list() ?? [], limits?.now.list ?? [], paused, phoneProjects().map(({ id, name, building }) => ({ id, name, building })));
     const buildsChanged = throttleBuilds(() => service.buildsChanged());
     terminals = new Terminals((id, data, end) => toWin("xray:term", { id, data, end }), () => { toWin("xray:terms", terminals!.list()); pointOut(); buildsChanged(); });
     const terms = terminals;
@@ -726,7 +727,13 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     };
     // ---------------------------------------------------------------- Build Manager
     /** From one request to builds that run: chooses the projects, asks the person once, and starts a build in each. */
-    const manage = async (request: string, chosen: string[]): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null> => {
+    let scanned: { at: number; list: Project[] } | null = null;
+    /** Phones hear of builds every second, but projects rarely change. */
+    const phoneProjects = () => {
+      if (!scanned || Date.now() - scanned.at > 20_000) scanned = { at: Date.now(), list: projects() };
+      return scanned.list.map((p) => ({ ...p, id: createHash("sha256").update("project\0" + normPath(p.folder)).digest("hex").slice(0, 16) }));
+    };
+    const manage = async (request: string, chosen: string[], phone?: string): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null> => {
       const all = projects(), room = roots().find((r) => existsSync(r) && !isProject(r)) ?? null;
       const known = await accounts(), used = (a: Builder) => worst(limits!.now, a) ?? 0;
       const ready = BUILDERS.filter((a) => known.some((x) => x.id === a && x.found && x.signedIn !== false) && used(a) < FULL).sort((a, b) => Math.round((used(a) - used(b)) / 25)); // small differences keep the usual order
@@ -748,10 +755,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       try {
         const plans = plansFor(jobs, [...ready], (f) => !!connectors.browserOf(f)).map(planIn), lead = (p: BuildPlan) => NAMES[p.lead.agent];
         const push = plans.filter((p) => p.outside);
-        const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: [plans.length === 1 ? "Start building" : `Start ${plans.length} builds`, "Cancel"], defaultId: 0, cancelId: 1, noLink: true,
+        if (!phone) { const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: [plans.length === 1 ? "Start building" : `Start ${plans.length} builds`, "Cancel"], defaultId: 0, cancelId: 1, noLink: true,
           message: plans.length === 1 ? `Let ${lead(plans[0])} build this in ${basename(plans[0].folder)} on its own?` : `Let the Build Manager start ${plans.length} builds?`,
           detail: [...plans.map((p) => `${basename(p.folder)}${fresh.has(p.folder) ? " (new)" : ""}, led by ${lead(p)}\n${p.goal.length > 200 ? p.goal.slice(0, 200) + "..." : p.goal}`), `Nobody is asked anything on the way: they decide, change files, run commands and use the internet until the goal is reached. Ordinary questions, such as whether a folder is trusted, are answered with yes; passwords, codes and deleting never are. The safety checks of each AI app stay on. ${push.length ? `${push.map((p) => basename(p.folder)).join(", ")} may also be pushed and deployed with the accounts chosen for it.` : "Nothing is pushed or deployed."} You can stop each one at any time.`].join("\n\n") });
-        if (response !== 0) { undo(); return null; }
+        if (response !== 0) { undo(); return null; } }
         const started: { id: string; folder: string }[] = [], failed: { folder: string; why: string }[] = [];
         for (const plan of plans) try { const id = await alone(plan.folder, () => launch(plan, true)); if (id) started.push({ id, folder: plan.folder }); } catch (e) { failed.push({ folder: plan.folder, why: (e as Error).message }); }
         if (!started.length) { undo(); throw new Error(failed[0]?.why ?? "The build could not be started."); }
@@ -759,18 +766,30 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       } catch (e) { undo(); throw e; }
     };
     const planFolder = (folder: string) => { const f = canonicalizePath(folder); if (!mayUse(f) || !isRealDirectory(f)) throw new Error("Choose a project from the list."); return f; };
-    const manageIn = (raw: unknown) => {
+    const manageIn = (raw: unknown, phone?: string) => {
       const { request, folders: list } = (raw ?? {}) as { request?: unknown; folders?: unknown };
       if (!isStr(request, 12_000) || !request.trim()) throw new Error("Say what to build.");
       if (list !== undefined && (!Array.isArray(list) || list.length > 6 || !list.every((f) => isStr(f)))) throw new Error("Choose up to six projects.");
       if (managing) throw new Error("The Build Manager is just starting something. Try again in a moment.");
       managing = true;
-      return manage(request.trim(), [...new Set((list ?? []) as string[])]).finally(() => { managing = false; });
+      return manage(request.trim(), [...new Set((list ?? []) as string[])], phone).finally(() => { managing = false; });
     };
     let managing = false;
     handle("xray:recent", () => service.state === "stopped" ? [] : recent);
     handle("xray:projects", () => projects());
-    handle("xray:manage", manageIn);
+    handle("xray:manage", (raw: unknown) => manageIn(raw));
+    // only a phone that the person allowed to start builds gets here
+    service.phoneStart = async (device, { request, projects: ids }) => {
+      const known = phoneProjects(), chosen = ids.map((id) => known.find((p) => p.id === id)?.folder);
+      if (chosen.some((f) => !f)) return { ok: false, message: "That project is not there any more." };
+      try {
+        const r = await manageIn({ request, folders: chosen }, device.deviceName);
+        const names = r?.started.map((s) => basename(s.folder)).join(", ") ?? "";
+        const body = `${device.deviceName} started building in ${names}.`;
+        toWin("xray:phoneAction", body); notify(body);
+        return { ok: true, message: `Building in ${names}.${r?.failed.length ? ` ${r.failed.length} could not be started.` : ""}` };
+      } catch (e) { return { ok: false, message: e instanceof Error && !/[\\/]/.test(e.message) ? e.message : "The build could not be started." }; } // no paths to the phone
+    };
     forBots = {
       projects: () => projects(),
       startBuild: (request, folders) => manageIn({ request, folders }),

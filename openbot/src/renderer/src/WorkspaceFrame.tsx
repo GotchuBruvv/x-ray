@@ -3,7 +3,7 @@ import { RemoteCompatibilityScreen } from "@openbot/ui/features/remote-desktop/R
 import { type ServerPaywall, ServerPaywallScreen } from "@openbot/ui/features/servers/ServerPaywall";
 import { ServerPlanEndedScreen, serverPlanScreenShown } from "@openbot/ui/features/servers/ServerPlanEnd";
 import type { JSX } from "@solidjs/web";
-import { omit, type ParentProps, Show } from "solid-js";
+import { createEffect, omit, type ParentProps, Show } from "solid-js";
 import type { NarrowPane } from "./features/window/narrow-window";
 import { type WindowPage, windowPageKind } from "./features/window/window-page-context";
 import { useLayout } from "./layout";
@@ -65,6 +65,14 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
     "empty",
     "class",
   );
+
+  // The panes stop being laid out while a page covers them. A text field in them must not keep the focus: Chromium asks
+  // the focused field for its layout on every frame, and can end the whole window when that field has none.
+  let panes: HTMLDivElement | undefined;
+  createEffect(pageOpen, (open) => {
+    const focused = document.activeElement;
+    if (open && focused instanceof HTMLElement && panes?.contains(focused)) focused.blur();
+  });
 
   const compactWidth = () => props.compact && (!pageOpen() || layout.leftPanelNarrow());
   const planScreenShown = () => serverPlanScreenShown(props.blockedServer, props.planDeletesAt);
@@ -128,7 +136,11 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
         <Show when={!fullScreen()}>
           <WorkspaceLeftPanelResizer />
         </Show>
-        <div class="app-frame-panes server-connection-workspace" aria-hidden={pageOpen() ? "true" : undefined}>
+        <div
+          ref={(element) => (panes = element)}
+          class="app-frame-panes server-connection-workspace"
+          aria-hidden={pageOpen() ? "true" : undefined}
+        >
           {props.connection}
           <div class="server-connection-content" hidden={props.initialLoading && !props.blockedServer}>
             <Show when={paywallView()} fallback={blockedContent()}>

@@ -2844,7 +2844,8 @@ export async function createApplicationServices({
     feedbackFacts: feedbackFacts(
       hostedServer ? "Hosted server" : serverModeEnvironment || localServerChild ? "Server" : "Desktop app",
     ),
-    feedback: feedbackSender(centralAuth),
+    // The OpenBot service files reports with the original project, and X-RAY's faults are not theirs to fix.
+    feedback: { ...feedbackSender(centralAuth), signedIn: () => false },
     creditMedia: createCreditMediaGateway({
       auth: centralAuth,
       hostId: () => teamStore.getIdentity()?.serverId ?? null,

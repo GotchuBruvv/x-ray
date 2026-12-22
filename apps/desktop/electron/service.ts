@@ -121,6 +121,7 @@ export class XRayService {
 
   private link?: RemoteServer;
   phoneAct?: import("@xray/remote").RemoteServerOptions["act"];
+  phoneStart?: import("@xray/remote").RemoteServerOptions["start"];
   phoneBuilds: () => Builds = () => ({ builds: [], limits: [] });
   buildsChanged() { this.link?.publishBuilds(); }
   private trust?: JsonTrustedDeviceStore;
@@ -136,14 +137,14 @@ export class XRayService {
   screenSink(id: string) { return this.link?.screenSink(id); }
 
   remoteDevices() {
-    return this.devices().list().map(({ pk, deviceName, control }) => ({ id: pk, deviceName, control: control === true }));
+    return this.devices().list().map(({ pk, deviceName, control, start }) => ({ id: pk, deviceName, control: control === true, start: start === true }));
   }
 
-  remoteControl(id: string, allowed: boolean) {
-    if (this.link) return this.link.setControl(id, allowed);
+  remoteControl(id: string, allowed: boolean, what: "control" | "start" = "control") {
+    if (this.link) return this.link.setControl(id, allowed, what);
     const device = this.devices().list().find(d => d.pk === id);
     if (!device) throw new Error("Unknown phone");
-    this.devices().save({ ...device, control: allowed });
+    this.devices().save({ ...device, [what]: allowed });
   }
 
   remoteRevoke(id: string) {
@@ -180,6 +181,7 @@ export class XRayService {
         const server = new RemoteServer({
           builds: () => this.phoneBuilds(),
           act: async (device, action) => this.phoneAct?.(device, action) ?? { ok: false, message: "Build unavailable." },
+          start: async (device, request) => this.phoneStart?.(device, request) ?? { ok: false, message: "Build unavailable." },
           host, port: 47616, web: this.phoneDir, ...(this.settings.remoteAway ? { room: desktopRoom(this.dataDir), site: "https://x-ray-steel.vercel.app/phone/" } : {}), device: "X-RAY Desktop", keys: desktopKeys(this.dataDir), store: this.devices(),
         });
         server.on("pairRequest", ({ id, deviceName, fingerprint }) => {

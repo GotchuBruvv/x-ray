@@ -11,6 +11,7 @@
     "./settings": "./src/settings.tsx",
     "./user-avatar": "./src/user-avatar.tsx",
     "./dynamic-island": "./src/dynamic-island.tsx",
+    "./block-bot": "./src/block-bot.tsx",
     "./qr-code": "./src/qr-code.tsx",
     "./questionnaire": "./src/questionnaire.tsx",
     "./text": "./src/text.tsx",

@@ -48,3 +48,6 @@ export function setRailExpanded(expanded: boolean): void {
     // The choice then holds until the app closes.
   }
 }
+
+/** The avatar seed of the app's own Build Manager, which gets a star in the list. The same as BUILD_MANAGER_SEED in src/xray-pages.ts. */
+export const STARRED_SEED = "xray-build-manager";

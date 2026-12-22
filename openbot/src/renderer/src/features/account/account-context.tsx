@@ -23,12 +23,9 @@ const LOCAL_USE_KEY = "xray.withoutAccount";
 /** The person of this computer when no OpenBot account is used. It is never sent to a service. */
 export const LOCAL_ACCOUNT = { id: "local", email: "", name: null, avatarUrl: null } as const satisfies CentralAuthUser;
 
+/** X-RAY works without any account: there is nothing to sign in to, and nothing to sign out of. */
 function readLocalUse(): boolean {
-  try {
-    return localStorage.getItem(LOCAL_USE_KEY) === "1";
-  } catch {
-    return false;
-  }
+  return true;
 }
 
 function authFailureCode(value: string | undefined): string {
@@ -67,7 +64,7 @@ const Auth = createSimpleContext({
       } catch {
         // The choice then holds until the app closes.
       }
-      setLocalUseState(on);
+      setLocalUseState(true);
     }
     let started = false;
     // The choice can be lost when the computer stops before it is written. Whoever finished the first start without an

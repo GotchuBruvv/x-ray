@@ -59,6 +59,7 @@ import {
 import type { McpCallOrigin } from "../mcp-approval-relay";
 import type { ModelTextMask } from "../mcp-redaction";
 import { perfCount } from "../perf-probe-hooks";
+import { reportXrayItem } from "../xray-link";
 import {
   type AppServerNotification,
   type DynamicToolCallParams,
@@ -2357,6 +2358,13 @@ export class TurnLifecycle {
             this.#hooks.emitError("mcp_app_auto_review", sourceText("error.backend.mcpAppAutoReview"), agentId);
         }
         const itemId = getString(item, "id");
+        reportXrayItem(
+          this.#store.get(agentId),
+          item,
+          notification.method === "item/completed",
+          getArray(params, "filePaths").filter(isString),
+          (id) => this.#store.get(id)?.name ?? null,
+        );
         if (itemId) this.#itemTurns.set(itemId, turnId);
         if (itemId && item.failureReport === true) this.#runningTurns.get(turnId)?.failureReports.add(itemId);
         const running = this.#runningTurns.get(turnId);

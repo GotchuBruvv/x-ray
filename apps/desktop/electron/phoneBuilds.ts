@@ -2,7 +2,7 @@ import type { Builds } from "@xray/remote";
 import type { TermInfo } from "./terminals.ts";
 import type { Limit } from "./limits.ts";
 
-export function phoneBuilds(terms: TermInfo[], usage: Limit[], paused = new Set<string>()): Builds {
+export function phoneBuilds(terms: TermInfo[], usage: Limit[], paused = new Set<string>(), projects: Builds["projects"] = []): Builds {
   const builds = terms.filter(t => t.plan).slice(0, 8).map(t => {
     const p = t.progress, goals = p?.goals ?? [], tasks = p?.tasks ?? [];
     const all = [...goals, ...tasks];
@@ -17,7 +17,7 @@ export function phoneBuilds(terms: TermInfo[], usage: Limit[], paused = new Set<
     };
   });
   const limits = usage.map(({ agent, name, used, resetsAt }) => ({ agent, name, used, resetsAt }));
-  return { builds, limits };
+  return { builds, limits, projects };
 }
 
 export function throttleBuilds(send: () => void) {

@@ -109,6 +109,7 @@ import {
   webhookFiltersZodSchema,
 } from "./routine-tool-schema";
 import { WORKFLOW_ANSWER_TOOL_DEFINITION, WORKFLOW_TOOL_DEFINITIONS } from "./workflows/workflow-tools";
+import { XRAY_TOOL_DEFINITIONS } from "./xray-tools";
 
 interface OpenBotToolDefinition {
   name: string;
@@ -574,6 +575,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       "Change or archive a channel from openbot.list_channels, including its picture. Pass only the values to change. Returns the channel.",
     shape: updateChannelToolSchema.shape,
   },
+  ...XRAY_TOOL_DEFINITIONS,
   {
     name: "list_agents",
     description:

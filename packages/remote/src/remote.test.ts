@@ -32,11 +32,12 @@ function phone(keys = keyPair()) {
 }
 let getBuilds: (() => Builds) | undefined;
 const act = vi.fn(async () => ({ ok: true, message: "Build paused." }));
+const startBuild = vi.fn(async () => ({ ok: true, message: "Building in shop." }));
 beforeEach(async () => {
   getBuilds = undefined;
   vi.clearAllMocks();
   store = new MemoryTrustedDeviceStore();
-  server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, act, get builds() { return getBuilds; } });
+  server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, act, start: startBuild, get builds() { return getBuilds; } });
   server.on("pairRequest", pair);
   await server.start();
   offer = parseOffer(server.createPairingOffer().qrPayload);
@@ -73,7 +74,7 @@ it("pairs only after matching approval, streams redacted data, snapshots and res
   client.send({ t: "subscribe" });
   client.send({ t: "snapshot_request", live: true });
   await vi.waitFor(() => expect(received[2]?.t).toBe("snapshot"));
-  expect(received[1]).toEqual({ t: "control", allowed: false });
+  expect(received[1]).toEqual({ t: "control", allowed: false, start: false });
   const event = makeEvent({
     kind: "file.write",
     source: "fixture",
@@ -216,6 +217,31 @@ it("pages a replay and limits it to the requested interval", async () => {
     events.slice(1, -1).map((e) => e.event_id),
   );
 });
+const wish = { t: "build", request: "Add dark mode", projects: ["0123456789abcdef"] };
+it("starts builds only for a phone that may, apart from the right to control", async () => {
+  startBuild.mockClear();
+  const { pk, replies } = await pairedBuild();
+  server.setControl(pk, true);
+  const no = { ...wish, id: token() };
+  client.send(no as never);
+  await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: no.id, ok: false }));
+  expect(startBuild).not.toHaveBeenCalled();
+  server.setControl(pk, true, "start");
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: true }));
+  const yes = { ...no, id: token() };
+  client.send(yes as never);
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "acted", id: yes.id, ok: true, message: "Building in shop." }));
+  expect(startBuild).toHaveBeenCalledWith(expect.objectContaining({ pk }), yes);
+});
+it.each([{ ...wish, request: "" }, { ...wish, request: "x".repeat(4001) }, { ...wish, projects: ["C:/work"] }, { ...wish, folder: "x" }])("disconnects on a bad build request %#", async bad => {
+  startBuild.mockClear();
+  const { pk } = await pairedBuild();
+  server.setControl(pk, true, "start");
+  const done = closed();
+  client.send({ ...bad, id: token() } as never);
+  await done;
+  expect(startBuild).not.toHaveBeenCalled();
+});
 const pause = () => ({ t: "act", id: token(), build: "t1", what: "pause" } as const);
 async function pairedBuild() {
   getBuilds = () => cleanBuilds({ builds: [{ id: "t1", title: "Lead", running: true }] });
@@ -230,7 +256,7 @@ it("checks permission live, rejects unseen builds and ignores repeated actions",
   client.send(denied);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: denied.id, ok: false }));
   server.setControl(pk, true);
-  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true }));
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: false }));
   const first = pause();
   client.send(first);
   await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "acted", id: first.id, ok: true, message: "Build paused." }));
@@ -241,7 +267,7 @@ it("checks permission live, rejects unseen builds and ignores repeated actions",
   client.send(unknown);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: unknown.id, ok: false, message: "Build unavailable." }));
   server.setControl(pk, false);
-  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: false }));
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: false, start: false }));
   const revoked = pause();
   client.send(revoked);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: revoked.id, ok: false, message: "Control is off." }));

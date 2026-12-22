@@ -1,5 +1,6 @@
 import { redactString } from "@xray/schema";
 
+export const PROJECT_ID = /^[a-f0-9]{16}$/;
 const states = ["todo", "doing", "done", "blocked"] as const;
 type Step = { text: string; state: typeof states[number]; who: string };
 export const agents = ["claude-code", "codex", "antigravity"] as const;
@@ -13,6 +14,8 @@ export type Build = {
 export type Builds = {
   builds: Build[];
   limits: { agent: string; name: string; used: number; resetsAt: number }[];
+  /** what the Build Manager can build in: a name and an id that means nothing outside this computer */
+  projects?: { id: string; name: string; building: boolean }[];
 };
 
 function rows(value: unknown, max: number): Record<string, unknown>[] {
@@ -54,9 +57,13 @@ export function cleanBuilds(input: unknown): Builds {
     const agent = line(x.agent, 40), name = line(x.name, 80);
     return agent && name ? [{ agent, name, used: percent(x.used), resetsAt: time(x.resetsAt) ?? 0 }] : [];
   });
+  const projects = rows(data?.projects, 60).flatMap(x => {
+    const name = line(x.name, 60);
+    return name && typeof x.id === "string" && PROJECT_ID.test(x.id) ? [{ id: x.id, name, building: x.building === true }] : [];
+  });
   // Leave room for the envelope and base64 in a 262144-byte frame.
   // Three bytes per non-ASCII UTF-16 unit bounds UTF-8 even for surrogate pairs.
-  const result = { builds, limits };
+  const result: Builds = { builds, limits, ...(projects.length ? { projects } : {}) };
   for (let cap = 60; JSON.stringify(result).replace(/[^\x00-\x7f]/g, "xxx").length > 190000;) {
     cap = Math.floor(cap * 0.8);
     for (const b of builds) {

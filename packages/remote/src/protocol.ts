@@ -122,9 +122,12 @@ export type Action = { t: "act"; id: string; build: string } & (
   | { what: "pause" | "resume" | "stop"; agent?: never }
   | { what: "handover"; agent: import("./builds").BuildAgent }
 );
+/** The Build Manager: starts builds from one request, in these projects or in those it chooses itself. */
+export type BuildRequest = { t: "build"; id: string; request: string; projects: string[] };
 export type ActionResult = { ok: boolean; message: string };
 export type Request =
   | Action
+  | BuildRequest
   | { t: "watchDesktop"; on: boolean }
   | { t: "subscribe" | "ping" }
   | { t: "snapshot_request"; captureId?: string; live?: true }
@@ -137,7 +140,7 @@ export type Status = {
 export type Notice = { level: string; title: string; body: string };
 export type Reply =
   | { t: "desktop"; jpeg: string }
-  | { t: "control"; allowed: boolean }
+  | { t: "control"; allowed: boolean; /** may start builds */ start?: boolean }
   | ({ t: "acted"; id: string } & ActionResult)
   | ({ t: "builds" } & Builds)
   | { t: "hello"; desktop?: boolean; device: string; version: 1; client: string }

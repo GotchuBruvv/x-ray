@@ -552,7 +552,7 @@ function isToolLoading(item: ThreadItem, openBot: string | null): boolean {
   return TOOL_LOADING_NAMES.has(name) || (openBot !== null && TOOL_LOADING_NAMES.has(openBot));
 }
 
-function browserTool(item: ThreadItem): string | null {
+export function browserTool(item: ThreadItem): string | null {
   const bridged = bridgedTool(item);
   if (bridged) return bridged.namespace === OPENBOT_BROWSER_NAMESPACE ? bridged.tool : null;
   if (item.type === "toolCall") {

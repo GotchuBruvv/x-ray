@@ -48,6 +48,7 @@ import {
 import { ROUTINE_NO_UPDATE_MARKER, ROUTINE_NO_UPDATE_TOOL } from "./routine-quiet-runs";
 import type { PromptInstructionsFile } from "./workspace-instructions";
 import { existingAgentFolders, workspaceExcludedFolders } from "./workspace-sandbox";
+import { PERSONAL_MESSAGE_GUIDE } from "../xray-tools";
 
 const CHART_GUIDANCE = [
   "For a trend, ranking, share, measured flow or schedule, draw a fenced chart block. State the finding once; OpenBot includes the table.",
@@ -629,7 +630,7 @@ export function developerInstructionParts(
       agent.provider === "pi" || isKeyOnlyProvider(agent.provider)
         ? ' It is not in your tool list: tool_search with the query "<service> app" finds it, and tool_call runs it.'
         : ""
-    } For GitHub issues, pull requests, and comments, use GitHub MCP tools when you have them, so that the OpenBot app is the author; otherwise use gh as the signed-in user.`,
+    } ${PERSONAL_MESSAGE_GUIDE} For GitHub issues, pull requests, and comments, use GitHub MCP tools when you have them, so that the OpenBot app is the author; otherwise use gh as the signed-in user.`,
     ...agentState([
       ...(options.mcpApps
         ? [

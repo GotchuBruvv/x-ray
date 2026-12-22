@@ -1,7 +1,7 @@
 import type { BrowserWindow, WebContents } from "electron";
 import type { BotStep, Project } from "./manager.ts";
 
-export type EmbedPage = "home" | "build" | "usage" | "pc" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "build-schedule" | "bots" | "setup-build" | "setup-tools" | "setup-accounts";
+export type EmbedPage = "home" | "build" | "usage" | "pc" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "build-schedule" | "bots" | "manager" | "phone" | "setup-build" | "setup-tools" | "setup-accounts";
 
 export interface XrayHost {
   parent(): BrowserWindow | null;

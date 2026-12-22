@@ -1,0 +1,91 @@
+/* Bots made of blocks. Steps instead of smooth movement: that is their look, and it costs almost nothing. */
+.block-bot {
+  display: block;
+  overflow: visible;
+  fill: var(--bot);
+}
+
+.block-bot-leg {
+  fill: color-mix(in srgb, var(--bot) 72%, #000);
+}
+
+.block-bot-pattern {
+  fill: color-mix(in srgb, var(--bot) 86%, #000);
+}
+
+.block-bot-light {
+  fill: color-mix(in srgb, var(--bot) 72%, #fff);
+}
+
+.block-bot-shade {
+  fill: color-mix(in srgb, var(--bot) 70%, #000);
+}
+
+.block-bot-eyes,
+.block-bot-mouth {
+  fill: #050505;
+}
+
+.block-bot-glint {
+  fill: #fff;
+}
+
+.block-bot[data-state="asleep"] {
+  opacity: 0.7;
+}
+
+.block-bot:not([data-still]) .block-bot-eyes,
+.block-bot:not([data-still]) .block-bot-glint {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: block-bot-blink 5.2s steps(1) infinite;
+  animation-delay: var(--bot-phase);
+}
+
+.block-bot[data-busy] .block-bot-body {
+  animation: block-bot-bob 0.6s steps(1) infinite;
+}
+
+.block-bot[data-busy] .block-bot-leg {
+  animation: block-bot-step 0.6s steps(1) infinite;
+}
+
+.block-bot[data-busy] .block-bot-leg + .block-bot-leg {
+  animation-delay: -0.3s;
+}
+
+@keyframes block-bot-blink {
+  0%,
+  100% {
+    transform: none;
+  }
+  96% {
+    transform: scaleY(0.4);
+  }
+}
+
+@keyframes block-bot-bob {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes block-bot-step {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block-bot * {
+    animation: none !important;
+  }
+}

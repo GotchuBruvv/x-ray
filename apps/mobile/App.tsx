@@ -68,9 +68,10 @@ type NoticeBanner = { tone: "info" | "warn" | "error"; title: string; body?: str
 const storage = "xray.phone.v1",
   native = Platform.OS !== "web";
 const tabs = [
+  "Manager",
+  "Builds",
   "Live",
   "Desktop",
-  "Builds",
   "Graph",
   "Replay",
   "Changes",
@@ -80,6 +81,7 @@ const tabs = [
 ] as const;
 
 const symbols = {
+  Manager: "M11 2h2v5h7v2h-3v3h-2v3h2v5h-3v-2h-4v2H7v-5h2v-3H7V9H4V7h7z",
   Live: "M2 12h5l3-8 4 16 3-8h5",
   Desktop: "M3 4h18v13H3z M12 17v4m-5 0h10",
   Builds: "M5 6l6 6-6 6m8 0h7",
@@ -140,6 +142,7 @@ export default function App() {
     [confirmUnpair, setConfirmUnpair] = useState(false);
   const [builds, setBuilds] = useState<Builds | null>(null);
   const [allowed, setAllowed] = useState(false);
+  const [mayStart, setMayStart] = useState(false);
   const [frame, setFrame] = useState("");
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [supportsView, setSupportsView] = useState(false);
@@ -150,9 +153,10 @@ export default function App() {
     setSupportsView(false);
     setBuilds(null);
     setAllowed(false);
+    setMayStart(false);
     setAnswer("");
   };
-  const [tab, select] = useState<(typeof tabs)[number]>("Live"),
+  const [tab, select] = useState<(typeof tabs)[number]>("Manager"),
     [events, update] = useState<XEvent[]>([]),
     [frozen, freeze] = useState<XEvent[]>([]);
   const [alerts, notify] = useState<Notice[]>([]),
@@ -283,7 +287,7 @@ export default function App() {
           compare("");
           setConfirmUnpair(false);
           setNotice(null);
-          if (code) select("Live");
+          if (code) select("Manager");
           client.send({ t: "subscribe" });
           client.send({ t: "snapshot_request", live: true });
           break;
@@ -293,6 +297,7 @@ export default function App() {
           break;
         case "control":
           setAllowed(m.allowed === true);
+          setMayStart(m.start === true);
           setAnswer("");
           break;
         case "acted":
@@ -540,7 +545,7 @@ export default function App() {
                 X-RAY
               </Text>
               <Text style={[s.mono, { color: faint, fontSize: 10 }]}>
-                MOBILE · {allowed ? "BUILD CONTROL" : "READ-ONLY"}
+                {mayStart ? "MAY START BUILDS" : allowed ? "BUILD CONTROL" : "READ-ONLY"}
               </Text>
             </View>
             <Badge
@@ -791,7 +796,14 @@ export default function App() {
                     void Linking.openURL("https://remotedesktop.google.com/access").catch(() => setNotice({tone:"error", title:"Open remotedesktop.google.com/access in your browser"}));
                   }} />
                 </View>
-              ) : tab === "Builds" ? <BuildView data={builds} allowed={allowed} answer={answer} send={action => {
+              ) : tab === "Manager" ? <ManagerView data={builds} online={online} mayStart={mayStart} answer={answer} open={() => select("Builds")} send={(request, projects) => {
+                if (!mayStart || !current.current) return false;
+                try {
+                  current.current.send({ t: "build", id: token(), request, projects });
+                  setAnswer("Sent. Your computer chooses who builds and starts...");
+                  return true;
+                } catch { setAnswer("Could not send. Reconnect and try again."); return false; }
+              }} /> : tab === "Builds" ? <BuildView data={builds} allowed={allowed} answer={answer} send={action => {
                 if (!allowed || !current.current) return;
                 try {
                   current.current.send(action);
@@ -881,6 +893,39 @@ export default function App() {
       </SafeAreaView>
     </SafeAreaProvider>
   );
+}
+
+/** One request from anywhere: the computer finds the projects and starts the builds. */
+function ManagerView({ data, online, mayStart, answer, send, open }: { data: Builds | null; online: boolean; mayStart: boolean; answer: string; send: (request: string, projects: string[]) => boolean; open: () => void }) {
+  const [text, setText] = useState(""), [picked, setPicked] = useState<string[]>([]);
+  const projects = data?.projects ?? [], there = picked.filter((id) => projects.some((p) => p.id === id && !p.building));
+  const running = data?.builds.filter((b) => b.running) ?? [];
+  const ready = online && mayStart && !!text.trim();
+  return <>
+    <View style={[s.card, { gap: 12 }]}>
+      <Text accessibilityRole="header" style={s.subtitle}>What should be built?</Text>
+      <TextInput value={text} onChangeText={setText} multiline maxLength={4000} accessibilityLabel="What should be built" placeholder="Add dark mode to the shop, and fix the sign-in of the blog" placeholderTextColor={faint}
+        style={{ minHeight: 110, padding: 14, borderWidth: 1, borderColor: "rgba(242,242,238,0.26)", backgroundColor: bg, color: white, fontSize: 16, lineHeight: 23, textAlignVertical: "top" }} />
+      {projects.length > 0 && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {projects.slice(0, 24).map((p) => { const on = there.includes(p.id); return (
+          <Pressable key={p.id} accessibilityRole="checkbox" accessibilityLabel={p.name + (p.building ? ", building now" : "")} accessibilityState={{ checked: on, disabled: p.building }} disabled={p.building || (!on && there.length >= 6)}
+            onPress={() => setPicked(on ? there.filter((x) => x !== p.id) : [...there, p.id])}
+            style={{ minHeight: 40, justifyContent: "center", paddingHorizontal: 13, borderWidth: 1, borderColor: on ? white : "rgba(242,242,238,0.2)", backgroundColor: on ? white : "transparent", opacity: p.building ? 0.5 : 1 }}>
+            <Text style={{ color: on ? bg : white, fontSize: 14 }}>{p.name}{p.building ? " · building" : ""}</Text>
+          </Pressable>); })}
+      </View>}
+      <Text style={s.bodyMuted}>{!mayStart ? "On your computer, open Phone in X-RAY and turn on May start builds for this phone." : there.length ? "Only in the projects you chose." : "It chooses the projects itself, or tap them above."}</Text>
+      <Button label={there.length > 1 ? `Start in ${there.length} projects` : "Start building"} disabled={!ready} action={() => { if (send(text.trim(), there)) { setText(""); setPicked([]); } }} />
+      {!!answer && <Text accessibilityRole="alert" style={s.subtitle}>{answer}</Text>}
+    </View>
+    {running.map((b) => (
+      <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`${b.project}, ${b.share}% done. Open builds`} onPress={open} style={s.card}>
+        <View style={s.rowBetween}><Text style={s.subtitle}>{b.project}</Text><Text style={s.subtitle}>{b.share}%</Text></View>
+        <View style={{ backgroundColor: "rgba(242,242,238,0.14)", height: 6 }}><View style={{ backgroundColor: white, height: 6, width: `${b.share}%` }} /></View>
+        <Text numberOfLines={2} style={s.bodyMuted}>{b.asking ? "Asks you something on your computer." : b.now || "Starting"}</Text>
+      </Pressable>
+    ))}
+  </>;
 }
 
 const when = (time: number) => new Date(time).toLocaleString();

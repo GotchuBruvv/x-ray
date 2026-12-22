@@ -56,7 +56,7 @@ contextBridge.exposeInMainWorld("xray", {
   remoteDevices: () => invoke("xray:remoteDevices"),
   remoteRevoke: (id: string) => invoke("xray:remoteRevoke", id),
   shareScreen: (id: string) => invoke("xray:shareScreen", id),
-  remoteControl: (id: string, allowed: boolean) => invoke("xray:remoteControl", id, allowed),
+  remoteControl: (id: string, allowed: boolean, what?: string) => invoke("xray:remoteControl", id, allowed, what),
   onPhoneAction: (fn: (body: string) => void) => {
     const h = (_: unknown, body: string) => fn(body);
     ipcRenderer.on("xray:phoneAction", h);

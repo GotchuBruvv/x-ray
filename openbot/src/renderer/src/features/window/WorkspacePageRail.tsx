@@ -39,6 +39,7 @@ import { prefetchUsageReport, USAGE_WARM_UP_DELAY_MS } from "../usage/usage-repo
 import { createWorkflowMediaCredits } from "../workflows/workflow-media-credits";
 import { desktopMediaCredits } from "../workflows/workflows-port";
 import { useWrapped } from "../wrapped/wrapped-context";
+import { xrayAvailable } from "../../xray/xray-pages";
 import { RailHelpMenu } from "./RailHelpMenu";
 import { createRailServerResources } from "./rail-server-resources";
 import { useWindowPage } from "./window-page-context";
@@ -245,7 +246,8 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       logo={logo()}
       server={
         <>
-          <Show when={platform.appInfo()}>
+          {/* Servers of others need an account service, which X-RAY does not have. This computer's settings are in Settings. */}
+          <Show when={platform.appInfo() && !xrayAvailable()}>
             <ServerMenu
               rail
               serverName={activeServer()?.name ?? text.t("sidebar.topbar.localServer")}

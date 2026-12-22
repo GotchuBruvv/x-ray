@@ -1,14 +1,15 @@
 import type { AppLogoVariant } from "@openbot/brand";
 import type { AgentModelId, AgentProviderId, AppSetupState, DesktopPlatform } from "@openbot/contracts/ipc";
 import { Button, ErrorReference } from "@openbot/ui";
+import { BlockBot } from "@openbot/ui/block-bot";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal, createStore, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { XrayEmbed } from "../../xray/XrayEmbed";
+import { Welcome } from "../../xray/Welcome";
 import { xrayAvailable } from "../../xray/xray-pages";
 import { ComputerUseSetup } from "../computer-use/ComputerUseSetup";
-import { FirstRunChoice, FirstRunTeam } from "./FirstRunChoice";
-import { FirstRunExistingServers, type FirstRunServer } from "./FirstRunExistingServers";
+import type { FirstRunServer } from "./FirstRunExistingServers";
 import { FirstRunLaunch } from "./FirstRunLaunch";
 import { FirstRunPlanStep } from "./FirstRunPlanStep";
 import { firstRunTransition } from "./first-run-transition";
@@ -32,8 +33,14 @@ export interface FirstRunFlowProps extends SetupProviderProps {
 }
 
 const TEAM_SIZE = 7;
-const TERMS_URL = "https://openbot.run/terms";
-const PRIVACY_URL = "https://openbot.run/privacy";
+const STEP_NAMES = {
+  choose: "Welcome",
+  plan: "Your AI apps",
+  computer: "This computer",
+  build: "Your projects",
+  accounts: "Your accounts",
+  tools: "What you get",
+} as const satisfies Record<FirstRunStep, string>;
 
 type FirstRunStep = "choose" | "plan" | "computer" | "build" | "tools" | "accounts";
 function ownPage(step: FirstRunStep): "setup-build" | "setup-tools" | "setup-accounts" | undefined {
@@ -52,8 +59,6 @@ interface FirstRunState {
   analytics: boolean;
   analyticsAsked: boolean;
   analyticsTouched: boolean;
-  startNew: boolean;
-  openingServer: string | null;
 }
 
 export function FirstRunFlow(props: FirstRunFlowProps) {
@@ -67,8 +72,6 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     analytics: false,
     analyticsAsked: false,
     analyticsTouched: false,
-    startNew: false,
-    openingServer: null,
   });
   void onboardingPort()
     .getAnalyticsDefault()
@@ -95,7 +98,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
 
   const stepsFor = (path: FirstRunPath): FirstRunStep[] => {
     // X-RAY's own steps: what Build does and which folders it may use, its other pages, then the accounts it connects
-    const own: FirstRunStep[] = xrayAvailable() ? ["build", "tools", "accounts"] : [];
+    const own: FirstRunStep[] = xrayAvailable() ? ["build", "accounts", "tools"] : [];
     return path === "plan" ? ["choose", "plan", ...own] : ["choose", ...own];
   };
   const steps = () => stepsFor(state.path);
@@ -159,17 +162,11 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     },
   );
 
-  const existingShown = () =>
-    state.step === "choose" &&
-    !state.startNew &&
-    state.path === null &&
-    !state.analyticsTouched &&
-    (props.existingServers?.length ?? 0) > 0;
-  const shownStep = () => (existingShown() ? "existing" : state.step);
+  const shownStep = () => state.step;
 
   function trackStep(
     action: "viewed" | "next" | "back" | "skipped",
-    path: FirstRunPath | "existing" = state.path,
+    path: FirstRunPath = state.path,
   ): void {
     desktopAnalytics.track("onboarding_step", { step: shownStep(), action, ...(path ? { path } : {}) });
   }
@@ -262,36 +259,6 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     });
   }
 
-  async function openServer(server: FirstRunServer): Promise<void> {
-    if (state.openingServer !== null || !props.onOpenServer) return;
-    props.onAnalyticsChoice(state.analytics, state.analyticsTouched);
-    trackStep("next", "existing");
-    setState((current) => {
-      current.openingServer = server.id;
-    });
-    providers.setError("");
-    const failed = t("onboarding.existing.openFailed", { name: server.name });
-    try {
-      if (await props.onOpenServer(server.id, FREE_PROVIDER)) return;
-      providers.setError(failed);
-    } catch (cause) {
-      providers.setError(errorMessage(cause, failed), cause);
-    }
-    setState((current) => {
-      current.openingServer = null;
-    });
-  }
-
-  function startNew(): void {
-    trackStep("skipped");
-    providers.clearErrors();
-    void firstRunTransition("step", () => {
-      setState((current) => {
-        current.startNew = true;
-      });
-    });
-  }
-
   function previousStep(): void {
     const previous = steps()[stepNumber() - 2];
     if (!previous) return;
@@ -374,58 +341,37 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
         <div class="onboarding-shell">
           <Show when={state.step !== "choose"}>
             <nav
-              class="onboarding-progress"
+              class="xray-steps"
               aria-label={t("onboarding.progress", { step: stepNumber(), total: steps().length })}
             >
-              <For each={steps()}>
-                {(_item, index) => (
-                  <span
-                    class={index() + 1 === stepNumber() ? "is-active" : index() + 1 < stepNumber() ? "is-complete" : ""}
-                  />
-                )}
-              </For>
+              <ol>
+                <For each={steps().slice(1)}>
+                  {(item, index) => (
+                    <li
+                      aria-current={index() + 2 === stepNumber() ? "step" : undefined}
+                      data-done={index() + 2 < stepNumber() ? "" : undefined}
+                    >
+                      <Show when={index() + 2 === stepNumber()} fallback={<i aria-hidden="true" />}>
+                        <BlockBot shape="cercle" color="#e0785a" expression="attentif" busy />
+                      </Show>
+                      {STEP_NAMES[item]}
+                    </li>
+                  )}
+                </For>
+              </ol>
             </nav>
           </Show>
 
           <div class="onboarding-step" data-step={shownStep()}>
             <Switch>
               <Match when={state.step === "choose"}>
-                <section class="first-run-choice" aria-labelledby="onboarding-title">
-                  <FirstRunTeam team={team} />
-                  <Show
-                    when={existingShown()}
-                    fallback={
-                      <FirstRunChoice
-                        team={team}
-                        disabled={busy()}
-                        loading={busy()}
-                        reason={blockedReason()}
-                        onStartFree={startFree}
-                        onUsePlan={usePlan}
-                        analytics={state.analytics}
-                        analyticsAsked={state.analyticsAsked}
-                        onAnalyticsChange={(enabled) =>
-                          setState((current) => {
-                            current.analytics = enabled;
-                            current.analyticsTouched = true;
-                          })
-                        }
-                        onOpenTerms={() => void onboardingPort().openUrl(TERMS_URL)}
-                        onOpenPrivacy={() => void onboardingPort().openUrl(PRIVACY_URL)}
-                      />
-                    }
-                  >
-                    <FirstRunExistingServers
-                      servers={props.existingServers ?? []}
-                      opening={state.openingServer}
-                      disabled={busy()}
-                      onOpen={(server) => void openServer(server)}
-                      onStartNew={startNew}
-                      onOpenTerms={() => void onboardingPort().openUrl(TERMS_URL)}
-                      onOpenPrivacy={() => void onboardingPort().openUrl(PRIVACY_URL)}
-                    />
-                  </Show>
-                </section>
+                <Welcome
+                  disabled={busy()}
+                  loading={busy()}
+                  reason={blockedReason()}
+                  onApps={usePlan}
+                  onFree={startFree}
+                />
               </Match>
 
               <Match when={state.step === "plan"}>

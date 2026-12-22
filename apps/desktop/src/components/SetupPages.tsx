@@ -16,6 +16,9 @@ const FEATURES: [LinkIconName, string, string][] = [
   ["settings", "Make room for it", "Drag the left edge of the Build panel to make it wider, nearly to the edge of the window."],
 ];
 const TOOLS: [LinkIconName, string, string][] = [
+  ["build", "Build Manager", "One sentence is enough. It finds the right projects and builds in all of them at once."],
+  ["graph", "Bots at work", "A live map of your bots: what each one reads, writes, searches and asks the others."],
+  ["phone", "Your phone", "Scan a code under Phone. Then follow and start builds from anywhere, as an Android app or from the home screen."],
   ["home", "Home", "What your AI apps do now, what is left to do, and the builds you planned for later."],
   ["graph", "Live map", "Each file, program and website as an agent uses it. Double-click a group to open it. Nothing of it is saved."],
   ["usage", "Usage", "How much is left of each AI plan and when it starts again."],
@@ -29,7 +32,7 @@ export function SetupPages({ page, app, onApp }: { page: "setup-build" | "setup-
   const [hutch, setHutch] = useState(true);
   if (page === "setup-accounts") return <Frame title="Connect your accounts" text="Optional. Choose your Chrome profiles, and each gets accounts of its own. You can leave this running and go on."><Guide enabled={hutch} onChange={setHutch} /></Frame>;
   if (page === "setup-tools") return (
-    <Frame title="See and steer everything" text="These pages come with X-RAY. You find them in the menu on the left and under Connectors.">
+    <Frame title="That is all" text="You find these in the menu on the left. Nothing here needs an account with us.">
       <ul className="setup-features">{TOOLS.map(([icon, name, about]) => <li key={name}><LinkIcon name={icon} size={20} /><div><b>{name}</b><p className="muted">{about}</p></div></li>)}</ul>
       <section><h3>Browser automation</h3><HutchSetupStep interactive on={hutch} onChange={setHutch} /></section>
     </Frame>

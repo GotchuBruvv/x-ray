@@ -24,9 +24,9 @@ export interface LatestReleaseContext {
 }
 
 const BLOCKED_VERSIONS_URL =
-  "https://raw.githubusercontent.com/openbot-hub/openbot/main/provider-runtime-blocklist.json";
+  "https://raw.githubusercontent.com/GotchuBruvv/x-ray/main/openbot/provider-runtime-blocklist.json";
 export const REMOTE_RUNTIME_LOCK_URL =
-  "https://raw.githubusercontent.com/openbot-hub/openbot/main/native-runtime.lock.json";
+  "https://raw.githubusercontent.com/GotchuBruvv/x-ray/main/openbot/native-runtime.lock.json";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_METADATA_BYTES = 4 * 1024 * 1024;

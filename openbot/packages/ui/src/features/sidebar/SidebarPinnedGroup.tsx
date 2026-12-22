@@ -2,6 +2,7 @@ import { coordinatorText } from "@openbot/contracts/coordinator-text";
 import { Badge, buttonVariants, ContextMenu } from "@openbot/ui";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
+import { STARRED_SEED } from "../window/app-pages";
 import { ChannelAvatar } from "../channels/ChannelAvatar";
 import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
 import { SidebarAgentIndicator, SidebarPinnedAvatar } from "./SidebarAgentIndicator";
@@ -144,7 +145,11 @@ export function SidebarPinnedGroup() {
                                   agentState={() => props.agentStates[agent().id]}
                                 />
                                 <span class="agent-row-copy sidebar-pinned-copy">
-                                  <strong class="sidebar-pinned-name" title={name()}>
+                                  <strong
+                                    class="sidebar-pinned-name"
+                                    title={name()}
+                                    data-starred={agent().avatarSeed === STARRED_SEED ? "" : undefined}
+                                  >
                                     {name()}
                                   </strong>
                                   <Show when={agent().title.trim()}>

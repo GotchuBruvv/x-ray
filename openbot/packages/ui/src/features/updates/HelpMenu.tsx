@@ -2,9 +2,7 @@ import type { CreditMediaModel } from "@openbot/contracts/credit-media";
 import { BookOpen, Bug, DropdownMenu, Gift, Megaphone, MotionTooltip } from "@openbot/ui";
 import { createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
-import { CreditIcon } from "../credits/CreditIcon";
-import { CreditsExplainerDialog } from "../credits/CreditsExplainerDialog";
-import { DiscordMark } from "../settings/brand-marks";
+import { GitHubMark } from "../settings/brand-marks";
 import { RailIcon } from "../window/RailIcon";
 
 export interface HelpMenuNews {
@@ -35,11 +33,6 @@ function releaseDate(value: string): Date {
 export function HelpMenu(props: HelpMenuProps) {
   const { t, format } = useText();
   const [open, setOpen] = createSignal(false);
-  const [explaining, setExplaining] = createSignal(false);
-  const explain = () => {
-    props.onOpenCreditsExplainer?.();
-    setExplaining(true);
-  };
   return (
     <>
       <DropdownMenu.Root
@@ -83,13 +76,9 @@ export function HelpMenu(props: HelpMenuProps) {
               <BookOpen class="agent-context-icon size-4" aria-hidden="true" />
               <span>{t("app.help.guides")}</span>
             </DropdownMenu.Item>
-            <DropdownMenu.Item onSelect={explain}>
-              <CreditIcon class="agent-context-icon size-4" />
-              <span>{t("billing.credits.explainer.title")}</span>
-            </DropdownMenu.Item>
             <DropdownMenu.Item onSelect={() => props.onOpenDiscord()}>
-              <DiscordMark class="agent-context-icon size-4" />
-              <span>{t("app.help.discord")}</span>
+              <GitHubMark class="agent-context-icon size-4" />
+              <span>{t("app.githubStar.star")}</span>
             </DropdownMenu.Item>
             <DropdownMenu.Item onSelect={() => props.onReportProblem()}>
               <Bug class="agent-context-icon size-4" aria-hidden="true" />
@@ -102,12 +91,6 @@ export function HelpMenu(props: HelpMenuProps) {
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
-      <CreditsExplainerDialog
-        open={explaining()}
-        onOpenChange={setExplaining}
-        onOpenPrices={props.onOpenCreditPrices}
-        models={props.creditModels}
-      />
     </>
   );
 }

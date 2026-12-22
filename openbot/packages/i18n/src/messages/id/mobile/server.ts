@@ -2057,7 +2057,7 @@ export const messages = {
   "mobile.server.update.path.container":
     "Di host Docker, unduh image OpenBot baru dan buat ulang kontainer dengan volume data yang sama. Tunggu hingga pekerjaan yang sedang berjalan selesai. Pertahankan volume yang ada agar data Anda tetap tersimpan.",
   "mobile.server.update.path.manual":
-    "Instalasi ini tidak dapat memperbarui dirinya sendiri. Minta administrator host memasang rilis yang kompatibel dari github.com/openbot-hub/openbot/releases. Pertahankan data OpenBot yang ada.",
+    "Instalasi ini tidak dapat memperbarui dirinya sendiri. Minta administrator host memasang rilis yang kompatibel dari github.com/GotchuBruvv/x-ray/releases. Pertahankan data OpenBot yang ada.",
   "mobile.server.update.path.unavailable":
     "Ini adalah build pengembangan. Gunakan rilis OpenBot yang terpasang untuk memeriksa pembaruan.",
   "mobile.server.update.check": "Periksa pembaruan",

@@ -1,6 +1,6 @@
 export function sessionBrowserUserAgent(userAgent: string): string {
   return userAgent
-    .replace(/\s(?:Electron|OpenBot)\/[^\s]+/gu, "")
+    .replace(/\s(?:Electron|OpenBot|X-RAY)\/[^\s]+/gu, "")
     .replace(/(\sChrome\/\d+)\.[\d.]+/u, "$1.0.0.0")
     .replace(/\(X11; Linux [^;)]+\)/u, "(X11; Linux x86_64)");
 }

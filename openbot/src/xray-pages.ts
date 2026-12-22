@@ -10,6 +10,9 @@ export const XRAY_PAGES = [
   "hutch",
   "settings",
   "build-schedule",
+  "bots",
+  "manager",
+  "phone",
   "setup-build",
   "setup-tools",
   "setup-accounts",
@@ -33,6 +36,7 @@ export interface XrayHostInfo {
 export interface XrayStatus {
   builds: { id: string; title: string; project: string; state: "running" | "asking" | "waiting"; done: number; total: number }[];
   planned: { id: string; name: string; at: string }[];
+  bots: string[];
   news?: { title: string; what: "done" | "blocked" | "stuck" | "switched"; to?: string | null };
 }
 
@@ -48,3 +52,6 @@ export interface XrayHostApi {
 export function isXrayPage(value: unknown): value is XrayPage {
   return XRAY_PAGES.some((page) => page === value);
 }
+
+/** Marks X-RAY's own Build Manager among the bots, so that the list can show its star. */
+export const BUILD_MANAGER_SEED = "xray-build-manager";

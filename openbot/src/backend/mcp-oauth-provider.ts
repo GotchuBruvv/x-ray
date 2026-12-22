@@ -62,9 +62,9 @@ import {
 } from "./network-address";
 import { withTimeout } from "./with-timeout";
 
-const MCP_CLIENT_METADATA_URL = "https://openbot.run/oauth/mcp-client.json";
+const MCP_CLIENT_METADATA_URL = "https://x-ray-steel.vercel.app/oauth/mcp-client.json";
 
-const MCP_CLIENT_NAME = "OpenBot";
+const MCP_CLIENT_NAME = "X-RAY";
 
 export const MCP_OAUTH_RELAY_URL = "https://openbot.run/oauth/mcp-callback";
 
@@ -75,14 +75,8 @@ interface BuiltInMcpClient {
   redirectUrl: string;
 }
 
-const BUILT_IN_MCP_CLIENTS: readonly BuiltInMcpClient[] = [
-  {
-    resource: META_ADS_MCP_URL,
-    issuer: "https://www.facebook.com/ads",
-    clientId: "1139966428441871",
-    redirectUrl: MCP_OAUTH_RELAY_URL,
-  },
-];
+// OpenBot has clients of its own with some services. They are not X-RAY's to use.
+const BUILT_IN_MCP_CLIENTS: readonly BuiltInMcpClient[] = [];
 
 function builtInResourceKey(url: string): string | null {
   const resource = normalizeResource(url);
@@ -962,8 +956,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const methods = this.#discoveryState?.authorizationServerMetadata?.token_endpoint_auth_methods_supported;
     return {
       client_name: MCP_CLIENT_NAME,
-      client_uri: "https://openbot.run",
-      logo_uri: "https://openbot.run/icon-512x512.png",
+      client_uri: "https://x-ray-steel.vercel.app",
+      logo_uri: "https://x-ray-steel.vercel.app/phone/icon-512.png",
       redirect_uris: [this.#retryRedirectUrl ?? this.#options.firstRedirectUrl],
       application_type: "native",
       grant_types: ["authorization_code", "refresh_token"],

@@ -10,6 +10,8 @@ import {
   decode,
   type Action,
   type ActionResult,
+  type BuildRequest,
+  PROJECT_ID,
   cleanBuilds,
   type Builds,
   encode,
@@ -46,6 +48,7 @@ export type RemoteServerOptions = {
   device?: string;
   builds?: () => Builds;
   act?: (device: TrustedDevice, action: Action) => Promise<ActionResult>;
+  start?: (device: TrustedDevice, request: BuildRequest) => Promise<ActionResult>;
   snapshot?: (query: Query) => XEvent[];
   log?: (reason: string) => void;
 };
@@ -91,6 +94,14 @@ function request(m: Record<string, unknown>): Request {
     const agent = agents.find(a => a === m.agent);
     if (only("id", "build", "what", "agent") && what === "handover" && agent)
       return { t: "act", id, build, what, agent };
+  }
+  if (m.t === "build" && only("id", "request", "projects")) {
+    const { id, request, projects } = m;
+    if (typeof id !== "string" || id.length !== 22 || typeof request !== "string" || !request.trim() || request.length > 4000 ||
+        !Array.isArray(projects) || projects.length > 6 || !projects.every((p): p is string => typeof p === "string" && PROJECT_ID.test(p)))
+      throw Error("invalid request");
+    decode(id, 16);
+    return { t: "build", id, request, projects };
   }
   if (m.t === "snapshot_request" && only("live", "captureId")) {
     if (m.captureId === undefined && (m.live === true || m.live === undefined))
@@ -288,14 +299,18 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   reject(id: string) {
     this.pending.get(id)?.(false);
   }
-  setControl(pk: string, allowed: boolean) {
+  setControl(pk: string, allowed: boolean, what: "control" | "start" = "control") {
     const device = this.store.list().find(d => d.pk === pk);
     if (!device || typeof allowed !== "boolean") throw Error("Invalid device or permission");
-    this.store.save({ ...device, control: allowed });
+    this.store.save({ ...device, [what]: allowed });
     for (const [ws, p] of this.peers)
-      if (p.pk === pk) this.send(ws, p, { t: "control", allowed });
+      if (p.pk === pk) this.send(ws, p, this.rights(pk));
   }
-  private async act(ws: WebSocket, p: Peer, action: Action, now: number) {
+  private rights(pk: string): Reply {
+    const device = this.store.list().find(d => d.pk === pk);
+    return { t: "control", allowed: device?.control === true, start: device?.start === true };
+  }
+  private async act(ws: WebSocket, p: Peer, action: Action | BuildRequest, now: number) {
     const reply = (ok: boolean, message: string) => {
       if (this.peers.get(ws) === p) this.send(ws, p, { t: "acted", id: action.id, ok, message });
     };
@@ -305,17 +320,18 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     recent.ids.add(action.id);
     if (recent.ids.size > 256) recent.ids.delete(recent.ids.values().next().value!);
     this.actions.set(p.pk, recent);
-    if (device?.control !== true) return reply(false, "Control is off.");
+    const start = action.t === "build";
+    if (device?.[start ? "start" : "control"] !== true) return reply(false, start ? "Starting builds is off for this phone." : "Control is off.");
     recent.times = recent.times.filter(t => now - t < 60000);
     if (recent.times.length >= 10 || recent.times.some(t => now - t < 1000))
       return reply(false, "Please wait before trying again.");
     recent.times.push(now);
-    if (!p.builds.has(action.build) || !this.options.act) return reply(false, "Build unavailable.");
+    if (start ? !this.options.start : !p.builds.has(action.build) || !this.options.act) return reply(false, "Build unavailable.");
     // A flood of rejected requests must not evict IDs that reached the app.
     recent.dispatched.add(action.id);
     if (recent.dispatched.size > 256) recent.dispatched.delete(recent.dispatched.values().next().value!);
     try {
-      const result = await this.options.act(device, action);
+      const result = await (action.t === "build" ? this.options.start!(device, action) : this.options.act!(device, action));
       reply(result.ok === true, result.message.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 160));
     } catch {
       reply(false, "Could not complete that action.");
@@ -425,7 +441,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
         const peer = this.peers.get(ws);
         if (peer) {
           const m = request(peer.channel.open(frame));
-          if (m.t === "act") return void this.act(ws, peer, m, now).catch(deny);
+          if (m.t === "act" || m.t === "build") return void this.act(ws, peer, m, now).catch(deny);
           if (m.t === "watchDesktop") { peer.viewer = m.on ? {} : undefined; return; }
           if (m.t === "subscribe") peer.subscribed = true;
           if (m.t === "snapshot_request" || m.t === "replay_request") {
@@ -489,7 +505,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
             version: 1,
             client: proof.client,
           });
-          this.send(ws, p, { t: "control", allowed: this.store.list().some(d => d.pk === pk && d.control === true) });
+          this.send(ws, p, this.rights(pk));
           if (this.options.builds) this.send(ws, p, { t: "builds", ...cleanBuilds(this.options.builds()) });
           if (this.status) this.send(ws, p, { ...this.status, t: "status" });
         };

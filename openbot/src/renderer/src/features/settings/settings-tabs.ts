@@ -347,7 +347,8 @@ export function settingsTabShown(
   tab: SettingsTab,
   window: { platform: AppInfo["platform"] | undefined; chatWindow: boolean; proactivity?: boolean },
 ): boolean {
-  if (tab === "hosted-servers") return false;
+  // these belong to an account service, and X-RAY has none; phones have a page of their own
+  if (["hosted-servers", "profile", "billing", "referral", "mobile-connect"].includes(tab)) return false;
   if (tab === "proactivity") return window.proactivity === true;
   if (tab === "dynamic-island") return dynamicIslandSettingsShown(window.platform, window.chatWindow);
   if (tab === "agent-dock") return window.platform !== undefined && !window.chatWindow;

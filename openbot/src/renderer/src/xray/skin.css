@@ -249,30 +249,16 @@
   gap: var(--openbot-space-3);
 }
 
-/* ---- Bots: the same bots, drawn in ink and bone with visible pixels, like the art on X-RAY's website */
-.bloub-avatar-svg,
+/* ---- Pictures that are still drawn smooth get visible pixels. The bots are made of blocks already. */
 .ui-plush-mascot,
 .ui-plush-ball,
 .ui-server-plush-logo {
   filter: url("#xray-dither-3");
 }
 
-.first-run-screen .bloub-avatar-svg {
-  filter: url("#xray-dither-3");
-}
-
-/* The pictures of a channel have a ring of their own, which takes the filter away */
-.channel-avatar .agent-avatar .bloub-avatar-svg {
-  filter: url("#xray-dither-3") !important;
-}
-
-.agent-avatar[data-pixel="middle"] .bloub-avatar-svg,
-.app-loading-squash > * {
-  filter: url("#xray-dither-5");
-}
-
-.agent-avatar[data-pixel="large"] .bloub-avatar-svg {
-  filter: url("#xray-dither-7");
+.agent-avatar-bloub > .block-bot {
+  width: 100%;
+  height: 100%;
 }
 
 /* ---- Team from a prompt, above the list of agents */
@@ -459,17 +445,283 @@
   --composer-pill-radius: 0px;
 }
 
-/* X-RAY's two steps of the first start need more room than a form. */
+/* X-RAY's own steps of the first start fill the space beside the list. */
 .xray-onboarding {
   position: relative;
-  width: min(860px, calc(100vw - 48px));
-  height: min(600px, calc(100vh - 220px));
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  min-height: 360px;
   padding: 0;
-  border: 1px solid var(--openbot-border-strong);
+  border: 0;
   text-align: start;
 }
 
-.first-run-screen:is([data-step="build"], [data-step="accounts"]) .onboarding-shell {
-  width: auto;
+/* X-RAY's own Build Manager has a pixel star before its name. */
+[data-starred]::before {
+  content: "";
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-inline-end: 0.35em;
+  background: #ffb84d;
+  clip-path: polygon(44% 0, 56% 0, 56% 19%, 62% 19%, 62% 31%, 94% 31%, 94% 44%, 81% 44%, 81% 56%, 75% 56%, 75% 69%, 81% 69%, 81% 88%, 69% 88%, 69% 81%, 56% 81%, 56% 75%, 44% 75%, 44% 81%, 31% 81%, 31% 88%, 19% 88%, 19% 69%, 25% 69%, 25% 56%, 19% 56%, 19% 44%, 6% 44%, 6% 31%, 38% 31%, 38% 19%, 44% 19%);
+}
+
+/* A covered message field keeps its layout: Chromium can end the window when a focused field has none. */
+.conversation-panel > .composer-wrap.conversation-covered > * {
+  content-visibility: visible;
+}
+
+/* Notices wait until the first start is over: they would cover its buttons. */
+body:has(.first-run-screen) .ui-toaster {
+  display: none;
+}
+
+.first-run-screen .onboarding-panel:not(.xray-onboarding) {
+  display: grid;
+  justify-items: start;
+  width: min(620px, 100%);
   max-width: none;
+  margin: 0;
+  text-align: start;
+}
+
+.first-run-screen .onboarding-panel:not(.xray-onboarding) > * {
+  margin-inline: 0;
+  text-align: start;
+}
+
+/* ---- X-RAY's own first start: a list of steps on the left, the step itself beside it */
+.first-run-screen:not([data-step="choose"]) .onboarding-shell {
+  display: grid;
+  grid-template: "steps step" minmax(0, 1fr) "steps actions" auto / 220px minmax(0, 1fr);
+  gap: 20px 40px;
+  align-items: stretch;
+  align-content: stretch;
+  justify-items: stretch;
+  box-sizing: border-box;
+  width: min(1160px, 100%);
+  max-width: none;
+  height: 100vh;
+  margin: 0 auto;
+  padding: 44px 32px 28px;
+}
+
+.first-run-screen .onboarding-shell > .xray-steps {
+  grid-area: steps;
+  align-self: start;
+  width: auto;
+  padding-top: 8px;
+  border-inline-end: 1px solid var(--openbot-border);
+}
+
+.first-run-screen:not([data-step="choose"]) .onboarding-shell > .onboarding-step {
+  display: block;
+  grid-area: step;
+  align-self: stretch;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  min-height: 0;
+  overflow: auto;
+  text-align: start;
+}
+
+.first-run-screen:not([data-step="choose"]) .onboarding-shell > .onboarding-actions {
+  display: flex;
+  flex-direction: row;
+  grid-area: actions;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  max-width: none;
+}
+
+.first-run-screen .onboarding-actions .ui-button {
+  width: auto;
+  min-width: 128px;
+}
+
+.first-run-screen .onboarding-next {
+  order: 3;
+}
+
+.first-run-screen .onboarding-next-reason {
+  order: -1;
+  margin-inline-end: auto;
+}
+
+.xray-steps ol {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.xray-steps li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  height: 44px;
+  color: var(--openbot-muted-foreground, #9b9b96);
+  font-size: 14px;
+}
+
+.xray-steps li[aria-current] {
+  color: var(--openbot-foreground, #f2f2ee);
+  font-weight: 600;
+}
+
+.xray-steps li > i {
+  width: 10px;
+  height: 10px;
+  margin: 0 9px;
+  border: 1px solid currentcolor;
+}
+
+.xray-steps li[data-done] > i {
+  background: currentcolor;
+}
+
+.xray-steps .block-bot {
+  width: 28px;
+  height: 28px;
+}
+
+.xray-welcome {
+  display: grid;
+  gap: 18px;
+  justify-items: start;
+  width: min(760px, 100%);
+  margin: auto;
+  text-align: start;
+}
+
+.xray-welcome h1 {
+  margin: 0;
+  font: 300 clamp(44px, 7vw, 82px) / 0.95 "Big Shoulders Variable", "Bahnschrift Condensed", "Arial Narrow", sans-serif;
+  text-transform: uppercase;
+}
+
+.xray-welcome > p {
+  max-width: 56ch;
+  margin: 0;
+  color: var(--openbot-muted-foreground, #9b9b96);
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.xray-parade {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  width: 100%;
+  padding-bottom: 12px;
+  border-bottom: 2px dashed var(--openbot-border);
+}
+
+.xray-parade > span {
+  animation: xray-parade-in 1.4s steps(14) backwards;
+  animation-delay: calc(var(--at) * 90ms);
+}
+
+.xray-parade .block-bot {
+  width: 64px;
+  height: 64px;
+}
+
+@keyframes xray-parade-in {
+  from {
+    transform: translateX(-60vw);
+  }
+}
+
+.xray-welcome-choice {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 12px;
+  width: 100%;
+  margin-top: 10px;
+}
+
+.xray-welcome-choice button {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  align-content: end;
+  min-height: 136px;
+  padding: 18px;
+  border: 1px solid var(--openbot-border);
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.xray-welcome-choice button:hover:not(:disabled),
+.xray-welcome-choice button:focus-visible {
+  border-color: currentcolor;
+}
+
+.xray-welcome-choice .xray-welcome-main {
+  background: #f2f2ee;
+  color: #050505;
+}
+
+.xray-welcome-choice strong {
+  font-size: 18px;
+}
+
+.xray-welcome-choice button > span:not(.xray-welcome-logos) {
+  font-size: 13px;
+  opacity: 0.72;
+}
+
+.xray-welcome-logos {
+  display: flex;
+  gap: 10px;
+  margin-bottom: auto;
+}
+
+.xray-welcome-logos > * {
+  width: 26px;
+  height: 26px;
+}
+
+@media (max-width: 760px) {
+  .first-run-screen:not([data-step="choose"]) .onboarding-shell {
+    grid-template: "steps" auto "step" minmax(0, 1fr) "actions" auto / minmax(0, 1fr);
+    padding: 20px 16px;
+  }
+
+  .first-run-screen .onboarding-shell > .xray-steps {
+    border: 0;
+  }
+
+  .xray-steps ol {
+    display: flex;
+  }
+
+  .xray-steps li:not([aria-current]) {
+    font-size: 0;
+    gap: 0;
+  }
+
+  .xray-welcome-choice {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xray-parade > span {
+    animation: none;
+  }
+}
+
+/* "More providers" stands below the list already. */
+.first-run-screen .provider-hand {
+  display: none;
 }

@@ -10,6 +10,8 @@ import { writeClipboardText } from "../../clipboard";
 import { githubStarPromptShownThisSession } from "./github-star-prompt";
 
 const STORAGE_KEY = "openbot:social-follow-prompt";
+/** The notice asked to follow and praise OpenBot on social networks. X-RAY has no pages there to follow. */
+const X_RAY_HAS_SOCIAL_PAGES: boolean = false;
 const TOAST_ID = "social-follow-prompt";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -111,7 +113,7 @@ export function noteSocialFollowMessageSent(): void {
 }
 
 export function noteSocialFollowReplyCompleted(): void {
-  if (!sentThisSession || checking || blocked()) return;
+  if (!X_RAY_HAS_SOCIAL_PAGES || !sentThisSession || checking || blocked()) return;
   let state: SocialFollowState;
   try {
     state = readState();

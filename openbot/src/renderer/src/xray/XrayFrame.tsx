@@ -35,9 +35,6 @@ export function XrayFrame() {
       else if (page === "connectors") {
         windowPage.leavePricing();
         settings.setSkillsMarketplaceOpen(true);
-      } else if (page === "phone") {
-        windowPage.leavePricing();
-        settings.openAppSettings(null, "mobile-connect");
       } else if (page === "ai-providers") {
         const serverId = activeServerId();
         windowPage.leavePricing();

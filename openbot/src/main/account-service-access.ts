@@ -9,9 +9,9 @@ import {
   type SecretStorage,
   type SecretStorageCipher,
 } from "./secret-storage-cipher";
-import { sessionFetch } from "./session-fetch";
 
-const CENTRAL_AUTH_FILE = "openbot-central-auth-v1.bin";
+/** Never written. A sign-in that an older version saved stays where it was and is not used. */
+const NO_ACCOUNT_FILE = "xray-no-account.bin";
 
 let userDataSecretStorage: SecretStorage | null = null;
 
@@ -31,7 +31,8 @@ export function safeStorageCipher(
 export function centralAuthApiUrl(): string {
   return readCentralAuthApiUrl(
     process.env.OPENBOT_AUTH_API_URL,
-    app.isPackaged ? "https://api.openbot.run" : "http://127.0.0.1:3100",
+    // X-RAY has no account service. This name can never exist, so nothing that asks for one leaves the computer.
+    "https://account-service.invalid",
   );
 }
 
@@ -43,8 +44,8 @@ export function createCentralAuthManager(options: {
   return new CentralAuthManager({
     apiUrl,
     mobileConnectApiUrl: readMobileConnectApiUrl(process.env.OPENBOT_MOBILE_AUTH_API_URL, apiUrl),
-    storagePath: join(app.getPath("userData"), CENTRAL_AUTH_FILE),
-    fetch: sessionFetch,
+    storagePath: join(app.getPath("userData"), NO_ACCOUNT_FILE),
+    fetch: () => Promise.reject(new TypeError("X-RAY has no account service.")),
     ...safeStorageCipher("error.app.macSecureStorageUnavailable"),
     keyringChanged: () => secretStorage().madeKeyFile(),
     ...(options.companySignInBrowser ? { companySignInBrowser: options.companySignInBrowser } : {}),

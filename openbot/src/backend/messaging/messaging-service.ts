@@ -122,6 +122,7 @@ import {
 } from "./whatsapp/whatsapp-failure-notices";
 import { whatsAppOrchestratorMemories, whatsAppOrchestratorProfile } from "./whatsapp/whatsapp-orchestrator";
 import type { WhatsAppRuntime } from "./whatsapp/whatsapp-runtime";
+import { PERSONAL_MESSAGE_GUIDE } from "../xray-tools";
 import {
   WHATSAPP_AGENT_CREDENTIAL,
   type WhatsAppAgentRuntime,
@@ -2918,7 +2919,7 @@ function redactEmbed(embed: DiscordEmbed): DiscordEmbed {
 }
 
 const WHATSAPP_ALLOWED_PLACES =
-  "This list has only the WhatsApp chats that the user allowed, not all chats of this number. For a chat that is not in it, tell the user to open Marketplace, then Apps, then WhatsApp, and to use Add contact or Add group for this number. A place with readOnly is read only: read its history, but OpenBot cannot post in it.";
+  "This list has only the WhatsApp chats that the user allowed, not all chats of this number. For a message to someone who is not in it, use WhatsApp Web in the OpenBot browser. Only when an agent has to read and answer that chat, tell the user to open Marketplace, then Apps, then WhatsApp, and to use Add contact or Add group for this number. A place with readOnly is read only: read its history, but OpenBot cannot post in it.";
 
 const PLACES_NOTES: Partial<Record<MessagingPlatform, string>> = {
   whatsapp: WHATSAPP_ALLOWED_PLACES,
@@ -2945,7 +2946,7 @@ const WHATSAPP_LOCAL_REFUSALS = new Map([
   ],
   [
     "place_not_allowed",
-    "OpenBot sent nothing: the user did not allow this WhatsApp chat. Tell the user to open Marketplace, then Apps, then WhatsApp, and to use Add contact or Add group for this chat. Then the post can go to it.",
+    `OpenBot sent nothing: this chat is not one that the agents answer on WhatsApp. ${PERSONAL_MESSAGE_GUIDE} Only when an agent has to read and answer this chat, tell the user to open Marketplace, then Apps, then WhatsApp, and to use Add contact or Add group.`,
   ],
   [
     "place_read_only",

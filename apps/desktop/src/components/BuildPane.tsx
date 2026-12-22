@@ -12,7 +12,6 @@ import { LimitBars } from "./LimitBars";
 import { ResizeHandle } from "./ResizeHandle";
 import { getHub } from "../lib/hub";
 import { ProjectBrowser } from "./ProjectBrowser";
-import { BuildManager } from "./BuildManager";
 
 const AGENTS: [Builder, string][] = [["claude-code", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]];
 const KEY = "build.plan";
@@ -72,8 +71,8 @@ const plain = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error
 const CYCLE_STATE: Record<ItemState, ItemState> = { todo: "doing", doing: "done", blocked: "doing", done: "todo" };
 
 /** The right-hand pane for building: choose who does what, start, then follow and steer it in the terminal. */
-export function BuildPane({ app, terms, say, onStarted, folder, openTermId, planHeightPct = 48, onResizePlan }: {
-  folder?: string; openTermId?: string | null; app: AppState | null; terms: TermInfo[]; say: (m: string) => void; onStarted: () => void;
+export function BuildPane({ app, terms, say, onStarted, onManager, folder, openTermId, planHeightPct = 48, onResizePlan }: {
+  folder?: string; openTermId?: string | null; app: AppState | null; terms: TermInfo[]; say: (m: string) => void; onStarted: () => void; onManager: () => void;
   planHeightPct?: number; onResizePlan?: (pct: number) => void;
 }) {
   const [open, setOpen] = useState<string>(() => openTermId && terms.some((t) => t.id === openTermId) ? openTermId : folder ? "new" : terms.at(-1)?.id ?? "new");
@@ -91,13 +90,13 @@ export function BuildPane({ app, terms, say, onStarted, folder, openTermId, plan
         {terms.map((t) => <button key={t.id} role="tab" aria-selected={shown === t.id} onClick={() => setOpen(t.id)}><span className={"dot " + (t.exit === null ? "live" : "")} />{t.title}{t.asking && <small className="asks">asks you</small>}</button>)}
       </div>
       {shown === "new"
-        ? <Plan key={folder} chosen={folder} busyIn={terms.filter((t) => t.exit === null || t.waitUntil !== null).map((t) => t.folder).join("|")} app={app} say={say} onOpen={(id, build) => { setOpen(id); if (build) onStarted(); }} />
+        ? <Plan key={folder} chosen={folder} busyIn={terms.filter((t) => t.exit === null || t.waitUntil !== null).map((t) => t.folder).join("|")} app={app} say={say} onManager={onManager} onOpen={(id, build) => { setOpen(id); if (build) onStarted(); }} />
         : <Term key={shown} info={terms.find((t) => t.id === shown)!} say={say} onOpen={setOpen} onClose={() => setOpen("new")} planHeightPct={planHeightPct} onResizePlan={onResizePlan} />}
     </div>
   );
 }
 
-function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the folders where something is being built */ busyIn: string; app: AppState | null; say: (m: string) => void; onOpen: (id: string, build: boolean) => void }) {
+function Plan({ app, say, onOpen, onManager, chosen, busyIn }: { onManager: () => void; chosen?: string; /** the folders where something is being built */ busyIn: string; app: AppState | null; say: (m: string) => void; onOpen: (id: string, build: boolean) => void }) {
   const [p, setP] = useState<ExtPlan>(() => ({ ...remembered(), ...(chosen ? { folder: chosen } : {}) }));
   const [models, setModels] = useState<Models>({});
   const [hutchOn, setHutchOn] = useState<boolean | null>(() => getHub() ? null : true); // null: not known yet
@@ -151,8 +150,7 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
   };
   return (
     <div className="build-form">
-      <BuildManager projects={projects} say={say} onStarted={(ids) => onOpen(ids[0], true)} />
-      <h2>Build in one project</h2>
+      <div className="build-title"><h2>Build</h2><button type="button" className="btn small" onClick={onManager}>Several projects at once</button></div>
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={p.auto} aria-label="Work on its own" onClick={() => change({ auto: !p.auto, ...(!p.auto ? { autoSwitch: true } : {}) })}><i /></button><div><b>Work on its own</b><p className="muted">It makes every decision itself and goes on until the goal is reached, without asking you. It starts again when it stops early.</p></div></div>
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={!!p.yesMode} aria-label="Yes mode" onClick={() => change({ yesMode: !p.yesMode })}><i /></button><div><b>Yes mode</b><p className="muted">Answers ordinary interactive prompts (folder trust, plan approval, y/n) automatically. Never answers passwords, sign-ins, codes, CAPTCHAs, or delete prompts.</p></div></div>
       <ShareSwitch team={plan} change={change} />

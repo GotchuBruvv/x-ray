@@ -135,7 +135,7 @@ export const messages = defineMessages("app", {
   "app.rail.mediaCreditsMeta": "Credits",
   "app.rail.mediaCreditsWindow": "{credits} of {quota} team credits",
   "app.settingsPage.title": "Your settings",
-  "app.settingsPage.serverSettings": "{server} server settings",
+  "app.settingsPage.serverSettings": "Bots and AI apps ({server})",
   "app.settingsPage.search": "Search settings",
   "app.settingsPage.searchPlaceholder": "Search settings…",
   "app.settingsPage.results": "Settings search results",

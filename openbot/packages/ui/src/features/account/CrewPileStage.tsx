@@ -1,16 +1,16 @@
-import type { BotExpression, ExpressionId } from "@norbert_bodziony/bloub";
-import { PLUSH_CHARACTER_BY_ID, PlushBot } from "@norbert_bodziony/bloub/plush";
 import { createEffect, createSignal, For, onSettled, untrack } from "solid-js";
+import { BlockBot } from "../../block-bot";
 import type { CrewFace, CrewFilm, CrewMember, CrewPile } from "./crew-pile";
 
-function restFace(member: CrewMember): BotExpression | undefined {
-  return PLUSH_CHARACTER_BY_ID.get(member.character)?.face;
-}
-
-function crewExpression(member: CrewMember, face: CrewFace): BotExpression | ExpressionId {
-  if (face.happy) return "heureux";
-  return restFace(member) ?? "neutre";
-}
+/** The crew of the start screen: a shape and a colour for each. */
+const LOOKS: Readonly<Record<CrewMember["character"], { shape: string; color: string }>> = {
+  yoshi: { shape: "galet", color: "#22c55e" },
+  nexo: { shape: "hexagone", color: "#3b82f6" },
+  malu: { shape: "squircle", color: "#f59e0b" },
+  fred: { shape: "cercle", color: "#e0785a" },
+  vita: { shape: "losange", color: "#a855f7" },
+  cloe: { shape: "nuage", color: "#ec4899" },
+};
 
 interface CrewRig {
   plush: HTMLElement;
@@ -253,11 +253,6 @@ export function CrewPileStage(props: CrewPileStageProps) {
             const index = untrack(position);
             const [face, setFace] = createSignal(pile.startFaces[index]);
             faces[index] = (next) => setFace(next);
-            const crewState = () => face()?.state ?? "idle";
-            const expression = () => {
-              const current = face();
-              return current ? crewExpression(member, current) : (restFace(member) ?? "neutre");
-            };
             return (
               <div
                 ref={(element) => {
@@ -277,15 +272,13 @@ export function CrewPileStage(props: CrewPileStageProps) {
                   class="app-loading-squash"
                   style={{ "transform-origin": `50% ${(member.cy + member.h / 2) * 100}%` }}
                 >
-                  <PlushBot
-                    character={member.character}
-                    state={crewState()}
-                    expression={expression()}
+                  <BlockBot
+                    {...LOOKS[member.character]}
+                    state={face()?.state ?? "idle"}
+                    expression={face()?.happy ? "heureux" : "neutre"}
                     size={member.size}
-                    initialPhase={index * 0.7}
-                    autoPause={false}
-                    paused={true}
-                    ariaLabel=""
+                    phase={(index * 0.7) % 1.4}
+                    still
                   />
                 </div>
               </div>

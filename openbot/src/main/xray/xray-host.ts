@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { app, type BrowserWindow, session, type WebContents } from "electron";
 import { isXrayPage, XRAY_CHANNELS, type XrayHostInfo, type XrayPage, type XrayStatus } from "../../xray-pages";
+import { connectXray, type XrayBots } from "../../backend/xray-link";
 import { applicationContentType } from "../application-content-type";
 import { handleTrusted } from "../trusted-ipc";
 
@@ -27,6 +28,7 @@ interface XrayRuntime {
   openPage(page: XrayPage): void;
   canClose(): Promise<boolean>;
   stop(): Promise<void>;
+  bots: XrayBots;
 }
 
 interface XrayBundle {
@@ -108,6 +110,7 @@ export class XrayHost {
 
   async stop(): Promise<void> {
     this.#stopped = true;
+    connectXray(null);
     const runtime = this.#runtime ?? (await this.#starting?.catch(() => null));
     await runtime?.stop();
   }
@@ -165,14 +168,15 @@ export class XrayHost {
         if (window && !window.isDestroyed()) window.webContents.send(XRAY_CHANNELS.navigate, page);
       },
       onStatus: (status) => {
-        const { builds, planned } = status;
-        this.#status = { builds, planned }; // for a window that opens later; news is told once
+        const { builds, planned, bots } = status;
+        this.#status = { builds, planned, bots }; // for a window that opens later; news is told once
         const window = this.#parent();
         if (window && !window.isDestroyed()) window.webContents.send(XRAY_CHANNELS.status, status);
       },
     });
     this.#serve(dirname(fileURLToPath(runtime.url)));
     this.#runtime = runtime;
+    if (!this.#stopped) connectXray(runtime.bots);
     return runtime;
   }
 }

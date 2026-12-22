@@ -90,7 +90,7 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
           <span className={"dot " + (enabled ? "live" : "")} />{enabled ? "On" : "Off"}
         </button>
       </div>
-      <div className="note">Watch your agents from your phone. Build control is off until you allow it for that phone. The connection is encrypted.</div>
+      <div className="note">Watch your agents from your phone. Starting and controlling builds is off until you allow it for that phone. The connection is encrypted.</div>
       {enabled && (
         <label className="filter-row" style={{ position: "relative", padding: "10px 0 0", justifyContent: "flex-start", gap: 10 }}>
           <input type="checkbox" className="sr-only" checked={away} disabled={busy} onChange={(e) => { const on = e.target.checked; void run(() => api.remoteAway(on)); }} />
@@ -132,6 +132,16 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
               }, "Could not update phone control permission.");
             }} />
             <span className={"check " + (device.control ? "on" : "")} aria-hidden="true" />May control builds
+          </label>
+          <label className="filter-row phone-control">
+            <input type="checkbox" className="sr-only" checked={device.start === true} disabled={busy} onChange={(e) => {
+              const allowed = e.currentTarget.checked;
+              void run(async () => {
+                await api.remoteControl(device.id, allowed, "start");
+                setDevices(await api.remoteDevices());
+              }, "Could not update phone control permission.");
+            }} />
+            <span className={"check " + (device.start ? "on" : "")} aria-hidden="true" />May start builds
           </label>
           <button className="btn small danger" disabled={busy} onClick={() => void run(async () => {
             await api.remoteRevoke(device.id);
