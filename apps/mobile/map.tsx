@@ -2,6 +2,7 @@ import React, { memo, useMemo, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import Svg, { G, Path, Rect, Text as Label } from "react-native-svg";
 import { reduce } from "@xray/graph";
+import type { PhoneBot } from "@xray/remote/protocol";
 import type { XEvent } from "@xray/schema";
 import { BotBody, type Look } from "./bot";
 import { line, line2, muted, providerColor, s, surface2, white } from "./views";
@@ -12,7 +13,7 @@ const short = (t: string, n: number) => t.length > n ? t.slice(0, n - 1) + "…"
 const FRESH = 12_000, FONT = Platform.OS === "web" ? "system-ui, sans-serif" : undefined;
 
 /** Who works on what, as it happens: the block bots on the left, what they touch on the right. */
-export const LiveMap = memo(function LiveMap({ events, online, most = 14 }: { events: XEvent[]; online: boolean; /** how many rows at most */ most?: number }) {
+export const LiveMap = memo(function LiveMap({ events, online, bots, most = 14 }: { bots?: PhoneBot[] | null; events: XEvent[]; online: boolean; /** how many rows at most */ most?: number }) {
   const [only, setOnly] = useState(""), [width, setWidth] = useState(340);
   const { agents, targets, edges, now } = useMemo(() => {
     const graph = reduce(events.slice(-1500)), nodes = [...graph.nodes.values()], links = [...graph.edges.values()];
@@ -39,7 +40,7 @@ export const LiveMap = memo(function LiveMap({ events, online, most = 14 }: { ev
       <View accessible accessibilityRole="image" accessibilityLabel={`${agents.map((a) => a.label).join(", ")} working on ${targets.slice(0, 5).map((t) => t.label).join(", ")}`}>
         <Svg width={width} height={height}>
           {edges.map((e) => { const a = agents.findIndex((n) => n.id === e.from), b = targets.findIndex((n) => n.id === e.to); if (a < 0 || b < 0) return null; const from = y(a, agents.length), to = y(b, targets.length), hot = now - e.lastAt < FRESH; return <Path key={e.id} d={`M58 ${from} C${right * 0.7} ${from} ${right * 0.6} ${to} ${right} ${to}`} fill="none" stroke={providerColor(agents[a].provider)} strokeWidth={hot ? 2.2 : 1.2} opacity={hot ? 0.95 : 0.35} strokeDasharray={e.writes ? undefined : "4 5"} />; })}
-          {agents.map((n, i) => { const color = providerColor(n.provider), look: Look = { shape: SHAPE_OF[i % SHAPE_OF.length], color, expression: "attentif", phase: (i * 0.37) % 1 }; return <G key={n.id} x={6} y={y(i, agents.length) - 28}><G scale={3}><BotBody look={look} busy={online && now - n.lastAt < FRESH} /></G><Label x={0} y={62} fontSize={12} fontFamily={FONT} fill={white}>{short(n.label, 14)}</Label></G>; })}
+          {agents.map((n, i) => { const color = providerColor(n.provider), look: Look = bots?.find(b => "agent:bot:" + b.id === n.id)?.look ?? { shape: SHAPE_OF[i % SHAPE_OF.length], color, expression: "attentif", phase: (i * 0.37) % 1 }; return <G key={n.id} x={6} y={y(i, agents.length) - 28}><G scale={3}><BotBody look={look} busy={online && now - n.lastAt < FRESH} /></G><Label x={0} y={62} fontSize={12} fontFamily={FONT} fill={white}>{short(n.label, 14)}</Label></G>; })}
           {targets.map((n, i) => { const hot = now - n.lastAt < FRESH; return <G key={n.id} x={right} y={y(i, targets.length)}><Rect x={0} y={-15} width={Math.max(60, width - right - 1)} height={30} fill={hot ? surface2 : "#0B0B0B"} stroke={hot ? KIND[n.type][1] : line} /><Rect x={9} y={-4} width={8} height={8} fill={KIND[n.type][1]} /><Label x={25} y={4.5} fontSize={12.5} fontFamily={FONT} fill={hot ? white : "#C9C9C5"}>{short(n.label, Math.max(8, Math.floor((width - right - 34) / 7.2)))}</Label></G>; })}
         </Svg>
       </View>}

@@ -77,3 +77,34 @@ it("tells a phone no paths, and cuts off one that sends something else", async (
   client.send({ t: "ask", id: token(), ask: { what: "delete", bot: "a" } } as never);
   await gone;
 });
+
+it("checks every phone management request and rejects extra fields", () => {
+  const jobs: Ask[] = [
+    { what: "team", prompt: "Studio" }, { what: "makeTeam", draft: "a" }, { what: "channels" },
+    { what: "channel", channel: "a", text: "Hi" }, { what: "deleteBot", bot: "a" },
+    { what: "usage", days: 7 }, { what: "accounts" }, { what: "plans" }, { what: "removePlan", plan: "a" },
+    { what: "removeRoutine", bot: "a", routine: "r" },
+    { what: "saveRoutine", bot: "a", name: "Check", time: "09:00", instruction: "Look" },
+    { what: "savePlan", name: "Build", project: "0123456789abcdef", time: "09:00", lead: "codex", goal: "Test" },
+  ];
+  for (const job of jobs) {
+    expect(parseAsk(job)).toEqual(job);
+    expect(parseAsk({ ...job, folder: "x" })).toBeNull();
+    for (const k of Object.keys(job)) expect(parseAsk({ ...job, [k]: "x".repeat(4001) })).toBeNull();
+  }
+  expect(parseAsk({ ...jobs.at(-1), time: "24:00" })).toBeNull();
+  expect(parseAsk({ what: "usage", days: 2 })).toBeNull();
+});
+
+it("requires start even when bots are allowed for scheduled builds", async () => {
+  server.setControl(pk(), true, "bots");
+  expect((await put({ what: "plans" })).ok).toBe(false);
+  server.setControl(pk(), true, "start");
+  expect((await put({ what: "plans" })).ok).toBe(true);
+});
+
+it("keeps account addresses out of failure messages", async () => {
+  server.setControl(pk(), true, "bots");
+  ask.mockRejectedValueOnce(new Error("Unavailable for person@example.invalid"));
+  expect(await put({ what: "accounts" })).toMatchObject({ ok: false, message: "That did not work." });
+});

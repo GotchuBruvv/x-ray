@@ -2,6 +2,18 @@ import { PROJECT_ID, type BuildAgent } from "./builds";
 
 /** What a phone with the right "bots" may ask: its person's own bots, and looking at files of the listed projects. */
 export type Ask =
+  | { what: "deleteBot"; bot: string }
+  | { what: "team"; prompt: string }
+  | { what: "makeTeam"; draft: string }
+  | { what: "channels" }
+  | { what: "channel"; channel: string; text?: string }
+  | { what: "saveRoutine"; bot: string; routine?: string; name: string; instruction?: string; time: string }
+  | { what: "removeRoutine"; bot: string; routine: string }
+  | { what: "accounts" }
+  | { what: "plans" }
+  | { what: "usage"; days: 1 | 7 | 30 }
+  | { what: "savePlan"; plan?: string; project: string; name: string; goal?: string; time: string; lead: BuildAgent }
+  | { what: "removePlan"; plan: string }
   | { what: "bots" | "models" | "routines" | "leave" | "builders" }
   | { what: "chat"; bot: string; before?: string }
   | { what: "say"; bot: string; text: string; key: string }
@@ -31,12 +43,23 @@ export interface PhoneRoutine { id: string; bot: string; botName: string; name: 
 export interface PhoneFile { path: string; text: string; cut: boolean; size: number }
 /** An AI app that can build, with every model that can be chosen for it. */
 export interface PhoneBuilder { agent: BuildAgent; models: { id: string; name: string }[] }
-export type Answer = { builders?: PhoneBuilder[]; bots?: PhoneBot[]; chat?: Chat; models?: PhoneModel[]; routines?: PhoneRoutine[]; bot?: string; entries?: { name: string; path: string; dir: boolean; state?: "M" | "U" }[]; file?: PhoneFile };
+export type Answer = {
+  team?: { draft: string; channel: string; instructions: string; members: { name: string; title: string; description: string }[] };
+  channels?: { id: string; name: string }[];
+  posts?: { name: string; text: string }[];
+  accounts?: { name: string; state: string }[];
+  daily?: { day: string; tokens: number }[];
+  usage?: { provider: string; model: string; input: number; cachedInput: number; cacheWrite: number; output: number; requests: number; cost?: number }[];
+  plans?: { id: string; project: string; name: string; when: string; on: boolean; lead: string }[];
+  builders?: PhoneBuilder[]; bots?: PhoneBot[]; chat?: Chat; models?: PhoneModel[]; routines?: PhoneRoutine[]; bot?: string; entries?: { name: string; path: string; dir: boolean; state?: "M" | "U" }[]; file?: PhoneFile };
 
 const ID = /^[\w.:@-]{1,200}$/;
 const str = (x: unknown, max: number, min = 1): x is string => typeof x === "string" && x.length <= max && x.trim().length >= min;
 const optional = (x: unknown, max: number) => x === undefined || str(x, max);
 export const KEYS: { [K in Ask["what"]]: readonly string[] } = {
+  deleteBot: ["bot"], team: ["prompt"], makeTeam: ["draft"], channels: [], channel: ["channel", "text"],
+  accounts: [], usage: ["days"], plans: [], removePlan: ["plan"], savePlan: ["plan", "project", "name", "goal", "time", "lead"],
+  saveRoutine: ["bot", "routine", "name", "instruction", "time"], removeRoutine: ["bot", "routine"],
   bots: [], models: [], routines: [], leave: [], builders: [], chat: ["bot", "before"], say: ["bot", "text", "key"], stop: ["bot"], fresh: ["bot"], answer: ["bot", "request", "answers"], approve: ["bot", "request", "yes"],
   create: ["name", "about", "model"], edit: ["bot", "name", "about", "model"], routine: ["bot", "routine", "set"], files: ["project", "path"], file: ["project", "path"],
 };
@@ -46,7 +69,17 @@ export function parseAsk(value: unknown): Ask | null {
   const m = value as Record<string, unknown>, what = m.what as Ask["what"];
   if (typeof what !== "string" || !Object.hasOwn(KEYS, what) || !Object.keys(m).every((k) => k === "what" || KEYS[what].includes(k))) return null;
   if (KEYS[what].includes("bot") && !(typeof m.bot === "string" && ID.test(m.bot))) return null;
+  const id = (v: unknown) => typeof v === "string" && ID.test(v);
+  const daily = () => str(m.name, 60) && typeof m.time === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(m.time);
   const fine = {
+    deleteBot: () => true, team: () => str(m.prompt, 4000), makeTeam: () => id(m.draft),
+    channels: () => true, channel: () => id(m.channel) && optional(m.text, 4000),
+    accounts: () => true, usage: () => m.days === 1 || m.days === 7 || m.days === 30,
+    plans: () => true, removePlan: () => id(m.plan),
+    savePlan: () => daily() && (m.plan === undefined || id(m.plan)) && typeof m.project === "string" && PROJECT_ID.test(m.project) &&
+      (m.plan ? optional(m.goal, 4000) : str(m.goal, 4000)) && (m.lead === "claude-code" || m.lead === "codex" || m.lead === "opencode" || m.lead === "antigravity"),
+    saveRoutine: () => daily() && (m.routine === undefined || id(m.routine)) && (m.routine ? optional(m.instruction, 4000) : str(m.instruction, 4000)),
+    removeRoutine: () => id(m.routine),
     bots: () => true, models: () => true, routines: () => true, leave: () => true, builders: () => true, stop: () => true, fresh: () => true,
     chat: () => optional(m.before, 2000),
     say: () => str(m.text, 12_000) && typeof m.key === "string" && /^[\w-]{22}$/.test(m.key),

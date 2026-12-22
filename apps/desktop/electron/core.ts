@@ -425,8 +425,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         const { response } = await dialog.showMessageBox(owner(), {
           type: "warning", title: "X-RAY", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1, noLink: true,
           message: `Allow ${device.deviceName} (${id.slice(0, 8)}) to ${what === "bots" ? "use your bots" : what === "start" ? "start builds" : "control builds"}?`,
-          detail: what === "bots" ? "This phone can read your chats with the bots, write to them, answer their questions, allow what they ask to do, stop them, let them forget a chat, make and change bots, and switch or run at once what they do on a schedule. The bots work on this computer with your accounts. It can also look at the files of your projects, except those that usually hold keys. Allow it only for a phone that is always with you."
-            : what === "start" ? "This phone can tell the Build Manager to build in any of your projects, and you are not asked again on this computer. The builds decide, change files, run commands and use the internet on their own. A project that has a browser profile may also be pushed and deployed with its accounts. Allow it only for a phone that is always with you."
+          detail: what === "bots" ? "This phone can read your chats with the bots, write to them, answer their questions, allow what they ask to do, stop them, let them forget a chat, create teams, use channels, manage and delete bots and routines, and see usage and account status. The bots work on this computer with your accounts. It can also look at the files of your projects, except those that usually hold keys. Allow it only for a phone that is always with you."
+            : what === "start" ? "This phone can tell the Build Manager to build in any of your projects and manage scheduled builds, and you are not asked again on this computer. The builds decide, change files, run commands and use the internet on their own. A project that has a browser profile may also be pushed and deployed with its accounts. Allow it only for a phone that is always with you."
             : "This phone can pause, resume, stop and hand over builds. It cannot start builds, type, answer questions, or allow anything.",
         });
         if (response !== 0) return;
@@ -840,12 +840,66 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const gitSeen = new Map<string, { at: number; states: ReturnType<typeof gitStates> }>();
     const phoneGit = (folder: string) => { const old = gitSeen.get(folder); if (old && Date.now() - old.at < 4000) return old.states; const states = gitStates(folder); if (gitSeen.size > 20) gitSeen.clear(); gitSeen.set(folder, { at: Date.now(), states }); return states; };
     // only a phone that the person allowed to use the bots gets here
+    const phoneText = (s: string) => redactString(s).replace(/\S+@\S+|(?:[A-Za-z]:[\\/]|\\\\|(?:^|\s)\/)[^\n]*/g, "[private]");
     service.phoneAsk = async (ask) => {
+      if (ask.what === "accounts") {
+        const apps = (await accounts()).map(a => ({ name: a.id, state: !a.found ? "Not installed" : a.signedIn === true ? "Connected" : a.signedIn === false ? "Signed out" : "Unknown" }));
+        const services = connectors.view([]).profiles.map(p => ({ name: p.service, state: p.signedIn === true ? "Connected" : p.signedIn === false ? "Signed out" : "Unknown" }));
+        return { accounts: [...apps, ...services] };
+      }
+      if (ask.what === "usage") {
+        const date = new Date();
+        date.setHours(0, 0, 0, 0);
+        date.setDate(date.getDate() - ask.days + 1);
+        const [u, oc] = await Promise.all([readUsage({ since: date.getTime() }), ocStats(ask.days - 1)]);
+        const totals = new Map<string, number>();
+        for (const { day, tokens } of u.days) totals.set(day, (totals.get(day) ?? 0) + tokens);
+        return { daily: Array.from(totals, ([day, tokens]) => ({ day, tokens })), usage: [...u.models, ...oc].map(({ provider, model, input, cachedInput, cacheWrite, output, requests, cost }) =>
+          ({ provider, model: phoneText(model), input, cachedInput, cacheWrite, output, requests, cost })) };
+      }
+      if (ask.what === "plans" || ask.what === "savePlan" || ask.what === "removePlan") {
+        const offered = phoneProjects();
+        let list = await hub.schedules();
+        if (ask.what !== "plans") {
+          const old = list.find(p => p.id === ask.plan);
+          if (ask.plan && (!old || !offered.some(p => p.folder === old.folder))) throw new Error("Plan unavailable.");
+          if (ask.what === "removePlan") list = await hub.scheduleRemove(ask.plan);
+          else {
+            const folder = offered.find(p => p.id === ask.project)?.folder;
+            if (!folder || (old && old.folder !== folder) || !mayUse(folder) || !isRealDirectory(folder)) throw new Error("Choose a listed project.");
+            list = await hub.scheduleSave({ id: ask.plan, folder, goal: ask.goal ?? old?.goal ?? "", name: ask.name, lead: ask.lead,
+              when: { every: "day", time: ask.time }, on: old?.on ?? true,
+              leadModel: old?.lead === ask.lead ? old.leadModel : "" });
+          }
+        }
+        return { plans: list.flatMap(p => {
+          const project = offered.find(x => x.folder === p.folder);
+          return project ? [{ id: p.id, name: phoneText(p.name), project: project.id, lead: p.lead, on: p.on,
+            when: p.when.every + ("time" in p.when ? " " + p.when.time : "") }] : [];
+        }) };
+      }
       if (ask.what === "builders") {
         const here = (await accounts()).filter((a) => a.found && a.signedIn !== false && BUILDERS.includes(a.id as Builder));
         return { builders: await Promise.all(here.map(async (a) => ({ agent: a.id as Builder, models: (await listModels(a.id, homedir()).catch(() => [])).filter((m) => m.id && isModel(m.id)).slice(0, 150).map(({ id, name }) => ({ id, name: name.slice(0, 80) })) }))) };
       }
-      if (ask.what !== "files" && ask.what !== "file") { if (!phoneBots) throw new Error("The bots are not ready yet."); return phoneBots.ask(ask); }
+      if (ask.what !== "files" && ask.what !== "file") {
+        if (!phoneBots) throw new Error("The bots are not ready yet.");
+        const data = await phoneBots.ask(ask);
+        if (data.team) {
+          const t = data.team;
+          t.channel = phoneText(t.channel);
+          t.instructions = phoneText(t.instructions);
+          t.members = t.members.map(m => ({ name: phoneText(m.name), title: phoneText(m.title), description: phoneText(m.description) }));
+        }
+        data.bots?.forEach(b => {
+          b.name = phoneText(b.name); b.title = phoneText(b.title); b.about = phoneText(b.about);
+          b.preview = phoneText(b.preview); b.doing = phoneText(b.doing);
+        });
+        data.routines?.forEach(r => { r.name = phoneText(r.name); r.botName = phoneText(r.botName); });
+        data.channels?.forEach(c => { c.name = phoneText(c.name); });
+        data.posts?.forEach(p => { p.name = phoneText(p.name); p.text = phoneText(p.text); });
+        return data;
+      }
       const folder = phoneProjects().find((p) => p.id === ask.project)?.folder;
       if (!folder) throw new Error("That project is not there any more.");
       if (ask.what === "file") {

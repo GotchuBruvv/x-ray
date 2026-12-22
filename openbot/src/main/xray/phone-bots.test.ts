@@ -31,6 +31,17 @@ function setup(messages: ConversationMessage[] = [message("1")]) {
     listRoutines: () => [],
     on: vi.fn(),
     off: vi.fn(),
+    generateTeam: () => Effect.succeed({ channel: "Studio", instructions: "Work together", members: [{ name: "Ann", title: "Writer", description: "Write" }] }),
+    createAgentProfile: vi.fn(() => Effect.succeed(agent)),
+    channels: {
+      command: vi.fn(() => Effect.void),
+      store: {
+        list: () => ["a", "hidden"].map(id => ({ id, name: id, members: [{ agentId: id }] })),
+        messages: () => [{ message: message("1"), author: { id: "a" } }],
+      },
+    },
+    deleteAgent: done,
+    createRoutine: vi.fn(),
     sendMessage: done,
     interrupt: done,
     respondToPrompt: done,
@@ -39,9 +50,9 @@ function setup(messages: ConversationMessage[] = [message("1")]) {
   const page = vi.fn((_id: string, _anchor: unknown, limit: number) =>
     Effect.succeed({ messages: messages.slice(-limit), pageInfo: { hasOlder: messages.length > limit, olderCursor: "c" } }),
   );
-  const host = { readAgentConversationPage: page, listAgentConversationReads: () => ({}), conversationSender: () => undefined };
+  const host = { channelActor: () => ({ id: "me", name: "Me" }), readAgentConversationPage: page, listAgentConversationReads: () => ({}), conversationSender: () => undefined };
   const bots = createPhoneBots({ service, host } as unknown as Parameters<typeof createPhoneBots>[0]);
-  return { bots, done, page };
+  return { bots, done, page, service };
 }
 
 describe("the bots on a paired phone", () => {
@@ -93,4 +104,35 @@ describe("the bots on a paired phone", () => {
     expect(when({ kind: "weekly", weekday: 1, time: "08:00" })).toBe("Every Monday at 08:00");
     expect(when({ kind: "hourly", minute: 5 })).toBe("Every hour at :05");
   });
+});
+
+it("limits deletion and routine changes to visible bots", async () => {
+  const { bots, done, service } = setup();
+  await expect(bots.ask({ what: "deleteBot", bot: "hidden" })).rejects.toThrow();
+  expect(done).not.toHaveBeenCalled();
+  await bots.ask({ what: "deleteBot", bot: "a" });
+  expect(done).toHaveBeenCalledWith("a");
+  const job = { what: "saveRoutine", name: "Check", instruction: "Check it", time: "09:20", bot: "a" } as const;
+  await expect(bots.ask({ ...job, routine: "gone" })).rejects.toThrow();
+  await bots.ask(job);
+  expect(service.createRoutine).toHaveBeenCalledWith(expect.objectContaining({ schedule: { kind: "daily", time: "09:20" } }));
+});
+
+it("previews a team before creating its members and channel once", async () => {
+  const { bots, service } = setup();
+  const { team } = await bots.ask({ what: "team", prompt: "Write" }) as { team: { draft: string } };
+  expect(service.createAgentProfile).not.toHaveBeenCalled();
+  await bots.ask({ what: "makeTeam", draft: team.draft });
+  expect(service.channels.command).toHaveBeenCalledWith(expect.objectContaining({ type: "save", channelId: team.draft }), expect.anything());
+  await expect(bots.ask({ what: "makeTeam", draft: team.draft })).rejects.toThrow();
+  expect(service.createAgentProfile).toHaveBeenCalledTimes(1);
+});
+
+it("reads and posts only to visible channels", async () => {
+  const { bots, service } = setup();
+  expect(await bots.ask({ what: "channels" })).toEqual({ channels: [{ id: "a", name: "a" }] });
+  await expect(bots.ask({ what: "channel", channel: "hidden", text: "Hi" })).rejects.toThrow();
+  expect(service.channels.command).not.toHaveBeenCalled();
+  expect(await bots.ask({ what: "channel", channel: "a", text: "Hi" })).toEqual({ posts: [{ name: "Ann", text: "Text 1" }] });
+  expect(service.channels.command).toHaveBeenCalledTimes(1);
 });
