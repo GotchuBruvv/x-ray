@@ -19,9 +19,9 @@ const SHOTS = [
 
 const BOTS = [
   ['Bots with a memory', 'Each bot has its own face, model, instructions, files and chats. Use your Claude, ChatGPT, Gemini or Grok plan, or free models.'],
+  ['A team from one prompt', 'Describe the team or paste a script. X-RAY names the bots, writes their instructions and puts them in one channel.'],
   ['They talk to each other', 'Put bots in a channel. One owns the task, asks the others for help, and answers for the result.'],
   ['Hundreds of apps', 'Slack, Google Drive, Notion, Figma, GitHub and many more, with skills and ready-made bots under Connectors.'],
-  ['Work that repeats', 'Workflows and a schedule run while X-RAY is open. The library keeps every file they make.'],
 ];
 
 const HARNESS = [
@@ -45,10 +45,10 @@ const MORE = [
   ['Accounts by themselves', 'GitHub, Vercel, Cloudflare, Supabase and Hostinger: X-RAY finds the tokens on your computer and makes the missing ones, step by step, in a separate Chrome.'],
   ['Equal shares', 'Choose the models that help. One switch, and the lead gives each of them about the same number of tasks and keeps all of them busy.'],
   ['Hutch by default', 'Claude Code and Codex use Hutch as the default browser engine unless you name another tool. Installs into X-RAY’s own folder.'],
+  ['Workflows', 'Bots repeat work by themselves while X-RAY is open. The library keeps every file they make.'],
   ['Schedule', 'Run builds once, hourly, daily, weekdays, weekly, or monthly while X-RAY is open. Missed times are never run late.'],
   ['Visual or IDE mode', 'Switch between the map and a coloured, VS Code-style view of your files, with Open in VS Code.'],
   ['Live, and only live', 'The map shows what your agents do as it happens. X-RAY does not save live activity.'],
-  ['Browser profiles', 'Links Chrome, Edge, Brave, or Safari profiles with random X-RAY tokens and isolated Hutch sessions, without reading cookies or passwords.'],
   ['Configurable layout', 'Drag the panels to any size, open or fold the menu, and choose what Home shows.'],
   ['Your phone', 'Chat with your bots in OpenBot’s phone app. This part needs a free OpenBot account.'],
   ['Up to date', 'X-RAY looks for new versions, and installs one only when you say so and only with X-RAY’s own signature.'],
