@@ -10,5 +10,5 @@ OpenBot is Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialno
 - **No analytics:** nothing is sent to OpenBot's analytics.
 - **Updates** come from X-RAY's releases and need X-RAY's signature (`src/main/xray/update-signature.ts`).
 - **X-RAY's own pages** (Home, Build, Usage, Whole PC, Accounts, Browser setup, Live view, Hutch & folders) run in a guarded webview (`src/main/xray/xray-host.ts`). Their code is in `../apps/desktop` under the MIT licence.
-- **First start:** two more steps, Build and the automatic account connection.
+- **First start:** three more steps: Build, X-RAY's other pages, and the automatic account connection.
 - **Left out:** pictures of OpenBot's website and app stores.

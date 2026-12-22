@@ -798,6 +798,7 @@ export function project(s: GraphState, f: Filters = {}): Projection {
     groupNodes.push({ id: k, type: "process", label: `${ps[0].label} ×${ps.length}`, sublabel: `${running} running${errors ? ` · ${errors} failed` : ""}`, provider: ps[0].provider, firstAt: Math.min(...ps.map((p) => p.firstAt)), lastAt: Math.max(...ps.map((p) => p.lastAt)), count: ps.reduce((a, b) => a + b.count, 0), status: running ? "running" : errors ? "error" : "ended", meta: { processes: ps.length, running, failed: errors }, children: ps.length });
     for (const p of ps) premap.set(p.id, k);
   }
+  const drawn = edges; // before repeated programs and results are folded
   if (premap.size) {
     nodes = nodes.filter((n) => !premap.has(n.id)).concat(groupNodes);
     const merged = new Map<string, GEdge>();
@@ -812,7 +813,19 @@ export function project(s: GraphState, f: Filters = {}): Projection {
   }
 
   const simple = f.simple ? simplify(nodes, edges, f.expanded) : null;
-  if (simple) ({ nodes, edges } = simple);
+  if (simple) {
+    ({ nodes, edges } = simple);
+    if (premap.size) {
+      // a group names the real nodes, and a line is found by the real edge, also when these were folded before
+      const inside = new Map<string, string[]>();
+      for (const [id, k] of premap) { const l = inside.get(k); if (l) l.push(id); else inside.set(k, [id]); }
+      for (const [k, ids] of simple.groups) simple.groups.set(k, ids.flatMap((id) => inside.get(id) ?? [id]));
+      for (const e of drawn) {
+        const line = simple.lineOf.get(`${premap.get(e.from) ?? e.from}|${e.verb}|${premap.get(e.to) ?? e.to}`);
+        if (line) simple.lineOf.set(e.id, line);
+      }
+    }
+  }
 
   if (q) {
     const match = new Set(nodes.filter((n) => n.label.toLowerCase().includes(q) || (n.sublabel ?? "").toLowerCase().includes(q)).map((n) => n.id));

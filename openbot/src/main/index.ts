@@ -2015,6 +2015,8 @@ if (!hasSingleInstanceLock) {
       );
       updater.on("status", forwardUpdateStatus);
       updater.on("status", (status) => {
+        // an install that did not happen was no lasting permission to end builds
+        if (!shutdownStarted && (status.phase === "error" || status.phase === "ready")) xrayMayClose = false;
         if (!shutdownStarted || status.errorCode !== "install_failed") return;
         logger.error("OpenBot update install failed after shutdown preparation and will exit now.");
         exitAfterLogFlush();

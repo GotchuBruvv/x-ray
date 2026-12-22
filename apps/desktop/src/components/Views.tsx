@@ -190,10 +190,10 @@ type SettingsArea = "roots" | "retention" | "updates" | "startup" | "appearance"
 type SettingsFeedback = { area: SettingsArea; tone: FeedbackTone; text: string };
 
 const SETTINGS_SECTIONS: [string, string][] = [
+  ["settings-hutch", "Hutch"],
   ["settings-recording", "Watching & privacy"],
   ["settings-appearance", "Appearance & layout"],
   ["settings-system", "System & updates"],
-  ["settings-hutch", "Hutch"],
   ["settings-import", "Import and Claude Code"],
   ["settings-export", "Export"],
 ];
@@ -265,7 +265,7 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
         <section id="settings-hutch" className="settings-section" aria-labelledby="settings-h-hutch">
           <div className="settings-sec-head">
             <h3 id="settings-h-hutch">Browser automation</h3>
-            <p className="muted">When Hutch is off, new builds and Automatic setup do not use it. A build that already runs keeps it until it ends.</p>
+            <p className="muted">When Hutch is off, new builds and Automatic setup do not use it. A build that already runs keeps it until it ends or another AI takes over.</p>
           </div>
           <div className="card settings-card"><HutchSetupStep interactive on={hutchOn} onChange={setHutchOn} /></div>
         </section>

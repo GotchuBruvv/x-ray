@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 
 const rules = [
@@ -31,14 +32,25 @@ function highEntropy(line) {
 }
 
 // The fork of OpenBot in openbot/ has thousands of names such as task-list and many made-up keys in its tests, so there the
-// scan looks for whole keys of known kinds. These files hold public or made-up ones and were read by hand.
+// scan looks for whole keys of known kinds, also over several lines. The made-up and public ones that came with it were
+// read by hand and are known by their fingerprint, so a new one is found in any file.
 const forkRules = [
-  ["private key", /BEGIN (?:[A-Z0-9-]+ )*PRIVATE KEY-----(?:\\n|\s*)[A-Za-z0-9+/]{40,}/],
-  ["API key", /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}/],
-  ["payment key", /\b[rs]k_live_[A-Za-z0-9]{16,}/],
-  ...rules.slice(2, 6),
+  ["private key", /BEGIN (?:[A-Z0-9-]+ )*PRIVATE KEY-----(?:\\[rn]|[\s"'`+,])*[A-Za-z0-9+/]{40,}/g],
+  ["API key", /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}/g],
+  ["payment key", /\b[rs]k_live_[A-Za-z0-9]{16,}/g],
+  ["Supabase key", /\bsb(?:p|_secret)_[A-Za-z0-9_]{20,}/g],
+  ...rules.slice(2).map(([name, pattern]) => [name, new RegExp(pattern.source, "g")]),
 ];
-const forkKnown = /^openbot\/(?:scripts\/.*(?:-e2e|\.test|-bench)\.ts|packages\/whatsapp\/vendor\/.*|.*\.test\.tsx?|src\/renderer\/src\/preview\/.*)$/;
+const forkKnown = new Set(JSON.parse(readFileSync(new URL("./secret-scan-known.json", import.meta.url), "utf8")));
+const fingerprint = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
+
+function scanFork(path, text) {
+  for (const [name, pattern] of forkRules) for (const found of text.matchAll(pattern)) {
+    const id = fingerprint(found[0]);
+    if (forkKnown.has(id)) continue;
+    report(path, text.slice(0, found.index).split("\n").length, `${name} (${id})`);
+  }
+}
 
 function report(path, line, reason) {
   console.error('%s', path + ":" + line + " " + reason + " [REDACTED]");
@@ -46,7 +58,7 @@ function report(path, line, reason) {
 }
 
 function scan(path, all) {
-  if (/(?:^|\/)\.env(?:\..*)?$|\.(?:pem|pfx|p12|key|db|sqlite3?)(?:-(?:wal|shm|journal))?$/i.test(path)) {
+  if (/(?:^|\/)\.env(?:\..*)?$|\.(?:pem|pfx|p12|p8|key|db|sqlite3?)(?:-(?:wal|shm|journal))?$/i.test(path)) {
     return report(path, 1, "sensitive file");
   }
   // Read the index directly for commits, even when the working copy differs.
@@ -56,14 +68,10 @@ function scan(path, all) {
     return report(path, 1, "SQLite database");
   }
   const test = /(?:^|\/)(?:tests?|__tests__)\//i.test(path) || /\.(?:test|spec)\.[^/]+$/i.test(path);
-  const lines = bytes.toString(bytes[0] === 255 && bytes[1] === 254 ? "utf16le" : "utf8").split(/\r?\n/);
-  lines.forEach((line, i) => {
+  const text = bytes.toString(bytes[0] === 255 && bytes[1] === 254 ? "utf16le" : "utf8");
+  if (path.startsWith("openbot/")) return scanFork(path, text);
+  text.split(/\r?\n/).forEach((line, i) => {
     if (test && /fake|example|REDACTED|abcdefghijk/i.test(line)) return;
-    if (path.startsWith("openbot/")) {
-      const known = !forkKnown.test(path) && forkRules.find(([, pattern]) => pattern.test(line));
-      if (known) report(path, i + 1, known[0]);
-      return;
-    }
     const rule = rules.find(([, pattern]) => pattern.test(line));
     if (rule) report(path, i + 1, rule[0]);
     else if (highEntropy(line)) report(path, i + 1, "high-entropy assignment");

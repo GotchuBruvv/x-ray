@@ -164,13 +164,13 @@ Capture is **off** until you choose project folders and AI clients. Excluded dat
 
 **Also in the box:**
 - **Whole PC.** Every program, service and connection on the computer, live and never saved. Uninstall programs, and stop, turn off or delete services that did not come with Windows. Administrator rights add bytes, site names and files.
-- **Usage.** Tokens per model, every limit checked once a minute, and a way to pause or stop any running agent.
+- **Usage.** Tokens per model, every limit checked every 5 seconds while it is shown, and a way to pause or stop any running agent.
 - **Event details.** Click a node, a line or a timeline mark. A group lists what is in it, and an event shows the exact envelope: timestamps (occurred and captured), source, evidence reason, process key, exit code, bytes and lines, plus a plain-language "what happened".
 - **AI activity overview.** Shows plans a provider exposed (Claude TodoWrite, Codex `todo_list`), the current tool per agent, gaps and overlaps.
 - **Hardware.** Device CPU and memory, per-process CPU and working set for AI roots, and NVIDIA GPU utilization and temperature via `nvidia-smi` when present. Anything else is reported as *unavailable*, never estimated.
 - **Tray and startup.** Capture on/off from the tray, a single-instance lock, and opt-in per-user start-at-login with a *verified* or *pending* status.
 - **Exports.** Versioned JSON or a standalone HTML report (no scripts), always previewed before saving.
-- **Mobile companion** ([apps/mobile](apps/mobile)). Expo app with QR pairing, an end-to-end-encrypted LAN link, and read-only access by default.
+- **Mobile companion** ([apps/mobile](apps/mobile)). Expo app with QR pairing, an end-to-end-encrypted LAN link, and read-only access by default. It works with `v0.1.0-alpha.11` and earlier; this version uses OpenBot's phone app instead.
 - **Browser extension** ([apps/extension](apps/extension)). See which pages your AI opens in Chrome or Edge, only in tabs you switch on. Addresses, titles and search words only, never page content.
 - **Command palette** (`Ctrl K`), full keyboard control, reduced-motion support, and a high-contrast or light theme.
 

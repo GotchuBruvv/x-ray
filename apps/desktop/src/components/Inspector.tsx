@@ -285,7 +285,7 @@ function GroupInfo({ node, members, setSel }: { node: GNode; members: GNode[]; s
         <dl className="kv"><dt>Stands for</dt><dd>{node.children}</dd><dt>First</dt><dd>{t(node.firstAt)}</dd><dt>Last</dt><dd>{t(node.lastAt)}</dd></dl>
         <p className="muted" style={{ fontSize: 11.5, marginBottom: 0 }}>Double-click the group on the map to open it there.</p>
       </div>
-      <div className="insp-sec"><h5>In this group</h5>
+      <div className="insp-sec"><h5>In this group{list.length > 200 ? `, the latest 200 of ${list.length}` : ""}</h5>
         <div className="ev-list">{list.slice(0, 200).map((n) => <button type="button" key={n.id} className="ev-item" onClick={() => setSel({ kind: "node", id: n.id })}><span className="t">{t(n.lastAt)}</span><span className="d">{n.label}{n.sublabel && n.type !== "file" ? ` · ${n.sublabel}` : ""}</span></button>)}</div>
       </div>
     </div>

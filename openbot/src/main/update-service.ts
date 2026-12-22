@@ -266,6 +266,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   #downloadInFlight = false;
   #retryCachesCleared: Deferred.Deferred<void> | null = null;
   #teardownCommitted = false;
+  #preparingInstall = false;
   #requestedVersion: string | null = null;
   #rolloutMiss: string | null = null;
   #stagedVersion: string | null = null;
@@ -345,24 +346,17 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       if (!this.#isDownloadLive()) return;
       this.#activeDownload = null;
       this.#keepDownloadedFile(info.downloadedFile);
-      const { checkSignature } = this.#options;
-      if (!checkSignature) {
+      if (!this.#options.checkSignature) {
         this.#markReady(info.version);
         return;
       }
       // a file from the cache of electron-updater never went through its own check, so every file is checked here
       const generation = this.#downloadGeneration;
-      void checkSignature(info.downloadedFile ?? "", info.version)
-        .catch(() => "The signature of this update could not be checked.")
-        .then((problem) => {
-          if (generation !== this.#downloadGeneration || this.#teardownCommitted) return;
-          if (problem === null) {
-            this.#markReady(info.version);
-            return;
-          }
-          logUpdateFailure("The update is not X-RAY's own.", new Error(problem));
-          this.#setError("download_failed", problem);
-        });
+      void this.#updateProblem(info.version).then((problem) => {
+        if (generation !== this.#downloadGeneration || this.#teardownCommitted) return;
+        if (problem === null) this.#markReady(info.version);
+        else this.#rejectUpdate(problem);
+      });
     });
     this.#updater.on("error", (error: Error) => {
       if (this.#operation === "install" && this.#installHandedOver && this.#isInstallLive()) {
@@ -633,6 +627,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
         if (Result.isFailure(result) && this.#downloadGeneration === generation) {
           logUpdateFailure("OpenBot update download failed.", result.failure.cause);
           this.#activeDownload = null;
+          this.#downloadGeneration += 1; // a check of the signature that still runs must not call this update ready
           this.#setError("download_failed", downloadFailureMessage(result.failure.cause));
         }
       }).pipe(
@@ -848,13 +843,8 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       if (this.#managedByHost) return yield* new UpdateOperationFailure({ cause: new Error(MANAGED_HOST_MESSAGE) });
       if (!this.#canInstall() || this.#installStarted)
         return yield* new UpdateOperationFailure({ cause: new Error(sourceText("error.update.notReady")) });
-      const { mayInstall } = this.#options;
-      if (mayInstall) {
-        // before the shutdown is committed and its time limit starts, so that "no" leaves everything as it was
-        const agreed = yield* Effect.promise(() => mayInstall().catch(() => false));
-        if (!agreed || !this.#canInstall() || this.#installStarted)
-          return yield* new UpdateOperationFailure({ cause: new Error("A build still runs, so the update waits.") });
-      }
+      if (!(yield* this.#agreedToInstall(this.#downloadedVersion)))
+        return yield* new UpdateOperationFailure({ cause: new Error(sourceText("error.update.notReady")) });
       const generation = ++this.#installGeneration;
       this.#activeInstall = generation;
       this.#installStarted = true;
@@ -905,6 +895,50 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
         return yield* new UpdateOperationFailure({ cause: new Error(sourceText("error.update.restartFailed")) });
       }
     }).pipe(Effect.uninterruptible);
+  }
+
+  /**
+   * Checks the file once more, because it can lie on the disk for days, and asks whether X-RAY may close. Both come before
+   * the shutdown is committed and its time limit starts, so that "no" leaves everything as it was.
+   */
+  #agreedToInstall(version: string | null): Effect.Effect<boolean> {
+    if (version === null || this.#preparingInstall) return Effect.succeed(false);
+    this.#preparingInstall = true;
+    this.#pendingInstallRequests += 1;
+    return Effect.gen({ self: this }, function* () {
+      const problem = yield* Effect.promise(() => this.#updateProblem(version));
+      if (problem !== null) this.#rejectUpdate(problem);
+      const { mayInstall } = this.#options;
+      const agreed =
+        problem === null && (!mayInstall || (yield* Effect.promise(() => mayInstall().catch(() => false))));
+      return agreed && this.#canInstall() && !this.#installStarted;
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#preparingInstall = false;
+          this.#pendingInstallRequests -= 1;
+        }),
+      ),
+    );
+  }
+
+  /** What is wrong with the downloaded file, or null. Only the version that was offered, and a newer one, may be installed. */
+  async #updateProblem(version: string): Promise<string | null> {
+    const { checkSignature, currentVersion } = this.#options;
+    if (!checkSignature) return null;
+    if (version !== this.#status.availableVersion || !isNewerRelease(version, currentVersion))
+      return "This is not the version that was offered.";
+    try {
+      return await checkSignature(this.#downloadedFile?.path ?? "", version);
+    } catch {
+      return "The signature of this update could not be checked.";
+    }
+  }
+
+  #rejectUpdate(problem: string): void {
+    logUpdateFailure("The update is not installed.", new Error(problem));
+    this.#downloadedVersion = null;
+    this.#setError("download_failed", problem);
   }
 
   #notInstalledMessage(version: string | null): string | null {

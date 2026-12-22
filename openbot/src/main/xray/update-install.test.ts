@@ -8,6 +8,9 @@ vi.mock("electron", () => ({ net: { fetch: vi.fn() }, app: { getPath: () => "" }
 const FILE = "X-RAY-2.0.0-win-x64.exe";
 
 class FakeUpdater extends EventEmitter {
+  constructor(readonly delivered: string) {
+    super();
+  }
   allowPrerelease = false;
   autoDownload = false;
   autoInstallOnAppQuit = false;
@@ -18,7 +21,7 @@ class FakeUpdater extends EventEmitter {
     cancellationToken: { cancelled: false, cancel: () => undefined },
   });
   downloadUpdate = async () => {
-    this.emit("update-downloaded", { version: "2.0.0", downloadedFile: FILE });
+    this.emit("update-downloaded", { version: this.delivered, downloadedFile: FILE });
     return [FILE];
   };
   quitAndInstall = () => {
@@ -26,8 +29,8 @@ class FakeUpdater extends EventEmitter {
   };
 }
 
-async function downloaded(check: () => Promise<string | null>, mayInstall = async () => true) {
-  const updater = new FakeUpdater();
+async function downloaded(check: () => Promise<string | null>, mayInstall = async () => true, delivered = "2.0.0") {
+  const updater = new FakeUpdater(delivered);
   const beforeInstall = vi.fn(async () => undefined);
   const service = new UpdateService(updater, {
     currentVersion: "1.0.0",
@@ -63,6 +66,27 @@ it.each([
 ])("never installs after %s", async (_name, check) => {
   const { updater, service, install } = await downloaded(check);
   expect(service.getStatus()).toMatchObject({ phase: "error", errorCode: "download_failed" });
+  expect(await install()).toBe(false);
+  expect(updater.installs).toBe(0);
+});
+
+it("checks the file again before it installs it", async () => {
+  const answers: (string | null)[] = [null, "This update is not signed by X-RAY."];
+  const { updater, service, beforeInstall, install } = await downloaded(async () => answers.shift() ?? null);
+  expect(service.getStatus().phase).toBe("ready");
+  expect(await install()).toBe(false);
+  expect(beforeInstall).not.toHaveBeenCalled();
+  expect(updater.installs).toBe(0);
+  expect(service.getStatus().phase).toBe("error");
+});
+
+it("refuses a file of another version than the one offered", async () => {
+  const { updater, service, install } = await downloaded(
+    async () => null,
+    async () => true,
+    "0.9.0",
+  );
+  expect(service.getStatus().phase).toBe("error");
   expect(await install()).toBe(false);
   expect(updater.installs).toBe(0);
 });

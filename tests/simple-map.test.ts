@@ -51,3 +51,12 @@ it("does not grow the demo", () => {
   expect(simple.nodes.length).toBeLessThan(full.nodes.length);
   expect(simple.edges.length).toBeLessThan(full.edges.length);
 });
+
+it("names the real programs and lines of a group that was folded before", () => {
+  const ids = ["g1", "g2", "g3", "g4"]; // more than three of one program become one node first
+  const many = state([node("agent:a", "agent", "Claude Code"), ...ids.map((id) => node(id, "process", "git.exe")), node("n1", "process", "node.exe")],
+    [...ids, "n1"].map((id) => edge("agent:a", "SPAWNS", id)));
+  const p = project(many, { simple: true }), group = p.nodes.find((n) => n.id.startsWith("many:process"))!;
+  expect([...p.groups!.get(group.id)!].sort()).toEqual([...ids, "n1"]);
+  expect(p.edges.map((e) => e.id)).toContain(p.lineOf!.get("agent:a|SPAWNS|g1"));
+});

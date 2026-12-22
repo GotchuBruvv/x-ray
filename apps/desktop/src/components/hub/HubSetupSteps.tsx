@@ -86,12 +86,12 @@ export function HutchSetupStep({
               role="switch"
               aria-checked={on}
               aria-label="Use Hutch as default browser engine"
-              disabled={busy}
+              disabled={busy || (interactive && !state)}
               onClick={() => void toggle()}
             >
               <i />
             </button>
-            <span>{on ? "On (recommended)" : "Off"}</span>
+            <span>{interactive && !state ? "Checking..." : on ? "On (recommended)" : "Off"}</span>
           </div>
           {interactive && state && (state.state === "missing" || state.state === "failed") && (
             <button type="button" className="btn small" disabled={busy} onClick={() => void install()}>
