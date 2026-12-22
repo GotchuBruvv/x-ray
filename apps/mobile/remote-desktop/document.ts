@@ -96,6 +96,7 @@ export async function viewerDocument(bridge: Pick<Bridge, "get">, token: string,
   const csp = "default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'";
   const setup = viewerPageScript(quality, mode, undefined, "#050505", { top: 0, bottom: 0 });
   const payload = json({ token, target, modules, entries });
+  if (!/<head>/i.test(html)) throw Error("Unexpected viewer page"); // never without its rules
   return html.replace(/<head>/i, '<head><meta http-equiv="Content-Security-Policy" content="' + csp + '">')
     .replace(/<\/body>/i, () => "<script>(" + boot + ")(" + payload + ");\n" + setup + "</script></body>");
 }

@@ -15,6 +15,7 @@ export function Planner(props: Props) {
   </View>;
 }
 
+const keyOf = (r: { id: string; bot?: string }) => r.bot ? `${r.bot} ${r.id}` : r.id;
 function Jobs({ ask, build, bots, builds }: Props & { build: boolean }) {
   const load = build ? "plans" : "routines";
   const { data, busy, status, run } = useRequest(ask, { what: load });
@@ -22,14 +23,14 @@ function Jobs({ ask, build, bots, builds }: Props & { build: boolean }) {
   const [target, pick] = useState(""), [lead, choose] = useState<BuildAgent>("codex"), [remove, confirm] = useState("");
   const options = build ? builds?.projects : bots;
   const rows = build ? data?.plans : data?.routines;
-  const current = rows?.find(r => r.id === edit);
+  const current = rows?.find(r => keyOf(r) === edit);
   const timed = !edit || !!current?.repeat;
   const change = (r: PhoneRoutine, set: "on" | "off" | "run") => run({ what: "routine", bot: r.bot, routine: r.id, set });
   const done = () => { select(undefined); confirm(""); };
   const save = () => {
     const changed = timed && time !== current?.time ? time : undefined;
-    if (build) void run({ what: "savePlan", project: target, name, goal: text.trim() ? text : undefined, time: changed, lead, ...(edit ? { plan: edit } : {}) }, done);
-    else void run({ what: "saveRoutine", bot: target, name, instruction: text.trim() ? text : undefined, time: changed, ...(edit ? { routine: edit } : {}) }, done);
+    if (build) void run({ what: "savePlan", project: target, name, goal: text.trim() ? text : undefined, time: changed, lead, ...(edit ? { plan: current?.id ?? edit } : {}) }, done);
+    else void run({ what: "saveRoutine", bot: target, name, instruction: text.trim() ? text : undefined, time: changed, ...(edit ? { routine: current?.id ?? edit } : {}) }, done);
   };
   return <View style={{ gap: 12 }}>
     {status}
@@ -47,20 +48,20 @@ function Jobs({ ask, build, bots, builds }: Props & { build: boolean }) {
       {options?.length ? <Button label={build ? "Plan a build" : "Add routine"} action={() => { done(); select(""); pick(options[0].id); title(""); clock("09:00"); write(""); }} /> :
         <Text style={s.bodyMuted}>{build ? "No projects available." : "Create a bot first."}</Text>}
       {rows?.length === 0 && <Text style={s.bodyMuted}>Nothing planned.</Text>}
-      {rows?.map(r => <View key={r.id} style={[s.card, { gap: 8 }]}>
+      {rows?.map(r => <View key={keyOf(r)} style={[s.card, { gap: 8 }]}>
         <Text style={s.body}>{r.name}</Text>
         <Text style={s.bodyMuted}>{"bot" in r ? r.botName : options?.find(o => o.id === r.project)?.name} / {r.when}{r.on ? "" : " (off)"}</Text>
         <View style={s.row}>
           {"bot" in r && <><Button disabled={busy} label="Run now" action={() => change(r, "run")} />
             <Button disabled={busy} label={r.on ? "Turn off" : "Turn on"} action={() => change(r, r.on ? "off" : "on")} /></>}
           <Button disabled={busy} label="Edit" action={() => {
-            select(r.id); title(r.name); write(""); pick("bot" in r ? r.bot : r.project);
+            select(keyOf(r)); title(r.name); write(""); pick("bot" in r ? r.bot : r.project);
             clock(r.time ?? "");
             if ("lead" in r) choose(agents.find(a => a === r.lead) ?? "codex");
           }} />
-          {remove === r.id ? <><Button disabled={busy} danger label="Confirm delete" action={() => run("bot" in r ?
+          {remove === keyOf(r) ? <><Button disabled={busy} danger label="Confirm delete" action={() => run("bot" in r ?
             { what: "removeRoutine", bot: r.bot, routine: r.id } : { what: "removePlan", plan: r.id }, done)} />
-            <Button label="Cancel" action={done} /></> : <Button disabled={busy} danger label="Delete" action={() => confirm(r.id)} />}
+            <Button label="Cancel" action={done} /></> : <Button disabled={busy} danger label="Delete" action={() => confirm(keyOf(r))} />}
         </View>
       </View>)}
       {!rows && !busy && <Button label="Try again" action={() => run({ what: load })} />}

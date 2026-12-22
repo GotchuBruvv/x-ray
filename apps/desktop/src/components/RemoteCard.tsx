@@ -11,10 +11,12 @@ const plainErr = (e: unknown, fallback: string) => {
 
 export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?: boolean }) {
   const [screen, setScreen] = useState<Awaited<ReturnType<typeof api.phoneScreen>>>();
+  const turns = useRef(0); // an answer from before a press must not undo it
+  const change = async (action: boolean | "stop") => { turns.current++; const now = await api.phoneScreen(action); turns.current++; setScreen(now); };
   useEffect(() => {
     if (!hasBridge || !api.phoneScreen) return;
     let live = true;
-    const refresh = () => void api.phoneScreen().then(value => { if (live) setScreen(value); }).catch(() => {});
+    const refresh = () => { const turn = turns.current; void api.phoneScreen().then(value => { if (live && turn === turns.current) setScreen(value); }).catch(() => {}); };
     refresh();
     const timer = window.setInterval(refresh, 2000);
     return () => { live = false; window.clearInterval(timer); };
@@ -131,14 +133,14 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
           <span className="note">{screen.ready ? "Ready" : "Runtime unavailable"}</span>
         </div>
         <label className="filter-row" style={{ justifyContent: "flex-start", gap: 10 }}>
-          <input type="checkbox" role="switch" className="sr-only" checked={screen.ask} disabled={busy || !screen.ready}
-            onChange={e => { const ask = e.target.checked; void run(async () => setScreen(await api.phoneScreen(ask))); }} />
+          <input type="checkbox" role="switch" className="sr-only" checked={screen.ask} disabled={busy || (!screen.ready && screen.ask)}
+            onChange={e => { const ask = e.target.checked; void run(() => change(ask)); }} />
           <span className={"check " + (screen.ask ? "on" : "")} aria-hidden="true" />Ask me each time
         </label>
         {!screen.ask && <div className="note">Phones with screen access can control this computer without asking.</div>}
         {screen.phone && <div className="row">
           <span>{screen.phone}</span>
-          <button className="btn small" onClick={() => void run(async () => setScreen(await api.phoneScreen("stop")))}>Stop</button>
+          <button className="btn small" disabled={busy} onClick={() => void run(() => change("stop"))}>Stop</button>
         </div>}
       </>}
       {(enabled || devices.length > 0) && <div className="note">Phones ({devices.length}/5)</div>}

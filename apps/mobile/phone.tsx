@@ -94,7 +94,7 @@ export function Report({ ask, accounts, builds }: { ask: AskFn; accounts: boolea
       <View style={s.row}>{([1, 7, 30] as const).map(d => <Button key={d} label={d === 1 ? "Today" : d + " days"} active={days === d} disabled={busy} action={() => run({ what: "usage", days: d }, () => pick(d))} />)}</View>}
     {status}
     {data && !data.accounts?.length && !data.usage?.length && <Text style={s.bodyMuted}>{accounts ? "No accounts found." : "No usage recorded."}</Text>}
-    {data?.accounts?.map((a, i) => <View style={s.rowBetween} key={i}><Text style={s.body}>{a.name}</Text><Text style={s.bodyMuted}>{a.state}</Text></View>)}
+    {data?.accounts?.map((a, i) => <View style={s.rowBetween} key={i}><Text style={[s.body, { flexShrink: 1 }]}>{a.name}</Text><Text style={s.bodyMuted}>{a.state}</Text></View>)}
     {total !== undefined && <Text style={s.subtitle}>{total.toLocaleString()} tokens</Text>}
     {days > 1 && !!data?.daily?.length && <View style={s.card}>
       <Text style={s.body}>Daily tokens from local logs</Text>

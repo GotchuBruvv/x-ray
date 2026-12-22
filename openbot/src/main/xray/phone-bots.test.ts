@@ -117,9 +117,9 @@ it("limits deletion and routine changes to visible bots", async () => {
   await expect(bots.ask({ ...job, routine: "gone" })).rejects.toThrow();
   service.listRoutines.mockReturnValue([{ id: "r", trigger: { kind: "schedule", schedule: { kind: "weekdays", time: "08:00" } } }]);
   await bots.ask({ ...job, routine: "r", time: undefined });
-  expect(service.updateRoutine.mock.calls[0][0]).not.toHaveProperty("schedule");
+  expect(service.updateRoutine.mock.calls[0]?.[0]).not.toHaveProperty("schedule");
   await bots.ask({ ...job, routine: "r" });
-  expect(service.updateRoutine.mock.calls[1][0].schedule).toEqual({ kind: "weekdays", time: job.time });
+  expect(service.updateRoutine.mock.calls[1]?.[0].schedule).toEqual({ kind: "weekdays", time: job.time });
   await bots.ask(job);
   expect(service.createRoutine).toHaveBeenCalledWith(expect.objectContaining({ schedule: { kind: "daily", time: "09:20" } }));
 });

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import type { Builds } from "@xray/remote/protocol";
@@ -12,13 +12,15 @@ export const left = (l: Pick<Limit, "used" | "resetsAt">, now = Date.now()) => l
 
 /** The usage rings of the desktop's left bar: outside the shortest limit, inside the longest. */
 export function UsageStrip({ limits, onPress }: { limits: Limit[] | undefined; onPress: () => void }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(t); }, []);
   const by = new Map<string, Limit[]>();
   for (const l of limits ?? []) by.set(l.agent, [...(by.get(l.agent) ?? []), l]);
   if (!by.size) return null;
-  const all = [...by].map(([agent, list]) => ({ agent, list: list.sort((a, b) => length(a.name) - length(b.name)).slice(0, 2) }));
+  const all = [...by].map(([agent, list]) => ({ agent, least: Math.min(...list.map((l) => left(l))), list: list.sort((a, b) => length(a.name) - length(b.name)).slice(0, 2) }));
   return <View style={{ borderBottomWidth: 1, borderBottomColor: "rgba(242,242,238,0.08)" }}>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 18 }}>
-      {all.map(({ agent, list }) => { const least = Math.min(...list.map((l) => left(l))); return <Pressable key={agent} accessibilityRole="button" onPress={onPress}
+      {all.map(({ agent, list, least }) => <Pressable key={agent} accessibilityRole="button" onPress={onPress}
         accessibilityLabel={`${NAMES[agent] ?? agent}: ${list.map((l) => `${l.name}, ${left(l)}% left`).join("; ")}. Open usage`} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 }}>
         <View style={{ width: 34, height: 34, alignItems: "center", justifyContent: "center" }}>
           <Svg width={34} height={34} viewBox="0 0 34 34" style={{ position: "absolute" }}>{list.map((l, i) => { const r = 15 - i * 4.5, round = 2 * Math.PI * r, have = left(l); return <React.Fragment key={l.name}>
@@ -28,7 +30,7 @@ export function UsageStrip({ limits, onPress }: { limits: Limit[] | undefined; o
           <ProviderLogo provider={agent} size={13} />
         </View>
         <Text style={{ color: least <= 10 ? error : least < 100 ? white : muted, fontSize: 14 }}>{least}%</Text>
-      </Pressable>; })}
+      </Pressable>)}
     </ScrollView>
   </View>;
 }

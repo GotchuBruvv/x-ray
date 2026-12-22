@@ -61,9 +61,9 @@ export class Bridge {
     return new Promise<FileReply>((done, fail) => {
       const timer = setTimeout(() => {
         this.queue = this.queue.filter(job => job.request.id !== id);
-        this.jobs.delete(id);
+        const job = this.jobs.get(id);
         fail(Error("Viewer timed out"));
-        this.pump();
+        if (job) this.finish(job); else this.pump();
       }, 60000);
       this.queue.push({ request: body ? { t: "screen", do: "post", id, path, ...body }
         : { t: "screen", do: "get", id, path }, timer, done, fail, chunks: [], size: 0 });
@@ -83,6 +83,7 @@ export class Bridge {
   private finish(job: Job, file?: FileReply) {
     clearTimeout(job.timer);
     this.jobs.delete(job.request.id);
+    this.total = Math.max(0, this.total - job.size); // only what is on its way counts
     if (file) job.done(file);
     else job.fail(Error("Viewer file unavailable"));
     this.pump();

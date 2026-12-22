@@ -31,10 +31,11 @@ function Button({ title, active, run }: { title: string; active?: boolean; run: 
 
 type Command = (method: "key" | "modifier" | "type" | "touchMode" | "fit", ...args: unknown[]) => void;
 function Keyboard({ call }: { call: Command }) {
-  const [held, hold] = useState<string[]>([]);
+  const [held, hold] = useState<string[]>([]), down = useRef(new Set<string>());
   const typed = useRef(" ");
   const release = () => {
-    held.forEach(code => call("modifier", code, false));
+    down.current.forEach(code => call("modifier", code, false));
+    down.current.clear();
     hold([]);
   };
   useEffect(() => () => {
@@ -46,9 +47,10 @@ function Keyboard({ call }: { call: Command }) {
         "←": "ArrowLeft", "↑": "ArrowUp", "↓": "ArrowDown", "→": "ArrowRight", Del: "Delete" })
         .map(([title, code]) => <Button key={code} title={title} active={held.includes(code)} run={() => {
           if (["Ctrl", "Alt", "Win"].includes(title)) {
-            const down = !held.includes(code);
-            call("modifier", code, down);
-            hold(down ? [...held, code] : held.filter(c => c !== code));
+            const press = !down.current.has(code);
+            call("modifier", code, press);
+            if (press) down.current.add(code); else down.current.delete(code);
+            hold([...down.current]);
           } else { call("key", code, code); release(); }
         }} />)}
     </View>

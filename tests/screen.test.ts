@@ -68,7 +68,13 @@ it("limits post, part, file and aggregate bytes", async () => {
   }
   const extra = bridge.get("viewer");
   part(id(4));
-  await expect(extra).rejects.toThrow();
+  expect((await extra).bytes.length).toBe(1); // finished files do not count any more
+  const many = fixture(), files = [0, 1, 2, 3].map(() => many.bridge.get("viewer"));
+  for (let j = 0; j < 32; j++) for (let i = 0; i < 4; i++) many.part(many.id(i), j, false, chunk);
+  many.part(many.id(0), 32, true, chunk);
+  await expect(files[0]).rejects.toThrow();
+  many.bridge.dispose();
+  await Promise.allSettled(files);
   const other = fixture();
   const tooBig = other.bridge.get("viewer");
   for (let i = 0; i < 43; i++) other.part(other.id(), i, i === 42, chunk);

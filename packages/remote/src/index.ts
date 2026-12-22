@@ -612,7 +612,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
         const peer = this.peers.get(ws);
         if (peer) {
           const m = request(peer.channel.open(frame));
-          if (m.t === "screen") {
+          if (m.t === "screen" && this.store.list().some(d => d.pk === this.peers.get(ws)?.pk && d.screen === true)) {
             credit = Math.min(120, credit + Math.max(0, now - refill) * 0.06);
             refill = now;
             if (credit < 1) return deny();
@@ -620,6 +620,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
             return this.screen(ws, peer, id, m, deny);
           }
           if (++count > 24) return deny();
+          if (m.t === "screen") return this.screen(ws, peer, id, m, deny);
           if (m.t === "act" || m.t === "build") return void this.act(ws, peer, m, now).catch(deny);
           if (m.t === "ask") return void this.ask(ws, peer, m, now).catch(deny);
           if (m.t === "watchDesktop") { peer.viewer = m.on ? {} : undefined; return; }

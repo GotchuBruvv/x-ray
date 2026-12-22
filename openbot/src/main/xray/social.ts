@@ -30,11 +30,15 @@ async function visit(target: Session, site: Site) {
   });
   personalWindows.add(win.webContents);
   // "Continue with Google" and the like open a small window that must keep its link to this one.
-  win.webContents.setWindowOpenHandler(({ url }) => /^(https:|about:blank)/.test(url)
-    ? { action: "allow", overrideBrowserWindowOptions: { width: 520, height: 700, autoHideMenuBar: true, parent: win } } : { action: "deny" });
-  win.webContents.on("did-create-window", (popup) => personalWindows.add(popup.webContents));
+  const popups = (from: BrowserWindow) => {
+    from.webContents.setWindowOpenHandler(({ url }) => /^(?:https:\/\/|about:blank$)/.test(url) || url === ""
+      ? { action: "allow", overrideBrowserWindowOptions: { width: 520, height: 700, autoHideMenuBar: true, parent: win, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } } }
+      : { action: "deny" });
+    from.webContents.on("did-create-window", (popup) => { personalWindows.add(popup.webContents); popups(popup); });
+  };
+  popups(win);
   win.on("page-title-updated", (event) => event.preventDefault());
-  const title = () => win.setTitle(new URL(win.webContents.getURL()).origin + " | Close this window when finished");
+  const title = () => { if (win.isDestroyed() || !URL.canParse(win.webContents.getURL())) return; win.setTitle(new URL(win.webContents.getURL()).origin + " | Close this window when finished"); };
   win.webContents.on("did-navigate", title);
   const closed = new Promise<void>((resolve) => win.once("closed", () => resolve()));
   try { await win.loadURL(site.url); } catch {
@@ -98,8 +102,9 @@ export function installAccounts(people: () => Person[], sessionFor: (id: string)
       });
       const agent = q.agent ?? groups[0]?.id;
       if (!agent || !groups.some((g) => g.id === agent)) return { groups, rows: [] };
-      if (busy) throw new Error("Finish the open sign-in first.");
-      busy = true;
+      const long = q.action === "open" || q.action === "out"; // the rest works while a sign-in window is open
+      if (long && busy) throw new Error("Finish the open sign-in first.");
+      if (long) busy = true;
       try {
         const target = await sessionFor(agent);
         const { all, allow, save, prefs } = config(target);
@@ -115,13 +120,17 @@ export function installAccounts(people: () => Person[], sessionFor: (id: string)
           if (!s) throw new Error("Choose a listed website.");
           if (q.action === "allow") allow(s, q.allowed);
           if (q.action === "out") {
+            for (const c of await target.cookies.get({})) { // also those of its other addresses, such as old.reddit.com
+              const host = (c.domain ?? "").replace(/^\./, "");
+              if (s.domains.some((d) => matches(host, d))) await target.cookies.remove(`https://${host}${c.path ?? "/"}`, c.name);
+            }
             await target.clearData({ origins: [...new Set([new URL(s.url).origin, ...s.domains.map((d) => "https://" + d)])],
               dataTypes: ["cookies", "localStorage", "indexedDB", "serviceWorkers", "cache"] });
           }
           if (q.action === "open") await visit(target, s);
         }
         return { groups, agent, rows: await rows(target) };
-      } finally { busy = false; }
+      } finally { if (long) busy = false; }
     },
   });
 }

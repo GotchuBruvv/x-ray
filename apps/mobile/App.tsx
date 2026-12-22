@@ -596,7 +596,7 @@ export default function App() {
             gap: 12,
             width: "100%",
             maxWidth: tab === "Build" ? 1500 : 760,
-            ...(tab === "Desktop" && online ? { flex: 1, maxWidth: undefined, paddingHorizontal: 8, paddingBottom: 8 } : {}),
+            ...(tab === "Desktop" && online ? { flexGrow: 1, maxWidth: undefined, paddingHorizontal: 8, paddingBottom: 8 } : {}),
             alignSelf: "center",
           }}
         >
@@ -859,7 +859,7 @@ export default function App() {
         {saved && <View accessibilityRole="tablist" style={{ flexDirection: "row", borderTopWidth: 1, borderTopColor: "rgba(242,242,238,0.1)", backgroundColor: bg }}>{main.map((t) => { const on = t === tab || (t === "More" && (others as readonly string[]).includes(tab)); return (
           <Pressable key={t} accessibilityRole="tab" accessibilityLabel={t === "Bots" && asks ? `Bots, ${asks} ask you something` : t} accessibilityState={{ selected: on }} onPress={() => { if (t === "Bots" && on) openBot(null); go(t); }} style={{ flex: 1, minHeight: 58, alignItems: "center", justifyContent: "center", gap: 4, backgroundColor: on ? "rgba(242,242,238,0.07)" : "transparent" }}>
             <Svg accessible={false} width={23} height={23} viewBox="0 0 24 24"><Path d={symbols[t][0]} fill="none" stroke={symbols[t][1]} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" opacity={on ? 1 : 0.75} /></Svg>
-            <Text style={{ color: on ? white : muted, fontSize: 11.5 }}>{t}</Text>
+            <Text numberOfLines={1} style={{ color: on ? white : muted, fontSize: 11.5 }}>{t}</Text>
             {t === "Bots" && asks > 0 && <View style={{ position: "absolute", top: 8, left: "58%", width: 9, height: 9, backgroundColor: "#FFB84D" }} />}
           </Pressable>); })}</View>}
         </>}

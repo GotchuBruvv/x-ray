@@ -117,7 +117,7 @@ export const stopRemoteProcess = Effect.fn("RemoteDesktop.stopProcess")(function
         complete = true;
         resume(Effect.fail(desktopFailure(cause)));
       }
-    }, graceMs);
+    }, process.platform === "win32" ? Math.max(graceMs, 8_000) : graceMs);
     child.once("exit", finish);
     try {
       // X-RAY: on Windows the web server's own child, the streamer, outlives it. The whole tree ends, parent last.

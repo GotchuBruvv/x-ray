@@ -57,7 +57,7 @@ export function browserHub(links: Link[], lock: (s: string) => string, save: () 
     if (generation !== current || !links.includes(link)) throw new Error("The request ended.");
     const child = own?.automate ? undefined : spawn(p.file, p.browser === "safari" ? ["-a", "Safari", s.url] : ["--profile-directory=" + p.dir, s.url], { shell: false, stdio: "ignore", windowsHide: true });
     child?.unref();
-    const wait: TokenWait = { profile, service, state: "waiting", until: Date.now() + 300000, note: "Copy the new token within five minutes." };
+    const wait: TokenWait = { profile, service, state: "waiting", until: Date.now() + (own?.automate ? 330000 : 300000), note: "Copy the new token within five minutes." };
     waiting = wait;
     const finish = (state: TokenWait["state"], note: string) => {
       if (waiting !== wait || waiting.state !== "waiting") return;
@@ -66,12 +66,6 @@ export function browserHub(links: Link[], lock: (s: string) => string, save: () 
     };
     ended = () => own?.done("ended", "Stopped waiting for a token.");
     child?.once("error", () => finish("ended", "Could not open the browser."));
-    if (own?.automate) {
-      change();
-      try { await own.automate(p.name, p.account); }
-      catch (error) { if (waiting === wait) { ended = undefined; stop(); } throw error; }
-      if (waiting !== wait) return wait;
-    }
     let busy = false;
     const check = async () => {
       if (busy || waiting !== wait) return;
@@ -96,8 +90,11 @@ export function browserHub(links: Link[], lock: (s: string) => string, save: () 
       } catch { finish("refused", "Could not save the token."); } finally { busy = false; }
     };
     timer = setInterval(check, 1000);
-    if (own?.automate) void check();
     change();
+    if (own?.automate) { // the token is taken and cleared from the clipboard as soon as it is copied, not when the helper is done talking
+      try { await own.automate(p.name, p.account); await check(); }
+      catch (error) { await check(); if (waiting !== wait) return wait; ended = undefined; stop(); throw error; }
+    }
     return wait;
   }
   /** Opens the page in the person's own browser profile and waits until a new token is copied there. */

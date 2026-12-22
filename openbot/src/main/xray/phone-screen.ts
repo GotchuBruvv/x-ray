@@ -133,7 +133,10 @@ export function createPhoneScreen(gateway: RemoteScreenGateway, policy?: RemoteC
         return closing;
       },
       request(m: ScreenRequest) {
-        if (!cookie) return;
+        if (!cookie) {
+          if (m.do === "get" || m.do === "post") void send({ t: "screen", is: "file", id: m.id, status: 503, type: "text/plain", part: 0, last: true, data: "" });
+          return;
+        }
         switch (m.do) {
           case "display":
             void runCauseEffect(gateway.selectDisplay(m.display)).then(ready, () => finish("host"));

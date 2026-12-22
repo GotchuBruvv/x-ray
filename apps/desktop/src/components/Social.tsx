@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { SITE_ICON } from "../lib/siteIcons";
 import "./social.css";
@@ -12,16 +12,23 @@ export function Social() {
   const [busy, setBusy] = useState("");
   const [note, say] = useState("");
   const [out, confirm] = useState("");
+  const going = useRef(false), here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   async function run(actions: object[]) {
+    if (going.current) return false;
+    going.current = true;
     say(""); confirm("");
     let failed = false;
     for (const action of actions) {
+      if (!here.current) break;
       setBusy("url" in action ? String(action.url) : "loading");
       try { show(await api.social({ agent: view?.agent, ...action })); }
       catch { failed = true; }
     }
     if (failed) say("Could not finish. Check the browser and use a unique name and HTTPS home address for a new site.");
     setBusy("");
+    going.current = false;
+    return !failed;
   }
   useEffect(() => { void run([{}]); }, []);
   return <section className="conn-section social">
@@ -51,8 +58,8 @@ export function Social() {
       <details><summary>Add another website</summary>
         <form className="social-actions" onSubmit={e => {
           e.preventDefault();
-          const fields = new FormData(e.currentTarget);
-          void run([{ action: "add", name: fields.get("name"), url: fields.get("url") }]);
+          const form = e.currentTarget, fields = new FormData(form);
+          void run([{ action: "add", name: fields.get("name"), url: fields.get("url") }]).then(ok => { if (ok) form.reset(); });
         }}>
           <input name="name" required maxLength={48} aria-label="Website name" placeholder="Name" />
           <input name="url" type="url" required pattern="https://.*" aria-label="Website home address" placeholder="https://example.com" />
