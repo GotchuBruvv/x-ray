@@ -13,6 +13,7 @@ import { errorReference, type UserErrorDetails } from "@openbot/user-errors";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import { currentDevicePlatform } from "../../send-shortcut-preference";
 import { windowShape } from "../../window-shape";
+import { createDive, DiveIsland } from "../../xray/DiveIsland";
 import { dynamicIslandPort } from "./dynamic-island-port";
 
 const DEFAULT_NOTCH_WIDTH = 192;
@@ -64,7 +65,21 @@ export function DynamicIslandSurface() {
   const followedMotions = new WeakSet<Animation>();
   let shapeStopped = false;
   const shapeObserver = SHAPED_WINDOW ? new MutationObserver(() => followShape()) : undefined;
-  const visible = () => presentation().mode !== "idle" || preference().idleVisible;
+  /** OpenDive has the island while it is asked something, works or needs an answer. */
+  const dive = createDive({
+    open: () => {
+      pointerInside = true;
+      keyboardInside = true;
+      setViewState("expanded");
+      void syncInteractive();
+    },
+    expand: () => setViewState("expanded"),
+    close: () => {
+      setViewState("compact");
+      closeInteraction();
+    },
+  });
+  const visible = () => dive.shown() || presentation().mode !== "idle" || preference().idleVisible;
 
   function sendShape(parts: readonly ShapeBox[]): void {
     const shape = windowShape(parts);
@@ -134,6 +149,10 @@ export function DynamicIslandSurface() {
   }
 
   function commitPresentation(next: DynamicIslandPresentation): void {
+    if (dive.shown()) {
+      setPresentation(next);
+      return;
+    }
     if (presentationIdentity(next) !== presentationIdentity(presentation())) clearActionError();
     setPresentation(next);
     if (next.mode === "idle") {
@@ -153,6 +172,11 @@ export function DynamicIslandSurface() {
   function changeViewState(next: DynamicIslandViewState, reason: DynamicIslandStateChangeReason): void {
     if (reason === "hover-exit" && keyboardInside && isTextField(document.activeElement)) return;
     if (reason === "pointer" || reason === "keyboard" || reason === "escape") performHaptic();
+    if (next === "expanded" && !dive.shown() && presentation().mode === "idle" && dive.ready()) {
+      dive.ask("");
+      return;
+    }
+    if (next === "compact") dive.leave();
     setViewState(next);
     if (next === "compact" && keyboardInside) {
       keyboardInside = false;
@@ -277,6 +301,7 @@ export function DynamicIslandSurface() {
       focusInside = false;
       keyboardInside = false;
       setViewState("compact");
+      dive.leave();
       clearActionError();
       applyQueuedPresentation();
       void dynamicIslandPort().dynamicIsland.setInteractive({ interactive: false });
@@ -311,6 +336,10 @@ export function DynamicIslandSurface() {
           onFocusOut={leaveFocusInteraction}
           onPointerDown={(event) => void requestKeyboard(event)}
         >
+          <Show when={dive.shown()}>
+            <DiveIsland dive={dive} state={viewState()} displayMode={displayMode} notchSize={displayMode === "notch" ? notchSize() : undefined} onStateChange={changeViewState} />
+          </Show>
+          <Show when={!dive.shown()}>
           <OpenBotDynamicIsland
             presentation={presentation()}
             state={viewState()}
@@ -328,6 +357,7 @@ export function DynamicIslandSurface() {
             actionError={actionError()}
             onHaptic={performHaptic}
           />
+          </Show>
         </fieldset>
       </Show>
     </main>

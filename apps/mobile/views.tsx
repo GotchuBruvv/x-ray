@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useMemo } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -8,16 +8,7 @@ import {
   Platform,
   StyleSheet,
 } from "react-native";
-import Svg, {
-  Path,
-  Text as Label,
-  Circle,
-  Image as SvgImage,
-  G,
-  Rect,
-} from "react-native-svg";
-import Slider from "@react-native-community/slider";
-import { reduce, buildLanes, ts } from "@xray/graph";
+import Svg, { Path } from "react-native-svg";
 import type { XEvent } from "@xray/schema";
 import type { Notice, Status } from "@xray/remote/protocol";
 
@@ -72,23 +63,8 @@ export const PROVIDER_COLOR: Record<string, string> = {
   lmstudio: "#B4A6FF",
 };
 
-const PROVIDER_LABEL: Record<string, string> = {
-  "claude-code": "Claude Code",
-  codex: "Codex",
-  antigravity: "Antigravity",
-  "gemini-cli": "Gemini CLI",
-  opencode: "OpenCode",
-  cursor: "Cursor",
-  copilot: "Copilot",
-  ollama: "Ollama",
-  lmstudio: "LM Studio",
-};
-
 export const providerColor = (p: string | null) =>
   p && PROVIDER_COLOR[p] ? PROVIDER_COLOR[p] : muted;
-
-const providerLabel = (p: string | null) =>
-  p && PROVIDER_LABEL[p] ? PROVIDER_LABEL[p] : p || "Unknown";
 
 export const monoFont = "GeistMono";
 export const displayFont = "BigShoulders";
@@ -488,218 +464,9 @@ export function Empty({
   );
 }
 
-function LoadingCard({ label }: { label: string }) {
-  return (
-    <View
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityLabel={label}
-      accessibilityLiveRegion="polite"
-      style={[
-        s.card,
-        { alignItems: "center", paddingVertical: 28, gap: 10 },
-      ]}
-    >
-      <ActivityIndicator color={blue} />
-      <Text style={s.mono}>{label}</Text>
-    </View>
-  );
-}
-
-const time = (n: number) =>
-  Number.isFinite(n)
-    ? new Date(n).toLocaleTimeString([], { hour12: false })
-    : "—";
-
-function Feed({ events }: { events: XEvent[] }) {
-  if (!events.length) {
-    return (
-      <Empty
-        kicker="FEED"
-        title="No events at this position"
-        detail="Move the replay slider forward or press Play to inspect events."
-      />
-    );
-  }
-  return (
-    <>
-      {events
-        .slice(-60)
-        .reverse()
-        .map((e) => {
-          const demo = isDemoEvent(e);
-          const pColor = providerColor(e.actor.provider);
-          const pName = providerLabel(e.actor.provider);
-          const isErr = e.operation.status === "error";
-          return (
-            <View
-              key={e.event_id}
-              accessible
-              accessibilityLabel={`${demo ? "Demo event. " : ""}${pName}, ${e.kind}, ${e.operation.status}${e.resource.display ? `, ${e.resource.display}` : ""}, at ${time(ts(e))}`}
-              style={[s.card, demo && s.cardWarn, { gap: 5 }]}
-            >
-              <View style={s.rowBetween}>
-                <View style={s.row}>
-                  <ProviderLogo provider={e.actor.provider} />
-                  <Text
-                    style={[
-                      s.mono,
-                      { color: pColor, fontWeight: "600" },
-                    ]}
-                  >
-                    {pName}
-                  </Text>
-                  {demo && <Badge label="DEMO" tone="warn" />}
-                </View>
-                <Text style={[s.mono, { color: faint }]}>{time(ts(e))}</Text>
-              </View>
-              <View style={s.rowBetween}>
-                <Text style={[s.body, { flexShrink: 1 }]}>{e.kind}</Text>
-                <Badge
-                  label={e.operation.status.toUpperCase()}
-                  tone={isErr ? "error" : "muted"}
-                />
-              </View>
-              {!!e.resource.display && (
-                <Text style={s.mono} numberOfLines={2}>
-                  {e.resource.display}
-                </Text>
-              )}
-              <Text style={[s.kicker, { fontSize: 9.5 }]}>
-                {e.evidence.classification} · {e.evidence.confidence}
-              </Text>
-            </View>
-          );
-        })}
-    </>
-  );
-}
-
-function Replay({ events }: { events: XEvent[] }) {
-  const [minutes, setMinutes] = useState(5),
-    [speed, setSpeed] = useState(1),
-    [playing, play] = useState(false);
-  const [pos, seek] = useState(0);
-  const end = ts(events[events.length - 1]),
-    start = Math.max(end - minutes * 60000, ts(events[0])),
-    duration = Math.max(0, end - start);
-
-  useEffect(() => {
-    seek((prev) => (prev > duration ? 0 : prev));
-  }, [end, duration]);
-
-  useEffect(() => {
-    if (!playing) return;
-    if (!duration) {
-      play(false);
-      return;
-    }
-    const timer = setInterval(
-      () => seek((x) => Math.min(duration, x + speed * 200)),
-      200,
-    );
-    return () => clearInterval(timer);
-  }, [playing, speed, duration]);
-
-  useEffect(() => {
-    if (pos >= duration && playing) play(false);
-  }, [pos, duration, playing]);
-
-  const clampedPos = Math.min(pos, duration);
-  const visible = events.filter(
-    (e) => ts(e) >= start && ts(e) <= start + clampedPos,
-  );
-  return (
-    <>
-      <View style={s.card}>
-        <View style={s.rowBetween}>
-          <Text style={s.kicker}>FROZEN REPLAY · ENDING {time(end)}</Text>
-          <Text style={[s.mono, { color: faint }]}>READ-ONLY</Text>
-        </View>
-        <View style={s.row}>
-          {[1, 5, 30, 60].map((n) => (
-            <Button
-              label={n + "m"}
-              accessibilityLabel={`Trailing ${n} minute window`}
-              key={n}
-              active={minutes === n}
-              action={() => {
-                setMinutes(n);
-                seek(0);
-                play(false);
-              }}
-            />
-          ))}
-        </View>
-        <Text style={s.body}>
-          {time(start + clampedPos)} · {visible.length} of {events.length} events
-        </Text>
-        <Slider
-          accessibilityLabel="Replay timeline position"
-          accessibilityValue={{
-            min: 0,
-            max: duration || 1,
-            now: Math.round(clampedPos),
-          }}
-          minimumTrackTintColor={blue}
-          maximumTrackTintColor={surface3}
-          thumbTintColor={white}
-          minimumValue={0}
-          maximumValue={duration || 1}
-          disabled={!duration}
-          value={clampedPos}
-          onSlidingStart={() => play(false)}
-          onValueChange={seek}
-        />
-        <View style={s.row}>
-          <Button
-            label={playing ? "Pause" : "Play"}
-            accessibilityLabel={playing ? "Pause replay" : "Play replay"}
-            active
-            disabled={!duration}
-            action={() => {
-              if (clampedPos >= duration) seek(0);
-              play(!playing);
-            }}
-          />
-          {[1, 5, 10, 20].map((n) => (
-            <Button
-              label={n + "×"}
-              accessibilityLabel={`Playback speed ${n} times`}
-              key={n}
-              action={() => setSpeed(n)}
-              active={n === speed}
-            />
-          ))}
-        </View>
-      </View>
-      <Feed events={visible} />
-    </>
-  );
-}
-
-export function Monitor({
-  tab,
-  events,
-  alerts,
-  status,
-  loadingSnapshot = false,
-  online = false,
-}: {
-  tab: string;
-  events: XEvent[];
-  alerts: Notice[];
-  status?: Status;
-  loadingSnapshot?: boolean;
-  online?: boolean;
-}) {
+export function Alerts({ events, alerts, status }: { events: XEvent[]; alerts: Notice[]; status?: Status }) {
   const hasDemoEvents = useMemo(() => events.some(isDemoEvent), [events]);
   const demoMode = isDemoCapture(status) || hasDemoEvents;
-
-  const graph = useMemo(
-    () => (tab === "Graph" || tab === "Changes" ? reduce(events) : null),
-    [events, tab],
-  );
 
   const demoBanner = demoMode ? (
     <Banner
@@ -713,455 +480,52 @@ export function Monitor({
     />
   ) : null;
 
-  const offlineBanner =
-    !online && events.length > 0 && tab !== "Alerts" ? (
-      <Banner
-        tone="info"
-        title="OFFLINE SNAPSHOT"
-        body="Showing the last events received before disconnecting. Reconnect to resume live updates."
-      />
-    ) : null;
-
-  if (tab === "Alerts") {
-    return (
-      <>
-        {demoBanner}
-        {alerts.length ? (
-          alerts.map((a, i) => {
-            const lvl = a.level.toLowerCase();
-            const tone =
-              lvl === "error"
-                ? "error"
-                : lvl === "warning" || lvl === "warn"
-                  ? "warn"
-                  : "info";
-            const accentColor =
-              tone === "error" ? error : tone === "warn" ? warn : blue;
-            return (
-              <View
-                key={`${a.level}-${a.title}-${i}`}
-                accessible
-                accessibilityLabel={`${a.level} alert: ${a.title}. ${a.body}`}
-                style={[
-                  s.card,
-                  tone === "error"
-                    ? s.cardError
-                    : tone === "warn"
-                      ? s.cardWarn
-                      : undefined,
-                ]}
-              >
-                <View style={s.rowBetween}>
-                  <Badge label={a.level.toUpperCase()} tone={tone} />
-                  <Text style={[s.kicker, { color: accentColor }]}>
-                    DESKTOP NOTICE
-                  </Text>
-                </View>
-                <Text style={s.body}>{a.title}</Text>
-                <Text style={s.mono}>{a.body}</Text>
-              </View>
-            );
-          })
-        ) : (
-          <Empty
-            kicker="ALERTS"
-            title="No alerts received"
-            detail="Write overlaps and tool errors reported by your desktop will appear here. Up to 100 notices are retained in memory."
-          />
-        )}
-      </>
-    );
-  }
-
-  if (tab === "Hardware") {
-    const samples = [
-      ...events
-        .filter((e) => e.kind === "resource.sample")
-        .map((e) => e.operation),
-      ...(status?.samples ?? []),
-    ]
-      .slice(-40)
-      .reverse();
-    const latest = samples[0];
-    return (
-      <>
-        {demoBanner}
-        {offlineBanner}
-        {status && (
-          <View style={s.card}>
-            <Text style={s.kicker}>DESKTOP CAPTURE</Text>
-            <View style={s.row}>
-              <Badge
-                label={status.capture.toUpperCase()}
-                tone={
-                  isDemoCapture(status)
-                    ? "warn"
-                    : status.capture === "live" || status.capture === "running"
-                      ? "live"
-                      : "muted"
-                }
-                dot
-              />
-              <Text style={s.mono}>
-                {status.collectors.length
-                  ? status.collectors.join(" · ")
-                  : "No active collectors reported"}
-              </Text>
-            </View>
-          </View>
-        )}
-        {samples.length ? (
-          <>
-            <View style={s.statGrid}>
-              <View style={s.statBox}>
-                <Text style={s.statLabel}>CPU</Text>
-                <Text style={s.statVal}>
-                  {latest?.cpu_pct != null && Number.isFinite(latest.cpu_pct)
-                    ? `${latest.cpu_pct.toFixed(1)}%`
-                    : "—"}
-                </Text>
-              </View>
-              <View style={s.statBox}>
-                <Text style={s.statLabel}>Memory</Text>
-                <Text style={s.statVal}>
-                  {latest?.working_set != null &&
-                  Number.isFinite(latest.working_set)
-                    ? `${(latest.working_set / 1048576).toFixed(0)} MiB`
-                    : "—"}
-                </Text>
-              </View>
-              <View style={s.statBox}>
-                <Text style={s.statLabel}>Samples</Text>
-                <Text style={s.statVal}>{samples.length}</Text>
-              </View>
-            </View>
-            {samples.map((p, i) => {
-              const rawCpu =
-                p.cpu_pct != null && Number.isFinite(p.cpu_pct)
-                  ? Math.max(0, Math.min(100, p.cpu_pct))
-                  : 0;
-              const barColor =
-                rawCpu >= 90 ? error : rawCpu >= 70 ? warn : live;
-              const cpuLabel =
-                p.cpu_pct != null && Number.isFinite(p.cpu_pct)
-                  ? `${p.cpu_pct.toFixed(1)}%`
-                  : "—";
-              const ramLabel =
-                p.working_set != null && Number.isFinite(p.working_set)
-                  ? `${(p.working_set / 1048576).toFixed(1)} MiB`
-                  : "—";
-              return (
-                <View key={i} style={s.card}>
-                  <View style={s.rowBetween}>
-                    <Text style={s.body}>CPU {cpuLabel}</Text>
-                    <Text style={s.mono}>RAM {ramLabel}</Text>
-                  </View>
-                  <View
-                    accessibilityRole="progressbar"
-                    accessibilityLabel={`CPU usage ${cpuLabel}`}
-                    accessibilityValue={{
-                      min: 0,
-                      max: 100,
-                      now: Math.round(rawCpu),
-                    }}
-                    style={{
-                      height: 5,
-                      borderRadius: 3,
-                      backgroundColor: surface3,
-                      overflow: "hidden",
-                    }}
-                  >
-                    <View
-                      style={{
-                        backgroundColor: barColor,
-                        height: 5,
-                        borderRadius: 3,
-                        width: `${rawCpu}%` as `${number}%`,
-                      }}
-                    />
-                  </View>
-                </View>
-              );
-            })}
-          </>
-        ) : loadingSnapshot ? (
-          <LoadingCard label="Loading hardware samples…" />
-        ) : (
-          <Empty
-            kicker="HARDWARE"
-            title="No resource samples yet"
-            detail="CPU and memory usage samples from your desktop will appear here while capture is running."
-          />
-        )}
-      </>
-    );
-  }
-
-  if (loadingSnapshot && !events.length) {
-    return (
-      <>
-        {demoBanner}
-        <LoadingCard label="Loading desktop snapshot…" />
-      </>
-    );
-  }
-
-  if (!events.length) {
-    return (
-      <>
-        {demoBanner}
-        <Empty
-          kicker={tab.toUpperCase()}
-          title="No events received yet"
-          detail={
-            online
-              ? "Connected and waiting for your desktop to stream redacted activity. Turn on the live view on the desktop."
-              : "Reconnect to your desktop to load the latest snapshot and live stream."
-          }
-        />
-      </>
-    );
-  }
-
-  if (tab === "Replay") {
-    return (
-      <>
-        {demoBanner}
-        {offlineBanner}
-        <Replay events={events} />
-      </>
-    );
-  }
-
-  if (graph) {
-    const nodes = [...graph.nodes.values()].sort((a, b) => b.lastAt - a.lastAt);
-    if (tab === "Changes") {
-      const files = nodes.filter((n) => n.type === "file" && n.meta.writes);
-      return (
-        <>
-          {demoBanner}
-          {offlineBanner}
-          {files.length ? (
-            <>
-              <View style={s.rowBetween}>
-                <Text style={s.kicker}>
-                  CHANGED FILES · {Math.min(files.length, 100)} OF {files.length}
-                </Text>
-                <Text style={[s.mono, { color: faint }]}>
-                  — = line diff unavailable
-                </Text>
-              </View>
-              {files.slice(0, 100).map((f) => (
-                <View
-                  key={f.id}
-                  accessible
-                  accessibilityLabel={`${f.label}, ${f.sublabel ?? ""}, ${f.meta.writes} changes`}
-                  style={s.card}
-                >
-                  <Text style={s.body}>{f.label}</Text>
-                  {!!f.sublabel && <Text style={s.mono}>{f.sublabel}</Text>}
-                  <View style={s.row}>
-                    <Text style={[s.mono, { color: live }]}>
-                      +{f.meta.lines_added ?? "—"}
-                    </Text>
-                    <Text style={[s.mono, { color: error }]}>
-                      −{f.meta.lines_removed ?? "—"}
-                    </Text>
-                    <Text style={s.mono}>
-                      · {f.meta.writes}{" "}
-                      {Number(f.meta.writes) === 1 ? "change" : "changes"}
-                    </Text>
-                  </View>
-                </View>
-              ))}
-            </>
-          ) : (
-            <Empty
-              kicker="CHANGES"
-              title="No file changes recorded"
-              detail="Files written or modified by agents in your authorized desktop folders will appear here."
-            />
-          )}
-        </>
-      );
-    }
-
-    const targets = nodes
-      .filter((n) => ["tool", "file", "host"].includes(n.type))
-      .slice(0, 24);
-    if (!targets.length) {
-      return (
-        <>
-          {demoBanner}
-          {offlineBanner}
-          <Empty
-            kicker="GRAPH"
-            title="No resource relationships yet"
-            detail="File, tool, and network host relationships will appear as agents interact with resources."
-          />
-        </>
-      );
-    }
-    const edges = [...graph.edges.values()].filter((e) =>
-      targets.some((n) => n.id === e.to),
-    );
-    const agents = nodes
-      .filter((n) => edges.some((e) => e.from === n.id))
-      .slice(0, 24);
-    const height = Math.max(180, Math.max(targets.length, agents.length) * 48);
-    const y = (i: number, count: number) =>
-      (height * (i + 0.5)) / Math.max(1, count);
-    return (
-      <>
-        {demoBanner}
-        {offlineBanner}
-        <View
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel={`Relationship graph with ${agents.length} agents connected to ${targets.length} recent resources`}
-          style={s.card}
-        >
-          <View style={s.rowBetween}>
-            <Text style={s.kicker}>AGENTS → RECENT RESOURCES</Text>
-            <Text style={[s.mono, { color: faint }]}>
-              {agents.length} · {targets.length}
-            </Text>
-          </View>
-          <Svg width="100%" height={height} viewBox={"0 0 320 " + height}>
-            {edges.map((e) => {
-              const a = agents.findIndex((n) => n.id === e.from);
-              const b = targets.findIndex((n) => n.id === e.to);
-              if (a < 0 || b < 0) return null;
-              const from = y(a, agents.length),
-                to = y(b, targets.length);
-              return (
-                <Path
-                  key={e.id}
-                  d={`M104 ${from} C143 ${from} 136 ${to} 174 ${to}`}
-                  fill="none"
-                  stroke={providerColor(agents[a].provider)}
-                  strokeWidth={1.5}
-                  opacity={0.55}
-                />
-              );
-            })}
-            {[agents, targets].map((list, k) =>
-              list.map((n, i) => (
-                <G key={n.id} y={y(i, list.length)}>
-                  {!k && n.provider && LOGO[n.provider] ? (
-                    <SvgImage href={LOGO[n.provider]} x={95} y={-9} width={18} height={18} />
-                  ) : (
-                    <Circle cx={k ? 174 : 104} r={4} fill={k ? white : providerColor(n.provider)} />
-                  )}
-                  <Label
-                    x={k ? 185 : 0}
-                    fill={k ? white : providerColor(n.provider)}
-                    fontSize={12}
-                  >
-                    {n.label.slice(0, k ? 19 : 14)}
-                  </Label>
-                  <Label x={k ? 185 : 0} y={14} fill={muted} fontSize={10}>
-                    {k ? n.type : (n.sessionId?.slice(0, 8) ?? "")}
-                  </Label>
-                </G>
-              )),
-            )}
-          </Svg>
-          <View style={[s.row, { paddingTop: 4 }]}>
-            {[
-              ["Claude", claude],
-              ["Codex", blue],
-              ["Antigravity", antigravity],
-              ["Unknown", muted],
-            ].map(([lbl, hex]) => (
-              <View key={lbl} style={[s.row, { gap: 4 }]}>
-                <View
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: 3,
-                    backgroundColor: hex,
-                  }}
-                />
-                <Text style={[s.mono, { fontSize: 10 }]}>{lbl}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      </>
-    );
-  }
-
-  const start = ts(events[0]),
-    span = Math.max(1, ts(events[events.length - 1]) - start);
-  const lanes = buildLanes(events).slice(0, 12);
   return (
     <>
       {demoBanner}
-      {offlineBanner}
-      <View style={s.card}>
-        <View style={s.rowBetween}>
-          <Text style={s.kicker}>ACTIVITY · {events.length} EVENTS</Text>
-          {loadingSnapshot && <ActivityIndicator size="small" color={blue} />}
-        </View>
-        {lanes.map((l) => {
-          const lColor = providerColor(l.provider);
+      {alerts.length ? (
+        alerts.map((a, i) => {
+          const lvl = a.level.toLowerCase();
+          const tone =
+            lvl === "error"
+              ? "error"
+              : lvl === "warning" || lvl === "warn"
+                ? "warn"
+                : "info";
+          const accentColor =
+            tone === "error" ? error : tone === "warn" ? warn : blue;
           return (
             <View
-              key={l.id}
+              key={`${a.level}-${a.title}-${i}`}
               accessible
-              accessibilityLabel={`${l.label}, ${l.segments.length} segments`}
+              accessibilityLabel={`${a.level} alert: ${a.title}. ${a.body}`}
+              style={[
+                s.card,
+                tone === "error"
+                  ? s.cardError
+                  : tone === "warn"
+                    ? s.cardWarn
+                    : undefined,
+              ]}
             >
               <View style={s.rowBetween}>
-                <View style={s.row}>
-                  <ProviderLogo provider={l.provider} size={16} />
-                  <Text style={[s.mono, { color: lColor, fontWeight: "600" }]}>{l.label}</Text>
-                </View>
-                <Text style={[s.mono, { color: faint }]}>
-                  {l.segments.length}
+                <Badge label={a.level.toUpperCase()} tone={tone} />
+                <Text style={[s.kicker, { color: accentColor }]}>
+                  DESKTOP NOTICE
                 </Text>
               </View>
-              <View
-                style={{
-                  height: 12,
-                  backgroundColor: surface3,
-                  marginVertical: 4,
-                  overflow: "hidden",
-                }}
-              >
-                {[
-                  ...new Set(
-                    l.segments.map((p) =>
-                      Math.max(
-                        0,
-                        Math.min(99, Math.round((99 * (p.start - start)) / span)),
-                      ),
-                    ),
-                  ),
-                ].map((x) => (
-                  <View
-                    key={x}
-                    style={{
-                      position: "absolute",
-                      left: `${x}%`,
-                      width: 3,
-                      height: 12,
-                      backgroundColor: lColor,
-                    }}
-                  />
-                ))}
-              </View>
+              <Text style={s.body}>{a.title}</Text>
+              <Text style={s.mono}>{a.body}</Text>
             </View>
           );
-        })}
-      </View>
-      <View style={s.rowBetween}>
-        <Text style={s.kicker}>RECENT EVENTS</Text>
-        <Text style={[s.mono, { color: faint }]}>
-          NEWEST {Math.min(events.length, 60)}
-        </Text>
-      </View>
-      <Feed events={events} />
+        })
+      ) : (
+        <Empty
+          kicker="ALERTS"
+          title="No alerts received"
+          detail="Write overlaps and tool errors reported by your desktop will appear here. Up to 100 notices are retained in memory."
+        />
+      )}
     </>
   );
 }

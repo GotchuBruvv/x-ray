@@ -210,6 +210,9 @@ class FarSocket extends EventEmitter {
   end() { if (this.readyState !== WebSocket.OPEN) return; this.readyState = WebSocket.CLOSED; this.gone(); this.emit("close"); }
 }
 
+/** What a paired phone may do, each switched apart from the others. */
+export type Right = "control" | "start" | "bots" | "screen";
+export const ALL_RIGHTS: Record<Right, boolean> = { control: true, start: true, bots: true, screen: true };
 export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   private server?: WebSocketServer;
   private http?: HttpServer;
@@ -222,7 +225,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   private offer?: Offer;
   private peers = new Map<WebSocket, Peer>();
   private actions = new Map<string, { ids: Set<string>; dispatched: Set<string>; times: number[] }>();
-  private pending = new Map<string, (yes: boolean) => void>();
+  private pending = new Map<string, (rights: Partial<Record<Right, boolean>> | null) => void>();
   private history: XEvent[] = [];
   private queue: XEvent[] = [];
   private status?: Status;
@@ -330,15 +333,17 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     // Everything after # stays on the phone: browsers never send it over the network.
     return { offer, qrPayload: link, webLink: this.options.room && this.options.site ? `${this.options.site}#${link}` : this.options.web ? `http://${host}:${addr.port}/phone/#${link}` : null };
   }
-  approve(id: string) {
-    this.pending.get(id)?.(true);
+  /** The code on the screen is void from now on. */
+  cancelOffer() { this.offer = undefined; }
+  approve(id: string, rights: Partial<Record<Right, boolean>> = {}) {
+    this.pending.get(id)?.(rights);
   }
   reject(id: string) {
-    this.pending.get(id)?.(false);
+    this.pending.get(id)?.(null);
   }
   /** a paired phone is connected now */
   get watched() { return this.peers.size > 0; }
-  setControl(pk: string, allowed: boolean, what: "control" | "start" | "bots" | "screen" = "control") {
+  setControl(pk: string, allowed: boolean, what: Right = "control") {
     const device = this.store.list().find(d => d.pk === pk);
     if (!device || typeof allowed !== "boolean") throw Error("Invalid device or permission");
     this.store.save({ ...device, [what]: allowed });
@@ -716,17 +721,17 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
           () => this.reject(id),
           Math.max(1, offer.expires - now),
         );
-        this.pending.set(id, (yes) => {
+        this.pending.set(id, (rights) => {
           this.pending.delete(id);
           try {
             if (
-              !yes ||
+              !rights ||
               Date.now() >= offer.expires ||
               ws.readyState !== WebSocket.OPEN ||
               this.store.list().length >= 5
             )
               return deny();
-            this.store.save({ pk, deviceName });
+            this.store.save({ pk, deviceName, ...rights });
             establish();
           } catch {
             deny();

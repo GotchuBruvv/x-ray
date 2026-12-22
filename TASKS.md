@@ -66,3 +66,7 @@ U2 and U3 implemented on build/guided-setup. A real paired device is needed for 
 | T54 | OpenBot's remote desktop through the phone link, viewer on the phone | codex+claude | done | alpha.16; reviewed by agy |
 | T55 | Phone app: home, teams, channels, planning, usage, accounts | codex+claude | done | alpha.16; reviewed by agy |
 | T56 | Accounts for social media and mail; Claude in Chrome in its own tab | codex+claude | done | alpha.16; reviewed by agy |
+| T57 | Phones connect by scanning alone; full-screen phone app and landscape desktop | claude+codex | done | alpha.17; tried with a phone-sized browser |
+| T58 | Accounts in profiles; no OpenBot links; the Claude extension during setup | claude | done | alpha.17; not tried with real accounts |
+| T59 | OpenDive: engine, benchmarks, models, island (experimental) | claude | done | opendive/ROADMAP.md has what is missing |
+| T60 | Short menu, one Home, two setup steps, light glass | claude | done | alpha.17 |

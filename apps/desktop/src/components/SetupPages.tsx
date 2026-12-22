@@ -1,41 +1,30 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type Account, type AppState } from "../lib/api";
 import { Guide } from "./Guide";
-import { BuildIntro } from "./BuildIntro";
 import { ProviderIcon } from "./Icon";
-import { HutchSetupStep } from "./hub/HubSetupSteps";
-import { LinkIcon, type LinkIconName } from "./LinkIcon";
+import { RemoteCard } from "./RemoteCard";
+import { AgentsScene, BuildScene, DiveScene, PhoneScene } from "./SetupScenes";
+import { Social } from "./Social";
 
 const plain = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "");
-const FEATURES: [LinkIconName, string, string][] = [
-  ["build", "One leads, the others help", "Say what you want. The lead plans, gives each task to the AI that suits it, and a different AI checks it."],
-  ["schedule", "It shows you its plan first", "Change the goals and tasks before it starts, and add to them at any time. Or switch on \"Work on its own\"."],
-  ["connectors", "Share the work equally", "Pick several models, also of one app, and switch on \"Share the work equally\". Each gets about the same number of tasks at the same time."],
-  ["usage", "It hands over at a limit", "At 95% of a limit the next AI takes over with the same list, notes and context."],
-  ["screen", "Follow it in IDE mode", "Read the files while they change, in colour, with tabs and the state of each one in Git."],
-  ["settings", "Make room for it", "Drag the left edge of the Build panel to make it wider, nearly to the edge of the window."],
-];
-const TOOLS: [LinkIconName, string, string][] = [
-  ["graph", "Agents map", "A live map of your bots: what each one reads, writes, searches and asks the others."],
-  ["phone", "Your phone", "Scan a code under Phone. Then follow and start builds from anywhere, as an Android app or from the home screen."],
-  ["home", "Home", "What your AI apps do now, what is left to do, and the builds you planned for later."],
-  ["graph", "Live map", "Each file, program and website as an agent uses it. Double-click a group to open it. Nothing of it is saved."],
-  ["usage", "Usage", "How much is left of each AI plan and when it starts again."],
-  ["profiles", "Browser profiles", "A separate profile and token for each of your browsers, under Connectors. X-RAY reads no cookies or passwords."],
-  ["accounts", "Accounts", "Which GitHub, Vercel, Cloudflare, Supabase or Hostinger account each project uses. The next step connects them."],
-];
-
-/** The three steps that X-RAY adds to the first start of the app around it. */
-export function SetupPages({ page, app, onApp }: { page: "setup-build" | "setup-tools" | "setup-accounts"; app: AppState | null; onApp: (s: AppState) => void }) {
+/** The steps that X-RAY adds to the first start of the app around it. Each shows an example of its part, and all can be skipped. */
+export function SetupPages({ page, app, onApp }: { page: "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone"; app: AppState | null; onApp: (s: AppState) => void }) {
   const [hutch, setHutch] = useState(true);
-  if (page === "setup-accounts") return <Frame title="Connect your accounts" text="Optional. Choose your Chrome profiles, and each gets accounts of its own. You can leave this running and go on."><Guide enabled={hutch} onChange={setHutch} /></Frame>;
-  if (page === "setup-tools") return (
-    <Frame title="That is all" text="You find these in the menu on the left. Nothing here needs an account with us.">
-      <ul className="setup-features">{TOOLS.map(([icon, name, about]) => <li key={name}><LinkIcon name={icon} size={20} /><div><b>{name}</b><p className="muted">{about}</p></div></li>)}</ul>
-      <section><h3>Browser automation</h3><HutchSetupStep interactive on={hutch} onChange={setHutch} /></section>
-    </Frame>
-  );
-  return <BuildStep app={app} onApp={onApp} />;
+  if (page === "setup-build") return <BuildStep app={app} onApp={onApp} />;
+  if (page === "setup-opendive") return <Frame title="It uses your computer" badge="Experimental" text="Say what to do, and OpenDive clicks and types it for you.">
+    <DiveScene />
+    <p className="muted">It is off for now. Open OpenDive in the menu, read its short warning, and switch it on there.</p>
+  </Frame>;
+  if (page === "setup-phone") return <Frame title="All of it on your phone" text="Your phone is a remote control for X-RAY: builds, bots and the screen of this computer.">
+    <PhoneScene />
+    <section><h3>Your phone</h3><RemoteCard enabled={app?.settings.remoteEnabled ?? false} away={app?.settings.remoteAway ?? false} /></section>
+  </Frame>;
+  return <Frame title="Agents that work together" text="Give them an errand, and they share it. With your accounts they also send mail and messages for you.">
+    <AgentsScene />
+    <h3>Your accounts</h3>
+    <Social />
+    <details className="more-options"><summary>I build software: also connect GitHub, Vercel, Supabase or Cloudflare</summary><Guide enabled={hutch} onChange={setHutch} /></details>
+  </Frame>;
 }
 
 function BuildStep({ app, onApp }: { app: AppState | null; onApp: (s: AppState) => void }) {
@@ -53,11 +42,10 @@ function BuildStep({ app, onApp }: { app: AppState | null; onApp: (s: AppState) 
     try { const p = await api.pickRoot(); if (p && !roots.includes(p)) await save({ roots: [...roots, p] }); } catch (e) { setError(plain(e)); }
   };
   return (
-    <Frame title="Build with several AIs" text="Open a project, say what you want, and your AI apps work on it together in real terminals on this computer.">
-      <BuildIntro />
-      <ul className="setup-features">{FEATURES.map(([icon, name, text]) => <li key={name}><LinkIcon name={icon} size={20} /><div><b>{name}</b><p className="muted">{text}</p></div></li>)}</ul>
+    <Frame title="Several AIs, one build" text="Say what you want. Your AI apps plan, write, test and review it by themselves.">
+      <BuildScene />
       <section>
-        <h3>Ready to build</h3>
+        <h3>Your AI apps</h3>
         <div className="setup-agents" role="status">
           {!agents && <span className="muted">Looking for your AI apps...</span>}
           {agents && !ready.length && <span className="muted">None yet. Sign in to Claude Code, Codex or Antigravity on this computer, and Build finds it.</span>}
@@ -65,8 +53,8 @@ function BuildStep({ app, onApp }: { app: AppState | null; onApp: (s: AppState) 
         </div>
       </section>
       <section>
-        <h3>Folders to build in and watch</h3>
-        <p className="muted">X-RAY looks only inside these folders. It hides password and key files such as .env.</p>
+        <h3>Folder</h3>
+        <p className="muted">Choose where your projects are, or just go on. X-RAY looks only inside these folders, and hides password and key files such as .env.</p>
         {roots.map((r) => <span key={r} className="root-chip">{r}<button type="button" className="btn ghost small" disabled={busy} aria-label={`Remove ${r}`} onClick={() => void save({ roots: roots.filter((x) => x !== r) })}>×</button></span>)}
         <div className="actions"><button type="button" className={"btn " + (roots.length ? "" : "primary")} disabled={busy || !app} onClick={() => void add()}>Choose folder</button></div>
         {roots.length > 0 && <label className="setup-live"><input type="checkbox" className="sr-only" checked={!!app?.settings.captureOnLaunch} disabled={busy} onChange={(e) => void save({ captureOnLaunch: e.target.checked })} /><span className={"check " + (app?.settings.captureOnLaunch ? "on" : "")} aria-hidden="true" /> Show live whenever X-RAY opens</label>}
@@ -76,6 +64,6 @@ function BuildStep({ app, onApp }: { app: AppState | null; onApp: (s: AppState) 
   );
 }
 
-function Frame({ title, text, children }: { title: string; text: string; children: ReactNode }) {
-  return <div className="view setup-page"><h2>{title}</h2><p className="lede">{text}</p>{children}</div>;
+function Frame({ title, badge, text, children }: { title: string; badge?: string; text: string; children: ReactNode }) {
+  return <div className="view setup-page"><h2>{title} {badge && <span className="badge dive-badge">{badge}</span>}</h2><p className="lede">{text}</p>{children}</div>;
 }

@@ -20,7 +20,6 @@ export interface AppState {
 export interface CaptureRow { id: string; started_at: string; ended_at: string | null; label: string; mode: string; event_count: number }
 
 export interface RemoteDevice { id: string; deviceName: string; control?: boolean; start?: boolean; bots?: boolean; screen?: boolean }
-export interface PairRequest extends RemoteDevice { fingerprint: string }
 export interface RemoteOffer { qrPayload: string; expiresAt: number; qrSvg: string }
 
 export type { RunningAgent } from "@xray/engine";
@@ -33,6 +32,9 @@ export type Connectors = import("../../electron/connectors").ConnectorView & { b
 
 interface Bridge {
   /** finds, makes and stores tokens in the background; `state` says how far it is */
+  opendive(action: "open" | "wake" | "state" | "accept" | "off" | "run" | "stop" | "answer" | "model" | "get" | "cancelGet" | "removeLocal" | "options" | "forget", input?: unknown): Promise<import("../../electron/opendive").DiveState>;
+  /** its settings or its model changed */
+  onOpendive(fn: (e: unknown) => void): () => void;
   social(input: unknown): Promise<import("../components/Social").AccountsView>;
   setupGuide(action: "start" | "state" | "cancel", input?: unknown): Promise<import("@xray/engine").SetupState>;
   buildAgents(): Promise<Account[]>;
@@ -125,8 +127,8 @@ interface Bridge {
   browserList(): Promise<{ id: string; name: string; pairedAt: string }[]>;
   browserRevoke(id: string): Promise<void>;
   browserFolder(): Promise<void>;
-  remoteDecide(id: string, approve: boolean): Promise<void>;
-  onPairRequest(fn: (request: PairRequest) => void): () => void;
+  /** the code on the screen stops working */
+  remoteOfferCancel(): Promise<void>;
   getState(): Promise<AppState>;
   pickRoot(): Promise<string | null>;
   saveSetup(s: unknown): Promise<AppState>;
@@ -152,7 +154,7 @@ interface Bridge {
   setRetention(d: number): Promise<number>;
   openExternal(u: string): Promise<void>;
   onEvents(fn: (b: XEvent[]) => void): () => void;
-  hostPage(page: EmbedPage | "schedule" | "connectors" | "phone" | "ai-providers"): Promise<void>;
+  hostPage(page: EmbedPage | "schedule" | "connectors" | "phone" | "ai-providers" | "chat"): Promise<void>;
   onPage(fn: (page: EmbedPage) => void): () => void;
   onTheme(fn: (theme: "dark" | "light") => void): () => void;
   onStatus(fn: (s: AppState) => void): () => void;

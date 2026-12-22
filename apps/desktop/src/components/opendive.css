@@ -1,0 +1,29 @@
+.dive { display: grid; gap: 16px; align-content: start; }
+.dive h2 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 0; }
+.dive h3 { margin: 0; font: 400 26px/1 var(--display); }
+.dive p { margin: 0; }
+.dive .lede { font-size: 15px; margin-bottom: 8px; }
+/* the warning: what it is, four facts beside each other, and the button */
+.dive-warning { border: 1px solid #ffb84d; background: rgba(255, 184, 77, .06); padding: 26px; display: grid; gap: 20px; justify-items: start; }
+.dive-warning > p { font-size: 16px; max-width: 70ch; }
+.dive-warning ul { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 20px 28px; }
+.dive-warning li { display: grid; gap: 6px; align-content: start; }
+.dive-warning li span { color: var(--text-2); }
+.dive .btn { white-space: normal; height: auto; min-height: 30px; }
+.dive .btn.dive-big { font-size: 15px; padding: 12px 22px; }
+.dive-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 16px; }
+.dive-card { border: 1px solid var(--line-2); padding: 24px; display: grid; gap: 18px; align-content: start; min-width: 0; }
+.dive-cols:has([data-open]) > .dive-card { grid-column: 1 / -1; }
+.dive-open { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.dive-try { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dive-row { display: flex; align-items: center; gap: 11px; flex-wrap: wrap; }
+.dive-row > div, .dive-row > input[type="checkbox"] + span { flex: 1 1 200px; min-width: 0; }
+.dive-row small { display: block; }
+.dive-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 14px; }
+.dive-ways > div, .dive-ways > form { display: grid; gap: 10px; align-content: start; border: 1px solid var(--line-2); padding: 18px; min-width: 0; }
+.dive-ways > [data-on] { border-color: #5ee0a0; }
+.dive-ways .seg { flex-wrap: wrap; width: fit-content; max-width: 100%; }
+.dive-ways > .btn { justify-self: start; align-self: start; }
+.dive-ways select, .dive-ways input:not([type="checkbox"]) { width: 100%; }
+.dive input:not([type="checkbox"]) { font: inherit; padding: 9px; background: none; color: inherit; border: 1px solid var(--line-2); min-width: 0; }
+.dive progress { width: 100%; }

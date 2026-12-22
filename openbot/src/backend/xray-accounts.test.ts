@@ -29,10 +29,11 @@ it("blocks disabled sites, aliases and subdomains even with an open tab", () => 
 it("lists only allowed metadata for the requesting bot", async () => {
   connectAccounts({
     blocked: () => true,
+    use: () => null,
     request: async () => null,
     list: async (agent) => [
-      { name: agent, url: "https://example.org/", allowed: true, state: "Signed in", privateField: "omitted" },
-      { name: "disabled", url: "https://disabled.org/", allowed: false, state: "Unknown" },
+      { profile: "Main", name: agent, url: "https://example.org/", allowed: true, state: "Signed in", privateField: "omitted" },
+      { profile: "Main", name: "disabled", url: "https://disabled.org/", allowed: false, state: "Unknown" },
     ],
   });
   const result = JSON.stringify(await runXrayTool("list_accounts", {}, false, "exampleBot"));

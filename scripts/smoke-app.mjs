@@ -44,10 +44,10 @@ try {
     await x.mouse.click(frame.x + at.x, frame.y + at.y); await wait(400);
     if (await inside("window.__hit") !== true) problems.push(`${page}: "${at.name}" did not get the click`); else console.log(`  ${page}: ok`);
   };
-  for (const page of ["Home", "Build", "Agents map", "Usage", "Phone"]) { await open(page); await check(page); }
-  await open("Connectors");
-  for (const name of ["Accounts", "Automatic setup", "Browser profiles", "Browser automation"]) { await open("Connectors"); await x.locator(".marketplace-nav-item", { hasText: name }).first().click(); await wait(1500); await check(name); }
-  await open("Schedule"); await x.getByRole("button", { name: "Schedule a build" }).click(); await wait(1500); await check("Schedule a build");
+  const more = async (name) => { await x.locator('.window-rail-button[aria-label="More"], .window-rail-button[aria-haspopup]').first().click(); await wait(600); await x.getByRole("menuitem", { name }).first().click(); await wait(1500); };
+  for (const page of ["Home", "OpenDive", "Build", "Accounts", "Usage", "Phone"]) { await open(page); await check(page); }
+  await more("Agents map"); await check("Agents map");
+  await more("Schedule"); await x.getByRole("button", { name: "Schedule a build" }).click(); await wait(1500); await check("Schedule a build");
 } catch (e) { problems.push(e.message.split("\n")[0]); }
 await stop();
 if (problems.length) { console.error("The app does not work:\n- " + [...new Set(problems)].join("\n- ")); process.exit(1); }

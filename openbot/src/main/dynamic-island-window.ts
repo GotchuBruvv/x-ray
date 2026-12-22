@@ -124,6 +124,16 @@ export class DynamicIslandWindowController {
     );
   }
 
+  /** The island on the screen where the pointer is, or any. */
+  windowAt(displayId: number): BrowserWindow | null {
+    const live = [...this.#windows].filter(([, window]) => !window.isDestroyed());
+    return (live.find(([id]) => id === displayId) ?? live[0])?.[1] ?? null;
+  }
+
+  get windows(): BrowserWindow[] {
+    return [...this.#windows.values()].filter((window) => !window.isDestroyed());
+  }
+
   setPreference(preference: DynamicIslandPreference): Effect.Effect<DynamicIslandPreference, DynamicIslandFailed> {
     return this.#updatePreference(() => preference);
   }

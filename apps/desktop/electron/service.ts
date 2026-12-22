@@ -9,7 +9,7 @@ import {
   PcMonitor, type PcView, type ImportProvider, isClaudeHookInstalled, type CollectorStatus, type IntegrationCard,
 } from "@xray/engine";
 
-import { JsonTrustedDeviceStore, RemoteServer, type Answer, type Ask, type Builds, type PairRequest } from "@xray/remote";
+import { ALL_RIGHTS, JsonTrustedDeviceStore, RemoteServer, type Answer, type Ask, type Builds, type Right } from "@xray/remote";
 import { desktopKeys, desktopRoom, lanAddress, RemoteActivity } from "./remote.ts";
 
 export interface Settings {
@@ -136,7 +136,8 @@ export class XRayService {
   private activity = new RemoteActivity();
   private transition = Promise.resolve();
   private closing = false;
-  onPairRequest?: (request: Omit<PairRequest, "pk">) => void;
+  /** a new phone was connected, with its name */
+  onPaired?: (deviceName: string) => void;
 
   private devices() {
     return this.trust ??= new JsonTrustedDeviceStore(join(this.dataDir, "remote-devices.json"));
@@ -148,7 +149,7 @@ export class XRayService {
     return this.devices().list().map(({ pk, deviceName, control, start, bots, screen }) => ({ id: pk, deviceName, control: control === true, start: start === true, bots: bots === true, screen: screen === true }));
   }
 
-  remoteControl(id: string, allowed: boolean, what: "control" | "start" | "bots" | "screen" = "control") {
+  remoteControl(id: string, allowed: boolean, what: Right = "control") {
     if (this.link) return this.link.setControl(id, allowed, what);
     const device = this.devices().list().find(d => d.pk === id);
     if (!device) throw new Error("Unknown phone");
@@ -168,11 +169,7 @@ export class XRayService {
     return { qrPayload: webLink ?? qrPayload, expiresAt: offer.expires };
   }
 
-  remoteDecide(id: string, approve: boolean) {
-    if (!this.link) throw new Error("Remote is disabled");
-    if (approve) this.link.approve(id);
-    else this.link.reject(id);
-  }
+  remoteOfferCancel() { this.link?.cancelOffer(); }
 
   remoteEnable(enabled: boolean) {
     const next = this.transition.then(async () => {
@@ -197,9 +194,12 @@ export class XRayService {
           ask: async (_device, ask) => { if (!this.phoneAsk) throw new Error("X-RAY is still starting."); return this.phoneAsk(ask); },
           host, port: Number(process.env.XRAY_REMOTE_PORT) || 47616, web: this.phoneDir, ...(this.settings.remoteAway ? { room: desktopRoom(this.dataDir), site: "https://x-ray-steel.vercel.app/phone/" } : {}), device: "X-RAY Desktop", keys: desktopKeys(this.dataDir), store: this.devices(),
         });
-        server.on("pairRequest", ({ id, deviceName, fingerprint }) => {
-          if (this.link === server && this.onPairRequest) this.onPairRequest({ id, deviceName, fingerprint });
-          else server.reject(id);
+        // Only who sees this screen can know the code: it is random, works once, for two minutes, and ends with the pairing
+        // window. So scanning it is the permission, and the owner chose that a new phone may do everything until a box is unticked.
+        server.on("pairRequest", ({ id, deviceName }) => {
+          if (this.link !== server) return server.reject(id);
+          server.approve(id, ALL_RIGHTS);
+          this.onPaired?.(deviceName);
         });
         this.link = server;
         await server.start();

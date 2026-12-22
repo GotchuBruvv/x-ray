@@ -5,6 +5,7 @@ import { botsMark, buildMark, followXray } from "./xray-status";
 
 const ICONS: Partial<Record<XrayPage, string>> = {
   home: "M3 11l9-8 9 8v10h-6v-6H9v6H3z",
+  opendive: "M4 3l7 17 2.500-7.500L21 10zM14 14l6 6",
   build: "M14 6a4 4 0 0 1 5-3.5L16.5 5 19 7.5 21.5 5A4 4 0 0 1 16 10L7 19a2 2 0 0 1-3-3l9-9",
   phone: "M7 2h10v20H7zM11 18.500h2",
   bots: "M5 5h4v4H5zM15 3h5v5h-5zM14 15h5v5h-5zM9 7h6M8 9l7 7",
@@ -44,14 +45,10 @@ export function addXrayPages(): void {
   if (!xrayAvailable()) return;
   followXray();
   setAppPages({
-    first: [page("home", "Home"), page("build", "Build", buildMark), page("bots", "Agents map", botsMark)],
-    after: [page("usage", "Usage"), page("phone", "Phone")],
-    marketplace: [
-      page("accounts", "Accounts"),
-      page("auto", "Automatic setup"),
-      page("profiles", "Browser profiles"),
-      page("hutch", "Browser automation"),
-    ],
+    first: [page("home", "Home"), page("opendive", "OpenDive"), page("build", "Build", buildMark)],
+    after: [page("accounts", "Accounts"), page("usage", "Usage"), page("phone", "Phone")],
+    more: [page("bots", "Agents map", botsMark)],
+    marketplace: [],
     settings: [page("settings", "Live view, Hutch & folders")],
   });
 }

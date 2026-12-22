@@ -33,7 +33,7 @@ it("alerts once per overlap and keeps only fresh metrics without copying event d
   expect(activity.samples(at + 7000)).toEqual([]);
 });
 
-it("pairs on explicit approval, preserves identity and trust, and revokes offline", async () => {
+it("connects a phone that scanned the code with every right, keeps what is unticked, and revokes offline", async () => {
   const dir = mkdtempSync(join(tmpdir(), "xray-remote-"));
   const address = vi.spyOn(remote, "lanAddress").mockReturnValue("127.0.0.1");
   let service = new XRayService(dir, "");
@@ -45,15 +45,23 @@ it("pairs on explicit approval, preserves identity and trust, and revokes offlin
     const offer = parseOffer(service.remoteOffer().qrPayload);
     if (process.platform !== "win32") expect(statSync(join(dir, "remote-key")).mode & 0o777).toBe(0o600);
     const pair = vi.fn();
-    service.onPairRequest = pair;
-    const fingerprint = phone.connect(offer, offer.code);
-    await vi.waitFor(() => expect(pair).toHaveBeenCalledOnce());
-    const request = pair.mock.calls[0][0];
-    expect(request).toEqual({ id: expect.any(String), fingerprint, deviceName: "Phone" });
+    service.onPaired = pair;
+    service.remoteOfferCancel(); // the window with the code was closed
+    phone.connect(offer, offer.code);
+    await new Promise((r) => setTimeout(r, 300));
     expect(service.remoteDevices()).toEqual([]);
-    service.remoteDecide(request.id, true);
+    const again = parseOffer(service.remoteOffer().qrPayload);
+    phone.connect(again, again.code);
+    await vi.waitFor(() => expect(pair).toHaveBeenCalledWith("Phone"));
+    expect(service.remoteDevices()).toEqual([expect.objectContaining({ control: true, start: true, bots: true, screen: true })]);
+    const thief = new RemoteClient(keyPair());
+    thief.connect(again, again.code); // the same code never works twice
+    await new Promise((r) => setTimeout(r, 300));
+    thief.close();
+    service.remoteControl(service.remoteDevices()[0].id, false, "screen");
     const devices = service.remoteDevices();
     expect(devices).toHaveLength(1);
+    expect(devices[0].screen).toBe(false);
     await service.shutdown();
     service = new XRayService(dir, "");
     expect(service.settings.remoteEnabled).toBe(true);

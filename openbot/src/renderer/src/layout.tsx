@@ -48,15 +48,8 @@ function shouldAutoCompactSidebar(
   return window.innerWidth - serverRailWidth - panelWidth < CONVERSATION_MIN_WIDTH;
 }
 
-const RAIL_PINNED_BY_DEFAULT: ReadonlySet<PageRailPinnablePage> = new Set([
-  "dashboard",
-  "tasks",
-  "workflows",
-  "schedule",
-  "library",
-  "crm",
-  "email",
-]);
+/** Nothing by default: the menu stays short. What the person pinned stays pinned. */
+const RAIL_PINNED_BY_DEFAULT: ReadonlySet<PageRailPinnablePage> = new Set();
 
 const railPinChoicesSchema = z.record(z.string(), z.boolean().optional().catch(undefined));
 

@@ -11,9 +11,10 @@ const ALL = Object.keys(NAMES) as Service[];
 const SAYS: Record<SetupLine["state"], string> = { waiting: "Waiting", looking: "Looking", browser: "Working", mail: "Reading mail", you: "Needs you", checking: "Checking", done: "Connected", failed: "Not connected" };
 const SHARED = "x-ray", PREF = "setup.choices.v3";
 type Way = "hutch" | "chrome" | "hand";
+const fresh = () => { try { return !localStorage.getItem(PREF); } catch { return true; } };
 const WAYS: [Way, string, string][] = [
   ["hutch", "Separate Chrome (Hutch)", "All profiles side by side. You sign in once in each window, and X-RAY remembers it. The assistant never sees a token."],
-  ["chrome", "My own Chrome, with Claude", "Opens your real Chrome profile, where you are signed in already. Needs the Claude in Chrome extension in that profile. Claude sees the page, also the new token."],
+  ["chrome", "My own Chrome, with Claude", "Uses your real Chrome profile, where you are signed in already. X-RAY adds the Claude extension when it is missing. Claude sees the page, also the new token."],
   ["hand", "My own Chrome, by hand", "Opens the right page in your real Chrome profile. You make the token and copy it, and X-RAY stores it."],
 ];
 interface Choices { agent: string; model: string; profiles: string[]; way: Way; find: boolean; mail: boolean; skip: Service[] }
@@ -50,9 +51,9 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
   useEffect(() => {
     let alive = true;
     const progress = () => void api.setupGuide("state").then(s => { if (alive) setSetup(s); }).catch(() => {});
-    const found = () => void (getHub()?.profiles() ?? Promise.reject()).then(p => { if (alive) setProfiles(p.profiles); }).catch(() => { if (alive) setProfiles([]); });
+    const found = () => void (getHub()?.profiles() ?? Promise.reject()).then(p => { if (!alive) return; setProfiles(p.profiles); const own = p.profiles.filter(x => x.browser === "chrome"), first = own.find(x => x.linked) ?? own[0]; if (fresh() && first) setC(old => ({ ...old, profiles: [first.id] })); }).catch(() => { if (alive) setProfiles([]); });
     progress(); found(); void accounts();
-    void api.buildAgents().then(rows => { if (alive) setAgents(rows.filter(a => a.found && a.signedIn !== false && ["claude-code", "codex"].includes(a.id))); }).catch(() => { if (alive) setAgents([]); });
+    void api.buildAgents().then(rows => { if (alive) { if (fresh() && rows.some(a => a.id === "claude-code" && a.found && a.signedIn !== false)) setC(old => ({ ...old, way: "chrome" })); setAgents(rows.filter(a => a.found && a.signedIn !== false && ["claude-code", "codex"].includes(a.id))); } }).catch(() => { if (alive) setAgents([]); });
     const off = getHub()?.onChange(progress);
     return () => { alive = false; off?.(); };
   }, []);
@@ -133,8 +134,8 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
     </div>
     {!running && setup?.lines.some(l => l.state === "failed") && <ul className="guide-failed">{setup.lines.filter(l => l.state === "failed" && !who(l.profile, l.service)).map(l => <li key={l.profile + l.service}><b>{nameOf(l.profile)}, {NAMES[l.service]}:</b> {l.note} <button className="btn ghost small" disabled={busy} onClick={() => void start([l.profile], [l.service])}>Try again</button></li>)}</ul>}
 
-    <fieldset className="guide-options" disabled={running || busy}>
-      <legend>3. How</legend>
+    <details className="more-options"><summary>Options</summary><fieldset className="guide-options" disabled={running || busy}>
+      <legend>How</legend>
       {rows[0] !== SHARED && <div className="guide-ways" role="radiogroup" aria-label="How accounts are connected">{WAYS.map(([id, name, text]) => <label key={id} data-on={way === id || undefined}><input type="radio" name="way" className="sr-only" checked={way === id} onChange={() => change({ way: id })} /><b>{name}</b><span className="muted">{text}</span></label>)}</div>}
       {way !== "hand" && <div className="guide-fields">
         <label className="field"><span>Assistant</span><select className="btn" value={way === "chrome" ? "claude-code" : agent} disabled={way === "chrome"} onChange={e => change({ agent: e.target.value, model: "" })}>
@@ -148,6 +149,7 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
     </fieldset>
 
     {way === "hutch" && <HutchSetupStep interactive on={enabled} onChange={onChange} />}
+    </details>
 
     <p className="muted guide-small">Passwords, passkeys, CAPTCHAs and codes from an app or by text message always stay with you. X-RAY waits and goes on by itself. Tokens are made for 90 days where the service allows it, and stored encrypted on this computer.</p>
     {yours.length > 0 && <div className="callout warn" role="status"><b>Your turn.</b>{yours.map(l => <p key={l.profile + l.service}>{nameOf(l.profile)}: {l.note}</p>)}</div>}

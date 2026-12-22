@@ -51,7 +51,7 @@ export function ConnectorsPage({ say, onTerminal, first = "accounts", only, app,
 
   if (only) return (
     <div className="view connectors">
-      {only === "accounts" && <><h2>Accounts</h2>{embedded && <Social />}<p className="lede">GitHub, Vercel, Cloudflare, Supabase and Hostinger, and which project uses which account.</p><AccountsTab say={say} onTerminal={onTerminal} onAuto={() => onAuto?.()} /></>}
+      {only === "accounts" && <Accounts say={say} onTerminal={onTerminal} onAuto={() => onAuto?.()} />}
       {only === "auto" && <><h2>Automatic setup</h2><Guide enabled={enabled} onChange={setEnabled} /></>}
       {only === "profiles" && <><h2>Browser profiles</h2><ProfilesTab say={say} /></>}
       {only === "hutch" && <>
@@ -120,6 +120,16 @@ export function ConnectorsPage({ say, onTerminal, first = "accounts", only, app,
       </div>
     </div>
   );
+}
+
+/** All accounts: those that bots use for the person, and those that projects are built and put online with. */
+function Accounts(p: { say: (m: string) => void; onTerminal: () => void; onAuto: () => void }) {
+  const [part, show] = useState<"apps" | "work">(embedded ? "apps" : "work");
+  return <><h2>Accounts</h2>
+    {embedded && <div className="seg accounts-parts" role="group" aria-label="Which accounts"><button type="button" aria-pressed={part === "apps"} onClick={() => show("apps")}>Apps and mail</button><button type="button" aria-pressed={part === "work"} onClick={() => show("work")}>For projects</button></div>}
+    {part === "apps" ? <Social /> : <><p className="lede">GitHub, Vercel, Cloudflare, Supabase and Hostinger, and which project uses which.</p><AccountsTab {...p} />
+      {embedded && <details className="more-options"><summary>Options</summary><div className="actions">{([["auto", "Automatic setup"], ["profiles", "Browser profiles"], ["hutch", "Browser automation"]] as const).map(([id, name]) => <button key={id} type="button" className="btn small" onClick={() => void api.hostPage(id)}>{name}</button>)}</div></details>}</>}
+  </>;
 }
 
 /** Every account in one place, and which project uses which. */

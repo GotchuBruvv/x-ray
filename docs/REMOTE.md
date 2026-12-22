@@ -32,7 +32,9 @@ The example assumes host-provided UI and data functions. Render the device name 
 
 ## Phone control
 
-Each paired phone starts with view access only. Older trust files work the same way. Only the computer can save `control: true`. Under Phone, check **May control builds** and choose **Allow** for that phone.
+Scanning the code is the permission. The code is 16 random bytes, works once, for two minutes, and ends when its window is closed, so only somebody who sees the screen can use it. X-RAY approves that request at once and gives the phone `control`, `start`, `bots` and `screen`. Each can be unticked under Phone. Phones in older trust files keep what they had. The computer shows a message when a phone connects.
+
+**On a network you do not trust, turn on Away from home too before you connect a phone.** The code then opens the phone page over https. Without it the page comes from this computer over plain http, and somebody who controls the network could change it and take the code.
 
 Anyone holding a stolen, still unlocked phone with control can pause, resume, stop or hand over a running build shown on it. Stopping interrupts workers and leaves file changes in place. A handover shares project context with another agent and keeps the build's existing permissions. A phone can only hand over to the helpers chosen for that build. It cannot start a new build, type, answer questions or grant permissions.
 
@@ -51,7 +53,7 @@ Anyone holding a stolen, still unlocked phone with this permission can use your 
 Transport is text JSON on ws://host:port/xray. Binary values use unpadded base64url. The desktop and phone each own an X25519 TweetNaCl box keypair. The QR is xray://pair?h=HOST&p=PORT&k=DESKTOP_PUBLIC&c=CODE&e=EXPIRY. CODE is 16 random bytes and EXPIRY is Unix milliseconds, 120 seconds from issue. Issuing a new offer replaces the unused offer.
 
 1. The desktop sends a fresh 16-byte challenge as {challenge}. The phone sends {t, pk, proof} with its public key and t equal to pair or resume. The proof is a box containing {t, client, deviceName, mac}. The client token is 16 fresh random bytes. Pairing includes HMAC-SHA256 keyed by the decoded code over the raw phone public key. Resume omits mac and requires existing trust. Device names use 1–48 ASCII letters, digits, spaces, dots, underscores or hyphens.
-2. The server consumes the valid code before emitting pairRequest. No data flows until explicit approval before expiry. Both displays use the first unsigned big-endian 32 bits of SHA-256(desktop public bytes || phone public bytes) modulo one million, padded to six digits. Reject a mismatch. Rejection, timeout or disconnect requires a fresh offer.
+2. The server consumes the valid code before emitting pairRequest. No data flows until the host approves before expiry; X-RAY does so at once. A host that wants a comparison can use the first unsigned big-endian 32 bits of SHA-256(desktop public bytes || phone public bytes) modulo one million, padded to six digits. Reject a mismatch. Rejection, timeout or disconnect requires a fresh offer.
 3. Each box is {nonce, box} with a fresh 24-byte random nonce and nacl.box ciphertext over UTF-8 JSON [challenge, senderPublic, recipientPublic, counter, message]. Each direction starts at 1, including the phone proof and desktop hello. Require the next exact counter. The phone checks its client token echoed in hello and pins the QR desktop key. This binds traffic to the socket and direction even when long-term keys are reused.
 4. All subsequent application traffic is boxed. WebSocket protocol ping/pong operates separately every 20 seconds. Invalid authentication, sequence errors or disallowed requests disconnect the peer. The server logs a generic rejection without payloads.
 
@@ -72,7 +74,7 @@ The optional away relay carries encrypted frames. Each phone can see the publish
 
 ## Remote desktop
 
-On the computer, open **Phone** and enable **May use remote desktop** only for a trusted phone. The desktop checks `screen` on every request. **Ask me each time** defaults to on for phones, independently of team settings. **Stop** ends the current session. Disable the permission to prevent another request. The separate **Share screen** button sends a view-only preview.
+A phone that scanned the code may use the remote desktop until you untick it under **Phone**. The desktop checks `screen` on every request. Asking on the computer before each session is off by default; the switch is under Phone, Options. **Stop** ends the current session. Disable the permission to prevent another request. The separate **Share screen** button sends a view-only preview.
 
 ### Wire format
 

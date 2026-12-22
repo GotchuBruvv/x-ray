@@ -7,7 +7,6 @@ import type { XEvent } from "@xray/schema";
 import { ts, type GraphState } from "@xray/graph";
 import { agentColor } from "../lib/colors";
 import { BrowserCard } from "./BrowserCard";
-import { PanelChooser, PANELS } from "./PanelChooser";
 import { FIXED_PAGES, PAGES } from "../lib/layout";
 import { api, embedded, type AppState } from "../lib/api";
 
@@ -462,15 +461,9 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
               </div>
             )}
 
-            {layout && onLayout && (
+            {!embedded && layout && onLayout && (
               <div className="card settings-card">
-                <h4>{embedded ? "Home" : "Home and menu"}</h4>
-                <div className="settings-subblock">
-                  <div className="settings-row-label" style={{ marginBottom: 6 }}>Home panels</div>
-                  <PanelChooser widgets={layout.homeWidgets} order={layout.homeOrder}
-                    onToggle={(k) => updateLayoutPref({ homeWidgets: { ...layout.homeWidgets, [k]: !layout.homeWidgets[k] } }, `${PANELS[k]} ${layout.homeWidgets[k] ? "hidden" : "shown"}.`)}
-                    onOrder={(homeOrder) => updateLayoutPref({ homeOrder }, "Order saved.")} />
-                </div>
+                <h4>Menu</h4>
                 {!embedded && <><div className="settings-subblock">
                   <div className="settings-row-label" style={{ marginBottom: 6 }}>Pages in the menu</div>
                   <div className="page-chooser">

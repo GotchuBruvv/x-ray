@@ -42,3 +42,21 @@ test("a stopped child leaves the next service free to run", async () => {
   expect(order).toEqual(["github", "closed", "vercel", "closed"]);
   expect((await guide("state", null)).lines.map(l => l.state)).toEqual(["failed", "done"]);
 });
+
+test("finds the Claude extension in the chosen profile, and otherwise waits for the person to add it", async () => {
+  const { mkdtempSync, mkdirSync, rmSync } = await import("node:fs"), { join } = await import("node:path"), { tmpdir } = await import("node:os");
+  const { browserHub, EXTENSION } = await import("../apps/desktop/electron/hubProfiles");
+  const data = mkdtempSync(join(tmpdir(), "chrome-profile-")), signal = new AbortController().signal;
+  try {
+    // process.execPath stands for the browser: it is started with an address it cannot use and ends at once
+    const hub = browserHub([], (s) => s, () => {}, () => {}, async () => true, () => [{ browser: "chrome", dir: "Profile 1", name: "Work", account: "", file: process.execPath, data }] as never);
+    const ask = vi.fn();
+    expect(await hub.extension("chrome-other", signal, ask, 5, 20)).toBe(false);
+    expect(await hub.extension("chrome-profile-1", signal, ask, 5, 20)).toBe(false);
+    expect(ask).toHaveBeenCalledOnce();
+    setTimeout(() => mkdirSync(join(data, "Extensions", EXTENSION, "1.0.2_0"), { recursive: true }), 40);
+    expect(await hub.extension("chrome-profile-1", signal, ask, 5, 2000)).toBe(true);
+    expect(await hub.extension("chrome-profile-1", signal, ask, 5, 2000)).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(2);
+  } finally { rmSync(data, { recursive: true, force: true }); }
+});

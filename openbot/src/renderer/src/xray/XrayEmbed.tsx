@@ -13,6 +13,14 @@ export function XrayEmbed(props: { page: XrayPage | undefined }) {
   const [problem, setProblem] = createSignal<string | null>(null);
   let place: HTMLDivElement | undefined;
 
+  /** A page keeps the size it was opened with when only its place changes, so it is told the size in pixels each time. */
+  function fit(): void {
+    const view = place?.firstElementChild;
+    if (!(view instanceof HTMLElement) || !place?.clientWidth) return;
+    view.style.width = `${place.clientWidth}px`;
+    view.style.height = `${place.clientHeight}px`;
+  }
+
   let attempt = 0;
   async function load(): Promise<void> {
     const host = window.xrayHost;
@@ -32,6 +40,7 @@ export function XrayEmbed(props: { page: XrayPage | undefined }) {
       view.setAttribute("src", info.url);
       view.className = "xray-frame-view";
       place?.replaceChildren(view);
+      fit();
     } catch (error) {
       if (current()) setProblem(error instanceof Error ? error.message : String(error));
     }
@@ -45,6 +54,9 @@ export function XrayEmbed(props: { page: XrayPage | undefined }) {
   );
   onSettled(() => {
     void load();
+    const size = new ResizeObserver(fit);
+    if (place) size.observe(place);
+    return () => size.disconnect();
   });
   onCleanup(() => {
     attempt += 1;

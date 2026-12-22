@@ -282,3 +282,25 @@ footer a:hover { color: var(--bone); }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* OpenDive */
+.exp { display: inline-block; margin-left: 12px; padding: 3px 11px; border-radius: 99px; background: #ffb84d; color: var(--ink); font: 700 11px/1.5 var(--mono); letter-spacing: .06em; text-transform: uppercase; vertical-align: middle; }
+.dive-desk { position: relative; height: 380px; overflow: hidden; background: radial-gradient(60% 80% at 78% 95%, rgb(94 160 255 / .34), transparent 70%), radial-gradient(50% 70% at 15% 100%, rgb(255 184 77 / .28), transparent 70%), radial-gradient(40% 50% at 45% 30%, rgb(180 140 255 / .2), transparent 70%), #08080b; }
+.dive-glass { position: absolute; top: 18px; left: 50%; translate: -50% 0; width: min(430px, calc(100% - 32px)); min-height: 108px; padding: 17px 20px; display: grid; grid-template-columns: 1fr auto; gap: 11px; align-content: center; border-radius: 30px; background: radial-gradient(120% 90% at 50% -30%, rgb(255 255 255 / .26), transparent 60%), rgb(20 20 26 / .55); backdrop-filter: blur(20px) saturate(1.5); box-shadow: inset 0 1px 0 rgb(255 255 255 / .4), inset 0 0 0 1px rgb(255 255 255 / .13), inset 0 -12px 24px -14px rgb(150 190 255 / .5), 0 24px 60px rgb(0 0 0 / .45); font-size: 14.5px; transition: width .45s cubic-bezier(.2, 1.3, .4, 1); }
+.dive-glass[data-going] { width: min(350px, calc(100% - 32px)); }
+.dive-glass > b { grid-column: 1 / -1; font-size: 13px; }
+.dive-glass > p { margin: 0; padding: 9px 13px; border-radius: 14px; background: rgb(255 255 255 / .09); white-space: nowrap; overflow: hidden; }
+.dive-glass > p i { display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -2px; } .dive-glass > p i[data-on] { background: var(--bone); }
+.dive-glass > span { display: grid; place-items: center; padding: 0 18px; border-radius: 12px; background: rgb(255 255 255 / .14); font-weight: 700; } .dive-glass > span[data-on] { background: var(--bone); color: var(--ink); }
+.dive-glass ol { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.dive-glass li { display: grid; grid-template-columns: 12px 1fr auto; gap: 11px; align-items: center; animation: dive-in .25s ease-out; } .dive-glass li small { opacity: .65; }
+.dive-glass li i { width: 10px; height: 10px; border-radius: 50%; background: #5ea0ff; animation: dive-beat .7s infinite alternate; } .dive-glass li[data-state='done'] i { background: #5ee0a0; animation: none; }
+.dive-calc { position: absolute; left: 50%; bottom: -14px; width: 226px; translate: -50% 0; padding: 14px; border-radius: 20px 20px 0 0; background: rgb(28 28 34 / .82); box-shadow: inset 0 1px 0 rgb(255 255 255 / .2); opacity: 0; transform: translateY(60px) scale(.94); transition: transform .35s cubic-bezier(.2, 1.2, .4, 1), opacity .2s; } .dive-calc[data-in] { opacity: 1; transform: none; }
+.dive-calc strong { display: block; text-align: right; font: 400 30px/1.2 var(--sans); margin-bottom: 8px; } .dive-calc div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.dive-calc span { display: grid; place-items: center; height: 31px; border-radius: 9px; background: rgb(255 255 255 / .08); font-size: 14px; transition: background .12s; } .dive-calc span[data-hit] { background: #ffb84d; color: var(--ink); box-shadow: 0 0 0 5px rgb(94 160 255 / .75); }
+.dive-race ol { list-style: none; margin: 0; padding: 12px 22px; } .dive-race li { display: grid; grid-template-columns: minmax(190px, 290px) 1fr 74px; gap: 20px; align-items: center; padding: 13px 0; } .dive-race li + li { border-top: 1px solid var(--line); }
+.dive-race li span { display: block; font-size: 13px; opacity: .65; } .dive-race li > b { text-align: right; font: 400 14px/1 var(--mono); }
+.dive-lane { height: 13px; border-radius: 99px; background: rgb(255 255 255 / .06); overflow: hidden; } .dive-lane i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #5ea0ff, #5ee0a0); } .dive-race li:first-child .dive-lane i { background: #ff6b57; }
+@keyframes dive-in { from { opacity: 0; transform: translateY(8px); } } @keyframes dive-beat { to { opacity: .35; } }
+@media (max-width: 720px) { .dive-race li { grid-template-columns: 1fr auto; gap: 8px 14px; } .dive-lane { grid-column: 1 / -1; grid-row: 2; } }
+@media (prefers-reduced-motion: reduce) { .dive-glass, .dive-calc, .dive-glass li, .dive-glass li i { animation: none; transition: none; } }

@@ -186,7 +186,7 @@ export async function takeProfile(browser: Browser, name: string, signal: AbortS
   catch { signal.throwIfAborted(); throw new Error("Chrome could not be opened. Check that Google Chrome is installed, then start again."); }
 }
 
-export interface SetupHost { dir: string; command: () => string; /** gets Hutch when it is switched on but not there yet */ install?: (signal: AbortSignal) => Promise<void>; /** the linked browser profiles and their names */ sessions: () => Record<string, string>; /** opens a page in the person's own browser and waits for the new token */ byHand?: (profile: string, service: Service, url: string, fits: (key: string) => boolean, signal: AbortSignal, automate?: (name: string, account: string) => Promise<void>) => Promise<{ ok: boolean; note: string }>; chrome?: typeof claudeInChrome; roots: () => string[]; vault: Vault; change: () => void; recipes?: Record<Service, Recipe>; mailUrl?: (domains: string[]) => string }
+export interface SetupHost { dir: string; command: () => string; /** gets Hutch when it is switched on but not there yet */ install?: (signal: AbortSignal) => Promise<void>; /** the linked browser profiles and their names */ sessions: () => Record<string, string>; /** opens a page in the person's own browser and waits for the new token */ byHand?: (profile: string, service: Service, url: string, fits: (key: string) => boolean, signal: AbortSignal, automate?: (name: string, account: string) => Promise<void>) => Promise<{ ok: boolean; note: string }>; /** makes sure that Claude in Chrome is in this profile */ extension?: (profile: string, signal: AbortSignal, ask: () => void) => Promise<boolean>; chrome?: typeof claudeInChrome; roots: () => string[]; vault: Vault; change: () => void; recipes?: Record<Service, Recipe>; mailUrl?: (domains: string[]) => string }
 
 /** Runs in the background: it goes on when the page is left, and the window asks for its state. */
 export function setupGuide(host: SetupHost) {
@@ -222,7 +222,13 @@ export function setupGuide(host: SetupHost) {
   /** In the person's own browser, one page after another: only one new token can be copied at a time. */
   async function own(q: SetupRequest, signal: AbortSignal) {
     if (!host.byHand) throw new Error("This way is not available here.");
-    for (const { profile, service } of state.lines.filter(open)) {
+    if (q.way === "chrome" && host.extension) for (const profile of new Set(state.lines.filter(open).map(l => l.profile))) {
+      const mine = (next: SetupLine["state"], note: string) => { for (const l of state.lines) if (l.profile === profile && open(l) && l.state !== "failed") set(profile, l.service, next, note); };
+      const there = await host.extension(profile, signal, () => mine("you", "Press Add to Chrome in the window that opened. If Claude asks you to sign in there, do it once. X-RAY goes on by itself."));
+      signal.throwIfAborted();
+      mine(there ? "waiting" : "failed", there ? "Waiting for its turn in the browser." : "The Claude extension was not added. Start again, or choose another way under Options.");
+    }
+    for (const { profile, service } of state.lines.filter(l => open(l) && l.state !== "failed")) {
       signal.throwIfAborted();
       const recipe = recipes[service], helper = new AbortController();
       set(profile, service, q.way === "chrome" ? "browser" : "you", q.way === "chrome" ? `Claude makes the token in your own ${recipe.name} page. Claude opens a new tab.` : `Make a token on the ${recipe.name} page that opened, and copy it. X-RAY does the rest.`);

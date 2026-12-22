@@ -62,6 +62,7 @@ try {
   run("node apps/mobile/build-web.mjs");
   run("pnpm --filter @xray/extension build");
   run("pnpm --filter @xray/desktop build");
+  run("cargo build --release --locked", join(root, "opendive"));
   // The app is the fork in openbot/. It needs Bun 1.4.2 in PATH, and Windows' own tar before the one of Git.
   // GITHUB_TOKEN is only for looking up OpenBot's runtime release, which GitHub limits for anonymous requests.
   process.env.PATH = "C:\\Windows\\System32;" + process.env.PATH;

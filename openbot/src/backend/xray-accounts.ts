@@ -58,14 +58,16 @@ export function stateOf(s: Site, names?: { host: string; name: string }[]) {
     ? "Signed in" : "Not signed in";
 }
 
-export type Account = Pick<Site, "name" | "url"> & { state: string; allowed: boolean };
+export type Account = Pick<Site, "name" | "url"> & { state: string; allowed: boolean; profile: string };
 export function forBot(rows: Account[]) {
-  return rows.filter((row) => row.allowed).map(({ name, url, state }) => ({ name, url, state }));
+  return rows.filter((row) => row.allowed).map(({ profile, name, url, state }) => ({ profile, name, url, state }));
 }
 
 interface Accounts {
   request(input: unknown): Promise<unknown>;
   list(agent: string): Promise<Account[]>;
+  /** Puts a chat on another account profile. Returns what is wrong, or null. */
+  use(agent: string, thread: string, profile: string): string | null;
   blocked(session: Session, url: string): boolean;
 }
 export let accounts: Accounts | undefined;

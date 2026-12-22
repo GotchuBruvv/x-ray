@@ -1,4 +1,5 @@
 import { installAccounts } from "./xray/social";
+import { ownPage } from "./xray/own-page";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -1345,7 +1346,8 @@ export async function createApplicationServices({
   const externalLinks = new ExternalLinkOpener({
     preference: externalLinkPreference,
     platform: process.platform,
-    openDefault: (url) => shell.openExternal(url),
+    // X-RAY does not use OpenBot's site or extension. A link to them that is left anywhere leads to X-RAY's own page.
+    openDefault: (url) => shell.openExternal(ownPage(url)),
     onFallback: (fallback) =>
       sendToRenderer(
         BrowserWindow.getFocusedWindow() ?? windows.getMainWindow(),
@@ -1353,7 +1355,7 @@ export async function createApplicationServices({
         fallback,
       ),
   });
-  const openLink = (url: string) => runCauseEffect(externalLinks.open(url));
+  const openLink = (url: string) => runCauseEffect(externalLinks.open(ownPage(url)));
   let criticalActionTargets: { agents: AgentService; host: HostService; remoteServers: RemoteServerManager } | null =
     null;
   const windowKind = aboveAppsWindowKind(Boolean(hostedServer || serverModeEnvironment || localServerChild));
@@ -1944,11 +1946,6 @@ export async function createApplicationServices({
     hideFromWindowSwitchers: hidePanelFromWindowSwitchers,
   });
   teardown.push(TEARDOWN_ORDER.browser, "the browser", () => runCauseEffect(browser.destroy()));
-  installAccounts(() => store.list().map(({ id, name }) => {
-    const profile = agentBrowserProfile(store.get(id)!);
-    const group = profile.kind === "shared" ? "shared" : profile.kind === "agent" ? "agent:" + id : "profile:" + profile.profileId;
-    return { id, name, group };
-  }), (id) => runCauseEffect(browser.accountSession(id)));
   await runCauseEffect(browser.restore(store.list().map((agent) => ({ id: agent.id, threadId: agent.threadId }))));
   performance.mark("openbot:services.browser");
   const browserPictureInPicture = new BrowserPictureInPicture({
@@ -2116,8 +2113,8 @@ export async function createApplicationServices({
   const remoteNetworkRoute = createRemoteNetworkRoutePreferenceStore(
     join(app.getPath("userData"), REMOTE_NETWORK_ROUTE_PREFERENCE_FILE),
   );
-  // X-RAY phones ask by default, independent of team access.
-  const phonePolicy = createRemoteControlPolicyStore(join(app.getPath("userData"), "xray-phone-control.json"), true);
+  // A paired phone connects without a question unless the person switches asking on. Team access has its own setting.
+  const phonePolicy = createRemoteControlPolicyStore(join(app.getPath("userData"), "xray-phone-control.json"), false);
   const remoteControlPolicy = createRemoteControlPolicyStore(join(app.getPath("userData"), REMOTE_CONTROL_POLICY_FILE));
   const appBehavior = new AppBehaviorService({
     path: join(app.getPath("userData"), APP_BEHAVIOR_PREFERENCE_FILE),
@@ -2344,10 +2341,8 @@ export async function createApplicationServices({
     );
   }
   let mcpOAuthAuthority: McpOAuth | null = null;
-  const mcpOAuthDeepLink = () =>
-    (process.platform === "linux" || app.isPackaged) && app.isDefaultProtocolClient("openbot")
-      ? MCP_OAUTH_REDIRECT_URL
-      : undefined;
+  // Sign-ins return to this app's own address on this computer. An openbot:// link would open OpenBot, or ask to.
+  const mcpOAuthDeepLink = () => undefined;
   const signInRelayClient = new SignInRelayClient({
     openExternal: openLink,
     language,
@@ -3956,6 +3951,23 @@ export async function createApplicationServices({
   });
   browserProxyStatusChanged = () => service.notifyBrowserProfilesChanged();
   agentBrowserProfiles = browserProfiles;
+  installAccounts(
+    (id) => {
+      const agent = store.get(id);
+      const profile = agent ? agentBrowserProfile(agent) : { kind: "agent" as const };
+      return profile.kind === "shared" ? undefined : profile.kind === "profile" ? profile.profileId : null;
+    },
+    {
+      list: () => browserProfiles.list().profiles,
+      create: (name) => runCauseEffect(browserProfiles.create(name)),
+      rename: (profileId, name) => runCauseEffect(browserProfiles.update({ profileId, name })),
+      remove: (profileId) => runCauseEffect(browserProfiles.delete(profileId)),
+    },
+    {
+      session: (profileId) => runCauseEffect(browser.profileSession(profileId)),
+      useChatProfile: (thread, profileId) => browser.useChatProfile(thread, profileId),
+    },
+  );
   browserEgress.on("connected", (memberId) => browser.forgetComputerFailures(memberId));
   browserEgress.on("changed", () => service.notifyBrowserProfilesChanged());
   const customProviderChanges = createCustomProviderChanges({

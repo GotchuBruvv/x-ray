@@ -161,6 +161,10 @@ win:
   extraResources:
     - from: ../native/windows-monitor/bin/Release/net48
       to: xray/monitor
+    - from: ../opendive/target/release/opendive.exe
+      to: xray/opendive/opendive.exe
+    - from: ../opendive/THIRD-PARTY.txt
+      to: licenses/OPENDIVE-THIRD-PARTY.txt
     - from: .openbot-build/voice/runtime
       to: voice/runtime
     - from: build/remote-desktop-runtime
