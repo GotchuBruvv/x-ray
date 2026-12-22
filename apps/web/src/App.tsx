@@ -18,7 +18,7 @@ const NEW: [SceneId, string, string][] = [
   ['modal', 'A plus for every AI', 'One button adds OpenCode, DeepSeek, OpenRouter, Grok, Gemini and more, with free models or your own key.'],
   ['agent', 'Your bots on your phone', 'Chat with them, answer what they ask, and make new ones. No account, and encrypted from end to end.'],
   ['graph', 'Build in your pocket', 'One request from your phone, and the live map or the files right beside the plan.'],
-  ['project', 'Helpers by themselves', 'The lead decides from your request whom it needs. You choose who leads, and with which model.'],
+  ['project', 'Helpers by themselves', 'The lead decides from your request whom it needs. Or choose the models, and give certain tasks to one of them, also while it runs.'],
   ['bot', 'Maps in their own window', 'Put the map of your builds or your bots on a second screen.'],
   ['account', 'Always the newest', 'X-RAY keeps your AI apps up to date while nothing is being built.'],
 ];

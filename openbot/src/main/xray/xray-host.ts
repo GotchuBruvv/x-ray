@@ -4,10 +4,11 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
-import { app, type BrowserWindow, session, type WebContents } from "electron";
+import { app, BrowserWindow, session, type WebContents } from "electron";
 import { isXrayPage, XRAY_CHANNELS, type XrayHostInfo, type XrayPage, type XrayStatus } from "../../xray-pages";
 import { connectXray, type XrayBots } from "../../backend/xray-link";
 import { applicationContentType } from "../application-content-type";
+import type { PhoneBots } from "./phone-bots";
 import { handleTrusted } from "../trusted-ipc";
 
 const logger = createOpenBotLogger("x-ray");
@@ -25,10 +26,12 @@ interface XrayRuntime {
   preload: string;
   url: string;
   bind(contents: WebContents): void;
+  bindMap(contents: WebContents): void;
   openPage(page: XrayPage): void;
   canClose(): Promise<boolean>;
   stop(): Promise<void>;
   bots: XrayBots;
+  phoneBots(bots: PhoneBots): (bot?: string) => void;
 }
 
 interface XrayBundle {
@@ -37,6 +40,7 @@ interface XrayBundle {
     dataDir: string;
     resources: string | null;
     onNavigate(page: string): void;
+    onMapWindow(kind: "build" | "bots"): void;
     onStatus(status: XrayStatus): void;
   }): Promise<XrayRuntime>;
 }
@@ -53,6 +57,7 @@ export class XrayHost {
   #contents: WebContents | null = null;
   #theme: "dark" | "light" = "dark";
   #stopped = false;
+  readonly #maps = new Map<"build" | "bots", BrowserWindow>();
   #status: XrayStatus | null = null;
 
   constructor(parent: () => BrowserWindow | null) {
@@ -104,6 +109,19 @@ export class XrayHost {
     });
   }
 
+  /** Lets paired phones use the bots, for phones that the person allowed. Returns what to call when a bot changed. */
+  connectPhones(bots: PhoneBots): (bot?: string) => void {
+    let changed: ((bot?: string) => void) | undefined;
+    void this.start()
+      .then((runtime) => {
+        changed = runtime.phoneBots(bots);
+      })
+      .catch(() => undefined); // start() has told about it already
+    return (bot) => {
+      if (!this.#stopped) changed?.(bot);
+    };
+  }
+
   canClose(): Promise<boolean> {
     return this.#runtime && !this.#stopped ? this.#runtime.canClose() : Promise.resolve(true);
   }
@@ -111,6 +129,7 @@ export class XrayHost {
   async stop(): Promise<void> {
     this.#stopped = true;
     connectXray(null);
+    for (const window of this.#maps.values()) if (!window.isDestroyed()) window.destroy();
     const runtime = this.#runtime ?? (await this.#starting?.catch(() => null));
     await runtime?.stop();
   }
@@ -123,6 +142,42 @@ export class XrayHost {
       logger.error("X-RAY's pages did not start.", toLogValue(error));
       return { url: null, problem: error instanceof Error ? error.message : String(error) };
     }
+  }
+
+  /** A map in a window of its own, for a second screen. One of each kind. */
+  #openMap(kind: "build" | "bots"): void {
+    const runtime = this.#runtime;
+    if (!runtime || this.#stopped) return;
+    const open = this.#maps.get(kind);
+    if (open && !open.isDestroyed()) {
+      if (open.isMinimized()) open.restore();
+      open.focus();
+      return;
+    }
+    const window = new BrowserWindow({
+      width: 1100,
+      height: 760,
+      minWidth: 480,
+      minHeight: 360,
+      title: kind === "bots" ? "X-RAY: Bots at work" : "X-RAY: Map",
+      backgroundColor: this.#theme === "dark" ? "#050505" : "#f2f2ee",
+      autoHideMenuBar: true,
+      webPreferences: {
+        partition: PARTITION,
+        preload: runtime.preload,
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        webviewTag: false,
+      },
+    });
+    window.on("page-title-updated", (event) => event.preventDefault());
+    this.#maps.set(kind, window);
+    window.on("closed", () => {
+      if (this.#maps.get(kind) === window) this.#maps.delete(kind);
+    });
+    runtime.bindMap(window.webContents);
+    void window.loadURL(`${this.#url()}&only=${kind}`).catch((error) => logger.warn("The map did not open.", toLogValue(error)));
   }
 
   #url(): string {
@@ -167,9 +222,10 @@ export class XrayHost {
         const window = this.#parent();
         if (window && !window.isDestroyed()) window.webContents.send(XRAY_CHANNELS.navigate, page);
       },
+      onMapWindow: (kind) => this.#openMap(kind),
       onStatus: (status) => {
-        const { builds, planned, bots } = status;
-        this.#status = { builds, planned, bots }; // for a window that opens later; news is told once
+        const { builds, planned, bots, keepNew } = status;
+        this.#status = { builds, planned, bots, keepNew }; // for a window that opens later; news is told once
         const window = this.#parent();
         if (window && !window.isDestroyed()) window.webContents.send(XRAY_CHANNELS.status, status);
       },

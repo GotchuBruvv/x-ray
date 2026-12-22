@@ -21,6 +21,7 @@ import { currentText } from "@openbot/ui/text";
 import { createEffect, createSignal, flush, onSettled } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { FALLBACK_PROVIDER_RUNTIMES } from "../../app-defaults";
+import { xrayStatus } from "../../xray/xray-status";
 import {
   dismissProviderUpdateToast,
   hideProviderUpdateToast,
@@ -91,6 +92,9 @@ export function createProviderRuntimeStore(
   const updating = new Set<AgentProviderId>();
   const failed = new Set<AgentProviderId>();
   const installing = new Set<AgentProviderId>();
+  const tried = new Set<string>();
+  /** Only a person who turned it off is asked about every update. */
+  const asksFirst = () => !window.xrayHost || xrayStatus().keepNew === false;
   let announced: ProviderUpdate[] = [];
   let disposed = false;
   let hostReconnected = false;
@@ -379,9 +383,33 @@ export function createProviderRuntimeStore(
       }
       for (const update of providerUpdatesToAnnounce(announced, next)) {
         if (providerUpdateOfferClosed(update.provider, update.availableVersion)) continue;
-        showProviderUpdateToast(update, () => void startProviderUpdate(update.provider));
+        if (asksFirst()) showProviderUpdateToast(update, () => void startProviderUpdate(update.provider));
       }
       announced = next;
+    },
+  );
+
+  // X-RAY keeps the AI apps of the bots on their newest version, one after the other and only while no bot works.
+  createEffect(
+    () => {
+      if (!isLocalServer() || !managesRuntimes() || xrayStatus().keepNew !== true || xrayStatus().bots.length > 0 || updating.size > 0) return null;
+      const next = PROVIDERS.map((provider) => providerUpdate(provider)).find(
+        (update) =>
+          (update.runtime.phase === "ready" || (update.runtime.phase === "not-downloaded" && update.runtime.version !== null)) &&
+          providerUpdateAvailable(update.runtime, update.availableVersion) &&
+          !tried.has(`${update.provider} ${update.availableVersion}`),
+      );
+      return next ? { provider: next.provider, key: `${next.provider} ${next.availableVersion}` } : null;
+    },
+    (next) => {
+      if (!next) return;
+      // a short wait, so that a bot that begins just now goes first
+      const timer = setTimeout(() => {
+        if (disposed || xrayStatus().keepNew !== true || xrayStatus().bots.length > 0 || updating.size > 0 || tried.has(next.key)) return;
+        tried.add(next.key);
+        void startProviderUpdate(next.provider).catch(() => undefined); // the notice says what went wrong
+      }, 5_000);
+      return () => clearTimeout(timer);
     },
   );
 

@@ -112,6 +112,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     return text.t(phase === "ready" || phase === "installing" ? "account.update.ready" : "account.update.available");
   };
   const tasksAvailable = () => {
+    if (xrayAvailable()) return false; // each agent has its threads below it in the list already
     const server = activeServer();
     return !server || server.kind === "local" || serverSupportsCapability(server, AGENT_TASKS_CAPABILITY);
   };

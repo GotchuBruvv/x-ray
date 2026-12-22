@@ -11,7 +11,7 @@ interface Term extends TermInfo { /** when it last wrote something */ heard: num
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
 export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )?(reached|hit|exceeded)|(hit|reached) (your|the) [\w -]{0,24}limit|quota (exceeded|exhausted)|out of (usage|quota|credits)/i;
 /** How the three apps ask for a yes, such as whether a folder may be trusted. Only used to point it out, never to answer. */
-export const ASKING = /do you (want to (proceed|make|create|allow|run)|trust (the|this))|trust this folder\?|would you like to run|requires permission to|yes, i trust|allow (this|once|command)\b|\[y\/n\]|\(y\/n\)/i;
+export const ASKING = /do you (want to (proceed|make|create|allow|run)|trust (the|this))|trust this folder\?|would you like to run|requires permission to|yes, i trust|allow (this|once|command)\b|permission required|\[y\/n\]|\(y\/n\)/i;
 export const plainText = (s: string) => s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g, " ").replace(/\s+/g, " ");
 
 export function yesModeReply(output: string): string | null {
@@ -251,10 +251,10 @@ export async function openCodeModels(fresh = false): Promise<{ id: string; name:
   if (list.length) ocModels = { at: Date.now(), list };
   return list;
 }
-/** For a plan without a chosen model: OpenCode's own preset can be one that is not offered any more. A free one that is there, so that nothing costs money unasked. */
+/** For a plan without a chosen model: OpenCode's own preset can be one that is not offered any more. Only a model that is marked as free, so that nothing costs money unasked; without one, OpenCode decides as the person set it up. */
 export function openCodeUsual(list: { id: string }[]): string {
-  const free = list.filter((m) => m.id.startsWith("opencode/"));
-  return (free.find((m) => m.id.includes("deepseek")) ?? free.find((m) => m.id.endsWith("-free")) ?? free[0] ?? list[0])?.id ?? "";
+  const free = list.filter((m) => /^opencode\/.*-free$/.test(m.id));
+  return (free.find((m) => m.id.includes("deepseek")) ?? free[0])?.id ?? "";
 }
 export async function openCodeStats(days: number): Promise<string> {
   const p = findProgram("opencode");

@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { agentsIn, brief, checkPlan, lastPlan, leadCommand, parseProgress, progressPath, readProgress, startProgress, type BuildPlan } from "@xray/engine";
+import { editItem, teamNote, agentsIn, brief, checkPlan, lastPlan, leadCommand, parseProgress, progressPath, readProgress, startProgress, type BuildPlan } from "@xray/engine";
 import { ASKING, findProgram, plainText, SPENT } from "../apps/desktop/electron/terminals";
 import { isOurs } from "../apps/desktop/electron/updateKey";
 
@@ -174,5 +174,27 @@ describe("OpenCode, and helpers chosen by the lead", () => {
     expect(text).toContain('"C:/x/opencode.exe" run --standalone --auto --model opencode/deepseek-v4.1-flash-free "<task>"');
     expect(text).toMatch(/leaves the team to you/);
     expect(brief(plan(), parts)).not.toMatch(/leaves the team to you/);
+  });
+});
+
+describe("tasks for a certain model", () => {
+  const codex = { task: "Pick a font", agent: "codex" as const, model: "gpt-6.3-astra" };
+  it("keeps only tasks that are listed and models of the team, and tells the lead", () => {
+    const p = checkPlan(plan({ owners: [codex, { ...codex, task: "Gone" }, { task: "Pick a font", agent: "opencode", model: "x/y" }] }));
+    expect(p.owners).toEqual([codex]);
+    expect(brief(p, { ...none })).toContain("T1. Pick a font [the person gave this to Codex (gpt-6.3-astra)]");
+    expect(() => checkPlan(plan({ owners: [{ ...codex, model: "a b" }] }))).toThrow();
+    expect(checkPlan(plan())).not.toHaveProperty("owners");
+  });
+  it("writes the owner into the progress file, at the start and later", () => {
+    const dir = mkdtempSync(join(top, "own-")), p = checkPlan(plan({ owners: [codex] }));
+    expect(startProgress(dir, p.goals, p.tasks, p).tasks[0].who).toBe("Codex (gpt-6.3-astra)");
+    expect(editItem(dir, "task", "T1", { who: "Antigravity (usual model)" })?.tasks[0]).toMatchObject({ who: "Antigravity (usual model)", state: "todo" });
+    expect(editItem(dir, "task", "T9", { who: "x" })).toBeNull();
+  });
+  it("gives a running lead the commands of its new helpers and of nobody else", () => {
+    const note = teamNote(checkPlan(plan({ workers: [{ agent: "opencode", model: "opencode/a-free", job: "any" }] })), { ...none });
+    expect(note).toContain("--model opencode/a-free"); expect(note).not.toMatch(/codex|agy/);
+    expect(teamNote(checkPlan(plan({ workers: [] })), { ...none })).toContain("Nobody");
   });
 });

@@ -3,7 +3,6 @@ export const XRAY_PAGES = [
   "home",
   "build",
   "usage",
-  "pc",
   "accounts",
   "auto",
   "profiles",
@@ -37,6 +36,8 @@ export interface XrayStatus {
   builds: { id: string; title: string; project: string; state: "running" | "asking" | "waiting"; done: number; total: number }[];
   planned: { id: string; name: string; at: string }[];
   bots: string[];
+  /** AI apps are brought to their newest version by themselves. Unknown until X-RAY has started. */
+  keepNew?: boolean;
   news?: { title: string; what: "done" | "blocked" | "stuck" | "switched"; to?: string | null };
 }
 

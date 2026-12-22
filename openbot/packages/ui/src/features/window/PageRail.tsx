@@ -62,6 +62,8 @@ function RailContextMenu(props: {
 }
 
 function RailButton(props: {
+  /** gives the icon its colour */
+  tone?: string | undefined;
   label: string;
   suppressTooltip?: boolean;
   card?: () => JSX.Element;
@@ -80,6 +82,7 @@ function RailButton(props: {
       type="button"
       class={props.class ? `window-rail-button ${props.class}` : "window-rail-button"}
       data-mark={props.mark}
+      data-tone={props.tone}
       aria-label={props.label}
       aria-current={props.current ? "page" : undefined}
       onPointerEnter={() => props.onPreload?.()}
@@ -102,6 +105,7 @@ function RailButton(props: {
                 element = trigger;
               }}
               class={`${buttonVariants({ variant: "ghost" })} window-rail-button`}
+              data-tone={props.tone}
               aria-label={props.label}
               aria-current={props.current ? "page" : undefined}
               onPointerEnter={() => props.onPreload?.()}
@@ -496,6 +500,7 @@ function AppPageButtons(props: { pages: readonly AppPage[]; suppressTooltip: boo
     <For each={props.pages} keyed={(page) => page.id}>
       {(page) => (
         <RailButton
+          tone={page().id}
           label={page().label}
           current={page().current()}
           mark={page().mark?.()}
@@ -659,6 +664,7 @@ export function PageRail(props: PageRailProps) {
           </RailButton>
           <AppPageButtons pages={appPages().first} suppressTooltip={moreOpen()} />
           <RailButton
+            tone="agents"
             label={t("app.rail.agents")}
             current={props.current === "agents"}
             suppressTooltip={moreOpen()}
@@ -670,6 +676,7 @@ export function PageRail(props: PageRailProps) {
           <For each={shownPinnedPages()} keyed={(page) => page.id}>
             {(page) => (
               <RailButton
+                tone={page().id}
                 label={page().label}
                 current={props.current === page().id}
                 suppressTooltip={moreOpen()}
@@ -777,6 +784,7 @@ export function PageRail(props: PageRailProps) {
             <Show when={shown("marketplace") && props.onMarketplace}>
               {(onMarketplace) => (
                 <RailButton
+                  tone="marketplace"
                   label={t("app.rail.marketplace")}
                   current={props.current === "marketplace"}
                   onClick={() => onMarketplace()()}
@@ -787,6 +795,7 @@ export function PageRail(props: PageRailProps) {
             </Show>
             <Show when={shown("help")}>{props.help}</Show>
             <RailButton
+              tone="settings"
               label={
                 props.settingsNotice
                   ? t("app.rail.settingsNotice", { notice: props.settingsNotice })

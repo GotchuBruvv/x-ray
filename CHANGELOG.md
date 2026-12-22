@@ -9,6 +9,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 - **One plus button for every AI,** in Usage, Build and the Build Manager. It installs an AI app, signs you in, or adds a service through OpenCode: DeepSeek, OpenRouter, Grok, Gemini, Kimi, GLM, MiniMax, Mistral, Groq, GitHub Copilot and more. You type keys into OpenCode's own terminal.
 - **OpenCode leads and helps in builds,** with its free models or those of your services. The Build Manager lets you choose who leads and with which model.
 - **Helpers by themselves.** The lead decides from your request whom it needs.
+- **Any model, at any time.** Choose the models that may help before a build or while it runs, and give certain tasks to a certain model.
 - **The phone app is a whole app now.** Chat with your bots, answer and allow what they ask, make and change them, see what is planned, and build with the visual map or the files of the project beside the plan. The bots walk there too. Using the bots is off until you allow it for a phone.
 - **Maps in a window of their own.**
 - **Usage per service,** with cost, for everything that runs through OpenCode.

@@ -1,15 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { agents, token, type Action, type Answer, type BuildAgent, type Builds, type PhoneFile } from "@xray/remote/protocol";
+import { agents, token, type Action, type Answer, type BuildAgent, type Builds, type PhoneBuilder, type PhoneFile } from "@xray/remote/protocol";
 import type { XEvent } from "@xray/schema";
-import { NotAllowed, say, type AskFn } from "./chat";
+import { ModelPicker, NotAllowed, say, type AskFn } from "./chat";
 import { LiveMap } from "./map";
 import { bg, Button, error, faint, line, line2, monoFont, muted, ProviderLogo, s, surface, surface2, text2, warn, white } from "./views";
 
 export const agentNames: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity", opencode: "OpenCode" };
 const when = (time: number) => new Date(time).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
 type Build = Builds["builds"][number];
-type Send = (request: string, projects: string[], agent?: BuildAgent) => boolean;
+type Choice = { agent?: BuildAgent; model?: string; helpers?: { agent: BuildAgent; model: string }[] };
+type Send = (request: string, projects: string[], choice: Choice) => boolean;
 
 function Segments<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ flexDirection: "row", alignSelf: "flex-start", borderWidth: 1, borderColor: line2 }}>{options.map(([id, name]) => <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked: id === value }} onPress={() => onChange(id)} style={{ minHeight: 38, justifyContent: "center", paddingHorizontal: 15, backgroundColor: id === value ? white : "transparent" }}><Text style={{ color: id === value ? bg : white, fontSize: 14 }}>{name}</Text></Pressable>)}</View>;
@@ -44,17 +45,27 @@ export function Ide({ project, ask, height }: { project: string; ask: AskFn; hei
   </View>;
 }
 
-function Composer({ data, online, mayStart, answer, send }: { data: Builds | null; online: boolean; mayStart: boolean; answer: string; send: Send }) {
-  const [text, setText] = useState(""), [picked, setPicked] = useState<string[]>([]), [agent, setAgent] = useState<BuildAgent | "">("");
+function Composer({ data, online, mayStart, answer, send, ask }: { ask: AskFn; data: Builds | null; online: boolean; mayStart: boolean; answer: string; send: Send }) {
+  const [text, setText] = useState(""), [picked, setPicked] = useState<string[]>([]), [agent, setAgent] = useState<BuildAgent | "">(""), [model, setModel] = useState("");
+  const [builders, setBuilders] = useState<PhoneBuilder[] | null>(null), [helpers, setHelpers] = useState<string[]>([]);
+  useEffect(() => { if (!online || !mayStart) return; let on = true; ask({ what: "builders" }).then((a) => { if (on) setBuilders(a.builders ?? []); }).catch(() => {}); return () => { on = false; }; }, [online, mayStart]);
+  /** "app|model": every model of every app that is ready; an empty model is the usual one of that app */
+  const every = (builders ?? []).flatMap((b) => [{ id: b.agent + "|", name: `${agentNames[b.agent]}: usual model`, provider: agentNames[b.agent] }, ...b.models.map((m) => ({ id: `${b.agent}|${m.id}`, name: m.name, provider: agentNames[b.agent] }))]);
+  const split = (id: string) => { const at = id.indexOf("|"); return { agent: id.slice(0, at) as BuildAgent, model: id.slice(at + 1) }; };
+  const lead = (a: BuildAgent | "") => { setAgent(a); setModel(""); };
   const projects = data?.projects ?? [], there = picked.filter((id) => projects.some((p) => p.id === id && !p.building)), lost = there.length < picked.length;
   const chip = (key: string, name: React.ReactNode, on: boolean, press: () => void, off = false, role: "radio" | "checkbox" = "radio") => <Pressable key={key} accessibilityRole={role} accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={press} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 13, borderWidth: 1, borderColor: on ? white : "rgba(242,242,238,0.2)", backgroundColor: on ? white : "transparent", opacity: off && !on ? 0.5 : 1 }}>{typeof name === "string" ? <Text style={{ color: on ? bg : white, fontSize: 14 }}>{name}</Text> : name}</Pressable>;
   return <View style={[s.card, { gap: 13 }]}>
     <TextInput value={text} onChangeText={setText} multiline maxLength={4000} accessibilityLabel="What should be built" placeholder="What should be built? For example: add dark mode to the shop, and fix the sign-in of the blog" placeholderTextColor={faint} style={{ minHeight: 104, color: white, fontSize: 16, lineHeight: 23, textAlignVertical: "top", outlineWidth: 0 } as object} />
-    <View style={{ gap: 8 }}><Text style={s.bodyMuted}>Led by</Text><View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{chip("", "Whoever has most left", !agent, () => setAgent(""))}{agents.map((a) => chip(a, <><ProviderLogo provider={a} size={16} /><Text style={{ color: agent === a ? bg : white, fontSize: 14 }}>{agentNames[a]}</Text></>, agent === a, () => setAgent(a)))}</View></View>
+    <View style={{ gap: 8 }}><Text style={s.bodyMuted}>Led by</Text><View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{chip("", "Whoever has most left", !agent, () => lead(""))}{agents.filter((a) => !builders || builders.some((b) => b.agent === a)).map((a) => chip(a, <><ProviderLogo provider={a} size={16} /><Text style={{ color: agent === a ? bg : white, fontSize: 14 }}>{agentNames[a]}</Text></>, agent === a, () => lead(a)))}</View>
+      {!!agent && <ModelPicker label="Model of the lead" models={builders?.find((b) => b.agent === agent)?.models.map((m) => ({ ...m, provider: "" })) ?? null} value={model} onChange={setModel} none={agent === "opencode" ? "A free model" : "Its usual model"} />}</View>
+    {!!builders && <View style={{ gap: 8 }}><Text style={s.bodyMuted}>{helpers.length ? "Only these may help" : "It chooses its helpers itself, or name them"}</Text>
+      {helpers.length > 0 && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{helpers.map((h) => chip(h, `${every.find((m) => m.id === h)?.name ?? h}  ✕`, false, () => setHelpers(helpers.filter((x) => x !== h)), false, "checkbox"))}</View>}
+      {helpers.length < 12 && <ModelPicker label="Add a helper" models={every.filter((m) => !helpers.includes(m.id) && m.id !== `${agent}|${model}`)} value="" onChange={(id) => { if (id) setHelpers([...helpers, id]); }} none="Add a helper" />}</View>}
     {projects.length > 0 && <View style={{ gap: 8 }}><Text style={s.bodyMuted}>{there.length ? "Only in these projects" : "It chooses the projects itself, or tap them"}</Text><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{projects.slice(0, 24).map((p) => { const on = there.includes(p.id); return chip(p.id, p.name + (p.building ? ", building" : ""), on, () => setPicked(on ? there.filter((x) => x !== p.id) : [...there, p.id]), p.building || (!on && there.length >= 6), "checkbox"); })}</View></View>}
     {lost && <Button label="Go on without the project that is busy" action={() => setPicked(there)} />}
     {!mayStart && <Text style={[s.bodyMuted, { color: warn }]}>On your computer, open Phone in X-RAY and turn on "May start builds" for this phone.</Text>}
-    <Button active label={there.length > 1 ? `Start in ${there.length} projects` : "Start building"} disabled={!online || !mayStart || lost || !text.trim()} action={() => { if (send(text.trim(), there, agent || undefined)) { setText(""); setPicked([]); } }} />
+    <Button active label={there.length > 1 ? `Start in ${there.length} projects` : "Start building"} disabled={!online || !mayStart || lost || !text.trim()} action={() => { if (send(text.trim(), there, { ...(agent ? { agent, ...(model ? { model } : {}) } : {}), ...(helpers.length ? { helpers: helpers.map(split) } : {}) })) { setText(""); setPicked([]); } }} />
     {!!answer && <Text accessibilityRole="alert" style={s.body}>{answer}</Text>}
   </View>;
 }
@@ -104,7 +115,7 @@ export function BuildView({ data, online, mayStart, allowed, mayAsk, answer, sen
       <Steps title="Goals" list={build.goals} /><Steps title="Tasks" list={build.tasks} />
       {!build.goals.length && !build.tasks.length && <Text style={s.bodyMuted}>The lead is writing its plan. It appears here.</Text>}
     </> : <>
-      <Composer data={data} online={online} mayStart={mayStart} answer={answer} send={send} />
+      <Composer data={data} online={online} mayStart={mayStart} answer={answer} send={send} ask={ask} />
       {builds.map((b) => <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`${b.project}, ${b.share}% done`} onPress={() => setOpen(b.id)} style={({ pressed }) => [s.card, { gap: 9, opacity: pressed ? 0.7 : 1 }]}>
         <View style={s.rowBetween}><View style={[s.row, { flex: 1 }]}><ProviderLogo provider={b.agent ?? null} size={20} /><Text numberOfLines={1} style={{ color: white, fontSize: 17, fontWeight: "600", flexShrink: 1 }}>{b.project}</Text></View><Text style={{ color: white, fontSize: 15 }}>{b.share}%</Text></View>
         <Bar share={b.share} /><Text numberOfLines={2} style={{ color: b.asking ? warn : text2, fontSize: 14, lineHeight: 20 }}>{status(b)}</Text></Pressable>)}

@@ -102,6 +102,7 @@ contextBridge.exposeInMainWorld("xray", {
   buildYesMode: (id: string, on: boolean) => invoke("xray:buildYesMode", { id, on }),
   buildEditItem: (id: string, kind: "goal" | "task", itemId: string, patch: { text?: string; state?: import("@xray/engine").ItemState }) => invoke("xray:buildEditItem", { id, kind, itemId, text: patch.text, state: patch.state }),
   buildMoveItem: (id: string, from: "goal" | "task", itemId: string) => invoke("xray:buildMoveItem", { id, from, itemId }),
+  buildTeam: (o: unknown) => invoke("xray:buildTeam", o),
   buildAdd: (id: string, kind: string, text: string) => invoke("xray:buildAdd", { id, kind, text }),
   buildDrop: (id: string, item: string) => invoke("xray:buildDrop", { id, item }),
   updateCheck: () => invoke("xray:updateCheck"),

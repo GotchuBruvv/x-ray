@@ -232,6 +232,7 @@ import { clearWindowsNotifications } from "./windows-notification-history";
 import { restartOutsideWindowsPackage } from "./windows-package-restart";
 import { applyWindowsTaskbarIcon, setWindowTaskbarIdentity, type WindowsTaskbarIdentity } from "./windows-taskbar-icon";
 import { addBuildManager } from "./xray/build-manager";
+import { createPhoneBots, phoneEventBot } from "./xray/phone-bots";
 import { XRAY_SCHEME, XrayHost } from "./xray/xray-host";
 
 guardConsoleOutput([process.stdout, process.stderr], () => {
@@ -2137,6 +2138,17 @@ if (!hasSingleInstanceLock) {
       });
       teardown.push(0, "X-RAY pages", () => xrayHost.stop());
       void xrayHost.start().catch((error) => logger.warn("X-RAY's pages did not start.", toLogValue(error)));
+      if (!localServerChild) {
+        const changed = xrayHost.connectPhones(createPhoneBots({ service, host }));
+        const tellPhones = (event: Parameters<typeof phoneEventBot>[0]) => {
+          const bot = phoneEventBot(event);
+          if (bot !== null) changed(bot);
+        };
+        service.on("event", tellPhones);
+        teardown.push(0, "phones", () => {
+          service.off("event", tellPhones);
+        });
+      }
       if (!localServerChild)
         teardown.push(
           0,

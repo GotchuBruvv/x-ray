@@ -1,5 +1,7 @@
 import { redactString } from "@xray/schema";
 
+/** The same rule as isModel in the engine: only words that are safe in a command. */
+export const MODEL = /^(?![-/])(?!.*\.\.)[\w.:/#@+-]{0,120}$/;
 export const PROJECT_ID = /^[a-f0-9]{16}$/;
 const states = ["todo", "doing", "done", "blocked"] as const;
 type Step = { text: string; state: typeof states[number]; who: string };

@@ -125,7 +125,7 @@ export type Action = { t: "act"; id: string; build: string } & (
   | { what: "handover"; agent: import("./builds").BuildAgent }
 );
 /** The Build Manager: starts builds from one request, in these projects or in those it chooses itself. */
-export type BuildRequest = { t: "build"; id: string; request: string; projects: string[]; /** who leads; without it the one with most left */ agent?: import("./builds").BuildAgent };
+export type BuildRequest = { t: "build"; id: string; request: string; projects: string[]; /** who leads; without it the one with most left */ agent?: import("./builds").BuildAgent; model?: string; /** only these may help */ helpers?: { agent: import("./builds").BuildAgent; model: string }[] };
 export type ActionResult = { ok: boolean; message: string };
 export type Request =
   | Action

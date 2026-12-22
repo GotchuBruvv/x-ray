@@ -725,3 +725,99 @@ body:has(.first-run-screen) .ui-toaster {
 .first-run-screen .provider-hand {
   display: none;
 }
+
+/* ---- Each page of the menu has a colour of its own, in the menu and in "More" */
+[data-tone="xray-home"] {
+  --tone: #f5a35c;
+}
+
+[data-tone="xray-manager"] {
+  --tone: #ffb84d;
+}
+
+[data-tone="xray-build"] {
+  --tone: #3dd6f5;
+}
+
+[data-tone="xray-bots"] {
+  --tone: #c08cff;
+}
+
+[data-tone="agents"] {
+  --tone: #f27ba5;
+}
+
+[data-tone="xray-usage"] {
+  --tone: #5fd38d;
+}
+
+[data-tone="xray-phone"] {
+  --tone: #5ea0ff;
+}
+
+[data-tone="dashboard"] {
+  --tone: #5ea0ff;
+}
+
+[data-tone="workflows"] {
+  --tone: #ff8a5c;
+}
+
+[data-tone="tasks"] {
+  --tone: #f27ba5;
+}
+
+[data-tone="schedule"] {
+  --tone: #ff6b57;
+}
+
+[data-tone="usage"] {
+  --tone: #5fd38d;
+}
+
+[data-tone="library"] {
+  --tone: #e6c35c;
+}
+
+[data-tone="providers"] {
+  --tone: #c08cff;
+}
+
+[data-tone="crm"] {
+  --tone: #5fd3c8;
+}
+
+[data-tone="email"] {
+  --tone: #7db4ff;
+}
+
+[data-tone="marketplace"] {
+  --tone: #5fd3c8;
+}
+
+[data-tone="settings"] {
+  --tone: #a9b4c4;
+}
+
+.window-rail-button[data-tone] > .rail-icon {
+  color: var(--tone);
+}
+
+.window-rail-button[aria-label="Help"] > .rail-icon {
+  color: #ffd166;
+}
+
+:root[data-openbot-color-scheme="light"] .window-rail-button[data-tone] > .rail-icon {
+  color: color-mix(in srgb, var(--tone) 62%, #000);
+}
+
+/* The whole name of a pinned bot, on two lines when it needs them. */
+.sidebar-pinned-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+}

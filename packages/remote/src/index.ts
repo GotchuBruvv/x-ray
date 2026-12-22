@@ -12,6 +12,7 @@ import {
   type ActionResult,
   type BuildRequest,
   PROJECT_ID,
+  MODEL,
   cleanBuilds,
   type Builds,
   encode,
@@ -60,7 +61,7 @@ export type RemoteServerOptions = {
   snapshot?: (query: Query) => XEvent[];
   log?: (reason: string) => void;
 };
-type Peer = { viewer?: object; pk: string; channel: Channel; subscribed: boolean; builds: Set<string>; asked: number[]; /** has the list of bots open */ list?: string; chat?: { bot: string; had: Chat | null; busy: boolean; again: boolean } };
+type Peer = { viewer?: object; pk: string; channel: Channel; subscribed: boolean; builds: Set<string>; /** has the list of bots open */ list?: string; chat?: { bot: string; had: Chat | null; busy: boolean; again: boolean } };
 function clean(events: XEvent[]) {
   const out: XEvent[] = [];
   for (const event of events.slice(-5000)) {
@@ -109,14 +110,22 @@ function request(m: Record<string, unknown>): Request {
     decode(m.id, 16);
     return { t: "ask", id: m.id, ask };
   }
-  if (m.t === "build" && only("id", "request", "projects", "agent")) {
+  if (m.t === "build" && only("id", "request", "projects", "agent", "model", "helpers")) {
     const { id, request, projects } = m, agent = agents.find(a => a === m.agent);
     if (m.agent !== undefined && !agent) throw Error("invalid request");
+    const model = typeof m.model === "string" && MODEL.test(m.model) ? m.model : undefined;
+    if (m.model !== undefined && (model === undefined || !agent)) throw Error("invalid request");
+    if (m.helpers !== undefined && (!Array.isArray(m.helpers) || m.helpers.length > 12)) throw Error("invalid request");
+    const helpers = (m.helpers as unknown[] | undefined)?.map((h) => {
+      const x = (h ?? {}) as Record<string, unknown>, by = agents.find(a => a === x.agent);
+      if (!by || typeof x.model !== "string" || !MODEL.test(x.model) || Object.keys(x).length !== 2) throw Error("invalid request");
+      return { agent: by, model: x.model };
+    });
     if (typeof id !== "string" || id.length !== 22 || typeof request !== "string" || !request.trim() || request.length > 4000 ||
         !Array.isArray(projects) || projects.length > 6 || !projects.every((p): p is string => typeof p === "string" && PROJECT_ID.test(p)))
       throw Error("invalid request");
     decode(id, 16);
-    return { t: "build", id, request, projects, ...(agent ? { agent } : {}) };
+    return { t: "build", id, request, projects, ...(agent ? { agent } : {}), ...(model ? { model } : {}), ...(helpers?.length ? { helpers } : {}) };
   }
   if (m.t === "snapshot_request" && only("live", "captureId")) {
     if (m.captureId === undefined && (m.live === true || m.live === undefined))
@@ -320,6 +329,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     const device = this.store.list().find(d => d.pk === pk);
     if (!device || typeof allowed !== "boolean") throw Error("Invalid device or permission");
     this.store.save({ ...device, [what]: allowed });
+    this.turns.set(pk, (this.turns.get(pk) ?? 0) + 1);
     for (const [ws, p] of this.peers)
       if (p.pk === pk) {
         if (what === "bots" && !allowed) p.list = p.chat = undefined;
@@ -357,29 +367,38 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       reply(false, "Could not complete that action.");
     }
   }
-  private mayAsk(pk: string) { const d = this.store.list().find((x) => x.pk === pk); return d?.bots === true ? d : undefined; }
+  /** Counts how often the right to the bots changed, so that an answer from before a change never goes out after it. */
+  private turns = new Map<string, number>();
+  /** Per phone and not per connection, so that connecting again does not start a new allowance. */
+  private load = new Map<string, { times: number[]; busy: number }>();
+  /** Which AI can build, and its models, belongs to starting builds as well. */
+  private mayAsk(pk: string, what?: Ask["what"]) { const d = this.store.list().find((x) => x.pk === pk); return d && (d.bots === true || (what === "builders" && d.start === true)) ? d : undefined; }
   private async ask(ws: WebSocket, p: Peer, { id, ask }: AskRequest, now: number) {
     const reply = (ok: boolean, rest: { message?: string; data?: Answer }) => { if (this.peers.get(ws) === p) this.send(ws, p, { t: "answer", id, ok, ...rest }); };
-    const device = this.mayAsk(p.pk);
+    const device = this.mayAsk(p.pk, ask.what), turn = this.turns.get(p.pk), still = () => this.turns.get(p.pk) === turn && !!this.mayAsk(p.pk, ask.what);
     if (!device || !this.options.ask) return reply(false, { message: "On your computer, open Phone in X-RAY and turn on May use my bots for this phone." });
-    p.asked = p.asked.filter((t) => now - t < 10_000);
-    if (p.asked.length >= 40) return reply(false, { message: "Please wait a moment." });
-    p.asked.push(now);
+    const load = this.load.get(p.pk) ?? { times: [], busy: 0 };
+    this.load.set(p.pk, load);
+    load.times = load.times.filter((t) => now - t < 10_000);
+    if (load.times.length >= 40 || load.busy >= 8) return reply(false, { message: "Please wait a moment." });
+    load.times.push(now);
     if (ask.what === "leave") { p.chat = undefined; return reply(true, {}); }
     // Watching begins before the answer, so that nothing in between is lost; the change is worked out from what was sent.
     const open: Peer["chat"] = ask.what === "chat" && !ask.before ? { bot: ask.bot, had: null, busy: false, again: false } : undefined;
     if (open) p.chat = open;
+    load.busy++;
     try {
       const data = await this.options.ask(device, ask);
-      if (!this.mayAsk(p.pk)) return reply(false, { message: "This phone may not use the bots any more." });
+      if (!still()) return reply(false, { message: "This phone may not use the bots any more." });
       if (ask.what === "bots") p.list = JSON.stringify(data.bots ?? []);
       reply(true, { data });
       if (open && data.chat) { open.had = data.chat; if (open.again) this.botChanged(open.bot); }
     } catch (e) {
       if (open && p.chat === open) p.chat = undefined;
+      if (!still()) return reply(false, { message: "This phone may not use the bots any more." });
       const text = e instanceof Error ? e.message : "";
       reply(false, { message: text && !/[\\/]/.test(text) ? text.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 200) : "That did not work." }); // no paths to the phone
-    }
+    } finally { load.busy--; }
   }
   private listTimer?: NodeJS.Timeout;
   /** Something happened at a bot: phones that look at it get what changed, at most about twice a second. */
@@ -420,6 +439,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   revoke(pk: string) {
     this.store.revoke(pk);
     this.actions.delete(pk);
+    this.turns.set(pk, (this.turns.get(pk) ?? 0) + 1);
     for (const [ws, p] of this.peers)
       if (p.pk === pk) {
         this.peers.delete(ws);
@@ -578,7 +598,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
           return deny();
         const establish = () => {
           clearTimeout(deadline);
-          const p = { channel, pk, subscribed: false, builds: new Set<string>(), asked: [] };
+          const p = { channel, pk, subscribed: false, builds: new Set<string>() };
           this.peers.set(ws, p);
           this.send(ws, p, {
             t: "hello", desktop: true,

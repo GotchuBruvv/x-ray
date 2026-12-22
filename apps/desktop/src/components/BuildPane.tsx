@@ -14,6 +14,7 @@ import { getHub } from "../lib/hub";
 import { ProjectBrowser } from "./ProjectBrowser";
 import { AddAi } from "./AddAi";
 import { ModelSelect } from "./ModelSelect";
+import { TaskOwners, TeamPanel } from "./TeamPanel";
 
 const AGENTS = Object.entries(NAME) as [Builder, string][];
 const KEY = "build.plan";
@@ -43,7 +44,7 @@ function loadProgressPrefs(): { basis: BasisMode; sort: SortMode } {
   } catch { return { basis: "all", sort: "status" }; }
 }
 
-type ExtPlan = BuildPlan & { yesMode?: boolean; fullPermissions?: boolean };
+type ExtPlan = BuildPlan & { /** the models a lead may take when it chooses its helpers itself; all apps when empty */ pool?: BuildPlan["workers"]; yesMode?: boolean; fullPermissions?: boolean };
 const FRESH: ExtPlan = {
   folder: "", goal: "", goals: [], tasks: [], resume: false, autoSwitch: true, planFirst: true, auto: false, outside: false, browser: true, yesMode: false, fullPermissions: false, sessions: [], lead: { agent: "claude-code", model: "", effort: "" },
   workers: [{ agent: "codex", model: "", job: "any" }, { agent: "antigravity", model: "", job: "check" }], autoTeam: true, atOnce: 4, crossCheck: true, branch: true, freedom: "ask",
@@ -144,11 +145,14 @@ function Plan({ app, say, onOpen, onManager, chosen, busyIn }: { onManager: () =
   }, [turn]);
   const auto = !!p.autoTeam && !p.shareEqually, ready = AGENTS.map(([a]) => a).filter((a) => found ? !!account(a)?.found && account(a)?.signedIn !== false : a !== "opencode");
   /** left to the lead: every app that is ready, with its usual model */
-  const team = auto ? ready.map((agent) => ({ agent, model: "", job: "any" as const })) : p.workers.filter(w => !missing(w.agent));
-  const plan: ExtPlan = { ...p, goal, folder, ...selectTeam(p, p.lead.agent, p.lead.model, team), autoTeam: auto && team.length > 1, ...(auto ? { atOnce: 4 } : {}) };
+  const pool = (p.pool ?? []).filter((w) => !missing(w.agent)), base = auto ? pool.length ? pool : ready.map((agent) => ({ agent, model: "", job: "any" as const })) : p.workers.filter(w => !missing(w.agent));
+  // whoever gets a task belongs to the team
+  const asked = p.tasks.map((t) => t.trim()), owners = p.resume ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && ready.includes(o.agent));
+  const team = owners.reduce((l, o) => l.some((w) => w.agent === o.agent && w.model === o.model) ? l : [...l, { agent: o.agent, model: o.model, job: "any" as const }], base);
+  const plan: ExtPlan = { ...p, goal, folder, ...selectTeam(p, p.lead.agent, p.lead.model, team), owners, autoTeam: auto && (pool.length > 0 || team.length > 1) };
   const start = async () => {
     setBusy(true); setErr("");
-    try { localStorage.setItem(KEY, JSON.stringify({ ...plan, goal: "", goals: [], tasks: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) onOpen(id, true); }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...plan, goal: "", goals: [], tasks: [], owners: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) onOpen(id, true); }
     catch (e) { setErr(plain(e)); }
     finally { setBusy(false); }
   };
@@ -168,6 +172,7 @@ function Plan({ app, say, onOpen, onManager, chosen, busyIn }: { onManager: () =
       <label className="field"><span>{p.sessions.length ? <>What next? <span className="muted">(optional)</span></> : "What should it build?"}</span><textarea rows={5} value={p.goal} onChange={(e) => change({ goal: e.target.value })} placeholder={p.sessions.length ? "Leave this empty to finish what those sessions began, or say what should be different." : "Describe the result you want, and anything it must not touch."} /></label>
       <label className="field" hidden={p.resume}><span>Goals <span className="muted">(optional)</span></span><textarea rows={3} value={p.goals.join("\n")} onChange={(e) => change({ goals: e.target.value.split("\n") })} placeholder={"One per line. For example:\nAll tests pass\nIt opens in under two seconds"} /></label>
       {!p.resume && <label className="field"><span>Tasks <span className="muted">(optional)</span></span><textarea rows={3} value={p.tasks.join("\n")} onChange={(e) => change({ tasks: e.target.value.split("\n") })} placeholder="Small things you already know, one per line. The lead adds the rest, and you can add more while it works." /></label>}
+      {!p.resume && <TaskOwners tasks={p.tasks} owners={p.owners} models={models} agents={ready} onChange={(owners) => change({ owners })} />}
 
       <fieldset><legend>Who leads?</legend>
         <p className="muted">The lead plans, hands out work and puts it together.</p>
@@ -177,7 +182,10 @@ function Plan({ app, say, onOpen, onManager, chosen, busyIn }: { onManager: () =
       </fieldset>
 
       <fieldset><legend>Who helps?</legend>
-        <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={auto} aria-label="Choose helpers by itself" onClick={() => change(auto ? { autoTeam: false } : { autoTeam: true, shareEqually: false })}><i /></button><div><b>Choose helpers by itself</b><p className="muted">The lead decides from your request whom it needs: nobody for a small change, several at once for a large one. It may use {ready.filter((a) => a !== p.lead.agent).map((a) => NAME[a]).join(", ") || "nobody yet: add an AI above"}.</p></div></div>
+        <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={auto} aria-label="Choose helpers by itself" onClick={() => change(auto ? { autoTeam: false } : { autoTeam: true, shareEqually: false })}><i /></button><div><b>Choose helpers by itself</b><p className="muted">The lead decides from your request whom it needs: nobody for a small change, several at once for a large one. {pool.length ? `It may use the ${plan.workers.length} ${plan.workers.length === 1 ? "model" : "models"} you chose.` : `It may use ${ready.filter((a) => a !== p.lead.agent).map((a) => NAME[a]).join(", ") || "nobody yet: add an AI above"}.`}</p></div></div>
+        {auto && <details className="model-pool"><summary>{pool.length ? "Change the models it may use" : "Choose the models it may use"}</summary>
+          {pool.length > 0 && <button type="button" className="btn small" onClick={() => change({ pool: [] })}>Use every app again</button>}
+          <WorkerPicker team={{ workers: pool, atOnce: p.atOnce }} agent={p.lead.agent} model={p.lead.model} models={models} change={(x) => change({ ...(x.workers ? { pool: x.workers } : {}), ...(x.atOnce ? { atOnce: x.atOnce } : {}) })} missing={missing} about={about} /></details>}
         {!auto && <WorkerPicker team={plan} agent={p.lead.agent} model={p.lead.model} models={models} change={change} missing={missing} about={about} />}
         {!!found?.some((x) => !x.canLead && x.found) && <p className="muted">Also found: {found.filter((x) => !x.canLead && x.found).map((x) => x.name).join(", ")}. X-RAY can watch {found.filter((x) => !x.canLead && x.found).length === 1 ? "it" : "them"}, but not give {found.filter((x) => !x.canLead && x.found).length === 1 ? "it" : "them"} work yet.</p>}
       </fieldset>
@@ -224,6 +232,7 @@ function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
   const [next, setNext] = useState<Builder>(() => info.plan?.workers[0]?.agent ?? "codex");
   const [nextModel, setNextModel] = useState(info.plan?.workers[0]?.model ?? "");
   const [moving, setMoving] = useState(false);
+  const [here, setHere] = useState<Builder[] | null>(null);
   const [pendingAdds, setPendingAdds] = useState<{ id: string; kind: "goal" | "task"; text: string }[]>([]);
   const on = info.exit === null;
   const planExt = info.plan as ExtPlan | null;
@@ -235,6 +244,7 @@ function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
 
   useEffect(() => {
     for (const [a] of AGENTS) void api.buildModels(a).then((m) => setModels((x) => ({ ...x, [a]: m }))).catch(() => {});
+    void api.buildAgents().then((l) => setHere(l.filter((x) => x.canLead && x.found && x.signedIn !== false).map((x) => x.id as Builder))).catch(() => {});
   }, []);
 
   // Drop optimistic adds once they show up in progress.json or info.asked.
@@ -373,6 +383,7 @@ function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
           <span className="muted">Done / total</span>
           {taskCounts(info.plan, p?.tasks ?? []).map(row => <span key={row.name}>{row.name} <b>{row.done}/{row.total}</b></span>)}
         </div>}
+        {on && info.plan && <TeamPanel key={info.id} info={info} models={models} agents={here ?? AGENTS.map(([a]) => a)} say={say} typed={() => term.current?.focus()} />}
         {info.plan && <LimitBars small agents={[...new Set<Builder>([info.plan.lead.agent, ...info.plan.workers.map((w) => w.agent)])]} />}
         {info.waitUntil === -1 && <div className="callout warn"><b>Nobody could take over.</b> X-RAY tries again every few minutes. You can also continue it yourself below.</div>}
         {info.waitUntil !== null && info.waitUntil >= 0 && <div className="callout"><b>Every limit is used up.</b> {info.waitUntil ? `The first one starts again at ${clock(info.waitUntil)}, and X-RAY then goes on by itself. Keep it open.` : "X-RAY goes on by itself when one of them has room again. Keep it open."}</div>}

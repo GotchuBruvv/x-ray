@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { basename, join } from "node:path";
-import type { Builder, BuildPlan } from "@xray/engine";
+import type { Builder, BuildPlan, Worker } from "@xray/engine";
 import { makeEvent, type MakeEventInput, type Provider, type XEvent } from "@xray/schema";
 
 /** The Build Manager: it sees every project in the watched folders and starts builds in them from one sentence. */
@@ -81,13 +81,15 @@ export function settle(wanted: Wanted[], parent: string | null, made: (folder: s
 }
 
 /** One plan for each job. Those with the most of their limit left lead first, and every lead has the others as helpers. */
-export function plansFor(jobs: Job[], ready: Builder[], outside: (folder: string) => boolean, chosen?: { agent: Builder; model: string }): BuildPlan[] {
+export function plansFor(jobs: Job[], ready: Builder[], outside: (folder: string) => boolean, chosen?: { agent: Builder; model: string }, helpers: Worker[] = []): BuildPlan[] {
   if (!ready.length) throw new Error("Add an AI app first: Claude Code, Codex, Antigravity or OpenCode.");
   return jobs.map((job, i) => {
-    const lead = chosen?.agent ?? ready[i % ready.length];
+    const lead = chosen?.agent ?? ready[i % ready.length], model = chosen?.model ?? "";
+    const picked = helpers.filter((w) => ready.includes(w.agent) && (w.agent !== lead || w.model !== model));
+    const workers = helpers.length ? picked : ready.filter((a) => a !== lead).map((agent) => ({ agent, model: "", job: "any" as const }));
     return {
       folder: job.folder, goal: job.goal, goals: job.goals, tasks: [], resume: false, autoSwitch: true, planFirst: false, auto: true, yesMode: true, outside: outside(job.folder), browser: true, sessions: [],
-      lead: { agent: lead, model: chosen?.model ?? "", effort: "" }, workers: ready.filter((a) => a !== lead).map((agent) => ({ agent, model: "", job: "any" as const })), autoTeam: ready.length > 1, atOnce: 4, crossCheck: true, branch: existsSync(join(job.folder, ".git")), freedom: "edits",
+      lead: { agent: lead, model, effort: "" }, workers, autoTeam: workers.length > 0, atOnce: 4, crossCheck: true, branch: existsSync(join(job.folder, ".git")), freedom: "edits",
     };
   });
 }

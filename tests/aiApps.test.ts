@@ -21,6 +21,6 @@ it("chooses a free model of OpenCode that is offered now, never a paid one while
   const ids = (...l: string[]) => l.map((id) => ({ id }));
   expect(openCodeUsual(ids("deepseek/pro", "opencode/a", "opencode/b-free", "opencode/deepseek-x-free"))).toBe("opencode/deepseek-x-free");
   expect(openCodeUsual(ids("openrouter/x", "opencode/a", "opencode/b-free"))).toBe("opencode/b-free");
-  expect(openCodeUsual(ids("deepseek/pro"))).toBe("deepseek/pro");
+  expect(openCodeUsual(ids("deepseek/pro", "opencode/deepseek-pro", "openrouter/x-free"))).toBe("");
   expect(openCodeUsual([])).toBe("");
 });

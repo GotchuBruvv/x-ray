@@ -21,9 +21,9 @@ export function ShareSwitch({ team, change }: { team: Team; change: (patch: Part
   </div>;
 }
 
-export function WorkerPicker({ team, agent, model, models, change, missing = () => false, about }: {
+export function WorkerPicker({ team, agent, model, models, change, missing = () => false, about, fixed = false }: {
   team: Team; agent: string; model: string; models: Models; change: (patch: Partial<Team>) => void;
-  missing?: (a: Builder) => boolean; about?: (a: Builder) => string;
+  missing?: (a: Builder) => boolean; about?: (a: Builder) => string; /** without the choice of how many at once */ fixed?: boolean;
 }) {
   return <>
     {(Object.keys(NAME) as Builder[]).map(a => {
@@ -55,7 +55,7 @@ export function WorkerPicker({ team, agent, model, models, change, missing = () 
         </>}
       </details>;
     })}
-    {!!team.workers.length && <label className="line">Workers at once
+    {!fixed && !!team.workers.length && <label className="line">Workers at once
       <select className="btn small" value={team.atOnce} onChange={e => change({ atOnce: Number(e.target.value) })}>
         {Array.from({ length: 12 }, (_, i) => <option key={i}>{i + 1}</option>)}
       </select>

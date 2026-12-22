@@ -60,7 +60,7 @@ interface Bridge {
   /** every project in the watched folders, the newest first */
   projects(): Promise<import("../../electron/manager").Project[]>;
   /** The Build Manager: starts builds from one request. Without folders it chooses the projects itself. Null when the person says no. */
-  manage(o: { request: string; folders: string[]; lead?: { agent: import("@xray/engine").Builder; model: string } }): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null>;
+  manage(o: { request: string; folders: string[]; lead?: { agent: import("@xray/engine").Builder; model: string }; /** only these may help; every app without it */ helpers?: import("@xray/engine").Worker[] }): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null>;
   /** null: let X-RAY choose */
   /** the browser profile whose accounts a project uses; null: each service on its own */
   projectBrowser(o: { folder: string; browser: string | null }): Promise<void>;
@@ -79,6 +79,8 @@ interface Bridge {
   buildPreview(plan: import("@xray/engine").BuildPlan): Promise<string>;
   /** Opens the lead's own app in a terminal and starts the live view. Returns the terminal's id. */
   buildStart(plan: import("@xray/engine").BuildPlan): Promise<string | null>;
+  /** other helpers for a running build, and tasks for one model */
+  buildTeam(o: { id: string; workers?: import("@xray/engine").Worker[]; give?: { tasks: string[]; agent: import("@xray/engine").Builder; model: string } }): Promise<"typed" | "later">;
   buildAdd(id: string, kind: "goal" | "task", text: string): Promise<void>;
   buildDrop(id: string, item: string): Promise<void>;
   updateCheck(): Promise<void>;

@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import type { Project } from "../../electron/manager";
-import type { Builder } from "@xray/engine";
+import type { Builder, Worker } from "@xray/engine";
 import { NAME } from "../../../../packages/engine/src/team";
 import { api, type Account, type AppState, type TermInfo } from "../lib/api";
 import { getHub, plainErr, type BrowserProfile } from "../lib/hub";
 import { ProviderIcon } from "./Icon";
 import { AddAi } from "./AddAi";
 import { ModelSelect } from "./ModelSelect";
-import type { Models } from "./WorkerPicker";
+import { WorkerPicker, type Models } from "./WorkerPicker";
 
 const FEW = 12;
-const LEAD = "manager.lead";
+const LEAD = "manager.lead", HELPERS = "manager.helpers";
 const IDEAS = ["Fix the failing tests", "Make it work well on phones", "Bring the readme up to date", "Find and fix what is slow"];
 const ago = (t: number) => { const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? "Changed today" : d === 1 ? "Changed yesterday" : `Changed ${d} days ago`; };
 
@@ -23,6 +23,8 @@ export function ManagerPage({ app, terms, say, onApp, onOpen }: { app: AppState 
   useEffect(() => { let on = true; void getHub()?.profiles().then((p) => { if (on) setNames(p.profiles); }).catch(() => {}); return () => { on = false; }; }, []);
   const [apps, setApps] = useState<Account[]>([]), [models, setModels] = useState<Models>({}), [turn, setTurn] = useState(0);
   const [lead, setLead] = useState<{ agent: Builder | ""; model: string }>(() => { try { const l = JSON.parse(localStorage.getItem(LEAD) ?? "null"); return l && (l.agent === "" || Object.hasOwn(NAME, l.agent)) && typeof l.model === "string" ? l : { agent: "", model: "" }; } catch { return { agent: "", model: "" }; } });
+  const [helpers, setHelpers] = useState<Worker[]>(() => { try { const l = JSON.parse(localStorage.getItem(HELPERS) ?? "[]"); return Array.isArray(l) ? l.filter((w) => w && Object.hasOwn(NAME, w.agent) && typeof w.model === "string").slice(0, 12) : []; } catch { return []; } });
+  const help = (l: Worker[]) => { setHelpers(l); try { localStorage.setItem(HELPERS, JSON.stringify(l)); } catch { /* chosen again next time */ } };
   useEffect(() => api.onAiChanged(() => setTurn((n) => n + 1)), []);
   useEffect(() => {
     let on = true; void api.buildAgents().then((l) => { if (on) setApps(l); }).catch(() => {});
@@ -31,12 +33,13 @@ export function ManagerPage({ app, terms, say, onApp, onOpen }: { app: AppState 
   }, [turn]);
   const choose = (l: { agent: Builder | ""; model: string }) => { setLead(l); try { localStorage.setItem(LEAD, JSON.stringify(l)); } catch { /* chosen again next time */ } };
   const usable = (Object.keys(NAME) as Builder[]).filter((a) => apps.some((x) => x.id === a && x.found && x.signedIn !== false));
+  const able = helpers.filter((w) => usable.includes(w.agent)).slice(0, 12);
   const list = projects ?? [], there = picked.filter((f) => list.some((p) => p.folder === f && !p.building)), lost = there.length < picked.length;
   const add = async () => { try { const r = await api.pickRoot(); if (r && app && !roots.includes(r)) onApp(await api.saveSetup({ ...app.settings, roots: [...roots, r] })); } catch (e) { setErr(plainErr(e)); } };
   const start = async () => {
     setBusy(true); setErr("");
     try {
-      const r = await api.manage({ request: text, folders: there, ...(lead.agent ? { lead: { agent: lead.agent, model: lead.model } } : {}) });
+      const r = await api.manage({ request: text, folders: there, ...(lead.agent ? { lead: { agent: lead.agent, model: lead.model } } : {}), ...(able.length ? { helpers: able } : {}) });
       if (!r) return;
       setText(""); setPicked([]);
       say(r.failed.length ? `${r.started.length} started, ${r.failed.length} could not: ${r.failed[0].why}` : r.started.length === 1 ? "The build started." : `${r.started.length} builds started.`);
@@ -60,6 +63,9 @@ export function ManagerPage({ app, terms, say, onApp, onOpen }: { app: AppState 
           {lead.agent && <ModelSelect models={models[lead.agent]} value={lead.model} onChange={(model) => choose({ agent: lead.agent, model })} label="Model for the lead" usual={lead.agent === "opencode" ? "A free model" : undefined} />}
         </div>
           <button type="button" className="btn primary" disabled={busy || lost || !text.trim() || !projects} onClick={() => void start()}>{busy ? there.length ? "Starting..." : "Choosing the projects..." : there.length > 1 ? `Start in ${there.length} projects` : "Start"}</button></div>
+        <details className="model-pool manager-pool"><summary>{able.length ? `Helpers: ${able.length} ${able.length === 1 ? "model" : "models"} you chose` : "Helpers: it chooses from every app"}</summary>
+          {able.length > 0 && <button type="button" className="btn small" onClick={() => help([])}>Use every app again</button>}
+          <WorkerPicker team={{ workers: able, atOnce: 4 }} fixed agent={lead.agent} model={lead.model} models={models} change={(x) => { if (x.workers) help(x.workers); }} missing={(a) => !usable.includes(a)} /></details>
         <p className="muted manager-say">{lost ? <>A project you chose is being built in now, or is gone. <button type="button" className="btn small" onClick={() => setPicked(there)}>Go on without it</button></> : there.length ? `Only in ${there.map((f) => list.find((p) => p.folder === f)?.name).join(", ")}.` : "It chooses the projects and the helpers from your request. To choose the projects yourself, press them below."}</p>
       </section>
       {builds.length > 0 && <section aria-labelledby="manager-runs"><h3 id="manager-runs">Builds</h3>

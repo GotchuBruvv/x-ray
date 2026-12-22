@@ -1,7 +1,7 @@
 import { projectGit } from "./projectGit.ts";
 import { askModel, setupGuide, type SetupHost } from "./setupGuide.ts";
 import { createHub } from "./hub.ts";
-import { aiApps, connectCommand, updateAiApps } from "./aiApps.ts";
+import { aiApps, aiUpdateEnds, connectCommand, updateAiApps } from "./aiApps.ts";
 import { botEvents, findProjects, isProject, pickAnswer, pickPrompt, plansFor, settle, type BotStep, type Project } from "./manager.ts";
 import { RECIPES } from "./setupSteps.ts";
 import type { Safe } from "./connectors.ts";
@@ -18,7 +18,7 @@ import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { revealTarget } from "./fileReveal.ts";
 import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
 import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, Terminals } from "./terminals.ts";
-import { earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, editItem, moveItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
+import { earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, editItem, moveItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
@@ -424,7 +424,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         const { response } = await dialog.showMessageBox(owner(), {
           type: "warning", title: "X-RAY", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1, noLink: true,
           message: `Allow ${device.deviceName} (${id.slice(0, 8)}) to ${what === "bots" ? "use your bots" : what === "start" ? "start builds" : "control builds"}?`,
-          detail: what === "bots" ? "This phone can read your chats with the bots, write to them, answer their questions, allow what they ask to do, make and change bots, and switch what they do on a schedule. The bots work on this computer with your accounts. It can also look at the files of your projects, except those that usually hold keys. Allow it only for a phone that is always with you."
+          detail: what === "bots" ? "This phone can read your chats with the bots, write to them, answer their questions, allow what they ask to do, stop them, let them forget a chat, make and change bots, and switch or run at once what they do on a schedule. The bots work on this computer with your accounts. It can also look at the files of your projects, except those that usually hold keys. Allow it only for a phone that is always with you."
             : what === "start" ? "This phone can tell the Build Manager to build in any of your projects, and you are not asked again on this computer. The builds decide, change files, run commands and use the internet on their own. A project that has a browser profile may also be pushed and deployed with its accounts. Allow it only for a phone that is always with you."
             : "This phone can pause, resume, stop and hand over builds. It cannot start builds, type, answer questions, or allow anything.",
         });
@@ -498,7 +498,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return snapshotState();
     });
     const SKIP_NAMES = new Set([".git", "node_modules", ".xray", "dist", "dist-electron", ".DS_Store"]);
-    const SECRET_FILE = /(^\.env($|\.)|^\.npmrc$|^\.netrc$|\.(pem|key|p12|pfx|sqlite\d*|db)$|^id_(rsa|ed25519|ecdsa)|credentials)/i;
+    const SECRET_FILE = /(^\.env|^\.?(npmrc|netrc|pypirc|pgpass|htpasswd|git-credentials|dockercfg)$|^\.(ssh|aws|azure|gnupg|kube|docker)$|\.(pem|key|p8|p12|pfx|ppk|jks|keystore|kdbx?|tfstate|tfvars|sqlite\d*|db)$|^id_(rsa|dsa|ed25519|ecdsa)|credential|secret|^(auth|tokens?|service[-_]?account.*)\.(json|ya?ml|toml|txt|ini)$)/i;
     const safeProjectTarget = (folder: unknown, rawRel: unknown, allowEmpty: boolean) => {
       const root = authorizedRoot(folder);
       const realRoot = realpathSync.native(root);
@@ -514,7 +514,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
           throw new Error("Path is not allowed in IDE view.");
         }
       }
-      if (SECRET_FILE.test(parts[parts.length - 1])) throw new Error("Sensitive files are hidden in IDE view.");
+      if (parts.some((part) => SECRET_FILE.test(part))) throw new Error("Sensitive files are hidden in IDE view.");
       let cur = realRoot;
       for (const part of parts) {
         cur = join(cur, part);
@@ -540,7 +540,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       for (const dirent of readdirSync(target, { withFileTypes: true })) {
         if (entries.length >= 200) break;
         if (SKIP_NAMES.has(dirent.name) || dirent.isSymbolicLink() || /[. ]$/.test(dirent.name)) continue;
-        if (!dirent.isDirectory() && SECRET_FILE.test(dirent.name)) continue;
+        if (SECRET_FILE.test(dirent.name)) continue;
         const childRel = rel ? `${rel}/${dirent.name}` : dirent.name;
         entries.push({ name: dirent.name, rel: childRel, dir: dirent.isDirectory() });
       }
@@ -708,7 +708,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     });
     handle("xray:aiKeepNew", (on: unknown) => { if (!isBool(on)) throw new Error("Invalid setting"); service.saveSettings({ aiKeepNew: on }); pushStatus(); if (on) void keepNew(); });
     /** Never while something builds: an app that changes under a running lead can end it. */
-    const keepNew = async () => { if (stopping || !service.settings.aiKeepNew || !service.settings.firstRunDone || terms.list().some((t) => t.exit === null)) return; const changed = await updateAiApps().catch(() => []); if (changed.length) { await openCodeModels(true); toWin("xray:aiChanged"); } };
+    const keepNew = async () => { if (stopping || !service.settings.aiKeepNew || !service.settings.firstRunDone || atWork.size || terms.list().some((t) => t.exit === null)) return; const changed = await updateAiApps(undefined, () => !stopping && service.settings.aiKeepNew && !atWork.size && !starting.size && !terms.list().some((t) => t.exit === null)).catch(() => []); if (changed.length) { await openCodeModels(true); toWin("xray:aiChanged"); } };
     aiTimers = [setTimeout(() => void keepNew(), 90_000), setInterval(() => void keepNew(), 6 * 3600_000)];
     handle("xray:buildModels", (a: unknown) => { if (!BUILDERS.includes(a as never)) throw new Error("Invalid agent"); return listModels(a as string, homedir()).then(list => list.filter(m => isModel(m.id) && m.id)); });
     handle("xray:buildPreview", (raw: unknown) => brief(planIn(raw), parts()));
@@ -739,9 +739,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return found;
     };
     const launch = async (wanted: BuildPlan, agreed = false, first = true, /** may it still start? asked at the last moment */ still = () => true): Promise<string | null> => {
+      await aiUpdateEnds(); // an app that is just being replaced cannot start
       const open = (x: { agent: Builder; model: string }) => x.agent === "opencode" && !x.model;
-      const usual = open(wanted.lead) || wanted.workers.some(open) ? openCodeUsual(await openCodeModels()) : "";
-      const plan: BuildPlan = usual ? { ...wanted, lead: open(wanted.lead) ? { ...wanted.lead, model: usual } : wanted.lead, workers: wanted.workers.map((w) => open(w) ? { ...w, model: usual } : w) } : wanted;
+      const usual = open(wanted.lead) || wanted.workers.some(open) || wanted.owners?.some(open) ? openCodeUsual(await openCodeModels()) : "";
+      const plan: BuildPlan = usual ? { ...wanted, lead: open(wanted.lead) ? { ...wanted.lead, model: usual } : wanted.lead, workers: wanted.workers.map((w) => open(w) ? { ...w, model: usual } : w), ...(wanted.owners ? { owners: wanted.owners.map((w) => open(w) ? { ...w, model: usual } : w) } : {}) } : wanted;
       const mine = plan.outside ? await connectors.envFor(plan.folder) : { env: {}, words: [], secrets: [], clear: Connectors.KEYS }, { found, args, env: own } = ready(plan, mine.words);
       terms.room();
       if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
@@ -772,7 +773,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return known().map((p) => ({ ...p, id: createHash("sha256").update("project\0" + normPath(p.folder)).digest("hex").slice(0, 16) }));
     };
     /** From one request to builds that run: chooses the projects, asks the person once, and starts a build in each. `phone` says whether the phone that asked may still do that. */
-    const manage = async (request: string, chosen: string[], phone?: () => boolean, lead?: { agent: Builder; model: string }): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null> => {
+    const manage = async (request: string, chosen: string[], phone?: () => boolean, lead?: { agent: Builder; model: string }, helpers: Helper[] = []): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null> => {
       const all = await projects();
       let room: string | null = null;
       for (const r of roots()) if (!room && existsSync(r) && !await isProject(r)) room = r;
@@ -795,7 +796,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
           jobs = settle(pickAnswer(reply, request, all, !!room), room, (f) => fresh.add(f));
         }
       }
-        const plans = plansFor(jobs, [...ready], (f) => !!connectors.browserOf(f), lead).map(planIn), leader = (p: BuildPlan) => NAMES[p.lead.agent];
+        const plans = plansFor(jobs, [...ready], (f) => !!connectors.browserOf(f), lead, helpers).map(planIn), leader = (p: BuildPlan) => NAMES[p.lead.agent];
         const push = plans.filter((p) => p.outside);
         if (!phone) { const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: [plans.length === 1 ? "Start building" : `Start ${plans.length} builds`, "Cancel"], defaultId: 0, cancelId: 1, noLink: true,
           message: plans.length === 1 ? `Let ${leader(plans[0])} build this in ${basename(plans[0].folder)} on its own?` : `Let the Build Manager start ${plans.length} builds?`,
@@ -808,41 +809,52 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       } finally { undo(); }
     };
     const manageIn = (raw: unknown, phone?: () => boolean) => {
-      const { request, folders: list, lead } = (raw ?? {}) as { request?: unknown; folders?: unknown; lead?: { agent?: unknown; model?: unknown } };
+      const { request, folders: list, lead, helpers = [] } = (raw ?? {}) as { helpers?: unknown; request?: unknown; folders?: unknown; lead?: { agent?: unknown; model?: unknown } };
       if (lead !== undefined && (!BUILDERS.includes(lead?.agent as never) || !isModel(lead.model))) throw new Error("Choose who leads.");
+      if (!Array.isArray(helpers) || helpers.length > 12 || !helpers.every((w) => BUILDERS.includes(w?.agent) && isModel(w.model))) throw new Error("Choose up to 12 helpers.");
+      const team: Helper[] = helpers.map((w): Helper => ({ agent: w.agent, model: w.model, job: w.job === "build" || w.job === "check" ? w.job : "any" })).filter((w, i, l) => l.findIndex((x) => x.agent === w.agent && x.model === w.model) === i);
       if (!isStr(request, 12_000) || !request.trim()) throw new Error("Say what to build.");
       if (list !== undefined && (!Array.isArray(list) || list.length > 6 || !list.every((f) => isStr(f)))) throw new Error("Choose up to six projects.");
       if (managing) throw new Error("The Build Manager is just starting something. Try again in a moment.");
       managing = true;
-      return manage(request.trim(), [...new Set((list ?? []) as string[])], phone, lead as { agent: Builder; model: string } | undefined).finally(() => { managing = false; });
+      return manage(request.trim(), [...new Set((list ?? []) as string[])], phone, lead as { agent: Builder; model: string } | undefined, team).finally(() => { managing = false; });
     };
     let managing = false;
     handle("xray:recent", () => service.state === "stopped" ? [] : recent);
     handle("xray:projects", () => projects());
     handle("xray:manage", (raw: unknown) => manageIn(raw));
     // only a phone that the person allowed to start builds gets here
-    service.phoneStart = async (device, { request, projects: ids, agent }) => {
+    service.phoneStart = async (device, { request, projects: ids, agent, model, helpers }) => {
       const offered = phoneProjects(), chosen = ids.map((id) => offered.find((p) => p.id === id)?.folder);
       if (chosen.some((f) => !f)) return { ok: false, message: "That project is not there any more." };
       try {
-        const r = await manageIn({ request, folders: chosen, ...(agent ? { lead: { agent, model: "" } } : {}) }, () => service.remoteDevices().some((d) => d.id === device.pk && d.start));
+        const r = await manageIn({ request, folders: chosen, ...(agent ? { lead: { agent, model: model ?? "" } } : {}), ...(helpers ? { helpers } : {}) }, () => service.remoteDevices().some((d) => d.id === device.pk && d.start));
         const names = r?.started.map((s) => basename(s.folder)).join(", ") ?? "";
         const body = `${device.deviceName} started building in ${names}.`;
         toWin("xray:phoneAction", body); notify(body);
         return { ok: true, message: `Building in ${names}.${r?.failed.length ? ` ${r.failed.length} could not be started.` : ""}` };
       } catch (e) { return { ok: false, message: e instanceof Error && !/[\\/]/.test(e.message) ? e.message : "The build could not be started." }; } // no paths to the phone
     };
+    /** Passwords and keys written as a field, in JSON, YAML or code. A phone does not need them to read a file. */
+    const hideFields = (t: string) => t.replace(/((?:password|passwd|passphrase|secret|token|api[-_]?key|private[-_]?key|access[-_]?key|client[-_]?secret)["']?\s*[:=]\s*)(["'])(?:(?!\2)[^\\\n]|\\.)+\2/gi, "$1$2[hidden]$2");
+    /** Several folders opened quickly ask Git once. */
+    const gitSeen = new Map<string, { at: number; states: ReturnType<typeof gitStates> }>();
+    const phoneGit = (folder: string) => { const old = gitSeen.get(folder); if (old && Date.now() - old.at < 4000) return old.states; const states = gitStates(folder); if (gitSeen.size > 20) gitSeen.clear(); gitSeen.set(folder, { at: Date.now(), states }); return states; };
     // only a phone that the person allowed to use the bots gets here
     service.phoneAsk = async (ask) => {
+      if (ask.what === "builders") {
+        const here = (await accounts()).filter((a) => a.found && a.signedIn !== false && BUILDERS.includes(a.id as Builder));
+        return { builders: await Promise.all(here.map(async (a) => ({ agent: a.id as Builder, models: (await listModels(a.id, homedir()).catch(() => [])).filter((m) => m.id && isModel(m.id)).slice(0, 150).map(({ id, name }) => ({ id, name: name.slice(0, 80) })) }))) };
+      }
       if (ask.what !== "files" && ask.what !== "file") { if (!phoneBots) throw new Error("The bots are not ready yet."); return phoneBots.ask(ask); }
       const folder = phoneProjects().find((p) => p.id === ask.project)?.folder;
       if (!folder) throw new Error("That project is not there any more.");
       if (ask.what === "file") {
         const { rel, content, truncated, size } = await projectFile(folder, ask.path);
         if (content.includes("\0")) throw new Error("This file has no text to show.");
-        return { file: { path: rel, text: redactString(content), cut: truncated, size } };
+        return { file: { path: rel, text: hideFields(redactString(content)), cut: truncated, size } };
       }
-      const states = new Map(await gitStates(folder));
+      const states = new Map(await phoneGit(folder));
       return { entries: projectTree(folder, ask.path).map(({ name, rel, dir }) => { const state = states.get(rel); return { name, path: rel, dir, ...(state === "M" || state === "U" ? { state } : {}) }; }) };
     };
     forBots = {
@@ -1023,6 +1035,30 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       terms.set(t.id, { progress });
       if (t.exit === null) terms.tell(t.id, "I updated the goals or tasks. Read .xray/progress.json again before continuing.");
     };
+    /** Other helpers for a build that runs, and tasks that the person gives to one model. The lead reads both from the project. */
+    handle("xray:buildTeam", async (o: unknown) => {
+      const { id, workers, give } = (o ?? {}) as { id?: unknown; workers?: unknown; give?: { tasks?: unknown; agent?: unknown; model?: unknown } }, t = terms.get(termId(id));
+      if (!t?.plan || t.exit !== null) throw new Error("Choose a running build.");
+      const usual = openCodeUsual(await openCodeModels()), named = <T extends { agent: unknown; model: unknown }>(w: T) => w.agent === "opencode" && !w.model ? { ...w, model: usual } : w;
+      let team = (Array.isArray(workers) ? workers : t.plan.workers).map(named) as Helper[], tasks: string[] = [], to: Pick<Helper, "agent" | "model"> | null = null;
+      if (give) {
+        if (!Array.isArray(give.tasks) || !give.tasks.length || give.tasks.length > 60 || !give.tasks.every((x) => isStr(x, 12)) || !BUILDERS.includes(give.agent as never) || !isModel(give.model)) throw new Error("Choose tasks and a model.");
+        tasks = give.tasks; to = named({ agent: give.agent as Builder, model: give.model });
+        if (![t.plan.lead, ...team].some((w) => w.agent === to!.agent && w.model === to!.model)) team = [...team, { ...to, job: "any" }];
+      }
+      team = team.filter((w, i) => team.findIndex((x) => x.agent === w.agent && x.model === w.model) === i);
+      const plan = checkPlan({ ...t.plan, workers: team });
+      ready(plan); // every app is there
+      if (terms.get(t.id)?.exit !== null) throw new Error("That build has ended.");
+      leaveNote(t.folder, "team.md", teamNote(plan, parts()));
+      let progress: ReturnType<typeof editItem> = null;
+      for (const item of tasks) progress = editItem(t.folder, "task", item, { who: modelName(to!) }) ?? progress;
+      if (to && !progress) throw new Error("Those tasks are not in the list any more.");
+      terms.set(t.id, { plan, ...(progress ? { progress } : {}) });
+      if (terms.get(t.id)?.asking) return "later"; // an Enter would answer that question; the lead looks into the file before it gives out work
+      terms.tell(t.id, `${to ? `I gave ${tasks.join(", ")} to ${modelName(to)}. ` : "I changed who may help. "}Read .xray/team.md${to ? " and .xray/progress.json" : ""} and go on.`);
+      return "typed";
+    });
     handle("xray:buildEditItem", (o: unknown) => changeItem(o, false));
     handle("xray:buildMoveItem", (o: unknown) => changeItem(o, true));
     handle("xray:buildAdd", (o: unknown) => { const { id, kind, text } = (o ?? {}) as { id?: unknown; kind?: unknown; text?: unknown }; if (kind !== "goal" && kind !== "task") throw new Error("Invalid request"); terms.add(termId(id), kind, words(text)); });

@@ -54,12 +54,12 @@ export function BotList({ bots, online, onOpen, onNew }: { bots: PhoneBot[] | nu
   </>;
 }
 
-function ModelPicker({ models, value, onChange, none }: { models: PhoneModel[] | null; value: string; onChange: (id: string) => void; none?: string }) {
+export function ModelPicker({ models, value, onChange, none, label = "Choose the model" }: { label?: string; models: PhoneModel[] | null; value: string; onChange: (id: string) => void; none?: string }) {
   const [open, setOpen] = useState(false), [find, setFind] = useState(""), q = find.trim().toLowerCase();
-  const list = (models ?? []).filter((m) => !q || `${m.name} ${m.id}`.toLowerCase().includes(q)).slice(0, 60);
+  const list = (models ?? []).filter((m) => !q || `${m.name} ${m.id}`.toLowerCase().includes(q)).slice(0, 200);
   const row = (id: string, name: string, sub: string) => <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked: id === value }} onPress={() => { onChange(id); setOpen(false); }} style={{ paddingVertical: 11, paddingHorizontal: 13, backgroundColor: id === value ? surface2 : "transparent", borderBottomWidth: 1, borderBottomColor: line }}><Text style={{ color: white, fontSize: 15 }}>{name}</Text>{!!sub && <Text style={{ color: faint, fontSize: 12 }}>{sub}</Text>}</Pressable>;
   return <View style={{ gap: 8 }}>
-    <Pressable accessibilityRole="button" accessibilityLabel="Choose the model" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[field, { flexDirection: "row", justifyContent: "space-between" }]}><Text style={{ color: white, fontSize: 16 }}>{models?.find((m) => m.id === value)?.name ?? (value || none || "Choose a model")}</Text><Text style={{ color: muted }}>{open ? "▴" : "▾"}</Text></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[field, { flexDirection: "row", justifyContent: "space-between" }]}><Text style={{ color: white, fontSize: 16 }}>{models?.find((m) => m.id === value)?.name ?? (value || none || "Choose a model")}</Text><Text style={{ color: muted }}>{open ? "▴" : "▾"}</Text></Pressable>
     {open && <View style={{ borderWidth: 1, borderColor: line2 }}><TextInput accessibilityLabel="Find a model" placeholder="Find a model" placeholderTextColor={faint} value={find} onChangeText={setFind} style={[field, { borderWidth: 0, borderBottomWidth: 1 }]} />
       <ScrollView style={{ maxHeight: 260 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">{none && !q && row("", none, "")}{models ? list.map((m) => row(m.id, m.name, m.provider)) : <ActivityIndicator color={muted} style={{ padding: 20 }} />}</ScrollView></View>}
   </View>;
@@ -118,7 +118,7 @@ function AskCard({ item, bot, ask }: { item: ChatAsk; bot: string; ask: AskFn })
 const drafts = new Map<string, string>(); // what was typed and not sent yet, while the app is open
 export function ChatView({ bot, chat, online, ask, onOlder, onBack, onEdit }: { bot: PhoneBot; chat: Chat | null; online: boolean; ask: AskFn; onOlder: () => Promise<void>; onBack: () => void; onEdit: () => void }) {
   const [text, setText] = useState(drafts.get(bot.id) ?? ""), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [menu, setMenu] = useState(false), [fresh, setFresh] = useState(false), [away, setAway] = useState(false);
-  const list = useRef<React.ComponentRef<typeof ScrollView>>(null), at = useRef({ y: 0, height: 0, view: 0, keep: 0 }), key = useRef(token());
+  const list = useRef<React.ComponentRef<typeof ScrollView>>(null), at = useRef({ y: 0, height: 0, view: 0, keep: 0 }), sent = useRef({ text: "", key: "" });
   useEffect(() => { drafts.set(bot.id, text); }, [text]);
   const end = (animated = true) => list.current?.scrollToEnd({ animated });
   const scrolled = ({ contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent) => { at.current.y = contentOffset.y; at.current.view = layoutMeasurement.height; setAway(contentSize.height - contentOffset.y - layoutMeasurement.height > 160); };
@@ -133,8 +133,9 @@ export function ChatView({ bot, chat, online, ask, onOlder, onBack, onEdit }: { 
     const t = text.trim();
     if (!t || busy || !online) return;
     setBusy(true);
-    // the same key when it is tried again, so that nothing is sent twice
-    if (await act({ what: "say", bot: bot.id, text: t, key: key.current })) { key.current = token(); setText(""); setAway(false); end(); }
+    // the same key when the same text is tried again, so that nothing is sent twice
+    if (sent.current.text !== t) sent.current = { text: t, key: token() };
+    if (await act({ what: "say", bot: bot.id, text: t, key: sent.current.key })) { sent.current = { text: "", key: "" }; setText((now) => now.trim() === t ? "" : now); setAway(false); end(); }
     setBusy(false);
   };
   const working = chat?.busy ?? bot.busy;

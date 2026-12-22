@@ -105,7 +105,7 @@ Pair it once with a code, without an account. A new phone can only watch. On you
 3. **Let them work side by side.** The lead gives each task to the AI that suits it, and a different one checks it. Everything runs in a real terminal beside the map, on your own accounts. Add goals and tasks at any time.
 4. **It passes the work on.** X-RAY checks every limit every 5 seconds. When the lead has used 95%, the helper with the most left takes over with the goals, tasks, notes and the end of the terminal. You can also switch mid-build to any installed agent or model, edit goals and tasks inline, auto-sort by status, and shift items between goals and tasks. When nobody has any left, the build waits for the first limit to start again.
 
-**Helpers by themselves.** The lead decides from your request whom it needs: nobody for a small change, several at once for a large one. Or choose them yourself.
+**Helpers by themselves.** The lead decides from your request whom it needs: nobody for a small change, several at once for a large one. Or choose the models yourself, before the build or while it runs, and **give certain tasks to a certain model**.
 
 **Share the work equally.** Choose any number of models, also several of one app, and switch on **Share the work equally**: the lead gives each of them about the same number of tasks and keeps up to 12 busy at once.
 

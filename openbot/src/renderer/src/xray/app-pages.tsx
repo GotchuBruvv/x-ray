@@ -10,7 +10,6 @@ const ICONS: Partial<Record<XrayPage, string>> = {
   phone: "M7 2h10v20H7zM11 18.500h2",
   bots: "M5 5h4v4H5zM15 3h5v5h-5zM14 15h5v5h-5zM9 7h6M8 9l7 7",
   usage: "M4 20V11M10 20V4M16 20v-6M22 20H2",
-  pc: "M3 4h18v12H3zM8 20h8M12 16v4",
   accounts: "M16 21v-2a6 6 0 0 0-12 0v2M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M17 5a4 4 0 0 1 0 7m1 2q4 1 4 6",
   auto: "M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z",
   profiles: "M3 5h18v14H3zM3 10h18M6 7.5h1m3 0h1",
@@ -47,7 +46,7 @@ export function addXrayPages(): void {
   followXray();
   setAppPages({
     first: [page("home", "Home"), page("manager", "Build Manager", buildMark), page("build", "Build", buildMark), page("bots", "Bots at work", botsMark)],
-    after: [page("usage", "Usage"), page("pc", "Whole PC"), page("phone", "Phone")],
+    after: [page("usage", "Usage"), page("phone", "Phone")],
     marketplace: [
       page("accounts", "Accounts"),
       page("auto", "Automatic setup"),

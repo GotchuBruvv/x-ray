@@ -15,7 +15,10 @@ it("sends only the text that was added, and puts it back together", () => {
 it("keeps earlier pages, drops what was deleted, and empties a chat that was emptied", () => {
   const mine = chat([m("0", "old page"), m("1", "a"), m("2", "b")]), was = chat([m("1", "a"), m("2", "b")]), now = chat([m("2", "b"), m("3", "c")]);
   expect(applyChange(mine, chatChange(was, now)!).messages.map((x) => x.id)).toEqual(["0", "1", "2", "3"]);
-  expect(applyChange(mine, chatChange(was, chat([m("1", "a")]))!).messages.map((x) => x.id)).toEqual(["0", "1"]);
+  // something was deleted, or more came at once than a page holds: the phone starts again from this page
+  const deleted = applyChange(mine, chatChange(was, chat([m("2", "b")], { older: "c1" }))!);
+  expect([deleted.messages.map((x) => x.id), deleted.older]).toEqual([["2"], "c1"]);
+  expect(applyChange(mine, chatChange(was, chat([m("8", "x"), m("9", "y")], { older: "c7" }))!)).toMatchObject({ messages: [{ id: "8" }, { id: "9" }], older: "c7" });
   expect(applyChange(mine, chatChange(was, chat([]))!).messages).toEqual([]);
   expect(applyChange({ ...mine, bot: "b" }, chatChange(was, now)!).messages).toHaveLength(3);
 });

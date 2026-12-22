@@ -1103,3 +1103,7 @@ button.stat:hover { border-color: var(--text); }
 .manager-team { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; } .manager-team .btn { display: inline-flex; align-items: center; gap: 7px; } .manager-team .btn[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 .own-window { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; }
 .add-ai-keep { position: relative; justify-content: flex-start; gap: 10px; padding: 12px 0 0; font-size: 13px; }
+.model-pool { margin-top: 10px; } .model-pool > summary { cursor: pointer; font-size: 13px; padding: 6px 0; } .model-pool > .btn { margin: 4px 0 8px; } .manager-pool { margin: 0; padding: 4px 18px 0; }
+.task-owners { display: grid; gap: 6px; font-size: 13px; } .task-owners > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .task-owners > div > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-panel { border: 1px solid var(--line); padding: 4px 12px 10px; } .team-panel h4 { margin: 12px 0 6px; font-size: 13px; } .team-panel .actions { margin-top: 8px; } .team-panel:not([open]) { padding-bottom: 4px; }
+.team-tasks { display: grid; gap: 2px; max-height: 190px; overflow: auto; } .team-tasks label { display: flex; gap: 9px; padding: 5px 0; font-size: 13px; cursor: pointer; }

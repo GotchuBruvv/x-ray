@@ -446,8 +446,10 @@ export default function App() {
     }
     return () => {
       active = false;
-      current.current?.close();
+      clearTimeout(again.current.timer);
+      const client = current.current;
       current.current = null;
+      client?.close();
     };
   }, []);
 
@@ -549,10 +551,14 @@ export default function App() {
     ask({ what: "chat", bot: reading }).then((a) => { if (on && a.chat) setChat(a.chat); }).catch((e) => { if (on) setNotice({ tone: "error", title: "The chat did not open", body: e instanceof Error ? e.message : undefined }); });
     return () => { on = false; void ask({ what: "leave" }).catch(() => {}); };
   }, [reading, online, mayAsk, foreground]);
+  const paging = useRef(false);
   const older = async () => {
-    if (!chat?.older) return;
-    const a = (await ask({ what: "chat", bot: chat.bot, before: chat.older })).chat;
-    if (a) setChat((c) => { if (c?.bot !== a.bot) return c; const have = new Set(c.messages.map((m) => m.id)); return { ...c, older: a.older, messages: [...a.messages.filter((m) => !have.has(m.id)), ...c.messages] }; });
+    const before = chat?.older;
+    if (!chat || !before || paging.current) return;
+    paging.current = true;
+    let a: Chat | undefined;
+    try { a = (await ask({ what: "chat", bot: chat.bot, before })).chat; } finally { paging.current = false; }
+    if (a) setChat((c) => { if (c?.bot !== a.bot || c.older !== before) return c; /* it was opened again or emptied since */ const have = new Set(c.messages.map((m) => m.id)); return { ...c, older: a.older, messages: [...a.messages.filter((m) => !have.has(m.id)), ...c.messages] }; });
   };
   const go = (t: Tab) => { if (t === "Replay") freeze(events); if (t !== "Settings") setConfirmUnpair(false); setNotice((n) => n?.tone === "info" ? n : null); select(t); };
   const opened = bot && bots?.find((b) => b.id === bot.id), talking = !!saved && tab === "Bots" && !!opened && !bot?.form;
@@ -760,10 +766,10 @@ export default function App() {
                 </View>
               ) : tab === "Bots" ? (!mayAsk && !busy && online ? <NotAllowed what="Using your bots" /> : bot?.form ? <BotForm ask={ask} bot={opened || undefined} onDone={(id, list) => { if (list) setBots(list); openBot(id ? { id } : null); }} />
                 : <BotList bots={bots} online={online && mayAsk} onOpen={(id) => openBot({ id })} onNew={() => openBot({ id: "", form: true })} />
-              ) : tab === "Build" ? <BuildView data={builds} online={online} mayStart={mayStart} allowed={allowed} mayAsk={mayAsk} answer={answer} ask={ask} events={events} send={(request, projects, agent) => {
+              ) : tab === "Build" ? <BuildView data={builds} online={online} mayStart={mayStart} allowed={allowed} mayAsk={mayAsk} answer={answer} ask={ask} events={events} send={(request, projects, choice) => {
                 if (!mayStart || !current.current) return false;
                 try {
-                  current.current.send({ t: "build", id: token(), request, projects, ...(agent ? { agent } : {}) });
+                  current.current.send({ t: "build", id: token(), request, projects, ...choice });
                   setAnswer("Sent. Your computer starts it now...");
                   return true;
                 } catch { setAnswer("Could not send. Reconnect and try again."); return false; }

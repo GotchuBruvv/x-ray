@@ -53,19 +53,24 @@ export async function aiApps(quick = false): Promise<AiApps> {
 }
 
 /** Brings the installed AI apps to their newest version with their own update command. Returns the names of those that changed. */
-export function updateAiApps(only?: Builder): Promise<string[]> {
+export function updateAiApps(only?: Builder, /** asked before each app */ may: () => boolean = () => true): Promise<string[]> {
   return updating ??= (async () => {
     const changed: string[] = [], of = await newest();
     for (const a of APPS) {
+      if (!may()) break;
       if (only && a.id !== only || !findProgram(a.program)) continue;
       const before = number((await run(a.program, ["--version"], 10_000)).out);
       if (!only && of[a.id] && before && !newerVersion(of[a.id], before)) continue;
+      if (!may()) break;
       await run(a.program, a.update, 5 * 60_000);
       if (number((await run(a.program, ["--version"], 10_000)).out) !== before) changed.push(a.name);
     }
     return changed;
   })().finally(() => { updating = null; });
 }
+
+/** Resolves when no app is being replaced any more; two minutes at most. */
+export const aiUpdateEnds = async () => { if (updating) await Promise.race([updating.catch(() => {}), new Promise((r) => setTimeout(r, 120_000))]); };
 
 /** What a terminal has to run so that the person can install an app, sign in, or add a service. Only known names get here. */
 export function connectCommand(what: unknown, id: unknown): { title: string; file: string; args: string[] } {

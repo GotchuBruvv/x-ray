@@ -1,3 +1,5 @@
+import type { BuildPlan } from "./build.ts";
+import { modelName } from "./team.ts";
 import { closeSync, constants, existsSync, rmSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
@@ -46,7 +48,7 @@ export function startProgress(folder: string, goals: string[], tasks: string[] =
   if (lstatSync(dir).isSymbolicLink()) throw new Error("The .xray folder in this project is a link. Remove it first.");
   place(dir, ".gitignore", "*\n");
   if (plan) place(dir, "build.json", JSON.stringify(plan, null, 2));
-  if (!resume) for (const old of ["last-terminal.txt", "earlier.md"]) rmSync(join(dir, old), { force: true }); // from another build
+  if (!resume) for (const old of ["last-terminal.txt", "earlier.md", "team.md"]) rmSync(join(dir, old), { force: true }); // from another build
   else if (existsSync(progressPath(folder)) && !readProgress(folder)) renameSync(progressPath(folder), join(dir, "progress-unreadable.json")); // kept for whoever wants to look
   const before = resume ? readProgress(folder) : null;
   const save = (p: Progress) => place(dir, FILE, JSON.stringify({ now: p.now, ask: "", notes: p.notes, goals: p.goals, tasks: p.tasks }, null, 2));
@@ -55,7 +57,8 @@ export function startProgress(folder: string, goals: string[], tasks: string[] =
     save(p);
     return p;
   }
-  const p: Progress = { now: "Starting", ask: "", notes: "", goals: goals.map((text, i) => ({ id: `G${i + 1}`, text, state: "todo", who: "", note: "" })), tasks: [...tasks.map((text, i): Item => ({ id: `T${i + 1}`, text, state: "todo", who: "", note: "" })), ...earlier], at: Date.now() };
+  const owner = (text: string) => { const by = (plan as BuildPlan | undefined)?.owners?.find((o) => o.task === text); return by ? modelName(by) : ""; };
+  const p: Progress = { now: "Starting", ask: "", notes: "", goals: goals.map((text, i) => ({ id: `G${i + 1}`, text, state: "todo", who: "", note: "" })), tasks: [...tasks.map((text, i): Item => ({ id: `T${i + 1}`, text, state: "todo", who: owner(text), note: "" })), ...earlier], at: Date.now() };
   save(p);
   return p;
 }
@@ -91,13 +94,14 @@ function updateItem(folder: string, kind: "goal" | "task", itemId: string, chang
   } catch { return null; }
 }
 
-export function editItem(folder: string, kind: "goal" | "task", itemId: string, patch: { text?: string; state?: ItemState }): Progress | null {
-  const { text, state } = patch;
-  if (text === undefined && state === undefined || state !== undefined && !STATES.includes(state)) return null;
+export function editItem(folder: string, kind: "goal" | "task", itemId: string, patch: { text?: string; state?: ItemState; who?: string }): Progress | null {
+  const { text, state, who } = patch;
+  if (text === undefined && state === undefined && who === undefined || state !== undefined && !STATES.includes(state)) return null;
   if (text !== undefined && (typeof text !== "string" || !text.trim() || text.length > 400 || /[\0-\x1f\x7f]/.test(text))) return null;
   return updateItem(folder, kind, itemId, (item) => {
     if (text !== undefined) item.text = text.trim();
     if (state !== undefined) item.state = state;
+    if (who !== undefined) item.who = who;
     return true;
   });
 }
@@ -116,7 +120,7 @@ export function moveItem(folder: string, from: "goal" | "task", itemId: string):
 }
 
 /** Leaves something for the agents beside the progress file: the end of the last terminal, earlier sessions, what is left of each limit. */
-export function leaveNote(folder: string, name: "last-terminal.txt" | "earlier.md" | "limits.json", text: string) {
+export function leaveNote(folder: string, name: "last-terminal.txt" | "earlier.md" | "limits.json" | "team.md", text: string) {
   const dir = join(folder, DIR);
   mkdirSync(dir, { recursive: true });
   if (lstatSync(dir).isSymbolicLink()) throw new Error("The .xray folder in this project is a link. Remove it first.");
