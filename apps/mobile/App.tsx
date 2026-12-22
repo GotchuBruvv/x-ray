@@ -15,6 +15,7 @@ import { Scanner, useScanner } from "./scanner";
 import { BACK, BotForm, BotList, ChatView, IconButton, NotAllowed, Schedule, type AskFn } from "./chat";
 import { BuildView, Limits } from "./build";
 import { LiveMap } from "./map";
+import { UsageStrip } from "./usage";
 import * as Secure from "expo-secure-store";
 import { useFonts } from "expo-font";
 
@@ -592,6 +593,7 @@ export default function App() {
           <Text accessibilityRole="header" numberOfLines={1} style={[s.title, { fontSize: 34, lineHeight: 40, flex: 1 }]}>{place}</Text>
           <Badge label={statusBadge.label} tone={statusBadge.tone} dot accessibilityLabel={`Connection status: ${statusBadge.label}`} />
         </View>
+        {saved && tab !== "Usage" && <UsageStrip limits={builds?.limits} onPress={() => go("Usage")} />}
         <ScrollView
           key={saved ? tab + (bot?.form ? "form" : "") : "pair"}
           style={{ flex: 1 }}

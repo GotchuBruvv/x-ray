@@ -325,6 +325,8 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   reject(id: string) {
     this.pending.get(id)?.(false);
   }
+  /** a paired phone is connected now */
+  get watched() { return this.peers.size > 0; }
   setControl(pk: string, allowed: boolean, what: "control" | "start" | "bots" = "control") {
     const device = this.store.list().find(d => d.pk === pk);
     if (!device || typeof allowed !== "boolean") throw Error("Invalid device or permission");

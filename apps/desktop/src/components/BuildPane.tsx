@@ -8,7 +8,6 @@ import type { Project } from "../../electron/manager";
 import { ProviderIcon } from "./Icon";
 import { NAME, taskCounts } from "../../../../packages/engine/src/team";
 import { selectTeam, ShareSwitch, WorkerPicker, type Models } from "./WorkerPicker";
-import { LimitBars } from "./LimitBars";
 import { ResizeHandle } from "./ResizeHandle";
 import { getHub } from "../lib/hub";
 import { ProjectBrowser } from "./ProjectBrowser";
@@ -204,7 +203,6 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
         {plan.workers.length > 0 && p.autoSwitch && <p className="muted">At 95% the lead stops, and the helper with the most left takes over with the goals, tasks, notes and the end of the terminal.</p>}
       </fieldset>
 
-      <div><b>What is left</b><LimitBars small agents={[...new Set([p.lead.agent, ...plan.workers.map((w) => w.agent)])]} /></div>
 
       {err && <p className="callout err" role="alert">{err}</p>}
       <div className="actions">
@@ -384,7 +382,6 @@ function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
           {taskCounts(info.plan, p?.tasks ?? []).map(row => <span key={row.name}>{row.name} <b>{row.done}/{row.total}</b></span>)}
         </div>}
         {on && info.plan && <TeamPanel key={info.id} info={info} models={models} agents={here ?? AGENTS.map(([a]) => a)} say={say} typed={() => term.current?.focus()} />}
-        {info.plan && <LimitBars small agents={[...new Set<Builder>([info.plan.lead.agent, ...info.plan.workers.map((w) => w.agent)])]} />}
         {info.waitUntil === -1 && <div className="callout warn"><b>Nobody could take over.</b> X-RAY tries again every few minutes. You can also continue it yourself below.</div>}
         {info.waitUntil !== null && info.waitUntil >= 0 && <div className="callout"><b>Every limit is used up.</b> {info.waitUntil ? `The first one starts again at ${clock(info.waitUntil)}, and X-RAY then goes on by itself. Keep it open.` : "X-RAY goes on by itself when one of them has room again. Keep it open."}</div>}
         {on && info.asking && !waits && <div className="callout answer"><b>{info.title} is asking you something.</b><p>Answer it in the terminal below.{yesMode ? " Yes mode handles ordinary prompts automatically, never passwords or codes." : ""}</p></div>}

@@ -24,11 +24,11 @@ export function useLimits(): Limits | null {
   return l;
 }
 
-export function LimitBars({ agents, small = false }: { agents?: Builder[]; small?: boolean }) {
+export function LimitBars({ small = false }: { small?: boolean }) {
   const l = useLimits(), [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 5000); return () => clearInterval(t); }, []);
   if (!l) return null;
-  const who = agents ?? (["claude-code", "codex", "antigravity", "opencode"] as Builder[]), age = Math.round((Date.now() - l.at) / 1000);
+  const who = Object.keys(NAME) as Builder[], age = Math.round((Date.now() - l.at) / 1000);
   return (
     <div className={"limits" + (small ? " small" : "")}>
       <div className="limit-rows">{who.map((a) => {

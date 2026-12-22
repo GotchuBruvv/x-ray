@@ -1001,7 +1001,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       } finally { watching = false; }
     };
     const builds = () => terms.list().filter((t) => t.plan?.autoSwitch && (t.exit === null || t.waitUntil !== null));
-    limits = new LimitWatch((l) => { toWin("xray:limitsNow", l); buildsChanged(); if (l.checking) return; for (const t of builds()) leaveLimits(t.folder); void watchLeads(); }, () => builds().length > 0,
+    limits = new LimitWatch((l) => { toWin("xray:limitsNow", l); buildsChanged(); if (l.checking) return; for (const t of builds()) leaveLimits(t.folder); void watchLeads(); }, () => builds().length > 0 || (service.phoneWatching() && Date.now() - limits!.now.at > 60_000),
       // for trying out hand-overs in a development copy: "codex 99 60" means 99% used, and a new limit in 60 seconds
       !app.isPackaged && process.env.XRAY_FAKE_LIMITS ? () => readFileSync(process.env.XRAY_FAKE_LIMITS!, "utf8").trim().split("\n").map((l) => l.split(" ")).map(([agent, used, reset]) => ({ agent: agent as Builder, name: "5 hours", used: Number(used), resetsAt: Number(reset) * 1000, seenAt: Date.now() })) : undefined);
     resetCheck = setInterval(() => void watchLeads(), 15_000);

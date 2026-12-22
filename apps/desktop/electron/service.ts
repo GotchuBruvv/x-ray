@@ -130,6 +130,7 @@ export class XRayService {
   botChanged(bot?: string) { this.link?.botChanged(bot); }
   phoneBuilds: () => Builds = () => ({ builds: [], limits: [] });
   buildsChanged() { this.link?.publishBuilds(); }
+  phoneWatching() { return this.link?.watched === true; }
   private trust?: JsonTrustedDeviceStore;
   private activity = new RemoteActivity();
   private transition = Promise.resolve();
