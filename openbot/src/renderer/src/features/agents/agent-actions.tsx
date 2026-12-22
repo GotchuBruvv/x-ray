@@ -108,8 +108,7 @@ const AgentActions = createSimpleContext({
     }
 
     /** X-RAY: creates one bot of a team without opening it, so that the next one can follow. */
-    async function createTeamMember(member: AgentTeamMember): Promise<AgentProfile | null> {
-      const operationId = crypto.randomUUID();
+    async function createTeamMember(member: AgentTeamMember, operationId: string): Promise<AgentProfile | null> {
       const created = await agentsPort().agent.createAgent({
         name: member.name,
         description: member.description,

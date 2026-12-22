@@ -5,6 +5,7 @@ import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { useAgentActions } from "../features/agents/agent-actions";
 import { agentsPort } from "../features/agents/agents-port";
 import { useChannels } from "../features/channels/channels-context";
+import { useServers } from "../features/servers/servers-context";
 
 const TEXT = {
   open: "Create a team from a prompt",
@@ -17,12 +18,15 @@ const TEXT = {
   planning: "Planning the team...",
   channel: "Putting them in one channel...",
   failed: "The team was not created. Try again.",
+  moved: "You opened another server. Go back to this computer and try again.",
+  notSent: "The team is ready, but it did not get the job. Try again, or write to it in its channel.",
 } as const;
 
 /** One prompt becomes several bots with names, jobs and instructions, and a channel in which they work together. */
 export function TeamFromPrompt() {
   const { createTeamMember } = useAgentActions();
   const channels = useChannels();
+  const { activeServerId } = useServers();
   const field = createUniqueId();
   const [open, setOpen] = createSignal(false);
   const [prompt, setPrompt] = createSignal("");
@@ -33,6 +37,7 @@ export function TeamFromPrompt() {
   const [team, setTeam] = createSignal<AgentTeamDraft | null>(null);
   const [made, setMade] = createSignal<readonly { id: string; name: string }[]>([]);
   let channelId = "";
+  let channelSaved = false;
 
   function change(text: string): void {
     setPrompt(text);
@@ -46,6 +51,7 @@ export function TeamFromPrompt() {
     setTeam(null);
     setMade([]);
     channelId = "";
+    channelSaved = false;
   }
 
   async function create(): Promise<void> {
@@ -53,38 +59,49 @@ export function TeamFromPrompt() {
     if (!wish || step() !== null) return;
     setProblem(null);
     setStep(TEXT.planning);
+    const server = activeServerId();
+    const stay = () => {
+      if (activeServerId() !== server) throw new Error(TEXT.moved);
+    };
     try {
       let plan = team();
       if (!plan) {
         plan = await agentsPort().agent.generateTeam({ prompt: wish });
         setTeam(plan);
+        channelId = crypto.randomUUID();
       }
       const bots = [...made()];
       for (const member of plan.members.slice(bots.length)) {
         setStep(`Creating ${member.name} (${bots.length + 1} of ${plan.members.length})...`);
-        const agent = await createTeamMember(member);
-        if (!agent) return;
+        stay();
+        const agent = await createTeamMember(member, `${channelId}:${bots.length}`);
+        if (!agent) throw new Error(TEXT.failed);
         bots.push({ id: agent.id, name: agent.name });
         setMade([...bots]);
       }
       setStep(TEXT.channel);
-      channelId ||= crypto.randomUUID();
-      const saved = await channels.command({
-        type: "save",
-        operationId: crypto.randomUUID(),
-        channelId,
-        draft: {
-          name: plan.channel,
-          title: "",
-          instructions: plan.instructions,
-          members: bots.map((bot) => ({ agentId: bot.id })),
-          leadAgentId: bots[0]?.id ?? null,
-        },
-      });
+      stay();
+      const saved =
+        channelSaved ||
+        (await channels.command({
+          type: "save",
+          operationId: crypto.randomUUID(),
+          channelId,
+          draft: {
+            name: plan.channel,
+            title: "",
+            instructions: plan.instructions,
+            members: bots.map((bot) => ({ agentId: bot.id })),
+            leadAgentId: bots[0]?.id ?? null,
+          },
+        }));
       if (!saved) throw new Error(TEXT.failed);
+      channelSaved = true;
       await channels.open(channelId);
-      if (start())
-        await channels.command({
+      stay();
+      if (
+        start() &&
+        !(await channels.command({
           type: "send",
           operationId: crypto.randomUUID(),
           channelId,
@@ -92,7 +109,9 @@ export function TeamFromPrompt() {
           recipientAgentId: null,
           replyToMessageId: null,
           attachmentDraftIds: [],
-        });
+        }))
+      )
+        throw new Error(TEXT.notSent);
       finish();
     } catch (error) {
       setProblem(error instanceof Error && error.message ? error.message : TEXT.failed);

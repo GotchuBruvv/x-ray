@@ -286,6 +286,8 @@ export function parseCreateAgent(value: unknown): CreateAgentInput {
     if (!isProviderAccountId(value.providerAccountId)) throw new Error("Invalid provider account.");
     result.providerAccountId = value.providerAccountId;
   }
+  // the same id again, after an answer that got lost, gives the agent that is there already
+  if (value.operationId !== undefined) result.operationId = requireString(value.operationId, "operationId", 64);
   return result;
 }
 

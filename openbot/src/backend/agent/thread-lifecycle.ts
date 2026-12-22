@@ -174,6 +174,7 @@ function codexFeaturesConfig(cliVersion: string | undefined) {
 }
 
 const CODEX_UNFIT_PLUGINS_OFF = {
+  "features.computer_use": false,
   "plugins.computer-use@openai-bundled.enabled": false,
   "plugins.unified-computer-use@openai-bundled.enabled": false,
   "plugins.browser@openai-bundled.enabled": false,

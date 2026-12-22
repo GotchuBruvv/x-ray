@@ -227,6 +227,7 @@ export const CLAUDE_HOST_TOOLS = [
   "Agent(statusline-setup)",
   "Agent(claude-code-guide)",
   "Agent(claude)",
+  "mcp__computer-use",
 ];
 
 export const CLAUDE_UNFIT_SKILLS = [
@@ -830,7 +831,9 @@ function claudeUserPluginPath(record: unknown): string | null {
 const readClaudeHomeSetup = Effect.fn("readClaudeHomeSetup")(function* (directory: string) {
   const settings = yield* readClaudeSettingsFile(join(directory, "settings.json"));
   const enabled = isDynamicRecord(settings.enabledPlugins)
-    ? Object.entries(settings.enabledPlugins).flatMap(([id, on]) => (on === true ? [id] : []))
+    ? Object.entries(settings.enabledPlugins).flatMap(([id, on]) =>
+        on === true && !/computer-use|desktop-control/iu.test(id) ? [id] : [],
+      )
     : [];
   const installed =
     enabled.length > 0 ? yield* readClaudeSettingsFile(join(directory, "plugins", "installed_plugins.json")) : {};

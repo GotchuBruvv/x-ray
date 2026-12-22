@@ -131,8 +131,7 @@ const PLATFORM_NAMES = { darwin: "macOS", win32: "Windows", linux: "Linux" } as 
 
 function describedComputer(computer: ClientComputerInfo): string {
   const access = computer.access === "full" ? "full access" : "asks the person before each action";
-  const computerUse = computer.computerUse ? ", Computer Use" : "";
-  return `"${computer.name}" (${PLATFORM_NAMES[computer.platform]}, home folder ${computer.home}, shell ${computer.shell}, ${access}${computerUse})`;
+  return `"${computer.name}" (${PLATFORM_NAMES[computer.platform]}, home folder ${computer.home}, shell ${computer.shell}, ${access})`;
 }
 
 function sameName(left: string, right: string): boolean {
@@ -204,12 +203,6 @@ function renameCheck(
   return null;
 }
 
-const COMPUTER_USE_NOTE = `A computer marked Computer Use also lets you control its apps with the mouse and keyboard through two more ${USER_COMPUTER_TOOL} actions (they are not separate tools): first action computer_tools once, for the Computer Use tool names; then action computer_use with tool (one of those names) and arguments (an object), such as get_window_state before click or type_text. For their signed-in Chrome, use get_guide topic browser and get_browser_state on that computer. Use browser_prepare with existing_profile only on request. Only the person can enable access in Settings > Computer Use there. The person sees your cursor and glow on their screen and can stop you.`;
-
-function computerUseMissing(computer: ClientComputerInfo): string {
-  return `Computer Use is not available on "${computer.name}". The person must update OpenBot on that computer and set up Computer Use there. You can still use the other actions.`;
-}
-
 export function userComputerTurnNote(computers: readonly ClientComputerInfo[]): string {
   const list = computers.map(describedComputer).join("; ");
   const shared =
@@ -220,7 +213,6 @@ export function userComputerTurnNote(computers: readonly ClientComputerInfo[]): 
     shared,
     `To use it, call openbot.tool_call with tool "openbot.${USER_COMPUTER_TOOL}" and an action: run (a shell command), read_file, write_file, list_directory, open (a URL or a file in the person's apps), screenshot, list_machines, or rename_machine (with name) when the person asks to rename a computer.`,
     "Your own shell, files and browser are on the server, not on these computers. Use user_computer when the person asks about their computer, its files, apps or browser. A denied action is final.",
-    ...(computers.some((computer) => computer.computerUse) ? [COMPUTER_USE_NOTE] : []),
   ].join(" ");
 }
 
@@ -241,7 +233,7 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   if (isString(command)) return failure(command);
   const target = chosenComputer(computers, isRecord(args) ? args.machine : undefined);
   if (isString(target)) return failure(target);
-  if (clientComputerNeedsComputerUse(command) && !target.computerUse) return failure(computerUseMissing(target));
+  if (clientComputerNeedsComputerUse(command)) return failure("This app has no computer use.");
   if (command.kind === "rename") {
     const renamed = renameCheck(computers, target, command.name);
     if (renamed) return renamed;

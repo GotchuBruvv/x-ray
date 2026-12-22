@@ -79,4 +79,6 @@ The owner asked for OpenBot's structure and functions in X-RAY's look, with X-RA
 
 Codex wrote the equal sharing of work and the coloured IDE mode. Antigravity and Codex reviewed the fork and the update path in turns. Fixed on the way: updates are checked three times (the recovery updater had no check at all), two hook files of the Antigravity runtime were missing in the copy, and the secret scan finds new keys in every file.
 
-Tests: 333 pass and 3 are skipped in X-RAY; 3,194 of 3,201 pass in the fork, and the other 7 fail in OpenBot's original on Windows too. Not tried: the in-app update from alpha.11, account setup with real accounts, phone pairing, and equal sharing with several real models.
+Tests: 333 pass and 3 are skipped in X-RAY; 3,200 of 3,207 pass in the fork, and the other 7 fail in OpenBot's original on Windows too. Not tried: the in-app update from alpha.11, account setup with real accounts, phone pairing, and equal sharing with several real models.
+
+Late additions the owner asked for: a team of bots from one prompt (tried with real bots: planned, created and given a job in under 15 seconds), OpenBot's computer use removed, and a "Harness" section on the website.
