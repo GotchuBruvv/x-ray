@@ -1,6 +1,7 @@
 import type { BrowserWindow, WebContents } from "electron";
+import type { BotStep, Project } from "./manager.ts";
 
-export type EmbedPage = "home" | "build" | "usage" | "pc" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "build-schedule" | "setup-build" | "setup-tools" | "setup-accounts";
+export type EmbedPage = "home" | "build" | "usage" | "pc" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "build-schedule" | "bots" | "setup-build" | "setup-tools" | "setup-accounts";
 
 export interface XrayHost {
   parent(): BrowserWindow | null;
@@ -14,11 +15,23 @@ export interface XrayHost {
 export interface XrayStatus {
   builds: { id: string; title: string; project: string; state: "running" | "asking" | "waiting"; done: number; total: number }[];
   planned: { id: string; name: string; at: string }[];
+  /** names of the bots that work right now */
+  bots: string[];
   /** set once, when something happened that the person wants to know on any page */
   news?: { title: string; what: "done" | "blocked" | "stuck" | "switched"; to?: string | null };
 }
 
+/** What the bots of the app around X-RAY may do here. */
+export interface BotApi {
+  projects(): Project[];
+  /** Asks the person in a window first. Null when they say no. */
+  startBuild(request: string, folders: string[]): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null>;
+  builds(): { id: string; project: string; folder: string; lead: string; goal: string; state: string; now: string; goals: string; tasks: string; stuck: string[] }[];
+  step(step: BotStep): void;
+}
+
 export interface EmbeddedXray {
+  bots: BotApi;
   preload: string;
   url: string;
   bind(contents: WebContents): void;
@@ -29,6 +42,6 @@ export interface EmbeddedXray {
 
 export async function startXray(host: XrayHost): Promise<EmbeddedXray> {
   const { startCore } = await import("./core.ts");
-  const { preload, url, bind, openPage, canClose, stop } = await startCore(host);
-  return { preload, url, bind, openPage, canClose, stop };
+  const { preload, url, bind, openPage, canClose, stop, bots } = await startCore(host);
+  return { preload, url, bind, openPage, canClose, stop, bots };
 }

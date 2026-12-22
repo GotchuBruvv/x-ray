@@ -427,7 +427,7 @@ table.pc tr.pc-more td { padding: 16px 10px 24px; background: var(--surface); cu
 .side-tabs button, .build-tabs button { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 14px; border: 0; background: none; font: 450 11px/1.2 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); cursor: pointer; }
 .side-tabs button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 .side-tabs .dot.live { background: currentColor; }
-.inspector.details .insp-head { top: 36px; }
+.inspector.details:not(.alone) .insp-head { top: 36px; }
 .build { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; min-width: 0; }
 .build-tabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--line); }
 .build-tabs button { white-space: nowrap; border-right: 1px solid var(--line); }
@@ -435,6 +435,11 @@ table.pc tr.pc-more td { padding: 16px 10px 24px; background: var(--surface); cu
 .build-form { overflow: auto; padding: 22px 22px 32px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; }
 .build-form h2 { margin: 0; font: 300 46px/.95 var(--display); text-transform: uppercase; }
 .build-form p { margin: 0; }
+.build-form > h2 { font-size: 30px; }
+.manager { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; border: 1px solid var(--line-2); background: var(--surface); }
+.build-form .manager h2 { display: flex; align-items: center; gap: 10px; font-size: 30px; } .manager h2 svg { flex: none; color: var(--warn); }
+.build-form .manager textarea { background: var(--bg); }
+.manager-projects { display: flex; flex-wrap: wrap; gap: 6px; } .manager-projects .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; } .manager-projects .dot { margin-right: 6px; }
 .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; } .field > span, .build-form legend { font-weight: 500; font-size: 14px; padding: 0; }
 .build-form textarea { width: 100%; resize: vertical; padding: 12px; border: 1px solid var(--line-2); background: var(--surface); color: inherit; font: 400 14px/1.5 var(--font); }
 .build-form .grow { flex: 1; min-width: 0; }
@@ -471,13 +476,14 @@ table.pc tr.pc-more td { padding: 16px 10px 24px; background: var(--surface); cu
 .days { display: flex; gap: 6px; height: 170px; margin-bottom: 18px; }
 .days > div { flex: 1; display: grid; grid-template-rows: 18px minmax(0, 1fr) 20px; justify-items: center; align-items: end; font: 400 11px/1 var(--mono); color: var(--muted); }
 .days i { width: 100%; background: var(--text); }
-.plan-pane { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 14px; border-bottom: 1px solid var(--line-2); }
+.plan-pane { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding: 14px; border-bottom: 1px solid var(--line-2); }
 .plan-now { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; }
 .plan-now > b { font: 300 46px/.9 var(--display); min-width: 64px; }
 .plan-now .bar { height: 6px; } .plan-now .bar i { background: var(--text); transition: width .4s; }
 .plan-now p { margin: 8px 0 0; color: var(--text-2); }
 .plan-pane .seg { justify-self: start; }
-.items { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; min-height: 48px; }
+.items { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1 0 auto; min-height: 48px; }
+.plan-pane > * { flex-shrink: 0; }
 .items li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 9px 4px 9px 0; border-bottom: 1px solid var(--line); }
 .items li.muted { display: block; }
 .items i { width: 12px; height: 12px; margin-top: 3px; border: 1px solid var(--muted); }

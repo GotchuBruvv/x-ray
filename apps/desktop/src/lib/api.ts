@@ -43,6 +43,12 @@ interface Bridge {
   connectors(again?: boolean): Promise<Connectors>;
   /** With a token it is stored encrypted. Without one a terminal opens in which the person signs in; its id comes back. */
   connectorAdd(o: { service: import("@xray/engine").Service; name?: string; token?: string }): Promise<string | null>;
+  /** what happened in this live view before the window opened */
+  recent(): Promise<XEvent[]>;
+  /** every project in the watched folders, the newest first */
+  projects(): Promise<import("../../electron/manager").Project[]>;
+  /** The Build Manager: starts builds from one request. Without folders it chooses the projects itself. Null when the person says no. */
+  manage(o: { request: string; folders: string[] }): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null>;
   /** null: let X-RAY choose */
   /** the browser profile whose accounts a project uses; null: each service on its own */
   projectBrowser(o: { folder: string; browser: string | null }): Promise<void>;

@@ -85,6 +85,8 @@ export const EventSchema = z.object({
       title: nstr.optional(),
       query: nstr.optional(),
       asked: nstr.optional(),
+      /** the name that the person gave to a bot of this app */
+      bot_name: nstr.optional(),
     })
     .partial()
     .optional(),

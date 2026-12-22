@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { checkPlan, editItem, leadCommand, moveItem, readProgress, sortItems, startProgress, type ItemState } from "@xray/engine";
 import { LimitWatch } from "../apps/desktop/electron/limits.ts";
-import { askClaude, yesModeReply } from "../apps/desktop/electron/terminals.ts";
+import { askClaude, trustKeys, yesModeReply } from "../apps/desktop/electron/terminals.ts";
 import { lanAddress } from "../apps/desktop/electron/remote.ts";
 
 vi.mock("@xray/engine", async (original) => ({ ...await original<typeof import("@xray/engine")>(), readUsage: async () => ({ codexLimits: [] }) }));
@@ -72,4 +72,12 @@ it("only confirms ordinary prompts at the end of safe output", () => {
 it("prefers Wi-Fi over virtual adapters", () => {
   const ip = (address: string) => [{ address, family: "IPv4" as const, internal: false, cidr: null, mac: "", netmask: "" }];
   expect(lanAddress({ docker0: ip("172.17.0.1"), "vEthernet (WSL)": ip("172.20.1.1"), VirtualBox: ip("192.168.56.1"), "Wi-Fi": ip("192.168.1.4") })).toBe("192.168.1.4");
+});
+
+it("answers the folder question on the right line, and nothing else", () => {
+  const claude = "\x1b[1mTrust this folder?\x1b[m\x1b[5;1H C:\\x\x1b[9;1H \x1b[38;2;1;1;1m\u276f No, exit\x1b[m\r\n   Yes, I trust this folder\x1b[12;1H enter to confirm";
+  const agy = "Do you trust the contents of this project?\x1b[K\r\n\x1b[94m\r\n> Yes, I trust this folder\x1b[K\r\n  No, exit\x1b[K\r\n enter Confirm";
+  const codex = "\x1b[5;3HTrust\x1b[1Cthis\x1b[1Cfolder?\x1b[1CCodex can\x1b[1Cread files.\x1b[8;2H\x1b[K\x1b[7m\r\n\u203a 1. Trust and continue   \x1b[27m\x1b[10;3H2.\x1b[1CBack\x1b[1Cto\x1b[1CAgent\x1b[1CCommand\x1b[1CCenter\x1b[K\x1b[11;2H\x1b[K\x1b[12;3Henter\x1b[22m continue";
+  expect([claude, agy, codex].map(trustKeys)).toEqual([["\x1b[B", "\r"], ["\r"], ["\r"]]);
+  for (const other of ["Trust this folder?", "Yes, I trust this folder", claude.replace("\u276f", " "), "Trust this folder?\n> Yes, delete it\n  No, exit"]) expect(trustKeys(other)).toBeNull();
 });

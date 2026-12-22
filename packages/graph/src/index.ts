@@ -134,6 +134,7 @@ export function compareEvents(a: XEvent, b: XEvent): number {
 
 export function agentNodeId(e: XEvent, s?: GraphState): string {
   const a = e.actor;
+  if (a.session_id?.startsWith("bot:")) return `agent:${a.session_id}`; // a bot stays the same one when its model changes
   if (a.provider && a.provider !== "unknown") {
     const sid = a.session_id ?? a.process_key ?? "default";
     return `agent:${a.provider}:${sid}`;
@@ -197,12 +198,16 @@ function ensureActor(s: GraphState, e: XEvent, t: number): GNode {
   }
   const owner = s.nodes.get(id);
   const n = upsertNode(s, id, () => ({
-    id, type: "agent", label: providerLabel(e.actor.provider ?? owner?.provider ?? null), provider: e.actor.provider ?? owner?.provider ?? null,
+    id, type: "agent", label: e.links?.bot_name || providerLabel(e.actor.provider ?? owner?.provider ?? null), provider: e.actor.provider ?? owner?.provider ?? null,
     sessionId: e.actor.session_id, model: e.actor.model, status: "running",
-    sublabel: e.actor.session_id?.startsWith("browser:") ? "browser tabs you marked" : e.actor.session_id?.startsWith("os:") ? "OS-observed process trees" : e.actor.session_id ? `session ${e.actor.session_id.slice(0, 8)}` : e.actor.process_key ? "process-attributed" : undefined,
+    sublabel: e.actor.session_id?.startsWith("bot:") ? (e.actor.provider && e.actor.provider !== "unknown" ? `bot · ${providerLabel(e.actor.provider)}` : "bot") : e.actor.session_id?.startsWith("browser:") ? "browser tabs you marked" : e.actor.session_id?.startsWith("os:") ? "OS-observed process trees" : e.actor.session_id ? `session ${e.actor.session_id.slice(0, 8)}` : e.actor.process_key ? "process-attributed" : undefined,
   }), t);
   if (e.actor.model) n.model = e.actor.model;
   if (n.status !== "ended") n.status = "running";
+  if (e.links?.bot_name) {
+    n.label = e.links.bot_name;
+    if (e.actor.provider && e.actor.provider !== "unknown") { n.provider = e.actor.provider; n.sublabel = `bot · ${providerLabel(e.actor.provider)}`; }
+  }
   return n;
 }
 
@@ -386,7 +391,7 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
     case "session.start":
       actor.status = "running";
       actor.meta.cwd = r.display || null;
-      recordLaunch(s, actor.id, e);
+      if (!e.actor.session_id?.startsWith("bot:")) recordLaunch(s, actor.id, e); // a bot is no program that was started
       break;
     case "session.end": actor.status = "ended"; break;
     case "process.start": {
@@ -440,6 +445,13 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
       break;
     }
     case "tool.start": case "tool.end": case "tool.error": {
+      if (r.id.startsWith("bot:")) { // a message to another bot
+        const to = `agent:${r.id}`;
+        if (to === actor.id) break;
+        upsertNode(s, to, () => ({ id: to, type: "agent", label: r.display, sublabel: "bot", provider: null, sessionId: r.id, status: "idle" }), t);
+        upsertEdge(s, actor.id, to, "CALLS", e, t);
+        break;
+      }
       const name = r.display || r.id || "tool";
       const id = `tool:${actor.id}:${r.id || name}`;
       const n = upsertNode(s, id, () => ({ id, type: "tool", label: name, provider: actor.provider }), t);
@@ -892,14 +904,15 @@ export function buildLanes(events: XEvent[], upTo = Infinity): Lane[] {
     const t = ts(e);
     if (t > upTo) break;
     if (e.kind === "resource.sample" || e.kind !== "capture.gap" && isOwnNote(e)) continue;
-    let id = e.actor.provider && e.actor.provider !== "unknown" ? `agent:${e.actor.provider}:${e.actor.session_id ?? e.actor.process_key ?? "default"}` : "unattributed";
+    const bot = e.actor.session_id?.startsWith("bot:");
+    let id = bot ? `agent:${e.actor.session_id}` : e.actor.provider && e.actor.provider !== "unknown" ? `agent:${e.actor.provider}:${e.actor.session_id ?? e.actor.process_key ?? "default"}` : "unattributed";
     if (id === "unattributed" && e.actor.process_key && procOwner.has(e.actor.process_key)) id = procOwner.get(e.actor.process_key)!;
     if (e.kind === "process.start" && id !== "unattributed" && e.actor.process_key) procOwner.set(e.actor.process_key, id);
     if (e.kind === "capture.gap") id = "__gaps";
     let lane = lanes.get(id);
     if (!lane) {
       const sid = e.actor.session_id;
-      lane = { id, label: id === "unattributed" ? "Unknown" : id === "__gaps" ? "Not recorded" : `${providerLabel(e.actor.provider)}${sid?.startsWith("os:") ? " · OS" : sid?.startsWith("browser:") ? " · browser" : sid ? " · " + sid.slice(0, 6) : ""}`, provider: e.actor.provider, segments: [] };
+      lane = { id, label: id === "unattributed" ? "Unknown" : id === "__gaps" ? "Not recorded" : bot ? e.links?.bot_name || "Bot" : `${providerLabel(e.actor.provider)}${sid?.startsWith("os:") ? " · OS" : sid?.startsWith("browser:") ? " · browser" : sid ? " · " + sid.slice(0, 6) : ""}`, provider: e.actor.provider, segments: [] };
       lanes.set(id, lane);
     }
     lane.segments.push({ start: t, end: t + (e.operation.duration_ms ?? 0), kind: e.kind, eventId: e.event_id, status: e.operation.status });
@@ -916,7 +929,7 @@ export function sessionStats(s: GraphState): SessionStats[] {
   const out: SessionStats[] = [];
   for (const n of s.nodes.values()) {
     if (n.type !== "agent" && n.type !== "unattributed") continue;
-    const st: SessionStats = { id: n.id, label: n.label + (n.sessionId?.startsWith("os:") ? " · OS" : n.sessionId?.startsWith("browser:") ? " · browser" : n.sessionId ? ` · ${n.sessionId.slice(0, 6)}` : ""), elapsedMs: n.lastAt - n.firstAt, events: n.count, reads: 0, writes: 0, commands: 0, toolErrors: 0, hosts: 0, files: [], linesAdded: 0, linesRemoved: 0, linesKnown: false };
+    const st: SessionStats = { id: n.id, label: n.label + (n.sessionId?.startsWith("os:") ? " · OS" : n.sessionId?.startsWith("browser:") ? " · browser" : n.sessionId?.startsWith("bot:") ? " · bot" : n.sessionId ? ` · ${n.sessionId.slice(0, 6)}` : ""), elapsedMs: n.lastAt - n.firstAt, events: n.count, reads: 0, writes: 0, commands: 0, toolErrors: 0, hosts: 0, files: [], linesAdded: 0, linesRemoved: 0, linesKnown: false };
     const files = new Set<string>();
     for (const e of s.edges.values()) {
       if (e.from !== n.id) continue;

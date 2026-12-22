@@ -28,9 +28,9 @@ import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { LinkIcon } from "./components/LinkIcon";
 import { api, embedded, hasBridge, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
-type Tab = "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "graph" | "usage" | "pc" | "connectors" | "phone" | "hardware" | "settings" | "setup-build" | "setup-tools" | "setup-accounts";
+type Tab = "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "graph" | "usage" | "pc" | "connectors" | "phone" | "hardware" | "settings" | "bots" | "setup-build" | "setup-tools" | "setup-accounts";
 /** The pages that can stand in a menu; the setup steps are only opened by the first start. */
-type MenuTab = Exclude<Tab, "setup-build" | "setup-tools" | "setup-accounts">;
+type MenuTab = Exclude<Tab, "bots" | "setup-build" | "setup-tools" | "setup-accounts">;
 /** Grouped navigation order. Single-digit shortcuts 1-9 follow the first nine items in visual order. */
 const OVERVIEW: [MenuTab, string][] = [["home", "Home"]];
 const HERE: [MenuTab, string][] = [["graph", "Map"]];
@@ -38,7 +38,8 @@ const MONITOR: [MenuTab, string][] = [["usage", "Usage"], ["pc", "Whole PC"], ["
 const CONNECT: [MenuTab, string][] = [["connectors", "Connectors"], ["schedule", "Schedule"], ["phone", "Phone"]];
 const SYSTEM: [MenuTab, string][] = [["settings", "Settings"]];
 /** pages with the details panel beside them */
-const PANEL = new Set<Tab>(["graph"]);
+const PANEL = new Set<Tab>(["graph", "bots"]);
+const isBot = (n: { sessionId?: string | null }) => !!n.sessionId?.startsWith("bot:");
 const TABS: [MenuTab, string][] = embedded
   ? [["home", "Home"], ["graph", "Build"], ["usage", "Usage"], ["pc", "Whole PC"], ["accounts", "Accounts"], ["auto", "Automatic setup"], ["profiles", "Browser profiles"], ["hutch", "Browser automation"], ...CONNECT, ...SYSTEM]
   : [...OVERVIEW, ...HERE, ...MONITOR, ...CONNECT, ...SYSTEM];
@@ -71,6 +72,7 @@ export default function App() {
     return api.onPage(page => {
       selectTab(page === "build" ? "graph" : page === "build-schedule" ? "schedule" : page);
       if (page === "build") setSide("build");
+      if (page === "bots") { setSide("details"); setPrimaryId("live"); setSplit(false); setSel(null); setFitSignal((x) => x + 1); }
     });
   }, []);
   const [connTab, setConnTab] = useState<"accounts" | "guide">("accounts");
@@ -153,6 +155,7 @@ export default function App() {
     void refresh();
     if (!hasBridge) { void loadDemo(); return; }
     const off1 = api.onEvents((b) => { liveRec.add(b as XEvent[]); bump((x) => x + 1); });
+    void api.recent().then((b) => { if (b.length) { liveRec.add(b); bump((x) => x + 1); } }).catch(() => {});
     const off2 = api.onStatus((s) => setApp(s));
     return () => { off1(); off2(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -188,15 +191,17 @@ export default function App() {
   // While it is live the map is worked out at most twice a second, however many events arrive.
   const beatA = useBeat(`${paneA.state.eventCount}|${primary.version}`, paneA.live);
   const beatB = useBeat(`${paneB.state.eventCount}|${secondary?.version}`, paneB.live);
+  const onlyBots = tab === "bots";
   const filters = useMemo<Filters>(() => {
-    const allAgents = hiddenAgents.size ? [...paneA.state.nodes.values(), ...paneB.state.nodes.values()].filter((n) => n.type === "agent" || n.type === "unattributed").map((n) => n.id) : [];
+    const pick = hiddenAgents.size || onlyBots;
+    const allAgents = pick ? [...paneA.state.nodes.values(), ...paneB.state.nodes.values()].filter((n) => onlyBots ? isBot(n) : n.type === "agent" || n.type === "unattributed").map((n) => n.id) : [];
     const detail = layout.mapDetail, small = detail === "simple" || detail === "compact";
     return {
-      providers: hiddenAgents.size ? new Set(allAgents.filter((a) => !hiddenAgents.has(a))) : undefined,
+      providers: pick ? new Set(allAgents.filter((a) => !hiddenAgents.has(a))) : undefined,
       hiddenTypes, minConfidence: minConf || undefined, search, expanded, simple: detail === "simple",
       maxNodes: small ? 160 : detail === "balanced" ? 280 : 450, collapseThreshold: small ? 6 : detail === "balanced" ? 10 : 16,
     };
-  }, [hiddenAgents, hiddenTypes, minConf, search, expanded, layout.mapDetail, hiddenAgents.size ? beatA + beatB : ""]);
+  }, [hiddenAgents, hiddenTypes, minConf, search, expanded, layout.mapDetail, onlyBots, hiddenAgents.size || onlyBots ? beatA + beatB : ""]);
 
   const projA = useMemo(() => project(paneA.state, filters), [paneA.state, beatA, filters]);
   const projB = useMemo(() => project(paneB.state, filters), [paneB.state, beatB, filters]);
@@ -329,7 +334,7 @@ export default function App() {
     return cmds;
   }, [fp.state, fp.state.eventCount, frec.id, captures, split, canSplit, capturing]);
 
-  const agents = [...fp.state.nodes.values()].filter((n) => n.type === "agent" || n.type === "unattributed").sort((a, b) => (a.type === "unattributed" ? 1 : b.type === "unattributed" ? -1 : a.label.localeCompare(b.label)));
+  const agents = [...fp.state.nodes.values()].filter((n) => onlyBots ? isBot(n) : n.type === "agent" || n.type === "unattributed").sort((a, b) => (a.type === "unattributed" ? 1 : b.type === "unattributed" ? -1 : a.label.localeCompare(b.label)));
   const projects = useMemo(() => new Set(frec.tl.events.map((e) => e.project_id).filter(Boolean) as string[]), [frec.version, frec.id]);
   const eventsUpTo = frec.tl.upTo(fp.playhead);
 
@@ -465,16 +470,16 @@ export default function App() {
         </nav>}
 
         <section className="center">
-          {tab === "graph" ? (
+          {tab === "graph" || tab === "bots" ? (
             <div className="workspace-col">
               <div className="workspace-bar" role="group" aria-label="Workspace mode">
                 {embedded && <button className="btn small" disabled={!app?.settings.firstRunDone} onClick={toggleCapture}>{capturing ? "Stop live" : "Show live"}</button>}
-                <div className="seg" role="group" aria-label="View mode">
+                {onlyBots ? <span className="muted" role="status">{botsNow(agents)}</span> : <div className="seg" role="group" aria-label="View mode">
                   <button type="button" aria-pressed={buildMode === "visual"} onClick={() => changeBuildMode("visual")}>Visual map</button>
                   <button type="button" aria-pressed={buildMode === "ide"} onClick={() => changeBuildMode("ide")}>IDE mode</button>
-                </div>
+                </div>}
               </div>
-              {buildMode === "ide" ? (
+              {buildMode === "ide" && !onlyBots ? (
                 <IdeView
                   roots={app?.settings.roots ?? []}
                   folder={buildIn ?? app?.settings.roots[0] ?? ""}
@@ -484,7 +489,7 @@ export default function App() {
                 />
               ) : (
                 <div className={"panes " + (split ? "split" : "")}>
-              <GraphPane focusOn={focusOn} pane={paneA} timelineHeight={layout.timelineHeight} onResizeTimeline={(timelineHeight) => updateLayout({ timelineHeight })} tools={<>{filterButton}{canSplit && <button className="btn small" aria-pressed={split} onClick={() => setSplit(!split)} title="Ctrl+\">Side by side</button>}</>} rec={primary} proj={projA} label={primary.kind === "live" ? (paneA.live ? "LIVE" : "LIVE · paused") : primary.isDemo ? "DEMO" : "REPLAY"} focused={focus === "a"} onFocus={() => setFocus("a")}
+              <GraphPane bots={onlyBots} focusOn={focusOn} pane={paneA} timelineHeight={layout.timelineHeight} onResizeTimeline={(timelineHeight) => updateLayout({ timelineHeight })} tools={<>{filterButton}{canSplit && <button className="btn small" aria-pressed={split} onClick={() => setSplit(!split)} title="Ctrl+\">Side by side</button>}</>} rec={primary} proj={projA} label={primary.kind === "live" ? (paneA.live ? "LIVE" : "LIVE · paused") : primary.isDemo ? "DEMO" : "REPLAY"} focused={focus === "a"} onFocus={() => setFocus("a")}
                 sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents}
                 capturing={!!capturing} firstRun={!app?.settings.firstRunDone} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
               {split && (secondary ? (
@@ -536,7 +541,7 @@ export default function App() {
         </section>
 
         {(PANEL.has(tab)) && (
-          <aside className={"inspector " + side} aria-label={side === "build" ? "Build" : "Details"}>
+          <aside className={"inspector " + side + (onlyBots ? " alone" : "")} aria-label={side === "build" ? "Build" : "Details"}>
             {!isStacked && (
               <ResizeHandle
                 direction="vertical"
@@ -548,9 +553,9 @@ export default function App() {
                 onChange={(w) => updateLayout(side === "build" ? { buildWidth: w } : { inspectorWidth: w })}
               />
             )}
-            {hasBridge && <div className="side-tabs" role="group" aria-label="What to show here"><button aria-pressed={side === "details"} onClick={() => setSide("details")}>Details</button><button aria-pressed={side === "build"} onClick={() => setSide("build")}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button></div>}
-            {side === "build" && <BuildPane folder={buildIn} openTermId={buildTermId} app={app} terms={terms} say={notify} planHeightPct={layout.planHeightPct} onResizePlan={(planHeightPct) => updateLayout({ planHeightPct })} onStarted={() => { showLive(); void refresh(); }} />}
-            {side === "details" && <Inspector sel={sel} setSel={setSel} state={fp.state as GraphState} proj={fp === paneB ? projB : projA} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} onError={notify} />}
+            {hasBridge && !onlyBots && <div className="side-tabs" role="group" aria-label="What to show here"><button aria-pressed={side === "details"} onClick={() => setSide("details")}>Details</button><button aria-pressed={side === "build"} onClick={() => setSide("build")}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button></div>}
+            {side === "build" && !onlyBots && <BuildPane folder={buildIn} openTermId={buildTermId} app={app} terms={terms} say={notify} planHeightPct={layout.planHeightPct} onResizePlan={(planHeightPct) => updateLayout({ planHeightPct })} onStarted={() => { showLive(); void refresh(); }} />}
+            {side === "details" && <Inspector bots={onlyBots} sel={sel} setSel={setSel} state={fp.state as GraphState} proj={fp === paneB ? projB : projA} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} onError={notify} />}
           </aside>
         )}
       </div>
@@ -585,7 +590,15 @@ function useBeat(value: string, slow: boolean): string {
   return shown;
 }
 
+/** How many bots are at it, in words. */
+function botsNow(bots: { label: string; status?: string }[]): string {
+  const at = bots.filter((b) => b.status === "running").map((b) => b.label);
+  return !bots.length ? "" : !at.length ? "No bot is working right now" : `${at.slice(0, 3).join(", ")}${at.length > 3 ? ` and ${at.length - 3} more` : ""} ${at.length === 1 ? "is" : "are"} working`;
+}
+
 interface PaneProps {
+  /** shows only the bots of the app around X-RAY */
+  bots?: boolean;
   focusOn: { id: string; n: number } | null; tools?: React.ReactNode; hiddenAgents: Set<string>; setHiddenAgents: (s: Set<string>) => void;
   pane: PaneView; rec: Recording; proj: ReturnType<typeof project>; label: string; focused: boolean; onFocus: () => void;
   sel: Selection; setSel: (s: Selection) => void; reduced: boolean; fitSignal: number; onExpand: (id: string) => void;
@@ -610,7 +623,7 @@ function GraphPane(p: PaneProps) {
         <div className="grid-bg" />
         <div className="pane-head">
           <span className={"badge " + (p.label.startsWith("LIVE") ? "live" : p.label.startsWith("DEMO") ? "demo" : "")}>{p.label.startsWith("LIVE") && <span className={"dot " + (p.pane.live ? "live" : "")} />}{p.label}</span>
-          <span className="mono faint" style={{ fontSize: 10.5 }}>{p.pane.state.eventCount.toLocaleString()} events{p.proj.hidden ? ` · ${p.proj.hidden} older items hidden` : ""}</span>
+          <span className="mono faint" style={{ fontSize: 10.5 }}>{p.bots ? "" : `${p.pane.state.eventCount.toLocaleString()} events`}{p.proj.hidden ? ` · ${p.proj.hidden} older items hidden` : ""}</span>
         </div>
         <div className="graph-tools">
           {p.tools}<button className="btn small" onClick={() => setOwnFit((x) => x + 1)} title="F">Fit</button>
@@ -625,7 +638,10 @@ function GraphPane(p: PaneProps) {
         {empty && (
           <div className="empty"><div>
             <Logo size={40} />
-            {p.rec.kind === "live" ? (
+            {p.bots && p.rec.kind === "live" ? (
+              p.firstRun ? <><h3>Choose a folder first</h3><p>X-RAY shows live activity after you chose what it may watch, on the Home page.</p></>
+                : <><h3>No bot is working</h3><p>Give one of your bots something to do. Its steps, files, web pages and messages to other bots appear here while it works. Nothing is saved.</p></>
+            ) : p.rec.kind === "live" ? (
               p.capturing ? <><h3>Listening…</h3><p>Use Claude Code, Codex or Antigravity in one of your watched folders. What it does will appear here.</p></>
                 : <><h3>Live view is off</h3><p>{p.firstRun ? "Choose what X-RAY may watch first." : "Turn it on to see your agents here, or look around the demo."}</p>
                   <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
@@ -639,7 +655,7 @@ function GraphPane(p: PaneProps) {
           <span><i style={{ color: "var(--text)", fontStyle: "normal" }}>■</i> file was changed</span><span><i style={{ color: "var(--error)", fontStyle: "normal" }}>▢</i> failed</span><span>── certain</span><span>- - likely</span><span>· · unsure</span>
         </div>
       </div>
-      <Timeline lanes={p.pane.lanes} start={p.pane.start} end={Math.max(p.pane.end, p.pane.start + 1)} playhead={p.pane.playhead} live={p.pane.live} playing={p.pane.playing} speed={p.pane.speed}
+      <Timeline lanes={p.bots ? p.pane.lanes.filter((l) => l.id.startsWith("agent:bot:")) : p.pane.lanes} start={p.pane.start} end={Math.max(p.pane.end, p.pane.start + 1)} playhead={p.pane.playhead} live={p.pane.live} playing={p.pane.playing} speed={p.pane.speed}
         canLive={p.rec.kind === "live"} onSeek={p.pane.setPlayhead} onPlay={() => p.pane.setPlaying(!p.pane.playing)} onSpeed={p.pane.setSpeed}
         onJumpLive={() => p.pane.setLive(true)} onStep={p.pane.step} onSelectEvent={(id) => p.setSel({ kind: "event", id })} gaps={gaps}
         panelHeight={p.timelineHeight} onResizeHeight={p.onResizeTimeline} />

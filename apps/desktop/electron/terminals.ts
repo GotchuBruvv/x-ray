@@ -6,7 +6,7 @@ import type { IPty } from "node-pty";
 import { watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
 
 export interface TermInfo { id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null }
-interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; unwatch?: () => void }
+interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; unwatch?: () => void }
 
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
 export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )?(reached|hit|exceeded)|(hit|reached) (your|the) [\w -]{0,24}limit|quota (exceeded|exhausted)|out of (usage|quota|credits)/i;
@@ -21,6 +21,20 @@ export function yesModeReply(output: string): string | null {
   if (/(?:\[y\/n\]|\(y\/n\)|do you want to proceed\?)\s*:?$/i.test(tail)) return "y\r";
   if (/^(?:[>??]\s*)?(?:(?:do you |yes, i )?trust this folder\??|press enter(?: to continue)?|go\. the plan is fine(?:, start with it)?)\.?$/i.test(prompt)) return "\r";
   return null;
+}
+
+/**
+ * The keys that say yes to an app's own question about trusting the project folder: first to the right line, then Enter.
+ * Some apps begin on "No", so the line is looked for. Null when the question is not on the screen exactly as expected.
+ */
+export function trustKeys(output: string): string[] | null {
+  const text = output.slice(-6000).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "").replace(/\x1b\[[0-9;]*[Hf]/g, "\n").replace(/\x1b\[\d*C/g, " ").replace(/\x1b\[[0-9;?>]*[ -/]*[@-~]/g, "").replace(/\r/g, "");
+  const asked = [...text.matchAll(/trust (?:this folder|the (?:contents|files) (?:of|in) this (?:project|folder))\?/gi)].at(-1);
+  if (!asked) return null;
+  const lines = text.slice(asked.index).split("\n").map((l) => /^\s*([\u203a\u276f>])?\s*(?:\d[.)]\s*)?(yes, i trust this folder|trust and continue|no\b.{0,30}|back to .{0,40})\s*$/i.exec(l)).filter((m) => m !== null);
+  const at = lines.findIndex((m) => m[1]), yes = lines.findIndex((m) => /trust/i.test(m[2]));
+  if (lines.length !== 2 || at < 0 || yes < 0 || lines.filter((m) => m[1]).length !== 1) return null;
+  return [...(yes > at ? ["\x1b[B"] : yes < at ? ["\x1b[A"] : []), "\r"];
 }
 
 const KEEP = 400_000; // characters kept per terminal, so it can be shown again after switching pages
@@ -109,7 +123,14 @@ export class Terminals {
     clearTimeout(t.settled);
     t.settled = setTimeout(() => {
       if (t.exit !== null || this.closing) return;
-      const reply = t.plan?.yesMode === true && yesModeReply(t.text);
+      const fresh = t.text.slice(Math.max(0, t.text.length - (t.end - t.answered))); // an answered question stays in the text
+      const trust = t.plan?.yesMode === true ? trustKeys(fresh) : null, reply = !trust && t.plan?.yesMode === true && yesModeReply(t.text);
+      if (trust) {
+        t.answered = t.end;
+        trust.forEach((key, i) => setTimeout(() => { try { if (t.exit === null) t.pty.write(key); } catch { /* terminal closed */ } }, i * 250)); // one key at a time, as a hand would
+        if (t.asking) { t.asking = false; this.changed(); }
+        return;
+      }
       if (reply) {
         try { t.pty.write(reply); } catch { /* terminal closed */ }
       }
@@ -125,7 +146,7 @@ export class Terminals {
     const env = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v !== undefined && !/^(ELECTRON_|XRAY_|CLAUDE_CODE|CLAUDECODE|NODE_OPTIONS)/i.test(k))) as Record<string, string>;
     for (const k of [...(o.clear ?? []), ...Object.keys(o.env ?? {})]) for (const old of Object.keys(env)) if (old.toLowerCase() === k.toLowerCase()) delete env[old]; // Windows has "Path" and "PATH" as one
     const pty = spawn(o.file, o.args, { name: "xterm-256color", cols: o.cols ?? 100, rows: o.rows ?? 30, cwd: o.folder, env: { ...env, ...o.env }, useConpty: true });
-    const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], heard: Date.now(), plan: o.plan ?? null, spent: false, asking: false, waitUntil: null, pty, text: "", end: 0, pending: "" };
+    const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], heard: Date.now(), plan: o.plan ?? null, spent: false, asking: false, waitUntil: null, pty, text: "", end: 0, answered: 0, pending: "" };
     this.all.set(t.id, t);
     const show = (d: string) => {
       t.text = (t.text + d).slice(-KEEP);

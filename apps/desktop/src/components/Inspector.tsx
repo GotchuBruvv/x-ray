@@ -71,6 +71,8 @@ function EventList({ events, onPick, selected }: { events: XEvent[]; onPick: (id
 }
 
 interface Props {
+  /** only the bots of the app around X-RAY */
+  bots?: boolean;
   sel: Selection;
   setSel: (s: Selection) => void;
   state: GraphState;
@@ -82,13 +84,13 @@ interface Props {
   onError?: (m: string) => void;
 }
 
-export function Inspector({ sel, setSel, state, proj, rec, playhead, onJump, onError }: Props) {
+export function Inspector({ bots, sel, setSel, state, proj, rec, playhead, onJump, onError }: Props) {
   const upTo = rec?.tl.upTo(playhead) ?? [];
   const pickEvent = (id: string) => setSel({ kind: "event", id });
 
   if (sel?.kind === "event") {
     const e = rec?.byId.get(sel.id);
-    if (!e) return <Overview state={state} events={upTo} setSel={setSel} />;
+    if (!e) return <Overview bots={bots} state={state} events={upTo} setSel={setSel} />;
     return (
       <div>
         <div className="insp-head">
@@ -154,7 +156,7 @@ export function Inspector({ sel, setSel, state, proj, rec, playhead, onJump, onE
 
   if (sel?.kind === "edge") {
     const e = state.edges.get(sel.id) ?? proj?.edges.find((x) => x.id === sel.id) ?? findMergedEdge(state, sel.id);
-    if (!e) return <Overview state={state} events={upTo} setSel={setSel} />;
+    if (!e) return <Overview bots={bots} state={state} events={upTo} setSel={setSel} />;
     const shown = (id: string) => state.nodes.get(id) ?? proj?.nodes.find((x) => x.id === id);
     const from = shown(e.from), to = shown(e.to);
     const evs = e.evidence.map((id) => rec?.byId.get(id)).filter((x): x is XEvent => !!x);
@@ -187,7 +189,7 @@ export function Inspector({ sel, setSel, state, proj, rec, playhead, onJump, onE
       if (group && node) return <GroupInfo node={node} members={group.map((id) => state.nodes.get(id)).filter((x): x is GNode => !!x)} setSel={setSel} />;
       if (sel.id.startsWith("dir:")) return <DirInfo id={sel.id} state={state} />;
       if (sel.id.startsWith("procs:")) return <ProcGroupInfo id={sel.id} state={state} />;
-      return <Overview state={state} events={upTo} setSel={setSel} />;
+      return <Overview bots={bots} state={state} events={upTo} setSel={setSel} />;
     }
     const evs = upTo.filter((e) => eventTouches(e, state).includes(n.id));
     const inE = [...state.edges.values()].filter((e) => e.to === n.id);
@@ -262,7 +264,7 @@ export function Inspector({ sel, setSel, state, proj, rec, playhead, onJump, onE
     );
   }
 
-  return <Overview state={state} events={upTo} setSel={setSel} />;
+  return <Overview bots={bots} state={state} events={upTo} setSel={setSel} />;
 }
 
 function Frag({ k, v }: { k: string; v: string }) {
@@ -360,8 +362,9 @@ function describe(e: XEvent): string {
   }
 }
 
-function Overview({ state, events, setSel }: { state: GraphState; events: XEvent[]; setSel: (s: Selection) => void }) {
-  const agents = [...state.nodes.values()].filter((n) => n.type === "agent");
+function Overview({ bots, state, events: all, setSel }: { bots?: boolean; state: GraphState; events: XEvent[]; setSel: (s: Selection) => void }) {
+  const events = useMemo(() => bots ? all.filter((e) => e.actor.session_id?.startsWith("bot:")) : all, [all, bots]);
+  const agents = [...state.nodes.values()].filter((n) => n.type === "agent" && (!bots || n.sessionId?.startsWith("bot:")));
   const cls = useMemo(() => {
     const counts = new Map<string, number>();
     for (const e of events) counts.set(e.evidence.classification, (counts.get(e.evidence.classification) ?? 0) + 1);
@@ -372,15 +375,15 @@ function Overview({ state, events, setSel }: { state: GraphState; events: XEvent
   return (
     <div>
       <div className="insp-head">
-        <h2>What happened</h2>
+        <h2>{bots ? "What the bots do" : "What happened"}</h2>
         <div className="muted" style={{ fontSize: 12 }}>Click anything on the map for its details.</div>
       </div>
-      {agents.length === 0 && <div className="insp-sec muted">No agents yet.</div>}
+      {agents.length === 0 && <div className="insp-sec muted">{bots ? "No bot has worked yet." : "No agents yet."}</div>}
       {agents.map((a) => (
         <div className="insp-sec" key={a.id} role="button" tabIndex={0} onClick={() => setSel({ kind: "node", id: a.id })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "node", id: a.id }); } }} style={{ cursor: "pointer" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
             <ProviderIcon provider={a.provider} live={a.status === "running"} color={agentColor(a.id, a.provider)} size={22} />
-            <b style={{ whiteSpace: "nowrap" }}>{a.label}</b> <span className="mono faint" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{a.sessionId?.startsWith("os:") ? `seen by ${SYSTEM}` : a.sessionId?.startsWith("browser:") ? "browser tabs" : a.sessionId?.slice(0, 8)}</span>
+            <b style={{ whiteSpace: "nowrap" }}>{a.label}</b> <span className="mono faint" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{a.sessionId?.startsWith("os:") ? `seen by ${SYSTEM}` : a.sessionId?.startsWith("browser:") ? "browser tabs" : a.sessionId?.startsWith("bot:") ? "bot" : a.sessionId?.slice(0, 8)}</span>
             <span className="spacer" style={{ flex: 1 }} />
             <span className="state-chip">{a.meta.current_tool ? `running ${a.meta.current_tool}` : a.status === "ended" ? "ended" : `${a.count} events`}</span>
           </div>
