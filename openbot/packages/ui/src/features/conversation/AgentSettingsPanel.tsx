@@ -967,19 +967,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     );
   };
 
-  async function saveComputerUse(next: boolean): Promise<void> {
-    const agentId = props.agent.id;
-    setDraft((state) => {
-      state.computerUse = next;
-    });
-    if (await saveAgentPatch({ computerUse: next }, agentId)) return;
-    if (!disposed && props.agent.id === agentId && draft.computerUse === next) {
-      setDraft((state) => {
-        state.computerUse = !next;
-      });
-    }
-  }
-
   async function saveAllowAutomation(next: boolean): Promise<void> {
     const agentId = props.agent.id;
     setDraft((state) => {
@@ -1543,20 +1530,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   {t("agentSettings.runtime.workspaceUnlimited")}
                 </Show>
               </Text>
-              <Show when={props.computerUseEditable}>
-                <div class="agent-settings-notifications">
-                  <div>
-                    <strong>{t("agentSettings.computerUse.title")}</strong>
-                    <span>{t("agentSettings.computerUse.description")}</span>
-                  </div>
-                  <Switch
-                    size="sm"
-                    aria-label={t("agentSettings.computerUse.title")}
-                    checked={draft.computerUse}
-                    onChange={(next) => void saveComputerUse(next)}
-                  />
-                </div>
-              </Show>
               <Show when={props.automationEditable}>
                 <div class="agent-settings-notifications">
                   <div>

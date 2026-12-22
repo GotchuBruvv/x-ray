@@ -293,7 +293,6 @@ import { createCreditMediaGateway } from "./credit-media-gateway";
 import { CreditsDesktopService } from "./credits-service";
 import { createCrmPreferenceStore, crmSettingsStore } from "./crm-preference-store";
 import { CuaDriverActionTap } from "./cua-driver-action-tap";
-import { isSupportedCuaDriverTarget, resolveCuaDriver } from "./cua-driver-artifact";
 import { CuaDriverDaemonClient } from "./cua-driver-daemon-client";
 import {
   CuaDriverRuntime,
@@ -2543,34 +2542,20 @@ export async function createApplicationServices({
         ),
     }),
   });
-  const resolveCuaDriverExecutable = () => {
-    const installDirectory = process.env.CUA_DRIVER_RS_INSTALL_DIR ?? process.env.CUA_DRIVER_BIN_DIR;
-    const localAppDataDirectory = process.env.LOCALAPPDATA;
-    return resolveCuaDriver({
-      isPackaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-      sourceRoot: resolve(__dirname, "../.."),
-      platform: process.platform,
-      architecture: process.arch,
-      homeDirectory: homedir(),
-      pathVariable: process.env.PATH ?? null,
-      overrides: [process.env.OPENBOT_CUA_DRIVER_PATH, process.env.CUA_DRIVER_PATH],
-      ...(installDirectory === undefined ? {} : { installDirectory }),
-      ...(localAppDataDirectory === undefined ? {} : { localAppDataDirectory }),
-      applicationsDirectory: "/Applications",
-    });
-  };
+  // X-RAY has no computer use: agents get no tools for the screen, the mouse or the keyboard, also when a driver is installed.
+  const resolveCuaDriverExecutable = () => Effect.succeed(null);
   const computerUseForegroundInput =
     process.platform === "linux" &&
     !cuaDriverDrivesWayland(process.platform) &&
     !hasSeparateAgentDisplay(process.platform);
+  const computerUseSupported = false;
   const agentsShareDisplay = !hasSeparateAgentDisplay(process.platform);
   const drawsComputerUseHighlight = agentsShareDisplay && (process.platform !== "linux" || x11OverlaysShow());
   const cuaDriverDrawsCursor =
     agentsShareDisplay &&
     !drawsComputerUseHighlight &&
     cuaDriverDrivesWayland(process.platform) &&
-    isSupportedCuaDriverTarget(process.platform, process.arch) &&
+    computerUseSupported &&
     (await Effect.runPromise(waylandLayerShellAvailable(process.env)));
   const computerUseCursorShows = drawsComputerUseHighlight || cuaDriverDrawsCursor;
   const cuaDriver = new CuaDriverRuntime({
@@ -2592,7 +2577,7 @@ export async function createApplicationServices({
       }),
     ),
     stateDirectory: join(app.getPath("userData"), "cua-driver-home"),
-    supported: isSupportedCuaDriverTarget(process.platform, process.arch),
+    supported: computerUseSupported,
     hostBundleId: app.isPackaged ? PACKAGED_BUNDLE_IDENTIFIER : DEVELOPMENT_BUNDLE_IDENTIFIER,
     platform: process.platform,
     drawsCursor: cuaDriverDrawsCursor,

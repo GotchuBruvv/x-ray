@@ -94,10 +94,9 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
   let freeStartRequested = false;
 
   const stepsFor = (path: FirstRunPath): FirstRunStep[] => {
-    const permissions: FirstRunStep[] = props.platform === "darwin" ? ["computer"] : [];
     // X-RAY's own steps: what Build does and which folders it may use, its other pages, then the accounts it connects
     const own: FirstRunStep[] = xrayAvailable() ? ["build", "tools", "accounts"] : [];
-    return path === "plan" ? ["choose", "plan", ...permissions, ...own] : ["choose", ...permissions, ...own];
+    return path === "plan" ? ["choose", "plan", ...own] : ["choose", ...own];
   };
   const steps = () => stepsFor(state.path);
   const stepNumber = () => steps().indexOf(state.step) + 1;

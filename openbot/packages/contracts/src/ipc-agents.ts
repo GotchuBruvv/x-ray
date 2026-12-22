@@ -41,8 +41,11 @@ export function isAgentAccess(value: unknown): value is AgentAccess {
   return isOneOf(AGENT_ACCESS_MODES, value);
 }
 
+/** X-RAY has no computer use, whatever an agent, an import or a server says. */
+const COMPUTER_USE_OFFERED: boolean = false;
+
 export function agentComputerUseEnabled(agent: { computerUse?: boolean | undefined }): boolean {
-  return agent.computerUse !== false;
+  return COMPUTER_USE_OFFERED && agent.computerUse !== false;
 }
 
 export function agentMemoryEnabled(agent: { memory?: boolean | undefined }): boolean {

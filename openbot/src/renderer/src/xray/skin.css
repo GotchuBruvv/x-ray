@@ -255,6 +255,11 @@
   filter: url("#xray-dither-3");
 }
 
+/* The pictures of a channel have a ring of their own, which takes the filter away */
+.channel-avatar .agent-avatar .bloub-avatar-svg {
+  filter: url("#xray-dither-3") !important;
+}
+
 .agent-avatar[data-pixel="middle"] .bloub-avatar-svg,
 .app-loading-squash > * {
   filter: url("#xray-dither-5");
@@ -262,6 +267,55 @@
 
 .agent-avatar[data-pixel="large"] .bloub-avatar-svg {
   filter: url("#xray-dither-7");
+}
+
+/* ---- Team from a prompt, above the list of agents */
+.xray-team {
+  padding: var(--openbot-space-2);
+}
+
+.xray-team-open {
+  width: 100%;
+}
+
+.xray-team form {
+  display: grid;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  font-size: var(--openbot-text-sm);
+}
+
+.xray-team textarea {
+  max-height: 40vh;
+  resize: vertical;
+}
+
+.xray-team ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--openbot-text-secondary);
+}
+
+.xray-team p {
+  margin: 0;
+  color: var(--openbot-text-muted);
+}
+
+.xray-team p:empty {
+  display: none;
+}
+
+.xray-team [role="alert"] {
+  color: var(--openbot-danger-text);
+}
+
+.xray-team-start,
+.xray-team-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
 }
 
 /* ---- Dynamic Island: a square plate in ink with a hairline edge */

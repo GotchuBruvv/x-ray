@@ -6,13 +6,17 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [0.1.0-alpha.12] - 2026-12-22
 ### Added
-- **A team of bots.** The app is now a fork of [OpenBot](https://github.com/openbot-hub/openbot) 0.94.0 in X-RAY's look: bots with their own model, memory and files, channels, threads, connectors, skills, workflows, schedule, library, email, computer use, and all of its settings. It works without an account and without OpenBot's analytics.
+- **A team of bots.** The app is now a fork of [OpenBot](https://github.com/openbot-hub/openbot) 0.94.0 in X-RAY's look: bots with their own model, memory and files, channels, threads, connectors, skills, workflows, schedule, library, email, and its settings. It works without an account and without OpenBot's analytics.
+- **A whole team from one prompt.** Describe it, or paste a script, at the top of the list of agents. X-RAY names up to 8 bots, writes their instructions, puts them in one channel and, if you want, gives them the job.
+- OpenBot's computer use is left out: bots get no tools for your screen, mouse or keyboard.
 - X-RAY's Home, Build, Usage and Whole PC are in the same menu, which can be collapsed and expanded. Accounts, Automatic setup, Browser profiles and Browser automation are pages in Connectors.
 - **Share the work equally:** choose the models that help, also several of one app, and the lead gives each about the same number of tasks, up to 12 at once.
 - **IDE mode in colour:** highlighting for 17 languages, tabs, line numbers, file icons and the state of each file in Git.
 - The first start explains Build and the other pages of X-RAY, lets you choose folders and switch Hutch on or off, and connects your accounts automatically.
 - **A switch for Hutch in Settings,** under Live view, Hutch & folders. When it is off, new builds and Automatic setup do not use it.
 - Bots drawn as pixels, with stepped edges in their own colour and black eyes, robot hands in the same style, a new mark, and a Dynamic Island with teeth.
+### Security
+- An update is checked when it is downloaded, again before it is installed, and once more just before it runs. Only the newer version that was offered, with X-RAY's own signature, is installed.
 ### Removed
 - The page **AI apps**. Importing files and the Claude Code hook are in Settings, under Live view, Hutch & folders.
 - X-RAY's own phone page is not in this version. Phones connect with OpenBot's app, which needs an OpenBot account.

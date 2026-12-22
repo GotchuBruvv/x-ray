@@ -22,6 +22,8 @@ import { DirectConversation } from "../../lazy-views";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
+import { TeamFromPrompt } from "../../xray/TeamFromPrompt";
+import { xrayAvailable } from "../../xray/xray-pages";
 import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { serverAgentTemplatePublishCalls } from "../agent-templates/agent-templates-port";
@@ -435,6 +437,11 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
         onExpand={layout.expandSidebar}
         onCollapse={() => layout.setSidebarClosed(true)}
         onOpenSearch={openSearchFromSidebar}
+        composer={
+          <Show when={xrayAvailable() && activeServer()?.kind !== "remote" && channelsListed()}>
+            <TeamFromPrompt />
+          </Show>
+        }
         footer={
           <>
             <SidebarAlertCards

@@ -116,6 +116,8 @@ export interface SidebarProps {
   onOpenAgentWindow?: ((agentId: string) => void) | undefined;
   windowAgentIds?: ReadonlySet<string> | undefined;
   compact: boolean;
+  /** Stands above the list, for example to create several agents at once. */
+  composer?: JSX.Element;
   footer?: JSX.Element;
   onExpand: () => void;
   onCollapse?: (() => void) | undefined;

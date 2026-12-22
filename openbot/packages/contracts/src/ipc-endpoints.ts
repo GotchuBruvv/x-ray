@@ -173,6 +173,7 @@ import type {
   RunQueuedMessageAsTaskInput,
   StartAgentTaskInput,
 } from "./ipc-agent-tasks";
+import type { AgentTeamDraft, GenerateAgentTeamInput } from "./ipc-agent-team";
 import type {
   AgentTemplateDetail,
   AgentTemplatePreview,
@@ -1951,6 +1952,7 @@ export const IPC_ENDPOINTS = {
       "agent:notification-rules:remove-exception",
     ),
     generateProfile: scopedRequest<GenerateAgentProfileInput, AgentProfileDraft>()("agent:generate-profile"),
+    generateTeam: scopedRequest<GenerateAgentTeamInput, AgentTeamDraft>()("agent:generate-team"),
     saveProfile: scopedRequest<SaveAgentProfileInput, SaveAgentProfileResult>()("agent:save-profile"),
     askSideQuestion: scopedRequest<AskSideQuestionInput, string>()("agent:ask-side-question"),
     saveSkillSuggestion: scopedRequest<SaveSkillSuggestionInput, SaveSkillSuggestionResult>()(

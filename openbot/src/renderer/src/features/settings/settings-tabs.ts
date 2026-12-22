@@ -7,7 +7,6 @@ import {
   Gift,
   Keyboard,
   Mic,
-  MousePointer2,
   Palette,
   PanelRight,
   PanelTop,
@@ -31,7 +30,6 @@ export type SettingsTab =
   | "keyboard"
   | "dynamic-island"
   | "agent-dock"
-  | "computer-use"
   | "profile"
   | "billing"
   | "referral"
@@ -313,20 +311,6 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.agentDock.display.title", descriptionKey: "settings.agentDock.display.description" },
       { titleKey: "settings.agentDock.size.title", descriptionKey: "settings.agentDock.size.description" },
       { titleKey: "settings.agentDock.agents.title" },
-    ],
-  },
-  {
-    value: "computer-use",
-    titleKey: "settings.tab.computerUse.title",
-    descriptionKey: "settings.tab.computerUse.description",
-    icon: MousePointer2,
-    group: "settings.sections.group.thisComputer",
-    rows: [
-      { titleKey: "computerUse.permissions.title", descriptionKey: "computerUse.permissions.description" },
-      {
-        titleKey: "computerUse.browserProfileAccess.title",
-        descriptionKey: "computerUse.browserProfileAccess.description",
-      },
     ],
   },
   {

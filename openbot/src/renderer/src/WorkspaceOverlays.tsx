@@ -7,10 +7,7 @@ import {
   type ServerSummary,
 } from "@openbot/contracts/ipc";
 import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
-import {
-  CLIENT_COMPUTER_CAPABILITY,
-  CLIENT_COMPUTER_USE_CAPABILITY,
-} from "@openbot/contracts/team-protocol/client-computer-v1";
+import { CLIENT_COMPUTER_CAPABILITY } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { NEAR_WALLET_CAPABILITY } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { OWNER_TRANSFER_CAPABILITY } from "@openbot/contracts/team-protocol/owner-transfer-v1";
 import { PROVIDER_DETECTION_CAPABILITY } from "@openbot/contracts/team-protocol/provider-detection-v1";
@@ -1175,7 +1172,7 @@ function ServerSettings() {
               ? {
                   calls: window.openbot.agent,
                   onServersChanged: window.openbot.servers.onEvent,
-                  computerUse: serverSupportsCapability(server(), CLIENT_COMPUTER_USE_CAPABILITY),
+                  computerUse: false,
                 }
               : undefined
           }

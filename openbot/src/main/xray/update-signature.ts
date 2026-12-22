@@ -11,14 +11,16 @@ const INSTALLER = /^X-RAY-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+?)?)-win-x64\.exe$/u;
  * X-RAY's installers have no certificate of Windows. Each release has a signature made with X-RAY's own key instead, and
  * an update without the right one is not installed. Answers null when the file is X-RAY's, or says what is wrong.
  */
-export async function xrayInstallerProblem(file: string, version: string): Promise<string | null> {
+export async function xrayInstallerProblem(file: string | Buffer, version: string): Promise<string | null> {
   try {
     const response = await net.fetch(`${RELEASES}/v${version}/X-RAY-${version}-win-x64.exe.sig`, {
       signal: AbortSignal.timeout(20_000),
     });
     if (!response.ok) return "The signature of this update is missing.";
     const signature = await firstBytes(response, 500);
-    return isOurs(await readFile(file), version, signature) ? null : "This update is not signed by X-RAY.";
+    return isOurs(typeof file === "string" ? await readFile(file) : file, version, signature)
+      ? null
+      : "This update is not signed by X-RAY.";
   } catch {
     return "The signature of this update could not be checked.";
   }
@@ -39,20 +41,18 @@ async function firstBytes(response: Response, limit: number): Promise<string> {
 /** The two checks of a downloaded update: its signature, and just before it runs that it is still the same file. */
 export function xrayUpdateChecks() {
   let approved: string | null = null;
-  const digest = async (file: string) =>
-    createHash("sha256")
-      .update(await readFile(file))
-      .digest("hex");
+  const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
   return {
     checkSignature: async (file: string, version: string): Promise<string | null> => {
       approved = null;
       if (installerVersion(file) !== version) return "This is not the installer that was offered.";
-      const before = await digest(file);
-      const problem = await xrayInstallerProblem(file, version);
-      if (problem === null) approved = before;
+      const bytes = await readFile(file); // read once, so that the signature and the digest are of the same bytes
+      const problem = await xrayInstallerProblem(bytes, version);
+      if (problem === null) approved = digest(bytes);
       return problem;
     },
-    isUnchanged: async (file: string): Promise<boolean> => approved !== null && (await digest(file)) === approved,
+    isUnchanged: async (file: string): Promise<boolean> =>
+      approved !== null && digest(await readFile(file)) === approved,
   };
 }
 

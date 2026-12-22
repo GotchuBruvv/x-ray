@@ -137,6 +137,7 @@ import {
   type ServerSummary,
   type Untyped,
 } from "@openbot/contracts/ipc";
+import { decodeAgentTeam } from "@openbot/contracts/ipc-agent-team";
 import {
   decodeAgentWebhookSecret,
   decodeEventActivity,
@@ -153,6 +154,7 @@ import { decodeAcceptedOwnerTransfer, decodeOwnerTransfer } from "@openbot/contr
 import { decodeChannelCompactAvailability } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
 import { composerFilePreview } from "@openbot/ui/features/conversation/composer-file-preview";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
+import { XRAY_CHANNELS, type XrayHostApi } from "../xray-pages";
 import {
   decodeAccountUsageFromMain,
   decodeAgent,
@@ -523,7 +525,6 @@ import {
   decodeWorkflowVersions,
   decodeWorkflowWebhookSecret,
 } from "./workflow-decoding";
-import { XRAY_CHANNELS, type XrayHostApi } from "../xray-pages";
 
 const attachmentImportListeners = new Set<(event: AttachmentImportEvent) => void>();
 const secondaryWindowServerId = (() => {
@@ -795,6 +796,7 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   setSidebarPins: decodeSidebarPinsFromMain,
   seedSidebarPins: decodeSidebarPinsFromMain,
   generateProfile: decodeAgentProfileDraft,
+  generateTeam: (value) => decodeAgentTeam(value),
   saveProfile: decodeSaveAgentProfileResult,
   askSideQuestion: decodeSideQuestionAnswer,
   saveSkillSuggestion: decodeSaveSkillSuggestionResult,
@@ -2087,7 +2089,6 @@ const openbotApi: OpenBotDesktopApi = {
     event: decodeRemoteDesktopSessions,
   }),
 };
-
 
 const xrayHost: XrayHostApi = {
   info: () => ipcRenderer.invoke(XRAY_CHANNELS.info),

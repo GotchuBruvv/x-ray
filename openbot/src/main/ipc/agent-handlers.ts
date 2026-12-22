@@ -68,6 +68,7 @@ import {
   withUsageCredits,
   withWorkspaceOnlyLimit,
 } from "@openbot/contracts/ipc";
+import { parseGenerateAgentTeam } from "@openbot/contracts/ipc-agent-team";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
@@ -1160,6 +1161,10 @@ export function agentIpcHandlers({
               timeoutMs: 150_000,
             }),
           ),
+      }),
+      generateTeam: scopedHandler(parseGenerateAgentTeam, {
+        local: (input) => runCauseEffect(service.generateTeam(input)),
+        remote: () => Promise.reject(new Error("Teams from a prompt work on this computer only.")),
       }),
       askSideQuestion: scopedHandler(parseAskSideQuestion, {
         local: (input) => runCauseEffect(service.askSideQuestion(input)),

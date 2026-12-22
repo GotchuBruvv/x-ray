@@ -72,3 +72,11 @@ The dashboard was measured on every page from 800 to 1700 pixels: menu icons, on
 ### Live only, 2026-12-22
 
 The owner asked to remove the recording mode and just show live. The Record switch, its setup question and every path that wrote live events to the database are gone. Recordings from older versions still open from Home until they expire or are deleted, and imports always get their own entry. In a test profile the live view showed 106 events and wrote none; an older profile kept its 192 events unchanged. The MCP server reads the database, so it no longer sees new activity. The browser extension's end-to-end test could not run, because the installed X-RAY holds its fixed port. Codex and Antigravity reviewed it. Not released yet.
+
+### The app is a fork of OpenBot, 2026-12-22
+
+The owner asked for OpenBot's structure and functions in X-RAY's look, with X-RAY's own Home, Build, Usage, Whole PC and account pages. `openbot/` is that fork, under OpenBot's noncommercial licence. Bots, robot hands, island and mark are drawn as pixels; the bots' animations are unchanged. The first start has three steps of X-RAY's own, and Hutch has a switch in Settings.
+
+Codex wrote the equal sharing of work and the coloured IDE mode. Antigravity and Codex reviewed the fork and the update path in turns. Fixed on the way: updates are checked three times (the recovery updater had no check at all), two hook files of the Antigravity runtime were missing in the copy, and the secret scan finds new keys in every file.
+
+Tests: 333 pass and 3 are skipped in X-RAY; 3,194 of 3,201 pass in the fork, and the other 7 fail in OpenBot's original on Windows too. Not tried: the in-app update from alpha.11, account setup with real accounts, phone pairing, and equal sharing with several real models.

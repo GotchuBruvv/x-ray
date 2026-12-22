@@ -6,6 +6,7 @@ export interface AgentsPort {
     | "createAgent"
     | "deleteAgent"
     | "duplicateAgent"
+    | "generateTeam"
     | "getAgentAdminSettings"
     | "getAgentHostSettings"
     | "updateAgentHostSettings"

@@ -17,6 +17,8 @@ export function Sidebar(props: SidebarProps) {
 
         <SidebarSearch />
 
+        <Show when={!props.compact}>{props.composer}</Show>
+
         <SidebarTabs>
           <SidebarNav />
         </SidebarTabs>

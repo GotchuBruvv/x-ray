@@ -77,6 +77,7 @@
     "./ipc": "./src/ipc.ts",
     "./mcp-connect-flows": "./src/mcp-connect-flows.ts",
     "./plugin-catalog": "./src/plugin-catalog.ts",
+    "./ipc-agent-team": "./src/ipc-agent-team.ts",
     "./ipc-events": "./src/ipc-events.ts",
     "./ipc-skills": "./src/ipc-skills.ts",
     "./ipc-host-signal-home": "./src/ipc-host-signal-home.ts",

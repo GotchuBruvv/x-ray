@@ -59,7 +59,6 @@ import { createSettingsUpdatesStore } from "@openbot/ui/features/settings/stores
 import { appPages } from "@openbot/ui/features/window/app-pages";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 import { useI18n } from "../../i18n-context";
-import { ComputerUseSetup } from "../computer-use/ComputerUseSetup";
 import { DefaultServerRecovery } from "../servers/DefaultServerRecovery";
 import type { CodexLiveAccess } from "../speech/codex-live-access";
 import type { LiveVoiceAccountChoice } from "./LiveVoiceAccountRow";
@@ -300,43 +299,38 @@ export function SettingsModal(props: SettingsModalProps) {
         onContentElement={(element) => (modalElement = element)}
         sidebar={
           <>
-          <Tabs.List class="settings-modal-nav" aria-label={i18n.t("settings.sections.label")}>
-            {visibleNavItems().map((item, index, items) => {
-              const NavIcon = item.icon;
-              const group = item.group !== items[index - 1]?.group ? item.group : undefined;
-              return (
-                <>
-                  {group ? <SettingsNavGroupLabel label={i18n.t(group)} /> : null}
-                  <Tabs.Trigger
-                    class="settings-modal-nav-item"
-                    value={item.value}
-                    aria-current={activeTab() === item.value ? "page" : undefined}
-                  >
-                    <NavIcon aria-hidden="true" />
-                    <span>{i18n.t(item.titleKey)}</span>
-                  </Tabs.Trigger>
-                </>
-              );
-            })}
-          </Tabs.List>
-          <Show when={appPages().settings.length > 0}>
-            <div class="settings-modal-nav xray-settings-nav">
-              <SettingsNavGroupLabel label="X-RAY" />
-              <For each={appPages().settings} keyed={(page) => page.id}>
-                {(page) => (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    class="settings-modal-nav-item"
-                    onClick={() => page().open()}
-                  >
-                    {page().icon()}
-                    <span>{page().label}</span>
-                  </Button>
-                )}
-              </For>
-            </div>
-          </Show>
+            <Tabs.List class="settings-modal-nav" aria-label={i18n.t("settings.sections.label")}>
+              {visibleNavItems().map((item, index, items) => {
+                const NavIcon = item.icon;
+                const group = item.group !== items[index - 1]?.group ? item.group : undefined;
+                return (
+                  <>
+                    {group ? <SettingsNavGroupLabel label={i18n.t(group)} /> : null}
+                    <Tabs.Trigger
+                      class="settings-modal-nav-item"
+                      value={item.value}
+                      aria-current={activeTab() === item.value ? "page" : undefined}
+                    >
+                      <NavIcon aria-hidden="true" />
+                      <span>{i18n.t(item.titleKey)}</span>
+                    </Tabs.Trigger>
+                  </>
+                );
+              })}
+            </Tabs.List>
+            <Show when={appPages().settings.length > 0}>
+              <div class="settings-modal-nav xray-settings-nav">
+                <SettingsNavGroupLabel label="X-RAY" />
+                <For each={appPages().settings} keyed={(page) => page.id}>
+                  {(page) => (
+                    <Button type="button" variant="ghost" class="settings-modal-nav-item" onClick={() => page().open()}>
+                      {page().icon()}
+                      <span>{page().label}</span>
+                    </Button>
+                  )}
+                </For>
+              </div>
+            </Show>
           </>
         }
       >
@@ -460,10 +454,6 @@ export function SettingsModal(props: SettingsModalProps) {
             </Tabs.Content>
           )}
         </Show>
-
-        <Tabs.Content value="computer-use" class="settings-modal-tab-panel" data-tab="computer-use">
-          <ComputerUseSetup variant="settings" canChangeBrowserProfileAccess={!props.chatWindow} />
-        </Tabs.Content>
 
         <Tabs.Content value="profile" class="settings-modal-tab-panel profile-panel" data-tab="profile">
           <SettingsProfileTab

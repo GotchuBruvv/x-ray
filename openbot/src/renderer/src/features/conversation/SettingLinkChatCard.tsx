@@ -24,7 +24,6 @@ import type { ConversationProps } from "./conversation-types";
 
 const ADMIN_ONLY_REMOTE_AGENT_SETTINGS: ReadonlySet<AgentSettingLinkId> = new Set([
   "agent.access",
-  "agent.computer-use",
   "agent.local-scripts",
   "agent.folders",
   "agent.busy-message",

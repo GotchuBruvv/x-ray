@@ -36,11 +36,6 @@ export const AGENT_SETTING_LINK_ROWS: Record<AgentSettingLinkId, AgentSettingLin
     match: "agentSettings.notificationLevel.title",
   },
   "agent.access": { title: "agentSettings.runtime.access", page: "permissions", match: "agentSettings.runtime.access" },
-  "agent.computer-use": {
-    title: "agentSettings.computerUse.title",
-    page: "permissions",
-    match: "agentSettings.computerUse.title",
-  },
   "agent.local-scripts": {
     title: "agentSettings.automation.title",
     page: "permissions",

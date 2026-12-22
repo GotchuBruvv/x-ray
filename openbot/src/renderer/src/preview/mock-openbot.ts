@@ -3219,6 +3219,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         avatarHue: input.draft?.avatarHue ?? 215,
         sectionId: input.draft?.sectionId ?? null,
       }),
+      generateTeam: async (input) => ({
+        channel: "Team",
+        instructions: "",
+        members: [{ name: "Research partner", title: "Research", description: input.prompt.slice(0, 2000) }],
+      }),
       askSideQuestion: async (input) => `You asked: ${input.question}`,
       saveSkillSuggestion: async () => ({ saved: false }),
       saveProfile: async (input) => {

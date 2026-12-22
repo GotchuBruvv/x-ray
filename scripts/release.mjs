@@ -69,7 +69,6 @@ try {
   run("bun run voice:prepare-runtime", app);
   execSync("bun scripts/prepare-remote-desktop-runtime.ts win32 x64", { cwd: app, stdio: "inherit", env: { ...process.env, GITHUB_TOKEN: execSync("gh auth token").toString().trim() } });
   run("bun run verify:remote-desktop-runtime --windows", app);
-  run("bun scripts/install-cua-driver.ts win32 x64", app);
   run("bun run build", app);
   run(`bunx electron-builder --win --x64 --publish never "-c.directories.output=${outDir}"`, app);
 

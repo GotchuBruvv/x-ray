@@ -53,7 +53,8 @@ X-RAY is built on [OpenBot](https://github.com/openbot-hub/openbot). Its bots an
 - **They work together.** Channels, messages between bots, threads, and one owner for each task.
 - **Connectors** for hundreds of apps, with skills and ready-made agents in the Marketplace, and your own MCP servers.
 - **Workflows and a schedule** for work that repeats, a library for files, and an email page.
-- **A browser and computer use** that a bot can drive while you watch.
+- **A whole team from one prompt.** Describe it, or paste a script, at the top of the list of agents. X-RAY names the bots, writes their instructions and puts them in one channel.
+- **A browser** that a bot can drive while you watch.
 - **Every setting of OpenBot,** and X-RAY's own beside them.
 
 You need no account. An OpenBot account is only for what runs on OpenBot's servers: its phone app, hosted servers and sharing.

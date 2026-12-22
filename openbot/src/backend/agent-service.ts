@@ -222,6 +222,7 @@ import {
   workflowCatalogSource,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
+import type { GenerateAgentTeamInput } from "@openbot/contracts/ipc-agent-team";
 import { OUTLOOK_MAIL_MCP_URL } from "@openbot/contracts/outlook-mcp";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { AGENT_THREAD_READS_LIMIT } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
@@ -347,6 +348,7 @@ import { ProfileClients } from "./agent/profile-clients";
 import {
   GenerationUsageLimitError,
   generateProfile,
+  generateTeam,
   generateTextWithoutTools,
   ProfileGenerationFailed,
 } from "./agent/profile-generation";
@@ -3916,6 +3918,39 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     },
     Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "generate profile", cause: failure.cause })),
+  ).bind(this);
+
+  readonly generateTeam = Effect.fn("AgentService.generateTeam")(
+    function* (this: AgentService, input: GenerateAgentTeamInput) {
+      if (this.#stopping)
+        return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.backend.shuttingDown")) });
+      if (this.#profileClients.busy())
+        return yield* new ProfileGenerationFailed({
+          cause: new Error(sourceText("error.agent.profileGenerationBusy")),
+        });
+      const provider = this.#startingChoice()?.provider ?? this.#providers.preferredProvider();
+      yield* this.#providers.ensureProvider(provider);
+      const models = this.#endpoints.available();
+      const model = lightModel(provider, models) ?? this.#offeredStartingModel(provider, models);
+      if (!model) return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.provider.noModel")) });
+      if (this.#stopping)
+        return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.backend.shuttingDown")) });
+      if (this.#profileClients.busy())
+        return yield* new ProfileGenerationFailed({
+          cause: new Error(sourceText("error.agent.profileGenerationBusy")),
+        });
+      const client = this.#providers.createProfileClient(provider);
+      return yield* this.#profileClients.run(client, (cancelled) =>
+        generateTeam(
+          client,
+          withBackgroundEffort(model),
+          input.prompt,
+          this.listAgents().map((agent) => agent.name),
+          cancelled,
+        ),
+      );
+    },
+    Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "generate team", cause: failure.cause })),
   ).bind(this);
 
   readonly askSideQuestion = Effect.fn("AgentService.askSideQuestion")(
