@@ -66,6 +66,13 @@ b, strong { font-weight: 500; }
 .beam span { position: absolute; top: 92px; left: 8px; font: 400 10px/1 var(--mono); letter-spacing: .12em; color: var(--b60); }
 .hero-title { margin-top: auto; padding-top: 32px; font: 300 clamp(3.6rem, min(9vw, 15svh), 9.5rem)/.86 var(--display); letter-spacing: -.01em; text-transform: uppercase; }
 .hero-title span { display: block; width: fit-content; }
+.hero-title .rotating { overflow: clip; overflow-clip-margin: 4px; }
+.hero-title .rotating span { animation: word-in .42s steps(6) both; }
+@keyframes word-in { from { transform: translateY(85%); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hero-title .rotating span { animation: none; } }
+.hero-tags { list-style: none; margin: 22px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; max-width: 620px; font: 400 12px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--b80); }
+.hero-tags li { padding: 8px 10px; border: 1px solid var(--line); background: var(--ink); }
+.hero-title .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .hero-card { position: absolute; right: var(--pad); bottom: calc((100vw - 2 * var(--pad)) * .144 + 88px); width: 372px; padding: 22px; }
 .hero-card p { margin-bottom: 20px; color: var(--b80); }
 .hero-card .row { flex-wrap: nowrap; } .hero-card .btn { padding: 0 14px; gap: 10px; letter-spacing: .04em; }

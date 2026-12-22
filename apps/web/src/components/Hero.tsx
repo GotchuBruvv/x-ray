@@ -1,10 +1,29 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { createRecorder } from '../lib/recorder';
 import { Wordmark } from './marks';
 
 /** half-width of the scan window, as a share of the hero width */
 const BAND = 0.07;
+
+const MULTI = ['agent', 'bot', 'modal', 'model', 'account', 'profile', 'project'];
+const TAGS = ['Autonomous agents', 'Visual workspace', 'Live graph', 'Its own accounts for each project', 'No X-RAY account, no tracking'];
+
+/** The word after "Multi" changes by itself. It waits while the pointer is on it, and stands still when less motion is wanted. */
+function Rotating({ still }: { still: boolean }) {
+  const [at, setAt] = useState(0);
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (still || held) return;
+    const timer = window.setInterval(() => setAt((n) => (n + 1) % MULTI.length), 1800);
+    return () => window.clearInterval(timer);
+  }, [still, held]);
+  return (
+    <span className="rotating outline" aria-hidden="true" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
+      <span key={at}>{MULTI[at]}</span>
+    </span>
+  );
+}
 
 export function Hero() {
   const reduced = useReducedMotion();
@@ -63,12 +82,14 @@ export function Hero() {
       <canvas ref={canvas} className="recorder" aria-hidden="true" />
       <div className="beam" ref={beam} aria-hidden="true"><span>X-RAY</span></div>
       <h1 className="hero-title">
-        <span>Every AI</span>
-        <span className="outline">one goal</span>
-        <span>one screen</span>
+        <span className="sr-only">Multi-{MULTI.join(', multi-')}. Autonomous.</span>
+        <span aria-hidden="true">Multi-</span>
+        <Rotating still={reduced} />
+        <span aria-hidden="true">Autonomous</span>
       </h1>
+      <ul className="hero-tags" aria-label="What it is">{TAGS.map((t) => <li key={t}>{t}</li>)}</ul>
       <div className="card hero-card">
-        <p>A team of bots on your computer. Claude Code, Codex and Antigravity build your project together, and when one runs out, the next carries on. X-RAY shows you everything they touch.</p>
+        <p>The state-of-the-art harness for efficient coding and automation. Claude Code, Codex and Antigravity build your project together, and when one runs out, the next carries on. X-RAY shows you everything they touch.</p>
         <div className="row">
           <a className="btn solid" href="#download">Download<i aria-hidden="true">↓</i></a>
           <a className="btn" href="#bots">Meet the bots</a>
