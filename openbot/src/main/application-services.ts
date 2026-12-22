@@ -670,7 +670,7 @@ import { WindowsTopmostKeeper } from "./windows-topmost-keeper";
 import { createWorkflowFileExporter, type WorkflowFileExporter } from "./workflow-file-export";
 import { WorkflowFoldersService } from "./workflow-folders-service";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
-import { installerVersion, xrayInstallerProblem } from "./xray/update-signature";
+import { xrayUpdateChecks } from "./xray/update-signature";
 
 const logger = createOpenBotLogger("application-services");
 const SETUP_FILE = "openbot-setup-v2.json";
@@ -5675,10 +5675,7 @@ export async function createApplicationServices({
     earlyAccess: updatePreference.earlyAccess,
     beforeInstall: prepareForUpdateInstall,
     mayInstall,
-    checkSignature: async (file, version) =>
-      installerVersion(file) === version
-        ? await xrayInstallerProblem(file, version)
-        : "This is not the installer that was offered.",
+    ...xrayUpdateChecks(),
     ...(app.isPackaged
       ? {
           checkSiblingInstances: () =>

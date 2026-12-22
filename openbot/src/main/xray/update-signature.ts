@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { net } from "electron";
@@ -12,7 +13,9 @@ const INSTALLER = /^X-RAY-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+?)?)-win-x64\.exe$/u;
  */
 export async function xrayInstallerProblem(file: string, version: string): Promise<string | null> {
   try {
-    const response = await net.fetch(`${RELEASES}/v${version}/X-RAY-${version}-win-x64.exe.sig`);
+    const response = await net.fetch(`${RELEASES}/v${version}/X-RAY-${version}-win-x64.exe.sig`, {
+      signal: AbortSignal.timeout(20_000),
+    });
     if (!response.ok) return "The signature of this update is missing.";
     const signature = await firstBytes(response, 500);
     return isOurs(await readFile(file), version, signature) ? null : "This update is not signed by X-RAY.";
@@ -31,6 +34,26 @@ async function firstBytes(response: Response, limit: number): Promise<string> {
   }
   await reader?.cancel();
   return text.slice(0, limit);
+}
+
+/** The two checks of a downloaded update: its signature, and just before it runs that it is still the same file. */
+export function xrayUpdateChecks() {
+  let approved: string | null = null;
+  const digest = async (file: string) =>
+    createHash("sha256")
+      .update(await readFile(file))
+      .digest("hex");
+  return {
+    checkSignature: async (file: string, version: string): Promise<string | null> => {
+      approved = null;
+      if (installerVersion(file) !== version) return "This is not the installer that was offered.";
+      const before = await digest(file);
+      const problem = await xrayInstallerProblem(file, version);
+      if (problem === null) approved = before;
+      return problem;
+    },
+    isUnchanged: async (file: string): Promise<boolean> => approved !== null && (await digest(file)) === approved,
+  };
 }
 
 /** The version in the name of a downloaded installer. electron-updater can put a prefix before the name. */

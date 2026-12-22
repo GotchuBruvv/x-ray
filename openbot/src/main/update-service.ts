@@ -163,6 +163,8 @@ interface UpdateServiceOptions {
   beforeInstall: (install: UpdateInstallPreparation) => Promise<void>;
   /** Says what is wrong with a downloaded installer, or null. */
   checkSignature?: ((file: string, version: string) => Promise<string | null>) | undefined;
+  /** Says whether the file is still the one that checkSignature accepted. */
+  isUnchanged?: ((file: string) => Promise<boolean>) | undefined;
   /** Asks before anything is prepared, for example when a build still runs. */
   mayInstall?: (() => Promise<boolean>) | undefined;
   stageInstall?(): Effect.Effect<void, UpdateOperationFailure>;
@@ -884,6 +886,9 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
           if (this.#installGeneration !== generation) return;
           if (this.#checkRequest) yield* Deferred.await(this.#checkRequest).pipe(Effect.catch(() => Effect.void));
           if (this.#installGeneration !== generation) return;
+          const { isUnchanged } = this.#options;
+          if (isUnchanged && !(yield* updateIO(() => isUnchanged(this.#downloadedFile?.path ?? ""))))
+            return yield* new UpdateOperationFailure({ cause: new Error("The update changed after it was checked.") });
           this.#installHandedOver = true;
           yield* updateSync(() => this.#updater.quitAndInstall(false, true));
           this.#armPhaseTimer();

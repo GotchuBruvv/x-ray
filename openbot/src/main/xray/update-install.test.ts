@@ -29,7 +29,12 @@ class FakeUpdater extends EventEmitter {
   };
 }
 
-async function downloaded(check: () => Promise<string | null>, mayInstall = async () => true, delivered = "2.0.0") {
+async function downloaded(
+  check: () => Promise<string | null>,
+  mayInstall = async () => true,
+  delivered = "2.0.0",
+  isUnchanged = async () => true,
+) {
   const updater = new FakeUpdater(delivered);
   const beforeInstall = vi.fn(async () => undefined);
   const service = new UpdateService(updater, {
@@ -40,6 +45,7 @@ async function downloaded(check: () => Promise<string | null>, mayInstall = asyn
     beforeInstall,
     checkSignature: check,
     mayInstall,
+    isUnchanged,
   });
   service.start(false);
   await Effect.runPromise(service.checkForUpdates());
@@ -78,6 +84,18 @@ it("checks the file again before it installs it", async () => {
   expect(beforeInstall).not.toHaveBeenCalled();
   expect(updater.installs).toBe(0);
   expect(service.getStatus().phase).toBe("error");
+});
+
+it("does not run a file that changed while X-RAY closed", async () => {
+  const { updater, beforeInstall, install } = await downloaded(
+    async () => null,
+    async () => true,
+    "2.0.0",
+    async () => false,
+  );
+  expect(await install()).toBe(false);
+  expect(beforeInstall).toHaveBeenCalled();
+  expect(updater.installs).toBe(0);
 });
 
 it("refuses a file of another version than the one offered", async () => {

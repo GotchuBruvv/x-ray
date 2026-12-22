@@ -820,6 +820,7 @@ export function project(s: GraphState, f: Filters = {}): Projection {
       const inside = new Map<string, string[]>();
       for (const [id, k] of premap) { const l = inside.get(k); if (l) l.push(id); else inside.set(k, [id]); }
       for (const [k, ids] of simple.groups) simple.groups.set(k, ids.flatMap((id) => inside.get(id) ?? [id]));
+      for (const [k, ids] of inside) if (!simple.groups.has(k)) simple.groups.set(k, ids);
       for (const e of drawn) {
         const line = simple.lineOf.get(`${premap.get(e.from) ?? e.from}|${e.verb}|${premap.get(e.to) ?? e.to}`);
         if (line) simple.lineOf.set(e.id, line);

@@ -36,7 +36,7 @@ function highEntropy(line) {
 // read by hand and are known by their fingerprint, so a new one is found in any file.
 const forkRules = [
   ["private key", /BEGIN (?:[A-Z0-9-]+ )*PRIVATE KEY-----(?:\\[rn]|[\s"'`+,])*[A-Za-z0-9+/]{40,}/g],
-  ["API key", /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}/g],
+  ["API key", /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{12,}/g],
   ["payment key", /\b[rs]k_live_[A-Za-z0-9]{16,}/g],
   ["Supabase key", /\bsb(?:p|_secret)_[A-Za-z0-9_]{20,}/g],
   ...rules.slice(2).map(([name, pattern]) => [name, new RegExp(pattern.source, "g")]),

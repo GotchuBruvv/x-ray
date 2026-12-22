@@ -19,6 +19,7 @@ import {
   UpdateService,
 } from "./update-service";
 import { listSiblingOpenBotInstances } from "./update-sibling-instances";
+import { xrayUpdateChecks } from "./xray/update-signature";
 
 const logger = createOpenBotLogger("update");
 const STALLED_INSTALL_DIALOG_MS = 10 * 60_000;
@@ -109,6 +110,7 @@ async function createRecoveryUpdater(
     autoDownload: true,
     earlyAccess: preference.earlyAccess,
     beforeInstall: () => beforeInstall(UPDATE_INSTALL_TIMEOUT_MS + STALLED_INSTALL_DIALOG_MS),
+    ...xrayUpdateChecks(),
     checkSiblingInstances: () =>
       listSiblingOpenBotInstances({
         executablePath: app.getPath("exe"),
