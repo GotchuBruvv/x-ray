@@ -205,9 +205,9 @@ function ensureActor(s: GraphState, e: XEvent, t: number): GNode {
   }), t);
   if (e.actor.model) n.model = e.actor.model;
   if (n.status !== "ended") n.status = "running";
-  if (e.links?.bot_name) {
-    n.label = e.links.bot_name;
-    n.look = e.links.bot_look ?? n.look ?? botLook(id.slice("agent:bot:".length));
+  if (e.actor.session_id?.startsWith("bot:")) {
+    if (e.links?.bot_name) n.label = e.links.bot_name;
+    if (e.links?.bot_look || !n.look) n.look = botLook(e.actor.session_id.slice(4), e.links?.bot_look);
     if (e.actor.provider && e.actor.provider !== "unknown") n.provider = e.actor.provider;
   }
   return n;
@@ -450,7 +450,11 @@ export function applyEvent(s: GraphState, e: XEvent): boolean {
       if (r.id.startsWith("bot:")) { // a message to another bot
         const to = `agent:${r.id}`;
         if (to === actor.id) break;
-        upsertNode(s, to, () => ({ id: to, type: "agent", label: r.display, look: e.links?.bot_target?.look ?? botLook(r.id.slice(4)), provider: e.links?.bot_target?.provider ?? null, model: e.links?.bot_target?.model, sessionId: r.id, status: "idle" }), t);
+        const target = e.links?.bot_target;
+        const n = upsertNode(s, to, () => ({ id: to, type: "agent", label: r.display, sessionId: r.id, provider: null, status: "idle" }), t);
+        if (target?.look || !n.look) n.look = botLook(r.id.slice(4), target?.look);
+        if (target?.provider && target.provider !== "unknown") n.provider = target.provider;
+        if (target?.model) n.model = target.model;
         upsertEdge(s, actor.id, to, "CALLS", e, t);
         break;
       }
@@ -918,7 +922,7 @@ export function buildLanes(events: XEvent[], upTo = Infinity): Lane[] {
       lanes.set(id, lane);
     }
     if (sid?.startsWith("bot:")) {
-      lane.look = e.links?.bot_look ?? lane.look ?? botLook(sid.slice(4));
+      if (e.links?.bot_look || !lane.look) lane.look = botLook(sid.slice(4), e.links?.bot_look);
       lane.label = e.links?.bot_name || lane.label;
       if (e.actor.provider && e.actor.provider !== "unknown") lane.provider = e.actor.provider;
     }

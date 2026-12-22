@@ -1,6 +1,6 @@
 import { drawBot } from "./BotPicture";
 import { useEffect, useRef, useState, useCallback } from "react";
-import type { Projection, LaidNode, GEdge } from "@xray/graph";
+import { providerLabel, type Projection, type LaidNode, type GEdge } from "@xray/graph";
 import { nodeColor, withAlpha } from "../lib/colors";
 import { fitCamera } from "../lib/playback";
 import { nodeIcon } from "../lib/iconKey";
@@ -145,8 +145,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
   useEffect(() => {
     const c = ref.current!;
     const ctx = c.getContext("2d")!;
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let raf = 0, bob = 0;
+    let raf = 0, bob = 0, seenNow = 0, movedAt = 0;
     let alive = true;
 
     let last = 0;
@@ -156,6 +155,8 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
       if (at - last < 30) { raf = requestAnimationFrame(draw); return; } // about 30 frames a second are enough here
       last = at;
       const { projection: p, pulses: ps, selected: sel, conflictFiles: cf, reducedMotion: rm, now: tNow } = propsRef.current;
+      if (tNow !== seenNow) { seenNow = tNow; movedAt = Date.now(); }
+      const running = !rm && !document.hidden && Date.now() - movedAt < 10_000; // a paused replay stands still
       const cache = cacheRef.current;
       if (cache.proj !== p) {
         cache.proj = p;
@@ -324,7 +325,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
           }
           const logo = iconBitmap(nodeIcon(n));
           if (n.look) {
-            const busy = !rm && !calm.matches && n.status === "running";
+            const busy = running && n.status === "running" && n.lastAt <= tNow && tNow - n.lastAt < 60_000;
             working ||= busy;
             ctx.globalAlpha = alpha;
             drawBot(ctx, n.look, logo, a.x - h * 0.89, a.y - h * 0.89, h * 1.78, busy && (wall / 360 + n.look.phase * 2) % 2 >= 1);
@@ -406,9 +407,10 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
     wakeRef.current = () => {
       if (alive && !raf) raf = requestAnimationFrame(draw);
     };
-    calm.addEventListener("change", wakeRef.current);
+    const shown = () => wakeRef.current();
+    document.addEventListener("visibilitychange", shown);
     wakeRef.current();
-    return () => { calm.removeEventListener("change", wakeRef.current); alive = false; window.clearTimeout(bob); if (raf) cancelAnimationFrame(raf); };
+    return () => { document.removeEventListener("visibilitychange", shown); alive = false; window.clearTimeout(bob); if (raf) cancelAnimationFrame(raf); };
   }, []);
 
   const hit = (clientX: number, clientY: number): { id: string; kind: "node" | "edge" } | null => {
@@ -498,7 +500,7 @@ export function GraphCanvas({ projection, pulses, selected, onSelect, onExpand, 
               x: tx,
               y: ty,
               text: n ? n.label : ed ? `${ed.verb} ×${ed.count}` : "",
-              sub: n ? `${n.meta.about ? (n.meta.owner ? n.meta.owner + ": " : "") + n.meta.about + " · " : ""}${n.type}${n.sublabel ? " · " + n.sublabel : ""} · ${n.count} events` : ed ? `${ed.confidence} · ${ed.classification}` : "",
+              sub: n ? `${n.meta.about ? (n.meta.owner ? n.meta.owner + ": " : "") + n.meta.about + " · " : ""}${n.look ? "bot" : n.type}${n.look && n.provider ? " · " + providerLabel(n.provider) : n.sublabel ? " · " + n.sublabel : ""} · ${n.count} events` : ed ? `${ed.confidence} · ${ed.classification}` : "",
             });
           } else setTip(null);
         }}

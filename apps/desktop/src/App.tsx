@@ -104,6 +104,7 @@ export default function App() {
   const [showSetup, setShowSetup] = useState(false);
   const [, bump] = useState(0);
   const [reduced, setReduced] = useState(() => { const m = document.documentElement.dataset.motion; return m ? m === "reduced" : window.matchMedia("(prefers-reduced-motion: reduce)").matches; });
+  useEffect(() => { const q = window.matchMedia("(prefers-reduced-motion: reduce)"), follow = () => { if (!document.documentElement.dataset.motion) setReduced(q.matches); }; q.addEventListener("change", follow); return () => q.removeEventListener("change", follow); }, []);
 
   // recordings
   const recs = useRef(new Map<string, Recording>());

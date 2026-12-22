@@ -823,7 +823,6 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     let managing = false;
     handle("xray:recent", () => service.state === "stopped" ? [] : recent);
     handle("xray:projects", () => projects());
-    handle("xray:manage", (raw: unknown) => manageIn(raw));
     // only a phone that the person allowed to start builds gets here
     service.phoneStart = async (device, { request, projects: ids, agent, model, helpers }) => {
       const offered = phoneProjects(), chosen = ids.map((id) => offered.find((p) => p.id === id)?.folder);

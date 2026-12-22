@@ -6,7 +6,7 @@ import { Icon, ProviderIcon } from "./Icon";
 import { nodeIcon } from "../lib/iconKey";
 import { FileActions, nodePath } from "./FileActions";
 import type { XEvent } from "@xray/schema";
-import { agentNodeId, ts, type GraphState, type GNode, type GEdge, type Projection } from "@xray/graph";
+import { agentNodeId, providerLabel, ts, type GraphState, type GNode, type GEdge, type Projection } from "@xray/graph";
 import { agentColor, nodeColor } from "../lib/colors";
 import type { Recording } from "../lib/usePane";
 
@@ -199,7 +199,7 @@ export function Inspector({ bots, sel, setSel, state, proj, rec, playhead, onJum
     return (
       <div>
         <div className="insp-head">
-          <div className="kicker">{n.look ? <BotPicture node={n} size={32} /> : <Icon name={nodeIcon(n)} size={28} color={n.type === "agent" ? nodeColor(n) : undefined} />} {n.look ? "Bot" : n.type}{!n.look && n.provider ? " · " + n.provider : ""}</div>
+          <div className="kicker">{n.look ? <BotPicture node={n} size={32} /> : <Icon name={nodeIcon(n)} size={28} color={n.type === "agent" ? nodeColor(n) : undefined} />} {n.look ? "Bot" : n.type}{n.provider && n.provider !== "unknown" ? " · " + (n.look ? providerLabel(n.provider) : n.provider) : ""}</div>
           <h2 style={{ color: n.type === "agent" ? nodeColor(n) : undefined }}>{n.label}</h2>
           {n.look ? <div className="mono muted">{n.model || "model unknown"}</div> : n.sublabel && <div className="mono muted">{n.sublabel}</div>}
           {n.type === "file" && nodePath(state, n.id) && <FileActions path={nodePath(state, n.id)!} demo={rec?.isDemo} />}
@@ -383,7 +383,7 @@ function Overview({ bots, state, events: all, setSel }: { bots?: boolean; state:
       {agents.map((a) => (
         <div className="insp-sec" key={a.id} role="button" tabIndex={0} onClick={() => setSel({ kind: "node", id: a.id })} onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setSel({ kind: "node", id: a.id }); } }} style={{ cursor: "pointer" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-            {a.look ? <BotPicture node={a} size={22} /> : <ProviderIcon provider={a.provider} live={a.status === "running"} color={agentColor(a.id, a.provider)} size={22} />}
+            {a.look ? <span className={"icon-tile" + (a.status === "running" ? " live" : "")} style={{ color: a.look.color }}><BotPicture node={a} size={22} /></span> : <ProviderIcon provider={a.provider} live={a.status === "running"} color={agentColor(a.id, a.provider)} size={22} />}
             <b style={{ whiteSpace: "nowrap" }}>{a.label}</b> <span className="mono faint" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{a.sessionId?.startsWith("os:") ? `seen by ${SYSTEM}` : a.sessionId?.startsWith("browser:") ? "browser tabs" : a.sessionId?.startsWith("bot:") ? "bot" : a.sessionId?.slice(0, 8)}</span>
             <span className="spacer" style={{ flex: 1 }} />
             <span className="state-chip">{a.meta.current_tool ? `running ${a.meta.current_tool}` : a.status === "ended" ? "ended" : `${a.count} events`}</span>

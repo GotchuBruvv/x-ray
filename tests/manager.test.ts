@@ -110,3 +110,24 @@ describe("bots on the live map", () => {
   });
   it("drops steps without an owner", () => expect(botEvents({} as BotStep)).toEqual([]));
 });
+
+describe("bots on the Agents map", () => {
+  const step = (over: Partial<BotStep> = {}): BotStep => ({ bot: { id: "b1", name: "Ada", provider: "claude", model: "opus", folder: null }, id: "s1", what: "step", tool: "Read files", ...over });
+  const look = { shape: "carre", color: "#112233", expression: "attentif", phase: 0.5 };
+  const run = (steps: BotStep[]) => { const s = emptyState(); for (const x of steps) for (const e of botEvents(x)) applyEvent(s, e as Parameters<typeof applyEvent>[1]); return s; };
+  it("never lets an unchecked look through to the drawing", () => {
+    const s = emptyState();
+    for (const e of botEvents(step())) applyEvent(s, { ...e, links: { ...e.links, bot_look: { shape: "constructor", color: 5, expression: "", phase: NaN } } } as never);
+    expect(s.nodes.get("agent:bot:b1")?.look?.color).toMatch(/^#[0-9a-f]{6}$/);
+    expect(s.nodes.get("agent:bot:b1")?.look?.shape).not.toBe("constructor");
+  });
+  it("gives bots of older recordings a look, also without a name", () => {
+    const s = emptyState();
+    for (const e of botEvents(step())) applyEvent(s, { ...e, links: {} } as never);
+    expect(s.nodes.get("agent:bot:b1")?.look).toBeTruthy();
+  });
+  it("learns the look of a bot that got a message before it was known", () => {
+    const to = (id: string, extra: object) => step({ id, to: { id: "b2", name: "Bob", ...extra } });
+    expect(run([to("m1", {}), to("m2", { look, provider: "claude", model: "opus" })]).nodes.get("agent:bot:b2")).toMatchObject({ look, provider: "claude-code", model: "opus" });
+  });
+});
