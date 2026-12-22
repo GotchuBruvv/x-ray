@@ -898,9 +898,9 @@ export default function App() {
 /** One request from anywhere: the computer finds the projects and starts the builds. */
 function ManagerView({ data, online, mayStart, answer, send, open }: { data: Builds | null; online: boolean; mayStart: boolean; answer: string; send: (request: string, projects: string[]) => boolean; open: () => void }) {
   const [text, setText] = useState(""), [picked, setPicked] = useState<string[]>([]);
-  const projects = data?.projects ?? [], there = picked.filter((id) => projects.some((p) => p.id === id && !p.building));
+  const projects = data?.projects ?? [], there = picked.filter((id) => projects.some((p) => p.id === id && !p.building)), lost = there.length < picked.length;
   const running = data?.builds.filter((b) => b.running) ?? [];
-  const ready = online && mayStart && !!text.trim();
+  const ready = online && mayStart && !lost && !!text.trim();
   return <>
     <View style={[s.card, { gap: 12 }]}>
       <Text accessibilityRole="header" style={s.subtitle}>What should be built?</Text>
@@ -914,7 +914,8 @@ function ManagerView({ data, online, mayStart, answer, send, open }: { data: Bui
             <Text style={{ color: on ? bg : white, fontSize: 14 }}>{p.name}{p.building ? " · building" : ""}</Text>
           </Pressable>); })}
       </View>}
-      <Text style={s.bodyMuted}>{!mayStart ? "On your computer, open Phone in X-RAY and turn on May start builds for this phone." : there.length ? "Only in the projects you chose." : "It chooses the projects itself, or tap them above."}</Text>
+      {lost && <Button label="Go on without the project that is busy" action={() => setPicked(there)} />}
+      <Text style={s.bodyMuted}>{lost ? "A project you chose is being built in now, or is gone." : !mayStart ? "On your computer, open Phone in X-RAY and turn on May start builds for this phone." : there.length ? "Only in the projects you chose." : "It chooses the projects itself, or tap them above."}</Text>
       <Button label={there.length > 1 ? `Start in ${there.length} projects` : "Start building"} disabled={!ready} action={() => { if (send(text.trim(), there)) { setText(""); setPicked([]); } }} />
       {!!answer && <Text accessibilityRole="alert" style={s.subtitle}>{answer}</Text>}
     </View>

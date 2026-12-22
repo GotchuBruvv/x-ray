@@ -15,12 +15,12 @@ const NAV = [['bots', 'Bots'], ['agents', 'Agents'], ['graph', 'Graph'], ['ide',
 type Points = [string, string][];
 
 const NEW: [SceneId, string, string][] = [
-  ['bot', 'A team of bots', 'Bots with their own names, models, memory and files. One prompt creates up to eight of them.'],
-  ['agent', 'Equal shares', 'Pick several models. Each gets about the same number of tasks, up to 12 at once.'],
-  ['graph', 'A simpler, lighter map', 'One node for a folder, an owner or a kind. Open a group to see inside.'],
-  ['ide', 'IDE mode in colour', 'Seventeen languages, tabs, line numbers and the state of each file in Git.'],
-  ['account', 'Accounts by themselves', 'X-RAY finds the tokens on your computer and makes the missing ones, step by step.'],
-  ['modal', 'Speak, type, attach', 'Dictate to your bots, or give them pictures and files.'],
+  ['project', 'Build Manager', 'One sentence is enough. It finds the right projects and builds in all of them at the same time.'],
+  ['graph', 'Watch the bots work', 'A live map of what each bot reads, writes, searches and asks the others.'],
+  ['account', 'Accounts for each profile', 'Three Chrome profiles, three GitHub, Vercel and Supabase accounts. Each project pushes with its own.'],
+  ['agent', 'From your phone', 'Start and follow builds with our own Android app, or a web app on the home screen.'],
+  ['bot', 'Bots made of blocks', 'Every bot has a shape and colour of its own, and walks while it works.'],
+  ['modal', 'Messages to friends', 'A bot can write on WhatsApp or X for you, in its own browser, once you signed in there.'],
 ];
 
 const BOTS: Points = [
@@ -56,7 +56,7 @@ const SHOTS = [
   { id: 'app-map', title: 'Map and Build', body: 'Which agent read, changed, ran and opened what. Beside it, the Build panel. Made-up activity.', alt: 'The map and the Build panel of X-RAY' },
   { id: 'app-bots', title: 'A bot in a minute', body: 'Choose a face, a name, a job and a model, or create a whole team from one prompt.', alt: 'Creating a bot in X-RAY' },
   { id: 'app-connectors', title: 'Everything connected', body: 'Hundreds of apps, skills and ready-made bots, and your own accounts.', alt: 'The connectors of X-RAY' },
-  { id: 'app-start', title: 'The first start', body: 'Choose free models or your own plan. No account is needed.', alt: 'The first start of X-RAY: seven pixel bots above the words Build your AI team' },
+  { id: 'app-start', title: 'The first start', body: 'Choose free models or your own plan. No account is needed.', alt: 'The first start of X-RAY: six bots made of blocks above the words One team, all your AIs' },
 ];
 
 const LEVELS = [
@@ -147,7 +147,7 @@ export function App() {
       <main>
         <Hero />
 
-        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="The biggest update so far: a whole team of bots, and a clearer view of everything they do.">
+        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="Say it once, and it is built in every project that needs it. From your desk or from your phone, without an account.">
           <ul className="news">{NEW.map(([id, t, d]) => <li key={t}><Scene id={id} /><strong>{t}</strong><p>{d}</p></li>)}</ul>
           <p className="fine"><a href={`${REPO}/blob/main/CHANGELOG.md`}>Everything that changed</a></p>
         </Section>

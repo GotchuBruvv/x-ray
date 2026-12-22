@@ -89,6 +89,10 @@ try {
   if (existsSync(alphaYml) && !existsSync(latestYml)) copyFileSync(alphaYml, latestYml);
   else if (existsSync(latestYml) && !existsSync(alphaYml)) copyFileSync(latestYml, alphaYml);
 
+  // The Android app is built and signed on GitHub (workflow "Android app"). XRAY_APK says where its file was put.
+  const apk = process.env.XRAY_APK;
+  if (apk) copyFileSync(apk, join(outDir, "X-RAY-phone.apk"));
+
   // 5. Update release.ts & README.md
   const sha256 = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
   const exeSha = sha256(exe);
@@ -100,6 +104,7 @@ try {
     .replace(/export const VERSION = '[^']+';/, `export const VERSION = '${newVer}';`)
     .replace(/export const SIZE = '[^']+';/, `export const SIZE = '${exeMb}';`)
     .replace(/export const SHA256 = '[^']+';/, `export const SHA256 = '${exeSha}';`);
+  if (apk) relTs = relTs.replace(/releases\/download\/v[^/]+\/X-RAY-phone\.apk/g, `releases/download/${tag}/X-RAY-phone.apk`);
   writeFileSync(relTsPath, relTs);
 
   const readmePath = join(root, "README.md");
@@ -107,7 +112,8 @@ try {
   readme = readme
     .replace(/releases\/download\/v[^/]+\/X-RAY-[^/]+-win-x64\.exe/g, `releases/download/${tag}/X-RAY-${newVer}-win-x64.exe`)
     .replace(/releases\/download\/v[^/]+\/X-RAY-browser-extension\.zip/g, `releases/download/${tag}/X-RAY-browser-extension.zip`)
-    .replace(/releases\/tag\/v[0-9A-Za-z._-]+/g, `releases/tag/${tag}`);
+    .replace(/releases\/tag\/v[0-9A-Za-z._-]+/g, `releases/tag/${tag}`)
+    .replace(/releases\/download\/v[^/]+\/X-RAY-phone\.apk/g, (old) => apk ? `releases/download/${tag}/X-RAY-phone.apk` : old);
   writeFileSync(readmePath, readme);
 
   // 6. Verify
@@ -127,6 +133,7 @@ try {
     `X-RAY-${newVer}-win-x64.exe.sig`,
     `X-RAY-${newVer}-win-x64.zip`,
     "X-RAY-browser-extension.zip",
+    "X-RAY-phone.apk",
     "alpha.yml",
     "latest.yml",
   ].map((n) => join(outDir, n)).filter((p) => existsSync(p));
@@ -139,6 +146,7 @@ try {
     `### Install`,
     `- **Windows:** \`X-RAY-${newVer}-win-x64.exe\` (${exeMb}). From alpha.6 or later you can update inside the app.`,
     `- **Browser extension:** \`X-RAY-browser-extension.zip\`.`,
+    ...(apk ? [`- **Android:** \`X-RAY-phone.apk\`, X-RAY's own phone app.`] : []),
     `- **Phone & website:** https://x-ray-steel.vercel.app/#download`,
     ``,
     `The app contains a changed version of OpenBot under the PolyForm Noncommercial License 1.0.0: free for noncommercial use. The licence texts are in the installed app under resources/licenses and in openbot/LICENSE.`,

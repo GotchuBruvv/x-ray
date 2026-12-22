@@ -78,11 +78,11 @@ export class Ingestor {
   }
 
   /** Accept one untrusted record (object or NDJSON line). Returns true if queued. */
-  push(raw: unknown): boolean {
+  push(raw: unknown, /** folders that only this event may also name */ also: string[] = []): boolean {
     const r = parseEvent(raw);
     if (!r.ok) { this.stats.rejectedInvalid++; this.stats.lastError = r.error; return false; }
     const e = r.event;
-    if (!this.allowed(e)) { this.stats.rejectedScope++; return false; }
+    if (!this.allowed(e, also.length ? [...this.scope.roots, ...also] : this.scope.roots)) { this.stats.rejectedScope++; return false; }
     if (this.seen.has(e.source_event_id)) { this.stats.duplicates++; return false; }
     this.seen.add(e.source_event_id);
     if (this.seen.size > 200_000) this.seen = new Set([...this.seen].slice(-100_000));
@@ -97,7 +97,7 @@ export class Ingestor {
     return true;
   }
 
-  private allowed(e: XEvent): boolean {
+  private allowed(e: XEvent, roots: string[]): boolean {
     if (e.actor.provider && this.scope.excludeProviders?.includes(e.actor.provider)) return false;
     if (e.resource.type === "file" || e.resource.type === "directory") {
       if (e.resource.id.startsWith("import:")) {
@@ -110,7 +110,7 @@ export class Ingestor {
       if (e.resource.id.startsWith("sensitive:")) return false;
       const p = e.resource.id.replace(/^[a-z-]+:(?=[A-Za-z]:|\/)/, "");
       if (isSensitivePath(p)) return false;
-      if (!inScope(p, this.scope.roots)) return false;
+      if (!inScope(p, roots)) return false;
     }
     // Only inferred file links use an event ID in place of a rename path.
     if (e.kind === "link.inferred") {
@@ -122,7 +122,7 @@ export class Ingestor {
       if (e.links.path_from.startsWith("sensitive:")) return false;
       const from = e.links.path_from.replace(/^[a-z-]+:(?=[A-Za-z]:|\/)/, "");
       if (isSensitivePath(from)) return false;
-      if (!inScope(from, this.scope.roots)) return false;
+      if (!inScope(from, roots)) return false;
     }
     return true;
   }

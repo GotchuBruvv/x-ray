@@ -6,7 +6,7 @@ import type { IPty } from "node-pty";
 import { watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
 
 export interface TermInfo { id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null }
-interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; unwatch?: () => void }
+interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
 
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
 export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )?(reached|hit|exceeded)|(hit|reached) (your|the) [\w -]{0,24}limit|quota (exceeded|exhausted)|out of (usage|quota|credits)/i;
@@ -31,9 +31,10 @@ export function trustKeys(output: string): string[] | null {
   const text = output.slice(-6000).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "").replace(/\x1b\[[0-9;]*[Hf]/g, "\n").replace(/\x1b\[\d*C/g, " ").replace(/\x1b\[[0-9;?>]*[ -/]*[@-~]/g, "").replace(/\r/g, "");
   const asked = [...text.matchAll(/trust (?:this folder|the (?:contents|files) (?:of|in) this (?:project|folder))\?/gi)].at(-1);
   if (!asked) return null;
-  const lines = text.slice(asked.index).split("\n").map((l) => /^\s*([\u203a\u276f>])?\s*(?:\d[.)]\s*)?(yes, i trust this folder|trust and continue|no\b.{0,30}|back to .{0,40})\s*$/i.exec(l)).filter((m) => m !== null);
-  const at = lines.findIndex((m) => m[1]), yes = lines.findIndex((m) => /trust/i.test(m[2]));
-  if (lines.length !== 2 || at < 0 || yes < 0 || lines.filter((m) => m[1]).length !== 1) return null;
+  const rows = text.slice(asked.index).split("\n").map((l) => l.trim()).filter(Boolean).map((l) => /^([\u203a\u276f>])?\s*(?:\d[.)]\s*)?(.*)$/.exec(l)!);
+  const at = rows.findIndex((m) => m[1]), yes = rows.findIndex((m) => /^(?:yes, i trust this folder|trust and continue)$/i.test(m[2])), no = rows.findIndex((m) => /^(?:no, exit|back to agent command center)$/i.test(m[2]));
+  // exactly these two answers, one below the other, with one of them chosen: anything else is left to the person
+  if (yes < 0 || Math.abs(yes - no) !== 1 || no < 0 || (at !== yes && at !== no) || rows.filter((m) => m[1]).length !== 1) return null;
   return [...(yes > at ? ["\x1b[B"] : yes < at ? ["\x1b[A"] : []), "\r"];
 }
 
@@ -127,7 +128,7 @@ export class Terminals {
       const trust = t.plan?.yesMode === true ? trustKeys(fresh) : null, reply = !trust && t.plan?.yesMode === true && yesModeReply(t.text);
       if (trust) {
         t.answered = t.end;
-        trust.forEach((key, i) => setTimeout(() => { try { if (t.exit === null) t.pty.write(key); } catch { /* terminal closed */ } }, i * 250)); // one key at a time, as a hand would
+        t.keys = trust.map((key, i) => setTimeout(() => { try { if (t.exit === null) t.pty.write(key); } catch { /* terminal closed */ } }, i * 250)); // one key at a time, as a hand would
         if (t.asking) { t.asking = false; this.changed(); }
         return;
       }
@@ -192,7 +193,7 @@ export class Terminals {
   }
   drop(id: string, item: Item) { this.tell(id, `Please drop ${item.id} (${item.text}). Stop any work on it, leave the rest as it is, and take it out of the progress file.`); }
 
-  write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { clearTimeout(t.settled); t.pty.write(data); } }
+  write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { clearTimeout(t.settled); t.keys?.forEach(clearTimeout); /* the person answers */ t.pty.write(data); } }
   resize(id: string, cols: number, rows: number) { const t = this.all.get(id); if (t && t.exit === null) try { t.pty.resize(cols, rows); } catch { /* it is just closing */ } }
   get(id: string) { return this.list().find((t) => t.id === id) ?? null; }
   kill(id: string) { const t = this.all.get(id); if (t && t.exit === null) try { t.pty.kill(); } catch { /* already gone */ } }

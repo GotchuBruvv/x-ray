@@ -26,9 +26,7 @@ try {
   x.setDefaultTimeout(15000); x.on("pageerror", (e) => { if (!/Transition was skipped/.test(e.message)) problems.push(e.message); });
   const press = async (name) => { await x.getByRole("button", { name }).first().click(); await wait(1500); };
   await wait(4000);
-  const next = x.getByRole("button", { name: /^(continue|next)$/i }).first();
-  if (await next.isVisible().catch(() => false)) { await next.click(); await wait(1000); }
-  await press(/continue without/i); await press(/use free models/i);
+  await press(/start with free models/i);
   for (let i = 0; i < 5 && !(await x.getByRole("button", { name: /open x-ray/i }).isVisible().catch(() => false)); i++) await press(/^next$/i);
   await x.getByRole("button", { name: /open x-ray/i }).click();
   await x.locator(".window-rail-button").first().waitFor({ timeout: 120000 }); await wait(3000);
@@ -46,7 +44,7 @@ try {
     await x.mouse.click(frame.x + at.x, frame.y + at.y); await wait(400);
     if (await inside("window.__hit") !== true) problems.push(`${page}: "${at.name}" did not get the click`); else console.log(`  ${page}: ok`);
   };
-  for (const page of ["Home", "Build", "Usage", "Whole PC"]) { await open(page); await check(page); }
+  for (const page of ["Home", "Build Manager", "Build", "Bots at work", "Usage", "Whole PC", "Phone"]) { await open(page); await check(page); }
   await open("Connectors");
   for (const name of ["Accounts", "Automatic setup", "Browser profiles", "Browser automation"]) { await open("Connectors"); await x.locator(".marketplace-nav-item", { hasText: name }).first().click(); await wait(1500); await check(name); }
   await open("Schedule"); await x.getByRole("button", { name: "Schedule a build" }).click(); await wait(1500); await check("Schedule a build");

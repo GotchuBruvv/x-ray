@@ -7,6 +7,10 @@ OpenBot is Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialno
 - **Look:** colours, fonts, square corners, the X-RAY mark and icons, bots drawn as pixels (`src/renderer/src/xray/`).
 - **Name:** texts say X-RAY, except where they mean OpenBot's own services, offers and accounts (`packages/i18n/src/brand.ts`).
 - **No account needed:** "Continue without an account" on the first screen. Without a saved session the app does not contact the account service at its start.
+- **No account service:** `account-service-access.ts` points to a name that cannot exist, and the app always runs for the person of this computer. Sign-in, billing, invitations, hosted servers, OpenBot's phone app and OpenBot's OAuth registrations are not used. All links about the app lead to X-RAY.
+- **Build and the live map for bots:** `src/backend/xray-link.ts`, `src/backend/xray-tools.ts`, `src/main/xray/build-manager.ts`.
+- **Bots made of blocks:** `packages/ui/src/block-bot.tsx` draws them instead of the bloub library.
+- **First start:** `src/renderer/src/xray/Welcome.tsx` and a list of steps.
 - **No analytics:** nothing is sent to OpenBot's analytics.
 - **Updates** come from X-RAY's releases and need X-RAY's signature (`src/main/xray/update-signature.ts`).
 - **X-RAY's own pages** (Home, Build, Usage, Whole PC, Accounts, Browser setup, Live view, Hutch & folders) run in a guarded webview (`src/main/xray/xray-host.ts`). Their code is in `../apps/desktop` under the MIT licence.

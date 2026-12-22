@@ -4,6 +4,26 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.14] - 2026-12-22
+### Added
+- **Build Manager,** on a page of its own and as a starred bot. Say what you want once: it knows every project in your folders, picks the right ones or makes a new one, and starts a build in each at the same time. You confirm once.
+- **Bots at work:** a live map of what each bot reads, writes, searches, opens and asks the others, like the map in Build. It is never saved.
+- **Accounts for each Chrome profile.** Choose three profiles, and X-RAY connects a GitHub, Vercel, Supabase and Cloudflare account for each: by itself with Hutch, in your own Chrome with Claude in Chrome, or by hand. A project uses the accounts of one profile, so several push and deploy side by side.
+- **X-RAY's own phone app is back,** for Android and as a web app for the home screen, without an account. It can start builds when you allow that for the phone.
+- **Bots can write to your friends** on WhatsApp or X, in their own browser. You sign in there once.
+- A short film about Build in the first start.
+### Changed
+- **X-RAY does not use OpenBot's services any more.** No account, no OpenBot phone app, no servers of others. The star button, help, feedback, news and updates lead to X-RAY.
+- **Bots are made of blocks,** each with its own shape and colour. They walk while they work, and need far less of the processor than before.
+- The first start is new and shorter.
+- Projects that lie in a watched folder can be built in directly. The folder that holds them is enough.
+### Fixed
+- Yes mode answers the folder question of Claude Code, Codex and Antigravity. Before, a build could wait there.
+- The bots' browser gave a name that some websites did not know, and long build lists could cover the terminal.
+- A window could close and open again when a page covered a message field that you were typing in.
+### Removed
+- Settings for an OpenBot account, billing, invitations and hosted servers, and the Meta Ads connection, which used OpenBot's own registration there.
+
 ## [0.1.0-alpha.13] - 2026-12-22
 ### Fixed
 - **Home, Build, Usage, Whole PC, Accounts and the other pages of X-RAY did not react to the mouse** in alpha.12. All of them do again.

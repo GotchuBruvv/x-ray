@@ -2,8 +2,9 @@ import { afterAll, describe, expect, it } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { botEvents, findProjects, pickAnswer, pickPrompt, plansFor, settle, type BotStep, type Project } from "../apps/desktop/electron/manager.ts";
+import { botEvents, botForPhone, findProjects, pickAnswer, pickPrompt, plansFor, settle, type BotStep, type Project } from "../apps/desktop/electron/manager.ts";
 import { checkPlan } from "@xray/engine";
+import { Ingestor } from "@xray/engine";
 import { parseEvent } from "@xray/schema";
 import { emptyState, applyEvent } from "@xray/graph";
 
@@ -13,11 +14,11 @@ const free = () => ({ building: false, browser: null });
 const project = (name: string): Project => ({ folder: join(root, name), name, changed: 0, ...free() });
 
 describe("Build Manager", () => {
-  it("finds the projects in a folder, but not the parts of one project", () => {
+  it("finds the projects in a folder, but not the parts of one project", async () => {
     for (const d of ["many/shop/.git", "many/blog", "many/notes", "many/node_modules/x", "one/.git", "one/part"]) mkdirSync(join(root, d), { recursive: true });
     for (const f of ["many/blog/package.json", "many/node_modules/package.json", "one/part/package.json"]) writeFileSync(join(root, f), "{}");
-    expect(findProjects([join(root, "many"), join(root, "one"), join(root, "gone")], free).map((p) => p.name).sort()).toEqual(["blog", "one", "shop"]);
-    expect(findProjects([join(root, "many", "notes")], free).map((p) => p.name)).toEqual(["notes"]);
+    expect((await findProjects([join(root, "many"), join(root, "one"), join(root, "gone")])).map((p) => p.name).sort()).toEqual(["blog", "one", "shop"]);
+    expect((await findProjects([join(root, "many", "notes")])).map((p) => p.name)).toEqual(["notes"]);
   });
   it("takes only projects from the list and plain names for new ones", () => {
     const list = [project("shop"), project("blog")], answer = (builds: unknown[]) => `Sure: ${JSON.stringify({ builds })}`;
@@ -29,10 +30,12 @@ describe("Build Manager", () => {
   });
   it("makes a new folder beside the others and never uses an old one", () => {
     mkdirSync(join(root, "new"));
-    const [job] = settle([{ fresh: "new", goal: "g", goals: [] }], root);
+    const made: string[] = [];
+    const [job] = settle([{ fresh: "new", goal: "g", goals: [] }], root, (f) => made.push(f));
+    expect(made).toEqual([job.folder]);
     expect(job.folder).toBe(join(root, "new-2"));
     expect(existsSync(job.folder)).toBe(true);
-    expect(() => settle([{ fresh: "x", goal: "g", goals: [] }], null)).toThrow();
+    expect(() => settle([{ fresh: "x", goal: "g", goals: [] }], null, () => {})).toThrow();
   });
   it("gives parallel builds different leads, and plans that pass the usual check", () => {
     const jobs = ["a", "b", "c"].map((n) => ({ folder: join(root, n), goal: "g", goals: [] }));
@@ -65,6 +68,22 @@ describe("bots on the live map", () => {
     for (const e of botEvents({ bot: { ...bot, provider: "grok" }, id: "again", what: "begin" })) applyEvent(s, e);
     expect([...s.nodes.values()].filter((n) => n.type === "agent")).toHaveLength(1);
     expect(s.nodes.get("agent:bot:b1")!.status).toBe("running");
+  });
+  it("lets only the bot's own step name its folder", () => {
+    const own = join(root, "bot-home"), ingest = new Ingestor({ roots: [join(root, "many")] });
+    mkdirSync(own, { recursive: true });
+    const [event] = botEvents({ bot, id: "f", what: "done", wrote: [join(own, "a.md")] }).filter((e) => e.resource.type === "file");
+    expect(ingest.push(event)).toBe(false);
+    expect(ingest.push(event, [own])).toBe(true);
+    expect(ingest.push({ ...event, source_event_id: "other" })).toBe(false);
+  });
+  it("tells a phone no folder, page or search word", () => {
+    const all = botEvents({ bot, id: "p", what: "done", tool: "Terminal", detail: "cat C:/secret/plan", wrote: [join(root, "x", "a.ts")], url: "https://a.test/reset/abc123", query: "my illness" }).map(botForPhone);
+    const text = JSON.stringify(all);
+    expect(text).toContain("a.ts");
+    expect(text).toContain("https://a.test");
+    for (const no of ["xray-manager-", "abc123", "illness", "secret"]) expect(text).not.toContain(no);
+    for (const e of all) expect(parseEvent(e).ok).toBe(true);
   });
   it("drops steps without an owner", () => expect(botEvents({} as BotStep)).toEqual([]));
 });

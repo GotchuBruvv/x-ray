@@ -79,5 +79,5 @@ it("answers the folder question on the right line, and nothing else", () => {
   const agy = "Do you trust the contents of this project?\x1b[K\r\n\x1b[94m\r\n> Yes, I trust this folder\x1b[K\r\n  No, exit\x1b[K\r\n enter Confirm";
   const codex = "\x1b[5;3HTrust\x1b[1Cthis\x1b[1Cfolder?\x1b[1CCodex can\x1b[1Cread files.\x1b[8;2H\x1b[K\x1b[7m\r\n\u203a 1. Trust and continue   \x1b[27m\x1b[10;3H2.\x1b[1CBack\x1b[1Cto\x1b[1CAgent\x1b[1CCommand\x1b[1CCenter\x1b[K\x1b[11;2H\x1b[K\x1b[12;3Henter\x1b[22m continue";
   expect([claude, agy, codex].map(trustKeys)).toEqual([["\x1b[B", "\r"], ["\r"], ["\r"]]);
-  for (const other of ["Trust this folder?", "Yes, I trust this folder", claude.replace("\u276f", " "), "Trust this folder?\n> Yes, delete it\n  No, exit"]) expect(trustKeys(other)).toBeNull();
+  for (const other of ["Trust this folder?", "Yes, I trust this folder", claude.replace("\u276f", " "), "Trust this folder?\n> Yes, delete it\n  No, exit", "Trust this folder?\n> No, I don't trust this folder\n  Yes, I trust this folder", "Trust this folder?\n> No, exit\n  Yes, for all folders\n  Yes, I trust this folder"]) expect(trustKeys(other)).toBeNull();
 });

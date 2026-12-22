@@ -15,7 +15,7 @@ export function ManagerPage({ app, terms, say, onApp, onOpen }: { app: AppState 
   const builds = terms.filter((t) => t.plan), busyIn = builds.filter((t) => t.exit === null || t.waitUntil !== null).map((t) => t.folder).join("|"), roots = app?.settings.roots ?? [];
   useEffect(() => { let on = true; void api.projects().then((l) => { if (on) setProjects(l); }).catch(() => { if (on) setProjects([]); }); return () => { on = false; }; }, [busyIn, roots.join("|")]);
   useEffect(() => { let on = true; void getHub()?.profiles().then((p) => { if (on) setNames(p.profiles); }).catch(() => {}); return () => { on = false; }; }, []);
-  const list = projects ?? [], there = picked.filter((f) => list.some((p) => p.folder === f && !p.building));
+  const list = projects ?? [], there = picked.filter((f) => list.some((p) => p.folder === f && !p.building)), lost = there.length < picked.length;
   const add = async () => { try { const r = await api.pickRoot(); if (r && app && !roots.includes(r)) onApp(await api.saveSetup({ ...app.settings, roots: [...roots, r] })); } catch (e) { setErr(plainErr(e)); } };
   const start = async () => {
     setBusy(true); setErr("");
@@ -32,11 +32,11 @@ export function ManagerPage({ app, terms, say, onApp, onOpen }: { app: AppState 
       <header><h2><svg viewBox="0 0 16 16" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M7 1h2v3h1v2h5v2h-2v2h-1v2h1v3h-2v-1H9v-1H7v1H5v1H3v-3h1v-2H3V8H1V6h5V4h1z" /></svg>Build Manager</h2>
         <p className="lede">Say what you want once. It knows your projects, picks the right ones and lets your AI apps build in all of them at the same time.</p></header>
       <section className="manager-ask" aria-label="New request">
-        <textarea rows={4} autoFocus aria-label="What should be built" value={text} maxLength={12000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && text.trim() && !busy) void start(); }} placeholder="For example: add dark mode to the shop, and fix the sign-in of the blog" />
+        <textarea rows={4} autoFocus aria-label="What should be built" value={text} maxLength={12000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && text.trim() && !busy && !lost) void start(); }} placeholder="For example: add dark mode to the shop, and fix the sign-in of the blog" />
         {!text && <div className="manager-ideas" role="group" aria-label="Ideas">{IDEAS.map((i) => <button key={i} type="button" className="btn ghost small" onClick={() => setText(i)}>{i}</button>)}</div>}
         {err && <p className="callout err" role="alert">{err}</p>}
-        <div className="actions"><button type="button" className="btn primary" disabled={busy || !text.trim() || !projects} onClick={() => void start()}>{busy ? there.length ? "Starting..." : "Choosing the projects..." : there.length > 1 ? `Start in ${there.length} projects` : "Start"}</button>
-          <span className="muted">{there.length ? `Only in ${there.map((f) => list.find((p) => p.folder === f)?.name).join(", ")}.` : "It chooses the projects itself, or choose them below."}</span></div>
+        <div className="actions"><button type="button" className="btn primary" disabled={busy || lost || !text.trim() || !projects} onClick={() => void start()}>{busy ? there.length ? "Starting..." : "Choosing the projects..." : there.length > 1 ? `Start in ${there.length} projects` : "Start"}</button>
+          <span className="muted">{lost ? <>A project you chose is being built in now, or is gone. <button type="button" className="btn small" onClick={() => setPicked(there)}>Go on without it</button></> : there.length ? `Only in ${there.map((f) => list.find((p) => p.folder === f)?.name).join(", ")}.` : "It chooses the projects itself, or choose them below."}</span></div>
       </section>
       {builds.length > 0 && <section aria-labelledby="manager-runs"><h3 id="manager-runs">Builds</h3>
         <ul className="manager-builds">{builds.map((t) => {

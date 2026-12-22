@@ -1,3 +1,4 @@
+import { botForPhone } from "./manager.ts";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import os from "node:os";
@@ -266,8 +267,9 @@ export class XRayService {
       this.ingest = new Ingestor({ roots, excludeProviders: DEFAULTS.providers.filter((p) => !this.settings.providers.includes(p)) }, { flushMs: 150, maxQueue: 20_000 });
       this.ingest.onBatch((batch) => {
         if (this.link) {
-          this.link.broadcast(batch);
-          for (const notice of this.activity.ingest(batch)) this.link.notify(notice);
+          const shared = batch.map(botForPhone);
+          this.link.broadcast(shared);
+          for (const notice of this.activity.ingest(shared)) this.link.notify(notice);
         }
         for (const l of this.listeners) l(batch);
       });

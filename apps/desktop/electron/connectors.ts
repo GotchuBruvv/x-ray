@@ -1,3 +1,4 @@
+import { sameKey } from "./manager.ts";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { delimiter, join } from "node:path";
@@ -18,7 +19,7 @@ const TOOL: Partial<Record<Service, string>> = { github: "gh", vercel: "vercel",
 /** The person decided that a project uses no account of a service. */
 export const NO_ONE = "-";
 const VARIABLES: Record<Service, string[]> = { github: ["GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR"], vercel: ["VERCEL_TOKEN", "XRAY_VERCEL_DIR"], cloudflare: ["CLOUDFLARE_API_TOKEN", "CF_API_TOKEN"], supabase: ["SUPABASE_ACCESS_TOKEN"], hostinger: ["HOSTINGER_API_TOKEN"] };
-const key = (folder: string) => folder.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+const key = sameKey;
 
 /** The accounts a person uses for their projects. Signing in happens in each service's own program; pasted tokens are kept encrypted by the system. */
 export class Connectors {
@@ -106,7 +107,7 @@ export class Connectors {
     const a = await checkAccount({ id: "new", service, name, kind: "token" }, { run: this.run, fetch, token, dir: this.dir });
     if (a.signedIn === false || (a.signedIn === null && !(made && matchesToken(service, token)))) return { ok: false, who: "", known: false, checked: false };
     const known = !browser && !!a.who && this.all().some((p) => p.service === service && this.accounts[p.id]?.signedIn && this.accounts[p.id].who === a.who);
-    for (const p of this.saved.profiles) if (p.service === service && await this.token(p) === token) return { ok: true, who: a.who, known: true, checked: a.signedIn === true };
+    for (const p of this.saved.profiles) if (p.service === service && (!browser || p.browser === browser) && await this.token(p) === token) return { ok: true, who: a.who, known: true, checked: a.signedIn === true };
     if (!known || made) {
       const old = browser ? this.saved.profiles.filter((p) => p.service === service && p.browser === browser) : [];
       const id = this.addToken(service, name, token, browser); this.accounts[id] = a;
@@ -152,14 +153,16 @@ export class Connectors {
   async envFor(folder: string): Promise<{ env: Record<string, string>; words: string[]; secrets: string[]; clear: string[] }> {
     await this.check();
     const env: Record<string, string> = {}, words: string[] = [], secrets: string[] = [], clear: string[] = [], NAME: Record<Service, string> = { github: "GitHub", vercel: "Vercel", cloudflare: "Cloudflare", supabase: "Supabase", hostinger: "Hostinger" };
-    for (const [service, c] of Object.entries(this.uses(folder).picks)) {
+    const picks = this.uses(folder).picks;
+    // A key that this computer has for a service must not reach a project that uses another account of it, or none.
+    for (const s of SERVICES) if (picks[s]?.profile?.kind !== "own") clear.push(...VARIABLES[s]);
+    for (const [service, c] of Object.entries(picks)) {
       // Never fall back to whoever happens to be signed in: that could be the wrong account.
       const missing = `This project uses ${NAME[service as Service]}, but it is not clear with which account. Choose one in Connectors, or "Use no account".`;
       if (!c?.profile || this.accounts[c.profile.id]?.signedIn !== true) throw new Error(missing);
       const token = c.profile.kind === "token" ? await this.token(c.profile) : undefined;
       if (c.profile.kind === "token" && !token) throw new Error(missing);
       if (token) secrets.push(token);
-      if (c.profile.kind !== "own") clear.push(...VARIABLES[service as Service]);
       Object.assign(env, accountEnv(c.profile, this.place(c.profile), token));
       words.push(`${NAME[service as Service]}: ${this.accounts[c.profile.id]?.who || c.profile.name}`);
     }

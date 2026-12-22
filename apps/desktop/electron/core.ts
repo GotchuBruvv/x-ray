@@ -167,9 +167,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const ingest = service.ingest;
     if (!ingest) return;
     // a bot works in a folder of its own, which belongs to this app
-    const own = step.bot.folder;
-    if (own && isAbsolute(own) && !ingest.scope.roots.includes(own)) ingest.scope = { ...ingest.scope, roots: [...ingest.scope.roots, own] };
-    for (const e of botEvents(step)) ingest.push(e);
+    const own = step.bot.folder && isAbsolute(step.bot.folder) ? [step.bot.folder] : [];
+    for (const e of botEvents(step)) ingest.push(e, own);
     clearTimeout(botsQuiet);
     if (liveForBots) botsQuiet = setTimeout(() => { if (liveForBots && !stopping) { liveForBots = false; service.stop(); refreshTray(); pushStatus(); } }, BOTS_QUIET_MS);
     botsQuiet?.unref?.();
@@ -624,12 +623,17 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     if (service.settings.firstRunDone) void connectors.check().catch(() => {});
     const roots = () => service.settings.roots;
     /** Every project in the watched folders, the newest first. */
-    const projects = (limit = 60): Project[] => {
+    let seen: { at: number; of: string; list: Pick<Project, "folder" | "name" | "changed">[] } = { at: 0, of: "", list: [] }, looking: Promise<void> | null = null;
+    const look = () => looking ??= (async () => { const of = roots().join("|"); seen = { list: await findProjects(roots()), of, at: Date.now() }; })().finally(() => { looking = null; });
+    /** What was found last, with what goes on in it now. Looks again in the background when that is old. */
+    const known = (): Project[] => {
+      if (seen.of !== roots().join("|") || Date.now() - seen.at > 20_000) void look();
       const busy = new Set(terms.list().filter((t) => t.plan && (t.exit === null || t.waitUntil !== null)).map((t) => normPath(t.folder)));
-      return findProjects(roots(), (f) => ({ building: busy.has(normPath(canonicalizePath(f))), browser: connectors.browserOf(f) }), limit);
+      return seen.list.map((p) => ({ ...p, building: busy.has(normPath(p.folder)), browser: connectors.browserOf(p.folder) }));
     };
-    const folders = () => [...new Set([...roots(), ...projects(30).map((p) => p.folder)])];
-    handle("xray:connectors", async (again: unknown) => { const v = connectors.view(folders()); if (again === true || !v.at) await connectors.check(); return { ...connectors.view(folders()), browser: !!hub.command() }; });
+    const projects = async (): Promise<Project[]> => { if (seen.of !== roots().join("|") || Date.now() - seen.at > 3000) await look(); return known(); };
+    const folders = () => [...new Set([...roots(), ...known().slice(0, 30).map((p) => p.folder)])];
+    handle("xray:connectors", async (again: unknown) => { await projects(); const v = connectors.view(folders()); if (again === true || !v.at) await connectors.check(); return { ...connectors.view(folders()), browser: !!hub.command() }; });
     const SERVICES = ["github", "vercel", "cloudflare", "supabase", "hostinger"];
     handle("xray:connectorAdd", async (o: unknown) => {
       const { service: s, name, token } = (o ?? {}) as { service?: unknown; name?: unknown; token?: unknown };
@@ -726,18 +730,22 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return id;
     };
     // ---------------------------------------------------------------- Build Manager
-    /** From one request to builds that run: chooses the projects, asks the person once, and starts a build in each. */
-    let scanned: { at: number; list: Project[] } | null = null;
-    /** Phones hear of builds every second, but projects rarely change. */
+    /** A phone gets names, and an id that says nothing about the folder. */
     const phoneProjects = () => {
-      if (!scanned || Date.now() - scanned.at > 20_000) scanned = { at: Date.now(), list: projects() };
-      return scanned.list.map((p) => ({ ...p, id: createHash("sha256").update("project\0" + normPath(p.folder)).digest("hex").slice(0, 16) }));
+      return known().map((p) => ({ ...p, id: createHash("sha256").update("project\0" + normPath(p.folder)).digest("hex").slice(0, 16) }));
     };
-    const manage = async (request: string, chosen: string[], phone?: string): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null> => {
-      const all = projects(), room = roots().find((r) => existsSync(r) && !isProject(r)) ?? null;
-      const known = await accounts(), used = (a: Builder) => worst(limits!.now, a) ?? 0;
-      const ready = BUILDERS.filter((a) => known.some((x) => x.id === a && x.found && x.signedIn !== false) && used(a) < FULL).sort((a, b) => Math.round((used(a) - used(b)) / 25)); // small differences keep the usual order
-      let jobs = chosen.map((folder) => ({ folder: planFolder(folder), goal: request, goals: [] as string[] })), fresh = new Set<string>();
+    /** From one request to builds that run: chooses the projects, asks the person once, and starts a build in each. `phone` says whether the phone that asked may still do that. */
+    const manage = async (request: string, chosen: string[], phone?: () => boolean): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null> => {
+      const all = await projects();
+      let room: string | null = null;
+      for (const r of roots()) if (!room && existsSync(r) && !await isProject(r)) room = r;
+      const planFolder = (folder: string) => { const f = canonicalizePath(folder); if (!all.some((p) => normPath(canonicalizePath(p.folder)) === normPath(f)) || !mayUse(f) || !isRealDirectory(f)) throw new Error("Choose a project from the list."); return f; };
+      const here = await accounts(), used = (a: Builder) => worst(limits!.now, a) ?? 0;
+      const ready = BUILDERS.filter((a) => here.some((x) => x.id === a && x.found && x.signedIn !== false) && used(a) < FULL).sort((a, b) => Math.round((used(a) - used(b)) / 25)); // small differences keep the usual order
+      let jobs = chosen.map((folder) => ({ folder: planFolder(folder), goal: request, goals: [] as string[] }));
+      const fresh = new Set<string>();
+      const undo = () => { for (const f of fresh) try { rmdirSync(f); } catch { /* something is in it by now */ } }; // only ever removes a folder that is still empty
+      try {
       if (!jobs.length) {
         const free = all.filter((p) => !p.building);
         if (!free.length && !room) throw new Error(all.length ? "Something is already being built in every project." : "Open a folder with your projects first.");
@@ -746,27 +754,22 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
           const chooser = ready.find((a): a is "claude-code" | "codex" => a !== "antigravity");
           if (!chooser) throw new Error("Choose the project below. Naming it in the request needs Claude Code or Codex.");
           const reply = await askModel(chooser, chooser === "claude-code" ? "haiku" : "", service.dataDir)(pickPrompt(request, all, !!room), AbortSignal.timeout(120_000));
-          const before = new Set(readdirSync(room ?? service.dataDir));
-          jobs = settle(pickAnswer(reply, request, all, !!room), room);
-          fresh = new Set(jobs.filter((j) => room && dirname(j.folder) === room && !before.has(basename(j.folder))).map((j) => j.folder));
+          jobs = settle(pickAnswer(reply, request, all, !!room), room, (f) => fresh.add(f));
         }
       }
-      const undo = () => { for (const f of fresh) try { rmdirSync(f); } catch { /* something is in it by now */ } }; // only ever removes a folder that is still empty
-      try {
         const plans = plansFor(jobs, [...ready], (f) => !!connectors.browserOf(f)).map(planIn), lead = (p: BuildPlan) => NAMES[p.lead.agent];
         const push = plans.filter((p) => p.outside);
         if (!phone) { const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: [plans.length === 1 ? "Start building" : `Start ${plans.length} builds`, "Cancel"], defaultId: 0, cancelId: 1, noLink: true,
           message: plans.length === 1 ? `Let ${lead(plans[0])} build this in ${basename(plans[0].folder)} on its own?` : `Let the Build Manager start ${plans.length} builds?`,
-          detail: [...plans.map((p) => `${basename(p.folder)}${fresh.has(p.folder) ? " (new)" : ""}, led by ${lead(p)}\n${p.goal.length > 200 ? p.goal.slice(0, 200) + "..." : p.goal}`), `Nobody is asked anything on the way: they decide, change files, run commands and use the internet until the goal is reached. Ordinary questions, such as whether a folder is trusted, are answered with yes; passwords, codes and deleting never are. The safety checks of each AI app stay on. ${push.length ? `${push.map((p) => basename(p.folder)).join(", ")} may also be pushed and deployed with the accounts chosen for it.` : "Nothing is pushed or deployed."} You can stop each one at any time.`].join("\n\n") });
-        if (response !== 0) { undo(); return null; } }
+          detail: [...plans.map((p) => `${basename(p.folder)}${fresh.has(p.folder) ? " (new)" : ""}, led by ${lead(p)}\n${p.folder}\n${p.goal.length > 200 ? p.goal.slice(0, 200) + "..." : p.goal}`), `Nobody is asked anything on the way: they decide, change files, run commands and use the internet until the goal is reached. Ordinary questions, such as whether a folder is trusted, are answered with yes; passwords, codes and deleting never are. The safety checks of each AI app stay on. ${push.length ? `${push.map((p) => basename(p.folder)).join(", ")} may also be pushed and deployed with the accounts chosen for it.` : "Nothing is pushed or deployed."} You can stop each one at any time.`].join("\n\n") });
+        if (response !== 0) return null; }
         const started: { id: string; folder: string }[] = [], failed: { folder: string; why: string }[] = [];
-        for (const plan of plans) try { const id = await alone(plan.folder, () => launch(plan, true)); if (id) started.push({ id, folder: plan.folder }); } catch (e) { failed.push({ folder: plan.folder, why: (e as Error).message }); }
-        if (!started.length) { undo(); throw new Error(failed[0]?.why ?? "The build could not be started."); }
+        for (const plan of plans) try { if (phone && !phone()) throw new Error("This phone may not start builds any more."); const id = await alone(plan.folder, () => launch(plan, true)); if (id) started.push({ id, folder: plan.folder }); } catch (e) { failed.push({ folder: plan.folder, why: (e as Error).message }); }
+        if (!started.length) throw new Error(failed[0]?.why ?? "The build could not be started.");
         return { started, failed };
-      } catch (e) { undo(); throw e; }
+      } finally { undo(); }
     };
-    const planFolder = (folder: string) => { const f = canonicalizePath(folder); if (!mayUse(f) || !isRealDirectory(f)) throw new Error("Choose a project from the list."); return f; };
-    const manageIn = (raw: unknown, phone?: string) => {
+    const manageIn = (raw: unknown, phone?: () => boolean) => {
       const { request, folders: list } = (raw ?? {}) as { request?: unknown; folders?: unknown };
       if (!isStr(request, 12_000) || !request.trim()) throw new Error("Say what to build.");
       if (list !== undefined && (!Array.isArray(list) || list.length > 6 || !list.every((f) => isStr(f)))) throw new Error("Choose up to six projects.");
@@ -780,10 +783,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     handle("xray:manage", (raw: unknown) => manageIn(raw));
     // only a phone that the person allowed to start builds gets here
     service.phoneStart = async (device, { request, projects: ids }) => {
-      const known = phoneProjects(), chosen = ids.map((id) => known.find((p) => p.id === id)?.folder);
+      const offered = phoneProjects(), chosen = ids.map((id) => offered.find((p) => p.id === id)?.folder);
       if (chosen.some((f) => !f)) return { ok: false, message: "That project is not there any more." };
       try {
-        const r = await manageIn({ request, folders: chosen }, device.deviceName);
+        const r = await manageIn({ request, folders: chosen }, () => service.remoteDevices().some((d) => d.id === device.pk && d.start));
         const names = r?.started.map((s) => basename(s.folder)).join(", ") ?? "";
         const body = `${device.deviceName} started building in ${names}.`;
         toWin("xray:phoneAction", body); notify(body);

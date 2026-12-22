@@ -23,7 +23,7 @@ export interface XrayStatus {
 
 /** What the bots of the app around X-RAY may do here. */
 export interface BotApi {
-  projects(): Project[];
+  projects(): Promise<Project[]>;
   /** Asks the person in a window first. Null when they say no. */
   startBuild(request: string, folders: string[]): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null>;
   builds(): { id: string; project: string; folder: string; lead: string; goal: string; state: string; now: string; goals: string; tasks: string; stuck: string[] }[];

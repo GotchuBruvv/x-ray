@@ -1,4 +1,6 @@
-import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { basename, join } from "node:path";
 import type { Builder, BuildPlan } from "@xray/engine";
 import { makeEvent, type MakeEventInput, type Provider, type XEvent } from "@xray/schema";
@@ -10,23 +12,26 @@ type Wanted = Omit<Job, "folder"> & ({ folder: string } | { fresh: string });
 
 const MARKS = [".git", "package.json", "pyproject.toml", "requirements.txt", "Cargo.toml", "go.mod", "pom.xml", "build.gradle", "composer.json", "Gemfile", "pubspec.yaml", "index.html"];
 const SKIP = new Set(["node_modules", "dist", "build", "out", "target", "vendor", "venv", "__pycache__"]);
-export const isProject = (folder: string): boolean => MARKS.some((m) => existsSync(join(folder, m)));
+/** Windows and macOS see "Shop" and "shop" as one folder, Linux does not. */
+export const sameKey = (p: string): string => { const x = p.replace(/\\/g, "/").replace(/\/+$/, ""); return process.platform === "linux" ? x : x.toLowerCase(); };
+export async function isProject(folder: string): Promise<boolean> {
+  try { const names = new Set(await readdir(folder)); return MARKS.some((m) => names.has(m)); } catch { return false; }
+}
+const LOOK = 400, AT_ONCE = 12;
 
 /** The watched folders, and the projects that lie directly in them. A watched folder that only holds projects is not one itself. */
-export function findProjects(roots: string[], about: (folder: string) => { building: boolean; browser: string | null }, limit = 60): Project[] {
-  const found = new Map<string, Project>(), key = (p: string) => p.replace(/\\/g, "/").toLowerCase();
-  const add = (folder: string) => {
-    if (found.has(key(folder))) return;
-    try { found.set(key(folder), { folder, name: basename(folder) || folder, changed: statSync(folder).mtimeMs, ...about(folder) }); } catch { /* it was just removed */ }
+export async function findProjects(roots: string[], limit = 60): Promise<Pick<Project, "folder" | "name" | "changed">[]> {
+  const found = new Map<string, Pick<Project, "folder" | "name" | "changed">>();
+  const add = async (folder: string) => {
+    try { const { mtimeMs } = await stat(folder); if (!found.has(sameKey(folder))) found.set(sameKey(folder), { folder, name: basename(folder) || folder, changed: mtimeMs }); } catch { /* it was just removed */ }
   };
   for (const root of roots) {
-    const inside: string[] = [];
-    try {
-      for (const d of readdirSync(root, { withFileTypes: true })) if (d.isDirectory() && !d.name.startsWith(".") && !SKIP.has(d.name) && isProject(join(root, d.name))) inside.push(join(root, d.name));
-    } catch { continue; }
-    const self = isProject(root);
-    if (self || !inside.length) add(root);
-    if (!self) inside.forEach(add); // the parts of one project are not projects of their own
+    let inside: string[] = [];
+    try { inside = (await readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.name.startsWith(".") && !SKIP.has(d.name)).slice(0, LOOK).map((d) => join(root, d.name)); } catch { continue; }
+    if (await isProject(root)) { await add(root); continue; } // the parts of one project are not projects of their own
+    let any = false;
+    for (let i = 0; i < inside.length; i += AT_ONCE) await Promise.all(inside.slice(i, i + AT_ONCE).map(async (f) => { if (await isProject(f)) { any = true; await add(f); } }));
+    if (!any) await add(root);
   }
   return [...found.values()].sort((a, b) => b.changed - a.changed).slice(0, limit);
 }
@@ -63,14 +68,14 @@ export function pickAnswer(reply: string, request: string, projects: Project[], 
   return out;
 }
 
-/** Makes the folders of new projects, and never uses one that is there already. */
-export function settle(wanted: Wanted[], parent: string | null): Job[] {
+/** Makes the folders of new projects, and never uses one that is there already. Each one is told to `made` at once. */
+export function settle(wanted: Wanted[], parent: string | null, made: (folder: string) => void): Job[] {
   return wanted.map((w) => {
     if ("folder" in w) return w;
     if (!parent) throw new Error("There is no folder for new projects. Open a folder that holds your projects.");
     let folder = join(parent, w.fresh);
     for (let n = 2; existsSync(folder); n++) folder = join(parent, `${w.fresh}-${n}`);
-    mkdirSync(folder);
+    mkdirSync(folder); made(folder);
     return { folder, goal: w.goal, goals: w.goals };
   });
 }
@@ -125,4 +130,16 @@ export function botEvents(s: BotStep): XEvent[] {
     if (page) ev("page", { kind: "web.visit.reported", resource: { type: "host", id: page, display: page }, operation: { status: "reported" } });
   } catch { /* not an address */ }
   return out;
+}
+
+/** What a phone gets of a bot's step: the name of a file without its folder, a site without the page, and no search words. */
+export function botForPhone(e: XEvent): XEvent {
+  if (e.source !== "xray.bots") return e;
+  const r = e.resource, hidden = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
+  let resource = r;
+  if (r.type === "file") resource = { ...r, id: `file-${hidden(r.id)}/${r.display}` };
+  else if (e.kind === "search.reported") resource = { ...r, id: `search-${hidden(r.id)}`, display: "a web search" };
+  else if (e.kind === "web.visit.reported") { let site = "a page"; try { site = new URL(r.id).origin; } catch { /* stays unnamed */ } resource = { ...r, id: site, display: site }; }
+  const { detail: _detail, ...operation } = e.operation; // can hold a command or a search
+  return { ...e, resource, operation };
 }

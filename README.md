@@ -26,7 +26,7 @@
 </h3>
 
 <p align="center">
-  <img src="docs/screenshots/app-start.png" width="960" alt="The first start of X-RAY: seven pixel bots above the words Build your AI team" /><br/>
+  <img src="docs/screenshots/app-start.png" width="960" alt="The first start of X-RAY: six bots made of blocks above the words One team, all your AIs" /><br/>
   <sub>The first start. Each bot has its own model, memory and folder.</sub>
 </p>
 
@@ -38,8 +38,8 @@
 |---|---|
 | **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.13/X-RAY-0.1.0-alpha.13-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
 | **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-0.1.0-alpha.9-mac-x64.dmg), macOS 13 or later. **This is the earlier alpha.9, without the bots.** Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. New: the Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
-| **Android** | Up to alpha.11: turn on **Phone** in the left menu and scan the code. From alpha.12 on, phones connect with OpenBot's app under **Settings, Mobile Connect**, which needs an OpenBot account. The older [APK](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.9/X-RAY-phone.apk) works with alpha.11. |
-| **iPhone** | OpenBot's app, in the same way. |
+| **Android** | [X-RAY for Android](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.14/X-RAY-phone.apk), our own app. Open **Phone** in X-RAY, choose **Enable and pair a phone**, and scan the code. No account is needed. |
+| **iPhone** | The same code with the camera, then **Share, Add to Home Screen** in Safari. Works on Android too. |
 | **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.13/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connectors, Browser automation**. |
 | **Safari** | The same zip through **Settings, Developer, Add Temporary Extension**. It lasts a day at most, and hasn't been tested. |
 
@@ -67,9 +67,10 @@ X-RAY is built on [OpenBot](https://github.com/openbot-hub/openbot). Its bots an
 - **Workflows and a schedule** for work that repeats, a library for files, and an email page.
 - **A whole team from one prompt.** Describe it, or paste a script, at the top of the list of agents. X-RAY names the bots, writes their instructions and puts them in one channel.
 - **A browser** that a bot can drive while you watch.
-- **Every setting of OpenBot,** and X-RAY's own beside them.
+- **Messages to friends.** A bot writes on WhatsApp or X for you, in its own browser, once you signed in there.
+- **See them work.** **Bots at work** is a live map of what each bot reads, writes, searches and asks the others.
 
-You need no account. An OpenBot account is only for what runs on OpenBot's servers: its phone app, hosted servers and sharing.
+You need no account, and X-RAY talks to none of OpenBot's servers. What needs them there (its phone app, hosted servers and sharing) is not in X-RAY; the phone has an app of our own.
 
 <table><tr>
 <td width="50%"><img src="docs/screenshots/app-bots.png" alt="Creating a bot: its face, name, purpose and model" /></td>
@@ -78,6 +79,10 @@ You need no account. An OpenBot account is only for what runs on OpenBot's serve
 <td width="50%"><img src="docs/screenshots/app-setup-build.png" alt="First start: build with several AIs" /></td>
 <td width="50%"><img src="docs/screenshots/app-map.png" alt="The live map beside the Build panel, with made-up activity" /></td>
 </tr></table>
+
+## Build Manager
+
+One sentence is enough: "add dark mode to the shop, and fix the sign-in of the blog". The Build Manager knows the projects in your folders, picks the right ones, or makes a new one, and starts a build in each at the same time, each led by another AI. You confirm once. It has a page of its own, is a starred bot in the list, and works from your phone when you allow that.
 
 ## Build with several AIs
 
@@ -101,7 +106,7 @@ You need no account. An OpenBot account is only for what runs on OpenBot's serve
 - **Automatic account setup:** X-RAY finds the tokens that are on this computer. For the rest, Claude Code or Codex, with the model you choose, finds its way through each website in a separate Chrome, one checked step at a time. X-RAY takes the new token itself, checks it and stores it encrypted; the assistant never sees it. If you allow it, X-RAY also reads sign-in codes from your own Gmail. Passwords, passkeys and CAPTCHAs stay with you.
 - **Browser profiles:** link Chrome, Edge, Brave or Safari profiles with X-RAY's own random token and a separate Hutch session. X-RAY reads no cookies or passwords.
 
-**What's new in `v0.1.0-alpha.13`:** all pages react to the mouse again (they did not in alpha.12), Schedule can add bots and builds, the menu shows running builds, and X-RAY needs about half the memory. **In alpha.12:** the bots, connectors, workflows, schedule and settings of OpenBot, a whole team from one prompt, a live view that never saves, a simpler map, equal sharing of work across models, a coloured IDE mode, a switch for Hutch, and stricter update checks. OpenBot's computer use is left out. See the [changelog](CHANGELOG.md). The Mac version is still `v0.1.0-alpha.9`.
+**What's new in `v0.1.0-alpha.14`:** the Build Manager, a live map of the bots, accounts for each Chrome profile, our own phone app again with builds from anywhere, bots made of blocks, and no connection to OpenBot's services. **In alpha.13:** all pages react to the mouse again, and half the memory. **In alpha.12:** the bots, connectors, workflows, schedule and settings of OpenBot, a whole team from one prompt, a live view that never saves, a simpler map, equal sharing of work across models, a coloured IDE mode, a switch for Hutch, and stricter update checks. OpenBot's computer use is left out. See the [changelog](CHANGELOG.md). The Mac version is still `v0.1.0-alpha.9`.
 
 X-RAY never goes around a limit, never reads cookies or saved passwords from your browser profiles, and has to stay open while agents work.
 

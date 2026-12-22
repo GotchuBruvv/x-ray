@@ -27,7 +27,7 @@ export interface XrayBotStep {
 }
 
 export interface XrayBots {
-  projects(): { folder: string; name: string; changed: number; building: boolean; browser: string | null }[];
+  projects(): Promise<{ folder: string; name: string; changed: number; building: boolean; browser: string | null }[]>;
   startBuild(
     request: string,
     folders: string[],
@@ -150,7 +150,7 @@ export async function runXrayTool(tool: string, args: unknown, external: boolean
   const link = bots;
   if (!link) return openBotToolFailure("X-RAY's Build is not running here. Tell the user to open the Build page once.");
   if (tool === "list_projects") {
-    const projects = link.projects().map(({ changed, browser: _browser, ...project }) => ({
+    const projects = (await link.projects()).map(({ changed, browser: _browser, ...project }) => ({
       ...project,
       changed: new Date(changed).toISOString(),
     }));
