@@ -110,7 +110,7 @@ export const SITES: Record<SignInService, { name: string; hosts: string[]; mail:
   supabase: { name: "Supabase", hosts: ["supabase.com"], mail: ["supabase.com", "supabase.io"], paths: /^\/dashboard\/(cli\/login|sign-in|auth)/ },
 };
 
-export interface Look extends Probe { /** the box for the mail address, when it is empty */ email: boolean; /** the boxes for the code of this sign-in */ own: boolean; go: string }
+export interface Look extends Probe { /** the box for the mail address, when it is empty */ email: boolean; /** an empty box for the code of this sign-in */ own: boolean; /** the page asks for the code of this sign-in, filled or not */ device: boolean; go: string }
 /** Reads a page of a sign-in in one go, and marks the one button that leads on. Reads only. */
 export const LOOK = `(() => {
   const p = JSON.parse(${PROBE});
@@ -119,7 +119,7 @@ export const LOOK = `(() => {
   document.querySelectorAll("[data-xray-go],[data-xray-mail],[data-xray-own]").forEach(e => { e.removeAttribute("data-xray-go"); e.removeAttribute("data-xray-mail"); e.removeAttribute("data-xray-own"); });
   const mail = all("input").find(e => !e.value && (e.type === "email" || /^(email|login)$/i.test(e.name)));
   if (mail) mail.setAttribute("data-xray-mail", "");
-  const own = all("input").find(e => /user.?code/i.test(e.name + " " + e.id) && !e.value);
+  const device = all("input").filter(e => /user.?code/i.test(e.name + " " + e.id)), own = device.find(e => !e.value);
   if (own) own.setAttribute("data-xray-own", "");
   const text = e => (e.innerText || e.value || e.getAttribute("aria-label") || "").trim().replace(/\\s+/g, " ");
   const never = /cancel|deny|decline|reject|sign.?up|create|google|gitlab|bitbucket|apple|sso|passkey|delete|remove|revoke|different|another|switch|log.?out|sign.?out|forgot|resend/i;
@@ -128,7 +128,7 @@ export const LOOK = `(() => {
   const buttons = all("button,input[type=submit],[role=button]").filter(e => text(e).length < 60 && !never.test(text(e)));
   let go = "";
   for (const o of order) { const b = buttons.find(e => o.test(text(e))); if (b) { b.setAttribute("data-xray-go", ""); go = text(b); break; } }
-  return JSON.stringify({ ...p, shown: p.shown.slice(0, 5), email: !!mail, own: !!own, go });
+  return JSON.stringify({ ...p, shown: p.shown.slice(0, 5), email: !!mail, own: !!own, device: device.length > 0, go });
 })()`;
 
 export type Move = { do: "own" | "email" | "mail" | "press" | "person" | "wait" | "code"; why?: string; code?: string };
@@ -147,9 +147,10 @@ export function nextMove(p: Look, service: SignInService, code: string, account:
   if (p.captcha) return { do: "person", why: "Solve the check on the page. X-RAY goes on by itself." };
   if (p.own && code) return { do: "own" };
   const byApp = /authenticator|authentication app|\b(totp|2fa app|authy|sms|whatsapp)\b|text message|recovery code|security key|passkey|your phone/i.test(p.text);
-  if (p.code && /e-?mail|inbox/i.test(p.text) && !byApp) return mailTries < 3 ? { do: "mail" } : { do: "person", why: "The mailed code was not found. Type it in the window that is open." };
+  const code2 = p.code && !p.device;
+  if (code2 && /e-?mail|inbox/i.test(p.text) && !byApp) return mailTries < 3 ? { do: "mail" } : { do: "person", why: "The mailed code was not found. Type it in the window that is open." };
   if (p.password) return { do: "person", why: "Type your password in the window that is open. X-RAY never does that, and it is needed only once." };
-  if (p.code) return { do: "person", why: "This code comes from your phone. Type it in the window that is open." };
+  if (code2) return { do: "person", why: "This code comes from your phone. Type it in the window that is open." };
   if (p.email && account && service !== "github") return { do: "email" };
   if (p.go) {
     // somebody else's request can look the same: the page has to show the code of this one
@@ -157,6 +158,35 @@ export function nextMove(p: Look, service: SignInService, code: string, account:
     return { do: "press" };
   }
   return { do: "wait" };
+}
+
+export interface Keep {
+  safeToStore(): boolean;
+  adopt(service: Service, name: string, token: string, made?: boolean, browser?: string): Promise<{ ok: boolean; who: string }>;
+  /** a new folder for a sign-in, and what keeps it when the service says who it is */
+  folder(service: Service, name: string, browser: string): { dir: string; keep: () => Promise<string> };
+}
+/** One account, from the first page to the encrypted store. `open` gets the page to the person or approves it. */
+export async function signInAccount(service: SignInService, o: { name: string; profile: string; keep: Keep; run: Run; signal: AbortSignal; open: (s: SignIn, finished: () => boolean) => Promise<void>; start?: typeof startSignIn }): Promise<string> {
+  if (!o.keep.safeToStore()) throw new Error("This computer cannot store accounts safely.");
+  const place = o.keep.folder(service, o.name, o.profile);
+  let over = false, kept = false, s: SignIn | undefined;
+  try {
+    s = await (o.start ?? startSignIn)(service, place.dir, o.run);
+    const stop = () => s!.stop();
+    o.signal.addEventListener("abort", stop, { once: true });
+    const got = s.done.finally(() => { over = true; });
+    got.catch(() => {});
+    // whoever opens the page may fail while the person still approves it by hand, so only the service decides
+    const open = o.open(s, () => over).catch((e) => { if (!over) { s!.stop(); throw e; } });
+    const result = await Promise.race([got, open.then(() => got)]);
+    await open.catch(() => {});
+    o.signal.throwIfAborted();
+    if ("folder" in result) { const who = await place.keep(); kept = true; return who; }
+    const a = await o.keep.adopt(service, o.name, result.token, true, o.profile);
+    if (!a.ok) throw new Error(`${SITES[service].name} did not accept the new sign-in.`);
+    return a.who || SITES[service].name;
+  } finally { s?.stop(); if (!kept) try { rmSync(place.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* it holds nothing by now */ } }
 }
 
 export interface Hands { browser: Browser; session: string; account: string; signal: AbortSignal; say: (state: "browser" | "you" | "mail", note: string) => void; pause?: (ms: number) => Promise<void>; limit?: number }
@@ -169,6 +199,7 @@ export async function approve(service: SignInService, s: Pick<SignIn, "url" | "c
   const type = async (mark: string, text: string) => { await browser.call("hutch_interact", { session, action: "focus", selector: `[data-xray-${mark}]` }); await browser.call("hutch_call", { session, command: "keyboard_type", args: { text } }); };
   const enter = () => browser.call("hutch_call", { session, command: "keyboard_press", args: { key: "Enter" } });
   const tried: string[] = [], pressed = new Map<string, number>();
+  const began = Date.now();
   let mailTries = 0, asked = "", typedOwn = 0;
   h.say("browser", `Opening ${site.name}.`);
   await browser.call("hutch_navigate", { session, action: "goto", url: s.url }, 90_000);
@@ -179,7 +210,7 @@ export async function approve(service: SignInService, s: Pick<SignIn, "url" | "c
     if (move.do !== "person") asked = "";
     try {
       if (move.do === "code") s.give?.(move.code!);
-      else if (move.do === "own" && typedOwn++ < 3) { h.say("browser", "Typing the code."); await type("own", /\bmaxlength="?1\b/.test(page.text) ? s.code : s.code.replace("-", "")); }
+      else if (move.do === "own" && typedOwn++ < 3) { h.say("browser", "Typing the code."); await type("own", s.code.replace("-", "")); }
       else if (move.do === "email" && (pressed.get("email") ?? 0) < 2) { pressed.set("email", (pressed.get("email") ?? 0) + 1); h.say("browser", `Signing in as ${h.account}.`); await type("mail", h.account); await enter(); }
       else if (move.do === "mail") {
         mailTries++; h.say("mail", `Getting the code that ${site.name} mailed.`);
@@ -200,15 +231,18 @@ export async function approve(service: SignInService, s: Pick<SignIn, "url" | "c
     const { new_tab_index: tab } = JSON.parse(await browser.call("hutch_pages", { session, action: "new" }));
     try {
       await browser.call("hutch_navigate", { session, action: "goto", url: MAIL_URL(site.mail) }, 90_000);
-      let told = false;
+      let told = false, loaded = Date.now();
       for (const until = Date.now() + 120_000; Date.now() < until && !signal.aborted && !finished(); await pause(700)) {
         const at = await read<string>("JSON.stringify(location.hostname)").catch(() => "");
         if (at && at !== "mail.google.com") { // only the first time
           if (!told) { told = true; h.say("you", "Sign in to Gmail in the window that is open, once. Then X-RAY takes every code from there by itself."); await browser.call("hutch_call", { session, command: "bring_to_front" }).catch(() => {}); }
           continue;
         }
-        const code = newestCode(await read<Parameters<typeof newestCode>[0]>(MAIL_LIST).catch(() => []), site.mail, tried, Date.now());
+        // a code from an earlier sign-in would be refused, and Gmail tells only the minute
+        const mails = (await read<Parameters<typeof newestCode>[0]>(MAIL_LIST).catch(() => [])).filter((m) => !(Date.parse(m.at.replace(/\u202f/g, " ")) < began - 60_000));
+        const code = newestCode(mails, site.mail, tried, Date.now());
         if (code) return code;
+        if (Date.now() - loaded > 5000) { await browser.call("hutch_navigate", { session, action: "reload" }).catch(() => browser.call("hutch_navigate", { session, action: "goto", url: MAIL_URL(site.mail) }, 90_000)); loaded = Date.now(); }
       }
       return null;
     } finally {

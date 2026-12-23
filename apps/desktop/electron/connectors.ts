@@ -129,6 +129,23 @@ export class Connectors {
     this.saved.profiles.push(p); this.save();
     return { file: cli.file, args: [...cli.before, "login", "--global-config", this.place(p)] };
   }
+  /** A new folder for a sign-in that a service's own program keeps itself. It counts only when the service says whose it is. */
+  folder(service: Service, name: string, browser: string): { dir: string; keep: () => Promise<string> } {
+    const [p] = cleanProfiles([{ id: `${service}-${randomBytes(4).toString("hex")}`, service, name: name.slice(0, 40), kind: "folder", browser }]);
+    if (!p) throw new Error("Give it a short name.");
+    return { dir: this.place(p), keep: async () => {
+      const a = await checkAccount(p, { run: this.run, fetch, token: undefined, dir: this.place(p) });
+      if (a.signedIn !== true) throw new Error("The service did not say whose account this is.");
+      const old = this.saved.profiles.filter((x) => x.service === service && x.browser === browser);
+      this.saved.profiles.push(p); this.accounts[p.id] = a;
+      for (const x of old) for (const picked of Object.values(this.saved.picked)) if (picked[service] === x.id) picked[service] = p.id;
+      for (const x of old) this.remove(x.id);
+      this.save();
+      return a.who || p.name;
+    } };
+  }
+  /** Runs a service's own program with other settings than usual. */
+  tool = async (program: string, args: string[], env: Record<string, string>): Promise<string> => { const r = await this.run(program, args, env); if (!r || r.code !== 0) throw new Error("The service's program did not answer."); return r.out; };
   get(id: string) { return this.all().find((p) => p.id === id) ?? null; }
   /** Forgets a profile. The sign-in folder of the CLI is returned, so that the caller can move it to the bin. */
   remove(id: string): string | null {

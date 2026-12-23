@@ -13,13 +13,13 @@ const SHARED = "x-ray", PREF = "setup.choices.v3";
 type Way = "hutch" | "chrome" | "hand";
 const fresh = () => { try { return !localStorage.getItem(PREF); } catch { return true; } };
 const WAYS: [Way, string, string][] = [
-  ["hutch", "Separate Chrome (Hutch)", "All profiles side by side. You sign in once in each window, and X-RAY remembers it. The assistant never sees a token."],
-  ["chrome", "My own Chrome, with Claude", "Uses your real Chrome profile, where you are signed in already. X-RAY adds the Claude extension when it is missing. Claude sees the page, also the new token."],
-  ["hand", "My own Chrome, by hand", "Opens the right page in your real Chrome profile. You make the token and copy it, and X-RAY stores it."],
+  ["hutch", "By itself (Hutch)", "Each profile gets a window of X-RAY's own. You sign in there once, and X-RAY remembers it. After that it presses Allow and takes mailed codes from that profile's Gmail by itself."],
+  ["chrome", "My own Chrome, with Claude", "Uses your real Chrome profile, where you are signed in already. Claude presses Allow there. X-RAY adds the Claude extension when it is missing."],
+  ["hand", "My own Chrome, by hand", "Opens the right page in your real Chrome profile. You press Allow, and X-RAY does the rest."],
 ];
 interface Choices { agent: string; model: string; profiles: string[]; way: Way; find: boolean; mail: boolean; skip: Service[] }
 function saved(): Choices {
-  const c: Choices = { agent: "", model: "", profiles: [], way: "hutch", find: true, mail: false, skip: ["hostinger"] };
+  const c: Choices = { agent: "", model: "", profiles: [], way: "hutch", find: true, mail: true, skip: ["hostinger"] };
   try {
     const o = JSON.parse(localStorage.getItem(PREF) ?? "{}");
     for (const k of ["agent", "model"] as const) if (typeof o[k] === "string" && o[k].length <= 120) c[k] = o[k];
@@ -53,7 +53,7 @@ export function Guide({ enabled, onChange }: { enabled: boolean; onChange: (on: 
     const progress = () => void api.setupGuide("state").then(s => { if (alive) setSetup(s); }).catch(() => {});
     const found = () => void (getHub()?.profiles() ?? Promise.reject()).then(p => { if (!alive) return; setProfiles(p.profiles); const own = p.profiles.filter(x => x.browser === "chrome"), first = own.find(x => x.linked) ?? own[0]; if (fresh() && first) setC(old => ({ ...old, profiles: [first.id] })); }).catch(() => { if (alive) setProfiles([]); });
     progress(); found(); void accounts();
-    void api.buildAgents().then(rows => { if (alive) { if (fresh() && rows.some(a => a.id === "claude-code" && a.found && a.signedIn !== false)) setC(old => ({ ...old, way: "chrome" })); setAgents(rows.filter(a => a.found && a.signedIn !== false && ["claude-code", "codex"].includes(a.id))); } }).catch(() => { if (alive) setAgents([]); });
+    void api.buildAgents().then(rows => { if (alive) { setAgents(rows.filter(a => a.found && a.signedIn !== false && ["claude-code", "codex"].includes(a.id))); } }).catch(() => { if (alive) setAgents([]); });
     const off = getHub()?.onChange(progress);
     return () => { alive = false; off?.(); };
   }, []);

@@ -118,7 +118,16 @@ export function browserHub(links: Link[], lock: (s: string) => string, save: () 
     return false;
   };
   const names = () => Object.fromEntries(profiles().filter(p => p.linked).map(p => [p.id, p.name]));
-  return { byHand, extension, names, api: {
+  const find = (id: string) => discover().find(x => slug(x.browser, x.dir) === id);
+  /** Opens a page in exactly this profile of the person's own browser. */
+  const openIn = (id: string, url: string): boolean => {
+    const p = find(id);
+    if (!p?.file || !/^https:\/\//.test(url)) return false;
+    spawn(p.file, p.browser === "safari" ? ["-a", "Safari", url] : ["--profile-directory=" + p.dir, url], { shell: false, stdio: "ignore", windowsHide: true }).once("error", () => {}).unref();
+    return true;
+  };
+  const mailOf = (id: string) => { const a = find(id)?.account ?? ""; return /^[^\s@]+@[^\s@]+$/.test(a) ? a : ""; };
+  return { byHand, extension, names, openIn, mailOf, copied: async () => String(await clipboard.readText()), api: {
     profiles: async () => ({ profiles: profiles(), services: tokenServices, waiting }),
     profilesLink: async (ids: string[]) => {
       const rows = profiles();

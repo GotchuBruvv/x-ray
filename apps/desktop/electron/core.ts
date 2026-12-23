@@ -27,6 +27,7 @@ import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
 import type { Service } from "@xray/engine";
 import { Connectors, restartForAccounts } from "./connectors.ts";
+import { signInAccount } from "./signIn.ts";
 import { freeAgain, FULL, LimitWatch, nextModel, usedUp, worst } from "./limits.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
@@ -917,7 +918,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const hub = createHub(service.dataDir, safe, connectors, () => toWin("xray:hubChanged"), handle, planIn,
       plan => alone(plan.folder, () => launch(plan, !plan.fullPermissions)), service.settings.firstRunDone, parent);
     stopHub = hub.stop;
-    const guide = setupGuide({ dir: service.dataDir, command: hub.command, sessions: hub.linkedNames, byHand: hub.byHand, extension: hub.extension, roots: () => [...new Set([...roots(), ...approvedRoots])], vault: connectors,
+    const guide = setupGuide({ dir: service.dataDir, command: hub.command, sessions: hub.linkedNames, openIn: hub.openIn, mailOf: hub.mailOf, copied: hub.copied,
+      signIn: (s, profile, signal, open) => signInAccount(s, { name: hub.linkedNames()[profile] ?? "Browser profile", profile, keep: connectors, run: connectors.tool, signal, open }),
+      byHand: hub.byHand, extension: hub.extension, roots: () => [...new Set([...roots(), ...approvedRoots])], vault: connectors,
       install: async (signal) => {
         let s = await hub.hutch();
         if (s.on) s = await hub.install();
@@ -942,7 +945,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     handle("xray:social", (input: unknown) => host.social?.(input));
     handle("xray:setupGuide", (action: unknown, input: unknown) => guide(action, input));
     handle("xray:buildAccounts", async (raw: unknown) => {
-      const { folder, service, token, browser, separate } = (raw ?? {}) as { folder: string; service?: Service; token?: string; browser?: string; separate?: boolean };
+      const { folder, service, token, browser, own } = (raw ?? {}) as { folder: string; service?: Service; token?: string; browser?: string; own?: boolean };
       const root = authorizedRoot(folder);
       if (service !== undefined) {
         if (!SERVICES.includes(service)) throw new Error("Unknown service.");
@@ -955,7 +958,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
           if (!a.checked || !a.profile) throw new Error("Could not verify this token.");
           choose(a.profile);
         } else if (isStr(browser, 50) && browser) {
-          await guide("start", { agent: "claude-code", model: "", services: [service], profiles: [browser], way: separate === true ? "hutch" : "chrome", find: false, mail: false }, () => {
+          await guide("start", { agent: "claude-code", model: "", services: [service], profiles: [browser], way: own === true ? "hand" : "hutch", find: false, mail: true }, () => {
             const p = connectors.view([]).profiles.find(x => x.service === service && x.browser === browser && x.signedIn);
             if (!p) throw new Error("Could not verify this account.");
             choose(p.id);

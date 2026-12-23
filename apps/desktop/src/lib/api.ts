@@ -70,7 +70,7 @@ interface Bridge {
   /** null: let X-RAY choose */
   /** the browser profile whose accounts a project uses; null: each service on its own */
   projectBrowser(o: { folder: string; browser: string | null }): Promise<void>;
-  buildAccounts(o: { folder: string; service?: import("@xray/engine").Service; token?: string; browser?: string; separate?: boolean }): Promise<{ missing: import("@xray/engine").Service[]; profiles: Connectors["profiles"] }>;
+  buildAccounts(o: { folder: string; service?: import("@xray/engine").Service; token?: string; browser?: string; /** the person presses Allow in their own Chrome */ own?: boolean }): Promise<{ missing: import("@xray/engine").Service[]; profiles: Connectors["profiles"] }>;
   connectorPick(o: { folder: string; service: import("@xray/engine").Service; id: string | null }): Promise<void>;
   connectorRemove(id: string): Promise<boolean>;
   browserInstall(): Promise<string | null>;
