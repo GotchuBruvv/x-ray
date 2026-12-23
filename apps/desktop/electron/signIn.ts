@@ -141,13 +141,14 @@ export const LOOK = `(() => {
 
 export type Move = { do: "own" | "email" | "mail" | "press" | "person" | "wait" | "code"; why?: string; code?: string };
 /** What to do on a page. Only on the service's own sign-in pages, and only for the sign-in that X-RAY began itself. */
-export function nextMove(p: Look, service: SignInService, code: string, account: string, mailTries: number, /** the code of this sign-in was typed in this window, on the page before */ typed = false, mayMail = true): Move {
+export function nextMove(p: Look, service: SignInService, code: string, account: string, mailTries: number, /** the code of this sign-in was typed in this window, on the page before */ typed = false, mayMail = true, /** Supabase: the sign-in that X-RAY began */ session = ""): Move {
   const site = SITES[service];
   let u: URL;
   try { u = new URL(p.url); } catch { return { do: "wait" }; }
   if (!/^https?:$/.test(u.protocol)) return { do: "wait" };
   if (!site.hosts.includes(u.host) || u.protocol !== "https:") return { do: "person", why: "Sign in there once. X-RAY remembers it." };
   if (service === "supabase" && /^\/dashboard\/cli\/login/.test(u.pathname)) {
+    if (!session || u.searchParams.get("session_id") !== session) return { do: "person", why: "This page belongs to another sign-in. Close it, and start again in X-RAY." };
     const shown = /(?<![\w-])([0-9a-f]{8})(?![\w-])/.exec([...p.shown, p.text].join("\n"))?.[1];
     if (shown) return { do: "code", code: shown };
   }
@@ -165,6 +166,7 @@ export function nextMove(p: Look, service: SignInService, code: string, account:
   if (p.go) {
     // Somebody else's request can look the same. So nothing is agreed to before the page has shown the code of this one, or was
     // reached by typing it.
+    if (service === "github" && u.pathname.startsWith("/login/oauth")) return { do: "person", why: "This page wants something else than X-RAY began. Look at it yourself." };
     const signsIn = service === "vercel" ? !u.pathname.startsWith("/oauth/") : service === "github" ? !/^\/login\/(device|oauth)/.test(u.pathname) : !u.pathname.startsWith("/dashboard/cli/");
     if (!signsIn && service !== "supabase" && !ours && !typed) return { do: "person", why: `Check that the page belongs to the code ${code}, then approve it.` };
     return { do: "press" };
@@ -212,14 +214,15 @@ export async function approve(service: SignInService, s: Pick<SignIn, "url" | "c
   const type = async (mark: string, text: string) => { await browser.call("hutch_interact", { session, action: "focus", selector: `[data-xray-${mark}]` }); await browser.call("hutch_call", { session, command: "keyboard_type", args: { text } }); };
   const enter = () => browser.call("hutch_call", { session, command: "keyboard_press", args: { key: "Enter" } });
   const tried: string[] = [], pressed = new Map<string, number>();
-  const began = Date.now();
+  const began = Date.now(), session_ = URL.canParse(s.url) ? new URL(s.url).searchParams.get("session_id") ?? "" : "";
   let mailTries = 0, asked = "", typedOwn = 0, typed = false;
   h.say("browser", `Opening ${site.name}.`);
   await browser.call("hutch_navigate", { session, action: "goto", url: s.url }, 90_000);
   for (const until = Date.now() + (h.limit ?? 14 * 60_000); Date.now() < until && !finished() && !signal.aborted; ) {
     const page = await read<Look>(LOOK).catch(() => null); // it is just loading
     if (!page) { await pause(250); continue; }
-    const move = nextMove(page, service, s.code, h.account, mailTries, typed, h.mail);
+    if (!/^https:\/\/github\.com\/login\/device(\/|\?|$)/.test(page.url)) typed = false; // somewhere else in between: it may be another request by now
+    const move = nextMove(page, service, s.code, h.account, mailTries, typed, h.mail, session_);
     if (move.do !== "person") asked = "";
     try {
       if (move.do === "code") s.give?.(move.code!);

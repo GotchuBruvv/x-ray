@@ -141,11 +141,11 @@ Tried in the real app: see `scripts/dive-check.mjs`. Not tried: a real microphon
 
 The owner asked for: builds that start and ask for accounts in the pane instead of an error, accounts that connect by code and mailed code in the chosen browser profile, several of them, kept; the switch between map and IDE that could not be pressed; OpenDive on DeskDive, continuous like Skydive; a simpler map and a lighter app.
 
-Codex wrote the account card and the restart of a build with a new account, and reviewed the whole branch read-only: 15 findings, all fixed. Claude wrote the rest.
+Codex wrote the account card and the restart of a build with a new account, and reviewed the whole branch read-only: 15 findings, then 6 more about the fixes, all fixed. Claude wrote the rest.
 
 Cause of the switch: the hidden chat page still counted as a place to move the window by, so Windows kept the clicks. Clicks of a test go around Windows, so no check saw it. `scripts/smoke-app.mjs` now asks Windows about each button.
 
-Found in DeskDive: after a step that it cannot prove it wants a fresh look, and the picture it returns with the step is too early for that, so the next step was always refused; and the first typing in each program was refused once. X-RAY's copy looks again by itself. Its checks are unchanged.
+Found in DeskDive: after a step that it cannot prove it wants a fresh look, and the picture it returns with the step is too early for that, so the next step was always refused; and the first typing in each program is refused once. X-RAY's copy looks after each step by itself, so the first is gone; the second still costs one round of the model, because typing again unseen could reach another form. Its checks are unchanged.
 
 Tried for real: a conversation of three parts with Claude and with Codex on a page that covered the screen (`scripts/dive-live.mjs`); the whole way of the voice twice in one conversation with a made-up microphone and a made-up model (`scripts/dive-check.mjs voice`); a build of a project without a clear account (`scripts/accounts-check.mjs`); the pages of GitHub, Vercel and Supabase as they are today, read but not signed in. The person moved the mouse during a run, and OpenDive stopped and waited.
 

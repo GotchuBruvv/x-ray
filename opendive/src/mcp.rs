@@ -1077,8 +1077,6 @@ impl Dispatcher<'_> {
     /// round of the model. A refused step is answered with the screen as well.
     async fn act_and_look(&self, mut args: Value) -> Result<Value, Value> {
         if let Some(fields) = args.as_object_mut() {
-            // The step belongs to what this client was shown last.
-            fields.remove("envelope");
             fields.remove("return_observation");
         }
         let intent = args["update"]["semantic_action"]["intent"].as_str();
@@ -1087,30 +1085,7 @@ impl Dispatcher<'_> {
         } else {
             250
         };
-        // The first question about the focus wakes the accessibility of a
-        // program, so its second answer differs and typing is refused once.
-        // The same step later is the same request: every check runs again.
-        let window = |seen: &Value| {
-            let meta = seen["content"][0]["text"].as_str()?;
-            let meta: Value = serde_json::from_str(meta).ok()?;
-            meta["active_window"]["id"].as_str().map(str::to_owned)
-        };
-        let again = args["action"].get("text").is_some().then(|| args.clone());
-        let mut done = self.act(params(args)?).await;
-        if let Some(args) = again
-            && done.as_ref().is_ok_and(|v| {
-                v["content"][0]["text"]
-                    .as_str()
-                    .is_some_and(|text| text.contains("\"stale_target\""))
-            })
-        {
-            let first = self.observe(params(json!({}))?).await?;
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-            let second = self.observe(params(json!({}))?).await?;
-            if window(&first).is_some() && window(&first) == window(&second) {
-                done = self.act(params(args)?).await;
-            }
-        }
+        let done = self.act(params(args)?).await;
         tokio::time::sleep(std::time::Duration::from_millis(settle)).await;
         let look = params::<Observe>(json!({}))?;
         // Paused, stopped or waiting for the person: then there is no look.

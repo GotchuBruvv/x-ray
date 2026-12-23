@@ -186,7 +186,11 @@ suite("in the app", () => {
       const two = await c.adopt("github", "Work", "token-alice-2", true, "chrome-work");
       expect(c.picked(folder, "github")).toBe(two.profile);
       await c.adopt("github", "Work", "token-bob-11", true, "chrome-work");
-      expect(c.picked(folder, "github")).toBeUndefined();
+      expect(c.selection(folder).missing).toContain("github"); // the only account there is, but not the one that was chosen
+      const other = join(base, "by-browser"); mkdirSync(join(other, ".git"), { recursive: true });
+      c.useBrowser(other, "chrome-work"); c.pick(folder, "github", (c as any).saved.profiles.at(-1).id);
+      await c.adopt("github", "Work", "token-alice-1", true, "chrome-work");
+      expect([c.selection(folder).active, c.selection(other).active].flat().filter((p) => p.service === "github")).toEqual([]);
     } finally { vi.unstubAllGlobals(); }
   });
 

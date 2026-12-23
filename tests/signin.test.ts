@@ -36,6 +36,12 @@ describe("signing in with a service's own code", () => {
     expect(nextMove(look(at), "github", "ABCD-EFGH", "", 0, true).do).toBe("press");
     expect(nextMove(look({ ...at, device: true, filled: "ZZZZZZZZ" }), "github", "ABCD-EFGH", "", 0, true).do).toBe("person");
   });
+  it("knows Supabase's page by its session, and never agrees to another app of GitHub", () => {
+    const at = { url: "https://supabase.com/dashboard/cli/login?session_id=s1", text: "Your code a3f91c07" };
+    expect(nextMove(look(at), "supabase", "", "", 0, false, true, "s1")).toEqual({ do: "code", code: "a3f91c07" });
+    expect(nextMove(look(at), "supabase", "", "", 0, false, true, "s2").do).toBe("person");
+    expect(nextMove(look({ url: "https://github.com/login/oauth/authorize?client_id=x", go: "Authorize x" }), "github", "ABCD-EFGH", "", 0, true).do).toBe("person");
+  });
   it("leaves the mailbox alone when the person did not allow it", () => {
     expect(nextMove(look({ url: "https://vercel.com/login", code: true, text: "We sent a code to your email" }), "vercel", "A", "", 0, false, false).do).toBe("person");
   });

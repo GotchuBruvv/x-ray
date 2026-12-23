@@ -118,10 +118,13 @@ export class Connectors {
     }
     return { ok: true, who: a.who, known, profile, checked: a.signedIn === true };
   }
-  /** A new sign-in takes the place of older ones. Projects follow only when it is the same person; otherwise they are asked again. */
+  /** A new sign-in takes the place of older ones. Projects follow only when it is surely the same person: GitHub and Vercel give a
+   *  name that nobody else has. Otherwise the choice is open again, so that nothing else is taken by itself either. */
   private replace(old: Profile[], id: string, who: string) {
     for (const p of old) {
-      if (who && this.accounts[p.id]?.who === who) for (const x of Object.values(this.saved.picked)) if (x[p.service] === p.id) x[p.service] = id;
+      const same = !!who && (p.service === "github" || p.service === "vercel") && this.accounts[p.id]?.who === who, next = same ? id : `missing-${p.id}`;
+      for (const x of Object.values(this.saved.picked)) if (x[p.service] === p.id) x[p.service] = next;
+      if (!same) for (const [folder, browser] of Object.entries(this.saved.browser)) if (browser === p.browser) (this.saved.picked[folder] ??= {})[p.service] ??= next;
       const dir = this.remove(p.id);
       if (dir) try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* in use: it is not used by X-RAY any more */ }
     }
