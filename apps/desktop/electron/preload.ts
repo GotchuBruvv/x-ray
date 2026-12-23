@@ -122,6 +122,7 @@ contextBridge.exposeInMainWorld("xray", {
   sessions: (folder: string) => invoke("xray:sessions", folder),
   connectors: (again?: boolean) => invoke("xray:connectors", again),
   connectorAdd: (o: unknown) => invoke("xray:connectorAdd", o),
+  buildAccounts: (o: unknown) => invoke("xray:buildAccounts", o),
   connectorPick: (o: unknown) => invoke("xray:connectorPick", o),
   projectBrowser: (o: unknown) => invoke("xray:projectBrowser", o),
   mapWindow: (kind: string) => invoke("xray:mapWindow", kind),

@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { delimiter, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
+import { SERVICE_NAMES } from "../../../packages/engine/src/serviceNames.ts";
 import { accountEnv, checkAccount, choose, matchesToken, cleanProfiles, projectUses, SERVICES, type ConnectorAccount, type Profile, type Service } from "@xray/engine";
 import { findProgram } from "./terminals.ts";
 
@@ -23,6 +24,7 @@ const key = sameKey;
 
 /** The accounts a person uses for their projects. Signing in happens in each service's own program; pasted tokens are kept encrypted by the system. */
 export class Connectors {
+  changed = () => {};
   private saved: Saved = { profiles: [], tokens: {}, picked: {}, browser: {} };
   private accounts: Record<string, ConnectorAccount> = {};
   private people: Profile[] = []; // GitHub accounts that gh knows: read each time and never switched
@@ -41,7 +43,7 @@ export class Connectors {
   private save() {
     mkdirSync(this.dir, { recursive: true });
     const next = join(this.dir, `.${randomBytes(6).toString("hex")}`);
-    writeFileSync(next, JSON.stringify(this.saved, null, 2), { mode: 0o600 }); renameSync(next, join(this.dir, "connectors.json"));
+    writeFileSync(next, JSON.stringify(this.saved, null, 2), { mode: 0o600 }); renameSync(next, join(this.dir, "connectors.json")); this.changed();
   }
   private place(p: Profile) { return join(this.dir, "connectors", p.id); }
   private run = (program: string, args: string[], env: Record<string, string> = {}): Promise<{ code: number; out: string } | null> => {
@@ -61,12 +63,12 @@ export class Connectors {
   /** Asks every service who is signed in. One round at a time. */
   check(): Promise<void> {
     return this.busy ??= (async () => {
-      const said = (await this.run("gh", ["auth", "status", "--hostname", "github.com"]))?.out ?? "";
+      const said = (await this.run("gh", ["auth", "status", "--hostname", "github.com"]).catch(() => null))?.out ?? "";
       this.people = [...new Set([...said.matchAll(/account ([A-Za-z0-9-]{1,39})\b/g)].map((m) => m[1]))].map((name) => ({ id: `gh-${name.toLowerCase()}`.slice(0, 40), service: "github", name, kind: "token" }));
       const all = this.all();
-      const got = await Promise.all(all.map(async (p) => [p.id, await checkAccount(p, { run: this.run, fetch, token: await this.token(p), dir: this.place(p) })] as const));
+      const got = await Promise.all(all.map(async (p) => [p.id, await checkAccount(p, { run: this.run, fetch, token: await this.token(p).catch(() => undefined), dir: this.place(p) })] as const));
       this.accounts = { ...Object.fromEntries(this.saved.profiles.filter((p) => this.accounts[p.id] && !all.some((x) => x.id === p.id)).map((p) => [p.id, this.accounts[p.id]])), ...Object.fromEntries(got) }; // one that was added meanwhile stays
-      this.at = Date.now();
+      this.at = Date.now(); this.changed();
     })().finally(() => { this.busy = null; });
   }
 
@@ -103,17 +105,18 @@ export class Connectors {
   safeToStore() { return this.safe.on(); }
   /** Asks the service about a token before it is kept. Nothing is saved when the service refuses it, or when the account is here already.
    *  `made`: it was just made for X-RAY, so it is kept even when the service cannot be reached right now, if it looks like one of its tokens. */
-  async adopt(service: Service, name: string, token: string, made = false, browser?: string): Promise<{ ok: boolean; who: string; known: boolean; /** the service itself said yes */ checked: boolean }> {
+  async adopt(service: Service, name: string, token: string, made = false, browser?: string, exact = false): Promise<{ ok: boolean; who: string; known: boolean; /** the service itself said yes */ checked: boolean; profile?: string }> {
     const a = await checkAccount({ id: "new", service, name, kind: "token" }, { run: this.run, fetch, token, dir: this.dir });
     if (a.signedIn === false || (a.signedIn === null && !(made && matchesToken(service, token)))) return { ok: false, who: "", known: false, checked: false };
-    const known = !browser && !!a.who && this.all().some((p) => p.service === service && this.accounts[p.id]?.signedIn && this.accounts[p.id].who === a.who);
-    for (const p of this.saved.profiles) if (p.service === service && (!browser || p.browser === browser) && await this.token(p) === token) return { ok: true, who: a.who, known: true, checked: a.signedIn === true };
-    if (!known || made) {
+    const existing = !browser && a.who ? this.all().find((p) => p.service === service && this.accounts[p.id]?.signedIn && this.accounts[p.id].who === a.who) : undefined;
+    const known = !!existing; let profile = existing?.id;
+    for (const p of this.saved.profiles) if (p.service === service && (!browser || p.browser === browser) && await this.token(p).catch(() => undefined) === token) { this.accounts[p.id] = a; this.changed(); return { ok: true, who: a.who, known: true, checked: a.signedIn === true, profile: p.id }; }
+    if (!known || made || exact) {
       const old = browser ? this.saved.profiles.filter((p) => p.service === service && p.browser === browser) : [];
-      const id = this.addToken(service, name, token, browser); this.accounts[id] = a;
+      const id = this.addToken(service, name, token, browser); this.accounts[id] = a; profile = id;
       for (const p of old) { for (const x of Object.values(this.saved.picked)) if (x[service] === p.id) x[service] = id; this.remove(p.id); } // one account of a service for each browser profile
     }
-    return { ok: true, who: a.who, known, checked: a.signedIn === true };
+    return { ok: true, who: a.who, known, profile, checked: a.signedIn === true };
   }
   /** Who is signed in at a service, from the last check. */
   who(service: Service, browser?: string): string | null { const p = this.all().find((x) => x.service === service && (!browser || x.browser === browser) && this.accounts[x.id]?.signedIn); return p ? this.accounts[p.id].who || p.name : null; }
@@ -143,31 +146,45 @@ export class Connectors {
     this.save();
   }
   browserOf(folder: string): string | null { return this.saved.browser[key(folder)] ?? null; }
+  picked(folder: string, service: Service) { return this.saved.picked[key(folder)]?.[service]; }
   pick(folder: string, service: Service, id: string | null) {
-    const x = this.saved.picked[key(folder)] ??= {};
+    const x = this.saved.picked[key(folder)] ??= {}, before = x[service];
     if (id === null) delete x[service]; else if (id === NO_ONE) x[service] = id; else { if (this.get(id)?.service !== service) throw new Error("That account is not there any more."); x[service] = id; }
-    this.save();
+    try { this.save(); } catch (e) { if (before === undefined) delete x[service]; else x[service] = before; throw e; }
   }
 
   /** Every name under which this computer may hold a key of a service. A build that does not push or deploy gets none of them. */
   static readonly KEYS = Object.values(VARIABLES).flat();
 
   /** What a terminal of this project gets, so that every tool in it uses the right account. Nothing on the computer is switched. */
-  async envFor(folder: string): Promise<{ env: Record<string, string>; words: string[]; secrets: string[]; clear: string[] }> {
+  selection(folder: string) {
+    const { picks } = this.uses(folder), missing: Service[] = [], active: Profile[] = [];
+    for (const service of SERVICES) {
+      const c = picks[service];
+      if (!c) continue;
+      if (c.profile && this.accounts[c.profile.id]?.signedIn === true) active.push(c.profile);
+      else missing.push(service);
+    }
+    return { missing, active };
+  }
+
+  async envFor(folder: string) {
     await this.check();
-    const env: Record<string, string> = {}, words: string[] = [], secrets: string[] = [], clear: string[] = [], NAME: Record<Service, string> = { github: "GitHub", vercel: "Vercel", cloudflare: "Cloudflare", supabase: "Supabase", hostinger: "Hostinger" };
-    const picks = this.uses(folder).picks;
-    // A key that this computer has for a service must not reach a project that uses another account of it, or none.
-    for (const s of SERVICES) if (picks[s]?.profile?.kind !== "own") clear.push(...VARIABLES[s]);
-    for (const [service, c] of Object.entries(picks)) {
-      // Never fall back to whoever happens to be signed in: that could be the wrong account.
-      const missing = `This project uses ${NAME[service as Service]}, but it is not clear with which account. Choose one in Connectors, or "Use no account".`;
-      if (!c?.profile || this.accounts[c.profile.id]?.signedIn !== true) throw new Error(missing);
-      const token = c.profile.kind === "token" ? await this.token(c.profile) : undefined;
-      if (c.profile.kind === "token" && !token) throw new Error(missing);
+    const { missing, active } = this.selection(folder);
+    const env: Record<string, string> = {}, words: string[] = [], secrets: string[] = [], clear: string[] = [];
+    for (const service of SERVICES) {
+      const p = active.find(x => x.service === service);
+      if (p?.kind !== "own") clear.push(...VARIABLES[service]);
+      if (!p) continue;
+      const token = p.kind === "token" ? await this.token(p).catch(() => undefined) : undefined;
+      if (p.kind === "token" && !token) {
+        this.accounts[p.id].signedIn = false;
+        missing.push(service);
+        continue;
+      }
       if (token) secrets.push(token);
-      Object.assign(env, accountEnv(c.profile, this.place(c.profile), token));
-      words.push(`${NAME[service as Service]}: ${this.accounts[c.profile.id]?.who || c.profile.name}`);
+      Object.assign(env, accountEnv(p, this.place(p), token));
+      words.push(SERVICE_NAMES[service] + ": " + (this.accounts[p.id].who || p.name));
     }
     const cli = env.XRAY_VERCEL_DIR ? findProgram("vercel") : null;
     if (cli) { // the Vercel CLI takes its folder only as an option, so a small command of the same name adds it
@@ -177,6 +194,11 @@ export class Connectors {
       writeFileSync(join(bin, "vercel"), `#!/bin/sh\nexec ${start.map((x) => `'${x.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`).join(" ")} --global-config "$XRAY_VERCEL_DIR" "$@"\n`, { mode: 0o755 });
       env.PATH = bin + delimiter + (process.env.PATH ?? "");
     }
-    return { env, words, secrets, clear };
+    return { env, words, secrets, clear, missing };
   }
+}
+
+/** Compare with launch, so a connection made before the last answer is remembered. */
+export function restartForAccounts(initial: Service[], current: { missing: Service[]; active: Profile[] }, running: boolean, asking: boolean) {
+  return running && !asking && !current.missing.length && current.active.some(p => initial.includes(p.service));
 }

@@ -26,7 +26,7 @@ export type { RunningAgent } from "@xray/engine";
 export interface Limit { agent: import("@xray/engine").Builder; name: string; used: number; resetsAt: number; seenAt: number }
 export interface Limits { list: Limit[]; at: number; checking: boolean; silent: import("@xray/engine").Builder[] }
 export interface Account { id: string; name: string; found: boolean; signedIn: boolean | null; plan: string; canLead: boolean }
-export interface TermInfo { plan: import("@xray/engine").BuildPlan | null; spent: boolean; asking: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
+export interface TermInfo { needs?: import("@xray/engine").Service[]; plan: import("@xray/engine").BuildPlan | null; spent: boolean; asking: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
 
 export type Connectors = import("../../electron/connectors").ConnectorView & { browser: boolean };
 
@@ -70,6 +70,7 @@ interface Bridge {
   /** null: let X-RAY choose */
   /** the browser profile whose accounts a project uses; null: each service on its own */
   projectBrowser(o: { folder: string; browser: string | null }): Promise<void>;
+  buildAccounts(o: { folder: string; service?: import("@xray/engine").Service; token?: string; browser?: string; separate?: boolean }): Promise<{ missing: import("@xray/engine").Service[]; profiles: Connectors["profiles"] }>;
   connectorPick(o: { folder: string; service: import("@xray/engine").Service; id: string | null }): Promise<void>;
   connectorRemove(id: string): Promise<boolean>;
   browserInstall(): Promise<string | null>;

@@ -283,7 +283,7 @@ export function setupGuide(host: SetupHost) {
     }));
   }
 
-  return async (action: unknown, input: unknown): Promise<SetupState> => {
+  return async (action: unknown, input: unknown, connected?: () => void): Promise<SetupState> => {
     if (action === "cancel") { active?.abort(); await finished; return state; }
     if (action === "state") return state;
     if (action !== "start") throw new Error("Unknown setup action.");
@@ -294,6 +294,9 @@ export function setupGuide(host: SetupHost) {
     const mine = active = new AbortController();
     state = { running: true, note: "", at: Date.now(), lines: q.profiles.flatMap(profile => q.services.map(service => ({ profile, service, state: "waiting" as const, note: "" }))) };
     finished = run(q, mine.signal).then(() => "", e => mine.signal.aborted ? "Stopped." : sentence(e)).then(note => {
+      if (connected && state.lines[0]?.state === "done") {
+        try { connected(); } catch (e) { set(q.profiles[0], q.services[0], "failed", sentence(e)); }
+      }
       active = undefined;
       state = { running: false, note, at: Date.now(), lines: state.lines.map(l => l.state === "done" || l.state === "failed" ? l : { ...l, state: "failed", note: note || "Not finished." }) };
       host.change();

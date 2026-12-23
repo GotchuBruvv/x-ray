@@ -1,3 +1,5 @@
+import { SERVICE_NAMES } from "./serviceNames.ts";
+import type { Service } from "./connectors.ts";
 import { NAME, modelName } from "./team.ts";
 import type { McpServer } from "./hubTypes.ts";
 import { serverArgs, hutchServer, openCodeServers } from "./mcpServers.ts";
@@ -57,6 +59,7 @@ export interface BuildParts {
   servers?: McpServer[]; bearerIds?: string[]; profiles?: string[]; /** the linked browser profile of this project */ session?: string;
   /** accounts this project uses, in words, such as "GitHub: GotchuBruvv" */
   accounts?: string[];
+  missing?: Service[];
   /** full path of each program, so that a file of the same name in the project can never be started instead */
   programs: Partial<Record<"claude" | "codex" | "agy" | "opencode" | "node", string[]>>;
 }
@@ -179,6 +182,7 @@ export function brief(p: BuildPlan, parts: BuildParts): string {
     "LIMITS",
     p.branch ? "- Work on a new Git branch if this is a Git project. Leave the current branch as it is." : "- Stay on the current Git branch unless you need worktrees for workers.",
     "- Stay inside this folder and the worktrees you make for it.",
+    ...(p.outside && parts.missing?.length ? [`- No account yet for ${parts.missing.map(s => SERVICE_NAMES[s]).join(", ")}. Do all other work. Do not push or deploy with these services. Do not ask in the terminal. X-RAY asks the person.`] : []),
     p.outside ? `- You may push branches of this project and deploy it, only with the accounts set up in this terminal${parts.accounts?.length ? ` (${parts.accounts.join(", ")})` : ""}. Never force-push, delete anything online, change account settings, buy anything, or use another account.` : "- Do not push, publish or deploy.",
     "- Do not buy anything or delete work that you did not make. Do not turn off safety settings. Never print keys or tokens, or write them into files.",
     ...(p.auto ? [] : ["- Stop and ask here when a decision belongs to the person, or when you are stuck."]),

@@ -10,6 +10,7 @@ import { NAME, taskCounts } from "../../../../packages/engine/src/team";
 import { selectTeam, ShareSwitch, WorkerPicker, type Models } from "./WorkerPicker";
 import { ResizeHandle } from "./ResizeHandle";
 import { getHub } from "../lib/hub";
+import { BuildAccounts } from "./BuildAccounts";
 import { ProjectBrowser } from "./ProjectBrowser";
 import { AddAi } from "./AddAi";
 import { ModelSelect } from "./ModelSelect";
@@ -194,7 +195,8 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
         {!plan.shareEqually && plan.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.crossCheck} onChange={() => change({ crossCheck: !p.crossCheck })} /><span className={"check " + (p.crossCheck ? "on" : "")} aria-hidden="true" />A different AI checks every change</label>}
         {!p.auto && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.planFirst} onChange={() => change({ planFirst: !p.planFirst })} /><span className={"check " + (p.planFirst ? "on" : "")} aria-hidden="true" />Show me the plan before anything is changed</label>}
         <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.outside} onChange={() => change({ outside: !p.outside })} /><span className={"check " + (p.outside ? "on" : "")} aria-hidden="true" />May push and deploy this project with the accounts chosen in Connectors</label>
-        {p.outside && <ProjectBrowser folder={p.folder} onError={say} />}
+        {p.outside && folder && <BuildAccounts key={folder} folder={folder} />}
+        {p.outside && <ProjectBrowser folder={folder} onError={say} />}
         {p.lead.agent !== "antigravity" && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.browser && !!hutchOn} disabled={!hutchOn} onChange={() => { const next = !p.browser; try { localStorage.setItem(BROWSER_PREF, next ? "1" : "0"); } catch { /* ignore */ } change({ browser: next }); }} /><span className={"check " + (p.browser && hutchOn ? "on" : "")} aria-hidden="true" />{hutchOn === false ? "Hutch is off in Settings" : "Uses Hutch for browser work"}</label>}
         <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.branch} onChange={() => change({ branch: !p.branch })} /><span className={"check " + (p.branch ? "on" : "")} aria-hidden="true" />Keep the work on its own Git branch</label>
         {plan.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.autoSwitch} onChange={() => change({ autoSwitch: !p.autoSwitch })} /><span className={"check " + (p.autoSwitch ? "on" : "")} aria-hidden="true" />Keep going until every AI is used up</label>}
@@ -384,6 +386,7 @@ function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
         {on && info.plan && <TeamPanel key={info.id} info={info} models={models} agents={here ?? AGENTS.map(([a]) => a)} say={say} typed={() => term.current?.focus()} />}
         {info.waitUntil === -1 && <div className="callout warn"><b>Nobody could take over.</b> X-RAY tries again every few minutes. You can also continue it yourself below.</div>}
         {info.waitUntil !== null && info.waitUntil >= 0 && <div className="callout"><b>Every limit is used up.</b> {info.waitUntil ? `The first one starts again at ${clock(info.waitUntil)}, and X-RAY then goes on by itself. Keep it open.` : "X-RAY goes on by itself when one of them has room again. Keep it open."}</div>}
+        {!!info.needs?.length && <BuildAccounts key={info.id} folder={info.folder} needs={info.needs} />}
         {on && info.asking && !waits && <div className="callout answer"><b>{info.title} is asking you something.</b><p>Answer it in the terminal below.{yesMode ? " Yes mode handles ordinary prompts automatically, never passwords or codes." : ""}</p></div>}
         {waits && <Answer id={info.id} say={say} typed={() => { say("It is typed in the terminal below. Press Enter there to send it."); term.current?.focus(); }} />}
         <div className="plan-list-bar">
