@@ -75,6 +75,8 @@ windows("keeps the microphone of the engine shut until it is wanted", async () =
   const f = fake({ accepted: 2 }); await f.engine({ ev: "ready" });
   expect(f.sent.filter((m) => m.cmd === "mute")).toEqual([{ cmd: "mute", on: true }]);
   await f.dive.handle("mic", true); await soon(); expect(f.sent.at(-1)).toEqual({ cmd: "mute", on: false });
+  await f.dive.handle("options", { pace: 500 }); await f.engine({ ev: "ready" }); // a new start does not open it again
+  expect(f.sent.at(-1)).toEqual({ cmd: "mute", on: true });
   f.dive.stop();
 });
 windows("keeps a key encrypted, out of files and commands, and never hands it to another server", async () => {
@@ -112,7 +114,7 @@ describe("the apps that think", () => {
     await hear({ type: "assistant", message: { content: [{ type: "tool_use", name: "mcp__deskdive__desktop_act", input: { action: { click: { target: { point: { x: 0, y: 0 } }, button: "left", count: 1 } } } }] } });
     d.interrupt(); await soon(); expect(sent.at(-1).request.subtype).toBe("interrupt");
     await hear({ type: "result", subtype: "error_during_execution", is_error: true, result: "" });
-    d.say("three"); await hear({ type: "result", subtype: "success", result: "Done." });
+    d.say("three"); await soon(); await hear({ type: "result", subtype: "success", result: "Done." });
     expect(news).toEqual([{ is: "step", text: "Clicking" }, { is: "done", ok: true, note: "Done." }]);
   });
   it("Codex puts a change into the turn that runs, and allows only our own tools", async () => {
@@ -125,6 +127,25 @@ describe("the apps that think", () => {
     await hear({ id: 91, method: "item/commandExecution/requestApproval", params: {} }); expect(sent.at(-1).error).toBeTruthy();
     await hear({ method: "turn/completed", params: { threadId: "t", turn: { id: "u", status: "completed" } } });
     expect(news.at(-1)).toMatchObject({ is: "done", ok: true });
+  });
+  it("Claude: nothing of a stopped turn comes through, and the next request waits for its end", async () => {
+    const sent: any[] = [], news: DriverNews[] = [], { d, hear } = setup("claude-code", sent, news);
+    d.say("one"); d.interrupt(); d.say("two"); await soon();
+    expect(sent.filter((m) => m.type === "user")).toHaveLength(1);
+    await hear({ type: "assistant", message: { content: [{ type: "tool_use", name: "desktop_act", input: { action: { text: "x" } } }] } });
+    expect(news).toEqual([]);
+    await hear({ type: "result", subtype: "error_during_execution", is_error: true });
+    expect(sent.at(-1).message.content[0].text).toBe("two"); expect(news).toEqual([]);
+    d.interrupt(); d.stop();
+  });
+  it("Codex: a change that was refused after Stop does not begin again", async () => {
+    const sent: any[] = [], news: DriverNews[] = [], { d, hear } = setup("codex", sent, news);
+    await soon(); await hear({ id: 1, result: {} }); await hear({ id: 2, result: { thread: { id: "t" } } });
+    d.say("one"); await soon(); await hear({ id: 3, result: { turn: { id: "u" } } }); d.say("two"); await soon();
+    d.interrupt(); await hear({ id: 4, error: { message: "no active turn" } });
+    expect(sent.filter((m) => m.method === "turn/start")).toHaveLength(1);
+    await hear({ method: "item/started", params: { threadId: "t", item: { type: "mcpToolCall", tool: "desktop_act", arguments: { action: { text: "x" } } } } });
+    expect(news).toEqual([]); d.stop();
   });
   it("say what they do without repeating what is typed", () => {
     expect(stepText("mcp__deskdive__desktop_act", { action: { text: "my secret" } })).toBe("Typing");

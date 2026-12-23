@@ -4,6 +4,23 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.19] - 2026-12-24
+### Added
+- **OpenDive is one continuous conversation.** It stays open, listens while it works, takes changes between two steps, reads its answers aloud and goes on with the next request. Move the mouse to take over, press Go on to continue.
+- **Who thinks in OpenDive:** Claude, Codex or OpenCode with your plan, a live voice model with your key (Gemini Live, Qwen Omni), or a server of your own.
+- **Accounts connect by themselves.** X-RAY starts the sign-in of GitHub, Vercel or Supabase, opens it in the browser profile you chose, presses Allow, takes the mailed code from that profile's Gmail, and keeps the account. Or you press Allow in your own Chrome.
+- **A build asks for its accounts beside the terminal:** use one that is there, connect one, paste a token, or "Not needed". The choice is kept for the project, and the build goes on with it by itself.
+### Changed
+- OpenDive's engine is [DeskDive](https://github.com/lymvista/DeskDive) now. It sends pictures of the screen to the AI you chose; the old one sent names of buttons. So it asks for your agreement again.
+- The map is only a map. X-RAY's pages load half as much when they open.
+### Fixed
+- **Visual map, IDE mode and Own window did not react to the mouse.** Windows took the clicks for moving the window.
+- A build did not start when it was not clear which account a project uses.
+- Automatic setup opened a browser that was signed in to nothing, and went through each website slowly.
+### Removed
+- The old OpenDive engine, its download of a local model (a button deletes the files), requests without a model, and Gemini through Antigravity in OpenDive.
+- The map's timeline, playback, speed, filter, side by side, legend and levels of detail.
+
 ## [0.1.0-alpha.18] - 2026-12-24
 ### Added
 - **Talk to OpenDive.** It listens in the island, writes down what you say on this computer, and carries it out about half a second after your last word. It opens the first program while you still speak. Say "stop" to stop it, or say something else to change what it does. A yes must be pressed: a video could say it too.

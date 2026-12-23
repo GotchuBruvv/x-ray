@@ -243,8 +243,9 @@ export function setupGuide(host: SetupHost) {
             }
             if (!host.openIn!(profile, s.url)) throw new Error("That browser could not be opened.");
             set(profile, service, "you", hand);
+            const before = s.give && host.copied ? (await host.copied()).trim() : ""; // copied long ago
             // Supabase shows its code on the page: there it has to be copied
-            for (const until = Date.now() + PERSON_WAIT; !finished() && !signal.aborted && Date.now() < until; await new Promise(r => setTimeout(r, 700))) if (s.give && host.copied) { const x = (await host.copied()).trim(); if (/^[0-9a-f]{8}$/i.test(x)) s.give(x); }
+            for (const until = Date.now() + PERSON_WAIT; !finished() && !signal.aborted && Date.now() < until; await new Promise(r => setTimeout(r, 700))) if (s.give && host.copied) { const x = (await host.copied()).trim(); if (x !== before && /^[0-9a-f]{8}$/i.test(x)) s.give(x); }
             if (!finished()) throw new Error("Nobody approved the sign-in in time. Start again when you are ready.");
           });
           set(profile, service, "done", `Connected as ${who}.`);
@@ -286,7 +287,7 @@ export function setupGuide(host: SetupHost) {
         await ready;
         for (const s of left) {
           try {
-            const who = host.signIn && canSignIn(s) ? await host.signIn(s, profile, signal, (sign, finished) => approve(s, sign, { browser: browser!, session: profile, account: host.mailOf?.(profile) ?? "", signal, say: (next, note) => set(profile, s, next, note) }, finished))
+            const who = host.signIn && canSignIn(s) ? await host.signIn(s, profile, signal, (sign, finished) => approve(s, sign, { browser: browser!, session: profile, account: host.mailOf?.(profile) ?? "", mail: q.mail, signal, say: (next, note) => set(profile, s, next, note) }, finished))
               : await makeToken(s, recipes[s], { browser: browser!, session: profile, ask, mail: q.mail, signal, mailUrl: host.mailUrl,
               say: (next, note) => set(profile, s, next, note), adopt: token => host.vault.adopt(s, (host.sessions()[profile] ?? "Made by setup").slice(0, 40), token, true, owner(profile)) });
             set(profile, s, "done", `Connected as ${who}.`);

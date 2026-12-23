@@ -143,7 +143,7 @@ suite("in the app", () => {
       const x = await c.envFor(folder);
       expect(x.missing).toEqual(["vercel"]);
       expect(x.clear).toEqual(expect.arrayContaining(["VERCEL_TOKEN", "XRAY_VERCEL_DIR"]));
-      expect(x.env).toEqual({ GH_TOKEN: "gh-allowed" });
+      expect(x.env).toMatchObject({ GH_TOKEN: "gh-allowed", XRAY_VERCEL_DIR: join(base, "connectors", "nobody") }); // an empty place, not whoever is signed in here
       expect(x.secrets).toEqual(["gh-allowed"]);
       expect(x.words).toEqual(["GitHub: " + g]);
     };
@@ -166,7 +166,28 @@ suite("in the app", () => {
     c["all"] = () => [{ id: "own-vercel", service: "vercel", name: "This computer", kind: "own" }];
     c["accounts"]["own-vercel"] = { who: "", signedIn: false, owns: [], problem: "" };
     c.pick(folder, "vercel", "own-vercel");
-    expect(await c.envFor(folder)).toMatchObject({ missing: ["vercel"], clear: expect.arrayContaining(["VERCEL_TOKEN", "XRAY_VERCEL_DIR"]), env: {}, secrets: [] });
+    expect(await c.envFor(folder)).toMatchObject({ missing: ["vercel"], clear: expect.arrayContaining(["VERCEL_TOKEN", "XRAY_VERCEL_DIR"]), secrets: [] });
+  });
+
+  it("gives a service without an account nothing that could work, for every service", async () => {
+    const c = new Connectors(base, safe);
+    vi.spyOn(c, "check").mockResolvedValue();
+    vi.spyOn(c, "selection").mockReturnValue({ missing: ["github", "vercel", "supabase", "cloudflare"], active: [] });
+    const { env } = await c.envFor(folder);
+    expect(env).toMatchObject({ GH_TOKEN: "not-connected-in-x-ray", GH_CONFIG_DIR: join(base, "connectors", "nobody"), GIT_CONFIG_KEY_0: "credential.helper", GIT_CONFIG_VALUE_0: "", SUPABASE_ACCESS_TOKEN: "not-connected-in-x-ray", CLOUDFLARE_API_TOKEN: "not-connected-in-x-ray" });
+  });
+
+  it("lets projects follow a new sign-in only when it is the same person", async () => {
+    const c = new Connectors(base, safe), people: Record<string, string> = { "token-alice-1": "alice", "token-alice-2": "alice", "token-bob-11": "bob" };
+    vi.stubGlobal("fetch", async (_u: string, o: any) => new Response(JSON.stringify({ login: people[o.headers.Authorization.slice(7)] })));
+    try {
+      const one = await c.adopt("github", "Work", "token-alice-1", true, "chrome-work");
+      c.pick(folder, "github", one.profile!);
+      const two = await c.adopt("github", "Work", "token-alice-2", true, "chrome-work");
+      expect(c.picked(folder, "github")).toBe(two.profile);
+      await c.adopt("github", "Work", "token-bob-11", true, "chrome-work");
+      expect(c.picked(folder, "github")).toBeUndefined();
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it("restarts once after the last answer, only for a live lead with new access", () => {

@@ -178,7 +178,7 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
     c.stdin!.on("error", () => {});
     const ended = () => {
       if (child !== c) return;
-      child = undefined; sleep();
+      child = undefined; muted = true; sleep();
       running = "failed"; note = "OpenDive ended unexpectedly.";
       finish("failed", note);
       changed();
@@ -187,7 +187,7 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
     c.once("error", ended).once("exit", ended);
     changed();
   }
-  function stop() { const c = child; child = undefined; sleep(); running = "off"; working = false; if (c) { c.stdin?.end(); setTimeout(() => c.kill(), 2500).unref(); } }
+  function stop() { const c = child; child = undefined; muted = true; sleep(); running = "off"; working = false; if (c) { c.stdin?.end(); setTimeout(() => c.kill(), 2500).unref(); } }
   const restart = () => { if (child) stop(); failures = 0; start(); };
 
   /** The first app that is here, so that nobody has to choose before it works. */

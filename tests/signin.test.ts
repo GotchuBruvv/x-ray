@@ -7,7 +7,7 @@ import { approve, nextMove, openToken, readCode, signInAccount, type Look } from
 import { chromePrompt } from "../apps/desktop/electron/setupGuide";
 import { RECIPES } from "../apps/desktop/electron/setupSteps";
 
-const look = (x: Partial<Look>): Look => ({ url: "https://vercel.com/oauth/device?user_code=ABCD-EFGH", password: false, captcha: false, code: false, text: "", shown: [], email: false, own: false, device: false, go: "", ...x });
+const look = (x: Partial<Look>): Look => ({ url: "https://vercel.com/oauth/device?user_code=ABCD-EFGH", password: false, captcha: false, code: false, text: "", shown: [], email: false, own: false, device: false, filled: "", split: false, go: "", ...x });
 
 describe("signing in with a service's own code", () => {
   it("reads the code that each program prints", () => {
@@ -22,11 +22,22 @@ describe("signing in with a service's own code", () => {
     expect(openToken(mine.computeSecret(theirs.getPublicKey()), body, nonce.toString("hex"))).toBe("made-up");
   });
   it("presses only on the service's own sign-in pages", () => {
-    expect(nextMove(look({ go: "Allow" }), "vercel", "ABCD-EFGH", "", 0).do).toBe("press");
+    expect(nextMove(look({ go: "Allow", text: "Code ABCD-EFGH" }), "vercel", "ABCD-EFGH", "", 0).do).toBe("press");
+    expect(nextMove(look({ go: "Allow", filled: "ABCDEFGH", device: true }), "vercel", "ABCD-EFGH", "", 0).do).toBe("press");
     expect(nextMove(look({ url: "https://evil.example/oauth/device", go: "Allow" }), "vercel", "ABCD-EFGH", "", 0).do).toBe("person");
     expect(nextMove(look({ url: "http://vercel.com/oauth/device", go: "Allow" }), "vercel", "ABCD-EFGH", "", 0).do).toBe("person");
     expect(nextMove(look({ url: "https://vercel.com/team/settings", go: "Confirm" }), "vercel", "ABCD-EFGH", "", 0).do).toBe("wait");
     expect(nextMove(look({ url: "https://vercel.com/oauth/device?user_code=ZZZZ-ZZZZ", text: "ZZZZ-ZZZZ", go: "Allow" }), "vercel", "ABCD-EFGH", "", 0).do).toBe("person");
+  });
+  it("agrees to nothing before the page has shown that it belongs to this sign-in", () => {
+    for (const go of ["Allow", "Continue", "Authorize"]) expect(nextMove(look({ go }), "vercel", "ABCD-EFGH", "", 0).do, go).toBe("person"); // the address alone says nothing
+    const at = { url: "https://github.com/login/device/confirmation", go: "Authorize github" };
+    expect(nextMove(look(at), "github", "ABCD-EFGH", "", 0, false).do).toBe("person");
+    expect(nextMove(look(at), "github", "ABCD-EFGH", "", 0, true).do).toBe("press");
+    expect(nextMove(look({ ...at, device: true, filled: "ZZZZZZZZ" }), "github", "ABCD-EFGH", "", 0, true).do).toBe("person");
+  });
+  it("leaves the mailbox alone when the person did not allow it", () => {
+    expect(nextMove(look({ url: "https://vercel.com/login", code: true, text: "We sent a code to your email" }), "vercel", "A", "", 0, false, false).do).toBe("person");
   });
   it("leaves passwords, phone codes and checks to the person", () => {
     const at = { url: "https://github.com/login" };
@@ -38,20 +49,21 @@ describe("signing in with a service's own code", () => {
   it("does not take the boxes for its own code for a mailed one", () => {
     const at = { url: "https://github.com/login/device", code: true, device: true, text: "Enter the code" };
     expect(nextMove(look({ ...at, own: true }), "github", "ABCD-EFGH", "", 0).do).toBe("own");
-    expect(nextMove(look({ ...at, go: "Continue" }), "github", "ABCD-EFGH", "", 0).do).toBe("press");
+    expect(nextMove(look({ ...at, filled: "ABCDEFGH", go: "Continue" }), "github", "ABCD-EFGH", "", 0).do).toBe("press");
   });
   it("goes through a whole sign-in with a mailed code and never the old one", async () => {
     let page = "email", typed = ""; const did: string[] = [], now = Date.now(); let over = false, tab = 0;
     const pages: Record<string, Look> = { email: look({ url: "https://vercel.com/login", email: true, go: "Continue with Email" }), code: look({ url: "https://vercel.com/login", code: true, text: "We sent a code to your email inbox" }), allow: look({ text: "ABCD-EFGH", go: "Allow" }) };
     const call = async (name: string, a: any) => {
       if (name === "hutch_evaluate") { if (tab && /location/.test(a.expression)) return JSON.stringify({ result: JSON.stringify("mail.google.com") }); if (/zA/.test(a.expression)) return JSON.stringify({ result: JSON.stringify([{ from: "x@vercel.com", text: "code 111111", at: new Date(now - 600_000).toISOString(), fresh: true }, { from: "x@evil.example", text: "code 222222", at: new Date(now + 1000).toISOString(), fresh: true }, { from: "x@vercel.com", text: "code 333333", at: new Date(now + 1000).toISOString(), fresh: true }]) }); return JSON.stringify({ result: JSON.stringify(pages[page]) }); }
-      if (name === "hutch_pages") { if (a.action === "list") return "[]"; if (a.action === "new") { tab = 1; return '{"new_tab_index":1}'; } if (a.action === "close") tab = 0; return ""; }
+      if (name === "hutch_pages") { if (a.action === "list") return JSON.stringify([{ url: pages[page].url }]); if (a.action === "new") { tab = 1; return '{"new_tab_index":1}'; } if (a.action === "close") tab = 0; return ""; }
+      if (name === "hutch_interact" && a.action === "fill") { did.push(a.value); if (a.value === "333333") page = "allow"; }
       if (a.command === "keyboard_type") { typed = a.args.text; did.push(typed); if (typed === "333333") page = "allow"; }
       if (a.command === "keyboard_press" && page === "email") page = "code";
       if (name === "hutch_interact" && a.action === "click") { did.push(pages[page].go); over = true; }
       return "";
     };
-    await approve("vercel", { url: "https://vercel.com/x", code: "ABCD-EFGH" }, { browser: { call, close: async () => {} }, session: "s", account: "me@x.y", signal: new AbortController().signal, say: () => {}, pause: async () => {}, limit: 5000 }, () => over);
+    await approve("vercel", { url: "https://vercel.com/x", code: "ABCD-EFGH" }, { browser: { call, close: async () => {} }, session: "s", account: "me@x.y", mail: true, signal: new AbortController().signal, say: () => {}, pause: async () => {}, limit: 5000 }, () => over);
     expect(did).toEqual(["me@x.y", "333333", "Allow"]);
   });
   it("keeps an account only when the service agreed, and leaves nothing behind", async () => {

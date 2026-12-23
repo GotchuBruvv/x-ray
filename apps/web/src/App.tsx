@@ -8,7 +8,7 @@ import { Scene } from './components/Pixels';
 import { IdeDemo, TeamDemo } from './components/Demos';
 import { logo } from './lib/logos';
 import { Get } from './components/Get';
-import { DiveDemo, DiveRace } from './components/Dive';
+import { DiveDemo } from './components/Dive';
 import { Relay } from './components/Relay';
 import { REPO, VERSION } from './release';
 
@@ -16,10 +16,10 @@ const NAV = [['bots', 'Bots'], ['agents', 'Agents'], ['graph', 'Graph'], ['dive'
 type Points = [string, string][];
 
 const NEW: [SceneId, string, string][] = [
-  ['modal', 'Talk to OpenDive', 'A small island listens. It opens the first program while you still speak, and stops when you say stop. Experimental.'],
-  ['agent', 'Your phone connects by itself', 'Scan the code once. Remote desktop, bots and builds are there, and fill the screen when you turn the phone.'],
-  ['account', 'Two WhatsApps, three Gmails', 'Profiles keep your accounts apart, and your bots write from the right one.'],
-  ['project', 'Everything installed for you', 'The first start gets what is missing: AI apps, speech and more. Settings can show it again.'],
+  ['modal', 'OpenDive goes on listening', 'One long conversation: change your mind while it works, or just say the next thing. Experimental.'],
+  ['account', 'Accounts connect by themselves', 'X-RAY gets the code, presses Allow and takes the mailed code. Each browser profile keeps its own.'],
+  ['project', 'A build always starts', 'Which Vercel account? It asks beside the terminal, while the work goes on.'],
+  ['agent', 'A map and nothing else', 'The timeline and filters are gone. X-RAY opens with half the code.'],
   ['bot', 'Soft and clear', 'Light glass and round corners. The bots stay blocky.'],
 ];
 
@@ -37,13 +37,11 @@ const BUILD: Points = [
   ['Pass it on at 95%', 'Limits are checked every 5 seconds. With automatic switching on, the next AI takes over at 95% with the same list, notes and context.'],
 ];
 
-/** opendive/docs/benchmarks/clicks.json, rounded */
-const DECIDING = 57;
 const DIVE: Points = [
-  ['It listens', 'What you say is written down on your computer. Change your mind while it works, and it follows. Or let it show you where to click.'],
-  ['Fast because it reads', 'Programs tell Windows about their own buttons. OpenDive asks for those, not for a picture, and looks again only where something changed.'],
-  ['Your model, or none', 'Plain requests need no model. For free ones use a local model, Ollama, LM Studio, or your Claude, Codex, Gemini or OpenCode subscription, with the model and effort you choose.'],
-  ['It asks first', 'Before it sends, buys or deletes something. Passwords stay with you, and it never opens a command line by itself.'],
+  ['It goes on', 'It stays open, listens while it works, answers aloud and waits for the next thing. The conversation goes on where it was.'],
+  ['You are in charge', 'Move the mouse and it pauses. Esc twice stops it. Press Go on, or say what should be different.'],
+  ['Your plan, or a live model', 'Use your Claude, Codex or OpenCode plan. Or a live voice model with your key, which hears and sees all the time. Or a server of your own.'],
+  ['It asks first', 'Risky steps, such as sending or deleting, wait for a real click on a card on your screen. No AI can press it.'],
 ];
 
 const HARNESS: { id: SceneId; title: string; text: string }[] = [
@@ -195,11 +193,10 @@ export function App() {
           <IdeDemo />
         </Section>
 
-        <Section id="dive" n={6} tag="OpenDive" title={<>It uses your <span className="outline">computer</span><span className="exp">Experimental</span></>} lead="Say it in the island at the top of your screen. OpenDive clicks and types it, proves every step, and stops when you say so or touch the mouse.">
+        <Section id="dive" n={6} tag="OpenDive" title={<>It uses your <span className="outline">computer</span><span className="exp">Experimental</span></>} lead="Talk to the island at the top of your screen. OpenDive sees the screen, clicks and types for you, and listens the whole time.">
           <DiveDemo />
-          <DiveRace deciding={DECIDING} />
           <Four points={DIVE} />
-          <p className="fine">Experimental: it can click the wrong thing, so stay at the computer. Measured on a laptop with an RTX 4060, on OpenDive’s own practice window. OpenAI’s Skydive reports 17 to 26 times faster answers than its older way of using a computer, and gives no times in milliseconds, so nobody can compare the two directly. OpenDive has not run OSWorld, the test that Skydive reports. <a href={`${REPO}/blob/main/opendive/docs/performance.md`}>All numbers and how they were measured</a></p>
+          <p className="fine">Experimental: it can click the wrong thing, so stay at the computer. While it works, pictures of your screen go to the AI you chose. In our own trial with Claude Sonnet, a click took about five seconds from the request. The hands and eyes are <a href="https://github.com/lymvista/DeskDive">DeskDive</a>, open source. <a href={`${REPO}/blob/main/opendive/README.md`}>How it works</a></p>
         </Section>
 
         <Section id="harness" n={7} tag="Harness" title={<>One harness, <span className="outline">all your AIs</span></>} lead="Made to be the best multimodal, multi-agent, multi-bot tool for efficient coding and automation.">

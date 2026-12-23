@@ -6,14 +6,19 @@ import type { Builder } from "@xray/engine";
 
 /** One conversation with an AI app that uses the computer through DeskDive's tools. It stays open: what the person says while
  *  it works reaches it between two steps, and the next request goes on from the last one. */
-export type DriverNews = { is: "step"; text: string } | { is: "stepped"; ok: boolean } | { is: "text"; text: string } | { is: "done"; ok: boolean; note: string } | { is: "gone"; note: string };
+export type DriverNews = { is: "step"; text: string } | { is: "stepped"; ok: boolean; /** why not, for tests */ why?: string } | { is: "text"; text: string } | { is: "done"; ok: boolean; note: string } | { is: "gone"; note: string };
 export interface Driver { say(text: string): void; /** ends the turn, not the conversation */ interrupt(): void; stop(): void; readonly busy: boolean }
 export interface DriverSetup { app: Builder; program: { file: string; before: string[] }; model: string; effort: string; dir: string; tools: { command: string; args: string[]; env: Record<string, string> }; tell: (n: DriverNews) => void; launch?: typeof spawn }
 const SERVER = "deskdive";
 
 export const RULES = `You are OpenDive. You use the person's Windows computer for them, live, through the ${SERVER} tools, while they watch and talk to you.
 How to work:
-- desktop_observe shows the screen. Then act with desktop_act, one action at a time. Points are fractions from 0 to 1 of the full picture. Ask for return_observation: true on clicks and scrolls, so that you see the result without another call.
+- desktop_observe {} shows the screen. Then act with desktop_act, one action per call, and leave out envelope and request_id. Points are fractions from 0 to 1 of the full picture:
+  {"action":{"click":{"target":{"point":{"x":0.5,"y":0.3}},"button":"left","count":1}},"return_observation":true}
+  {"action":{"scroll":{"target":{"point":{"x":0.5,"y":0.5}},"delta":-3}},"return_observation":true}
+  {"action":{"text":"hello"}}   {"action":{"key":{"chord":["ctrl","s"]}}}
+  {"update":{"semantic_action":{"intent":"launch_app","target":"notepad","expected_effect":"Notepad opens"}}}
+- A click with return_observation shows the screen after it. Look again only when you need to: before typing right after a click, after text and keys, or when an answer says stale or control unavailable. That one means that the screen changed: observe, then repeat the action once.
 - Be fast. Do not explain steps. Open programs and websites with update.semantic_action (intent launch_app, open_url or focus_window; target; expected_effect) instead of searching for icons. Use keyboard shortcuts when they are shorter.
 - It is one long conversation. New messages can come while you work: they change or add to the task. Do what is still wanted now, from what the screen shows now.
 - To show the person where something is, use overlay_annotate and let them do it.
@@ -64,22 +69,38 @@ export function claudeArgs(d: DriverSetup): string[] {
 }
 
 function claude(d: DriverSetup): Driver {
-  let busy = false, ask = 0, over = false, dropped = 0;
-  const child = (d.launch ?? spawn)(d.program.file, [...d.program.before, ...claudeArgs(d)], { cwd: d.dir, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
-  lines(child, (m) => {
-    if (over) return;
-    if (m.type === "stream_event" && m.event?.type === "content_block_delta" && m.event.delta?.type === "text_delta") d.tell({ is: "text", text: m.event.delta.text });
-    else if (m.type === "assistant") { for (const c of m.message?.content ?? []) if (c.type === "tool_use") { const text = stepText(c.name, c.input); if (text) d.tell({ is: "step", text }); } }
-    else if (m.type === "user") { for (const c of Array.isArray(m.message?.content) ? m.message.content : []) if (c.type === "tool_result") d.tell({ is: "stepped", ok: !c.is_error }); }
-    else if (m.type === "result") { if (dropped > 0) { dropped--; return; } busy = false; d.tell({ is: "done", ok: m.subtype === "success" && !m.is_error, note: String(m.result ?? "") }); }
-  });
-  const gone = () => { if (over) return; over = true; busy = false; d.tell({ is: "gone", note: "Claude ended. Check that it is signed in." }); };
-  child.once("error", gone).once("exit", gone);
+  let busy = false, ask = 0, over = false, child: ChildProcess;
+  /** a turn that was stopped and has not said so yet: nothing it still tells counts, and nothing new is sent before its end */
+  let ending: ReturnType<typeof setTimeout> | undefined; const later: string[] = [];
+  const put = (text: string) => send(child, { type: "user", message: { role: "user", content: [{ type: "text", text }] } });
+  const ended = () => { clearTimeout(ending); ending = undefined; for (const text of later.splice(0)) put(text); };
+  function open() {
+    const c = child = (d.launch ?? spawn)(d.program.file, [...d.program.before, ...claudeArgs(d)], { cwd: d.dir, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+    lines(c, (m) => {
+      if (over || child !== c) return;
+      if (ending) { if (m.type === "result") ended(); return; }
+      if (m.type === "stream_event" && m.event?.type === "content_block_delta" && m.event.delta?.type === "text_delta") d.tell({ is: "text", text: m.event.delta.text });
+      else if (m.type === "assistant") { for (const x of m.message?.content ?? []) if (x.type === "tool_use") { const text = stepText(x.name, x.input); if (text) d.tell({ is: "step", text }); } }
+      else if (m.type === "user") { for (const x of Array.isArray(m.message?.content) ? m.message.content : []) if (x.type === "tool_result") d.tell({ is: "stepped", ok: !x.is_error, ...(x.is_error ? { why: JSON.stringify(x.content).slice(0, 300) } : {}) }); }
+      else if (m.type === "result") { busy = false; d.tell({ is: "done", ok: m.subtype === "success" && !m.is_error, note: String(m.result ?? "") }); }
+    });
+    const gone = () => { if (over || child !== c) return; over = true; busy = false; clearTimeout(ending); d.tell({ is: "gone", note: "Claude ended. Check that it is signed in." }); };
+    c.once("error", gone).once("exit", gone);
+  }
+  open();
   return {
     get busy() { return busy; },
-    say(text) { busy = true; send(child, { type: "user", message: { role: "user", content: [{ type: "text", text }] } }); },
-    interrupt() { if (!busy) return; busy = false; dropped++; send(child, { type: "control_request", request_id: `x${++ask}`, request: { subtype: "interrupt" } }); },
-    stop() { over = true; end(child); },
+    say(text) { busy = true; if (ending) later.push(text); else put(text); },
+    interrupt() {
+      later.length = 0;
+      if (!busy) return;
+      busy = false;
+      if (ending) return;
+      send(child, { type: "control_request", request_id: `x${++ask}`, request: { subtype: "interrupt" } });
+      // it does not listen: then it is closed, and the conversation begins again
+      ending = setTimeout(() => { const old = child; open(); end(old); ended(); }, 4000);
+    },
+    stop() { over = true; clearTimeout(ending); end(child); },
   };
 }
 
@@ -92,6 +113,8 @@ export function codexThread(d: DriverSetup): Json {
 /** Codex keeps the conversation in its app server, where a message can be put into a turn that runs. */
 function codex(d: DriverSetup): Driver {
   let id = 0, thread = "", turn = "", busy = false, over = false, said = "", starting = false;
+  /** goes up with every stop: what was asked before it must not begin or change anything after it */
+  let stops = 0;
   const waiting = new Map<number, (m: Json) => void>(), before: string[] = [];
   const child = (d.launch ?? spawn)(d.program.file, [...d.program.before, "app-server"], { cwd: d.dir, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
   const ask = (method: string, params: object) => new Promise<Json>((r) => { waiting.set(++id, r); send(child, { id, method, params }); });
@@ -99,14 +122,14 @@ function codex(d: DriverSetup): Driver {
   const fail = (note: string) => { busy = starting = false; turn = ""; d.tell({ is: "done", ok: false, note }); };
   const begin = async (text: string) => {
     busy = starting = true; said = "";
-    const r = await ask("turn/start", { threadId: thread, input: input(text) });
+    const mine = stops, r = await ask("turn/start", { threadId: thread, input: input(text) });
+    if (mine !== stops) { if (r.result?.turn?.id) void ask("turn/interrupt", { threadId: thread, turnId: r.result.turn.id }); return; } // stopped before it had begun
     starting = false;
     if (r.error) return fail(String(r.error.message ?? "Codex did not answer."));
-    if (busy) turn = r.result?.turn?.id ?? turn;
-    else void ask("turn/interrupt", { threadId: thread, turnId: r.result?.turn?.id }); // stopped before it had begun
+    turn = r.result?.turn?.id ?? turn;
     while (busy && before.length) void steer(before.shift()!);
   };
-  const steer = async (text: string) => { const r = await ask("turn/steer", { threadId: thread, input: input(text), expectedTurnId: turn }); if (r.error && !over) void begin(text); }; // it had just ended
+  const steer = async (text: string) => { const mine = stops, r = await ask("turn/steer", { threadId: thread, input: input(text), expectedTurnId: turn }); if (r.error && !over && mine === stops) void begin(text); }; // it had just ended
   lines(child, (m) => {
     if (over) return;
     if (m.method && m.id !== undefined) { // it asks: only our own tools are allowed
@@ -116,11 +139,11 @@ function codex(d: DriverSetup): Driver {
     }
     if (m.id !== undefined) { waiting.get(m.id)?.(m); waiting.delete(m.id); return; }
     const p = m.params ?? {};
-    if (p.threadId && p.threadId !== thread) return;
+    if (!busy || (p.threadId && p.threadId !== thread) || (p.turnId && turn && p.turnId !== turn)) return; // of a turn that was stopped
     if (m.method === "item/agentMessage/delta") { said += p.delta; d.tell({ is: "text", text: p.delta }); }
     else if (m.method === "item/started" && p.item?.type === "agentMessage") said = "";
     else if (m.method === "item/started" && p.item?.type === "mcpToolCall") { const text = stepText(p.item.tool, p.item.arguments); if (text) d.tell({ is: "step", text }); }
-    else if (m.method === "item/completed" && p.item?.type === "mcpToolCall") d.tell({ is: "stepped", ok: p.item.status !== "failed" });
+    else if (m.method === "item/completed" && p.item?.type === "mcpToolCall") d.tell({ is: "stepped", ok: p.item.status !== "failed", ...(p.item.status === "failed" ? { why: JSON.stringify(p.item.error ?? p.item.result).slice(0, 300) } : {}) });
     else if (m.method === "turn/completed" && busy && !starting && (!turn || p.turn?.id === turn)) { busy = false; turn = ""; d.tell({ is: "done", ok: p.turn?.status === "completed", note: p.turn?.error?.message ?? said }); }
   });
   const ready = (async () => {
@@ -135,8 +158,8 @@ function codex(d: DriverSetup): Driver {
   child.once("error", gone).once("exit", gone);
   return {
     get busy() { return busy; },
-    say(text) { if (busy) { if (turn) void steer(text); else before.push(text); } else { busy = true; void ready.then(() => { if (busy) void begin([text, ...before.splice(0)].join("\n")); }, () => {}); } },
-    interrupt() { if (!busy) return; busy = false; before.length = 0; if (turn) void ask("turn/interrupt", { threadId: thread, turnId: turn }); turn = ""; },
+    say(text) { if (busy) { if (turn) void steer(text); else before.push(text); } else { busy = true; const mine = stops; void ready.then(() => { if (mine === stops) void begin([text, ...before.splice(0)].join("\n")); }, () => {}); } },
+    interrupt() { if (!busy) return; stops++; busy = starting = false; before.length = 0; if (turn) void ask("turn/interrupt", { threadId: thread, turnId: turn }); turn = ""; },
     stop() { over = true; end(child); },
   };
 }

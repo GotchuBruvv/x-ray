@@ -60,3 +60,12 @@ Multiple candidates remain ambiguous. Neither inference establishes process iden
 - The owner asked for OpenDive, which reverses the earlier choice to have no computer use. Bots still get no tools for it: only the person starts it, in the island. It is marked experimental everywhere and is off until its warning is accepted.
 - OpenDive is written for X-RAY in Rust (`opendive/`, MIT) and does not use OpenBot's computer-use driver. Its choices are in `opendive/docs/adr/0001-shape.md`.
 - The boxy look became soft corners and light glass. The bots stay made of blocks.
+
+## 2026-12-24: DeskDive as OpenDive's engine, and accounts by code
+
+- The owner asked to replace OpenDive's own engine with DeskDive, so that it works continuously like Skydive. Its source is in `opendive/`; what X-RAY changed is listed in `opendive/README.md` and kept small, so that newer versions can be taken.
+- DeskDive's Confirm card stays its own window and is not drawn in the island. It checks that the click comes from a real mouse; a button in the island could be pressed by the model itself.
+- The apps with a subscription use DeskDive's tools over MCP in one process that stays open. They get no other tools.
+- More leaves the computer than before (pictures instead of names of buttons), so the agreement is asked again.
+- Accounts are connected with each service's own device sign-in instead of making tokens on websites. No model decides what is pressed: fixed rules, only on the sign-in pages of that service, only for a sign-in that X-RAY began. Chrome does not let programs steer a person's real profile, so the automatic way has a window of its own for each profile.
+- The live-only map needs no timeline. The graph package keeps its checkpoints for reports and tests.

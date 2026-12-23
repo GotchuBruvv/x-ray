@@ -467,7 +467,7 @@ export default function App() {
                 />
               ) : (
                 <div className="panes">
-                  <GraphPane bots={onlyBots} focusOn={focusOn} pane={paneA} rec={primary} proj={projA} label={primary.kind === "live" ? "LIVE" : primary.isDemo ? "DEMO" : "SAVED"}
+                  <GraphPane bots={onlyBots} focusOn={focusOn} pane={paneA} rec={primary} proj={projA} label={primary.kind === "live" ? (paneA.live ? "LIVE" : "EARLIER") : primary.isDemo ? "DEMO" : "SAVED"}
                     sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents}
                     capturing={!!capturing} firstRun={!app?.settings.firstRunDone} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
                 </div>
@@ -574,7 +574,7 @@ function GraphPane(p: PaneProps) {
           <span className={"badge " + (p.label.startsWith("LIVE") ? "live" : p.label.startsWith("DEMO") ? "demo" : "")}>{p.label.startsWith("LIVE") && <span className={"dot " + (p.pane.live ? "live" : "")} />}{p.label}</span>
         </div>
         <div className="graph-tools">
-          {p.hiddenAgents.size > 0 && <button className="btn small" onClick={() => p.setHiddenAgents(new Set())}>Show all</button>}<button className="btn small" onClick={() => setOwnFit((x) => x + 1)} title="F">Fit</button>
+          {p.hiddenAgents.size > 0 && <button className="btn small" onClick={() => p.setHiddenAgents(new Set())}>Show all</button>}{p.rec.kind === "live" && !p.pane.live && <button className="btn small primary" onClick={() => p.pane.setLive(true)}>Back to live</button>}<button className="btn small" onClick={() => setOwnFit((x) => x + 1)} title="F">Fit</button>
         </div>
         {!empty && (
           <GraphCanvas projection={p.proj} pulses={p.pane.pulses} selected={p.sel?.kind !== "event" ? p.sel?.id ?? null : null}

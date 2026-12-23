@@ -1,5 +1,10 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.19", items: [
+    "OpenDive goes on listening while it works. Change your mind, or say the next thing.",
+    "Accounts connect by themselves: X-RAY gets the code and presses Allow in the browser profile you choose.",
+    "A build always starts. If it needs an account, it asks beside the terminal.",
+  ] },
   { version: "0.1.0-alpha.15", items: [
     "One plus button in Usage and Build adds OpenCode, DeepSeek, OpenRouter and many other AIs.",
     "Your phone has your bots now, and Build with the map or the files beside it. Allow it under Phone.",

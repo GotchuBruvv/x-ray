@@ -1,5 +1,5 @@
 import { sameKey } from "./manager.ts";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { delimiter, join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -114,9 +114,17 @@ export class Connectors {
     if (!known || made || exact) {
       const old = browser ? this.saved.profiles.filter((p) => p.service === service && p.browser === browser) : [];
       const id = this.addToken(service, name, token, browser); this.accounts[id] = a; profile = id;
-      for (const p of old) { for (const x of Object.values(this.saved.picked)) if (x[service] === p.id) x[service] = id; this.remove(p.id); } // one account of a service for each browser profile
+      this.replace(old, id, a.who); // one account of a service for each browser profile
     }
     return { ok: true, who: a.who, known, profile, checked: a.signedIn === true };
+  }
+  /** A new sign-in takes the place of older ones. Projects follow only when it is the same person; otherwise they are asked again. */
+  private replace(old: Profile[], id: string, who: string) {
+    for (const p of old) {
+      if (who && this.accounts[p.id]?.who === who) for (const x of Object.values(this.saved.picked)) if (x[p.service] === p.id) x[p.service] = id;
+      const dir = this.remove(p.id);
+      if (dir) try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* in use: it is not used by X-RAY any more */ }
+    }
   }
   /** Who is signed in at a service, from the last check. */
   who(service: Service, browser?: string): string | null { const p = this.all().find((x) => x.service === service && (!browser || x.browser === browser) && this.accounts[x.id]?.signedIn); return p ? this.accounts[p.id].who || p.name : null; }
@@ -138,9 +146,8 @@ export class Connectors {
       if (a.signedIn !== true) throw new Error("The service did not say whose account this is.");
       const old = this.saved.profiles.filter((x) => x.service === service && x.browser === browser);
       this.saved.profiles.push(p); this.accounts[p.id] = a;
-      for (const x of old) for (const picked of Object.values(this.saved.picked)) if (picked[service] === x.id) picked[service] = p.id;
-      for (const x of old) this.remove(x.id);
       this.save();
+      this.replace(old, p.id, a.who);
       return a.who || p.name;
     } };
   }
@@ -202,6 +209,15 @@ export class Connectors {
       if (token) secrets.push(token);
       Object.assign(env, accountEnv(p, this.place(p), token));
       words.push(SERVICE_NAMES[service] + ": " + (this.accounts[p.id].who || p.name));
+    }
+    // Nobody is chosen yet: the programs of that service must not find whoever is signed in on this computer.
+    if (missing.length) {
+      const nobody = join(this.dir, "connectors", "nobody"); mkdirSync(nobody, { recursive: true });
+      const none = "not-connected-in-x-ray";
+      if (missing.includes("github")) Object.assign(env, { GH_CONFIG_DIR: nobody, GH_TOKEN: none, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "credential.helper", GIT_CONFIG_VALUE_0: "" });
+      if (missing.includes("vercel")) env.XRAY_VERCEL_DIR = nobody;
+      if (missing.includes("cloudflare")) env.CLOUDFLARE_API_TOKEN = none;
+      if (missing.includes("supabase")) env.SUPABASE_ACCESS_TOKEN = none;
     }
     const cli = env.XRAY_VERCEL_DIR ? findProgram("vercel") : null;
     if (cli) { // the Vercel CLI takes its folder only as an option, so a small command of the same name adds it

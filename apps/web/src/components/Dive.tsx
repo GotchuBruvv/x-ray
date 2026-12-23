@@ -1,51 +1,31 @@
 import { useRef, useState } from 'react';
 import { useClock } from '../hooks/useClock';
 
-const ASK = 'open Calculator then press 7';
-const TYPED = 1.7, OPEN = 2.1, READY = 3.0, PRESSED = 3.5, DONE = 3.7;
+const FIRST = 'Open the calculator and press seven', CHANGE = 'Then add five', ANSWER = 'Done. It says twelve.';
+const TYPED = 1.6, OPEN = 2.9, SEVEN = 4.1, CHANGED = 4.4, SAID = 5.3, FIVE = 6.6, DONE = 7.4;
 const KEYS = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '-', '0', '.', '=', '+'];
 
-/** The island does a small task on a desktop, on one clock. */
+/** One conversation on one clock: a request, a change while it works, and an answer. */
 export function DiveDemo() {
   const box = useRef<HTMLElement>(null), [t, setT] = useState(0);
-  useClock(box, (s) => setT(Math.round(s * 30) / 30), 4.4, 6.4);
-  const typed = ASK.slice(0, Math.round((t / TYPED) * ASK.length)), going = t > OPEN;
-  const steps: [string, number, number, string][] = [['Open Calculator', OPEN, READY, '0.7 s'], ['Press 7', READY + 0.1, PRESSED, '54 ms']];
+  useClock(box, (s) => setT(Math.round(s * 30) / 30), 8.6, 10.6);
+  const part = (text: string, from: number, to: number) => text.slice(0, Math.max(0, Math.round(((t - from) / (to - from)) * text.length)));
+  const said = t > CHANGED ? part(CHANGE, CHANGED, SAID) : part(FIRST, 0, TYPED);
+  const steps: [string, number, number][] = [['Opening Calculator', TYPED + 0.3, OPEN], ['Pressing 7', OPEN + 0.2, SEVEN], ['Pressing + 5 =', SAID + 0.2, FIVE]];
+  const hit = (k: string) => (k === '7' && Math.abs(t - SEVEN) < 0.25) || ('+5='.includes(k) && Math.abs(t - FIVE + 0.2) < 0.3);
   return (
     <figure className="frame demo dive-demo" ref={box}>
-      <figcaption><span>Example</span><span>Real runs took 0.8 seconds, nearly all of it Calculator starting</span></figcaption>
+      <figcaption><span>Example</span><span>Shown faster than it is</span></figcaption>
       <div className="dive-desk" aria-hidden="true">
-        <div className="dive-glass" data-going={going || undefined} data-done={t > DONE || undefined}>
-          {!going ? <><b>What should I do?</b><p>{typed}<i data-on={t < TYPED || undefined} /></p><span data-on={t > TYPED + 0.15 || undefined}>Go</span></>
-            : <ol>{steps.map(([name, from, to, time]) => t > from && <li key={name} data-state={t > to ? 'done' : 'now'}><i />{name}<small>{t > to ? time : ''}</small></li>)}</ol>}
+        <div className="dive-glass" data-going data-done={t > DONE || undefined}>
+          <b>{t > DONE ? ANSWER : t > CHANGED || t < TYPED ? `"${said}"` : 'Listening'}</b>
+          <ol>{steps.map(([name, from, to]) => t > from && <li key={name} data-state={t > to ? 'done' : 'now'}><i />{name}</li>)}</ol>
         </div>
-        <div className="dive-calc" data-in={t > READY - 0.25 || undefined}>
-          <strong>{t > PRESSED ? 7 : 0}</strong>
-          <div>{KEYS.map((k) => <span key={k} data-hit={(k === '7' && t > PRESSED - 0.15 && t < PRESSED + 0.3) || undefined}>{k}</span>)}</div>
+        <div className="dive-calc" data-in={t > OPEN - 0.25 || undefined}>
+          <strong>{t > FIVE ? 12 : t > SEVEN ? 7 : 0}</strong>
+          <div>{KEYS.map((k) => <span key={k} data-hit={hit(k) || undefined}>{k}</span>)}</div>
         </div>
       </div>
-    </figure>
-  );
-}
-
-/** Median times from "the button is there" to "it was pressed": opendive/docs/benchmarks/clicks.json. */
-const LANES: [name: string, how: string, ms: number, shown: string][] = [
-  ['The usual way', 'Picture, model, click', 659, '659 ms'],
-  ['OpenDive, the same model deciding', 'Reads the controls, not a picture', 0, ''],
-  ['OpenDive, from pixels alone', 'No model needed', 24, '24 ms'],
-  ['OpenDive, through the controls', 'No model needed', 3.9, '3.9 ms'],
-];
-export function DiveRace({ deciding }: { deciding: number }) {
-  const box = useRef<HTMLElement>(null), [t, setT] = useState(0);
-  useClock(box, (s) => setT(s), 3.4, 5);
-  const slow = 4; // a second on the page is a quarter of a second in truth
-  return (
-    <figure className="frame demo dive-race" ref={box}>
-      <figcaption><span>Measured</span><span>From the button appearing to the press, four times slower than real</span></figcaption>
-      <ol>{LANES.map(([name, how, own, label]) => {
-        const ms = own || deciding, at = Math.min(1, (t * 1000) / slow / ms), part = (ms / 659) * 100;
-        return <li key={name} data-done={at >= 1 || undefined}><div><strong>{name}</strong><span>{how}</span></div><div className="dive-lane"><i style={{ width: `${Math.max(0.6, part * at)}%` }} /></div><b>{at >= 1 ? label || `${ms} ms` : ''}</b></li>;
-      })}</ol>
     </figure>
   );
 }

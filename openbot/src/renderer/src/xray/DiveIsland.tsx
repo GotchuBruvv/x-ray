@@ -51,7 +51,8 @@ export function createDive(island: { open: () => void; small: () => void; expand
   const [heard, setHeard] = createSignal("");
   const [talking, setTalking] = createSignal(false);
   let lastWord = 0;
-  let speaking = false;
+  let speaking: SpeechSynthesisUtterance | null = null;
+  let tooLong: ReturnType<typeof setTimeout> | undefined;
   let rest: ReturnType<typeof setTimeout> | undefined;
   const busy = () => task() !== null && task()?.end === null;
   const ownEars = () => state()?.ears === "model";
@@ -94,7 +95,8 @@ export function createDive(island: { open: () => void; small: () => void; expand
     if (own) void act("mic", false);
   }
   function quiet(): void {
-    speaking = false;
+    speaking = null;
+    clearTimeout(tooLong);
     window.speechSynthesis?.cancel();
   }
   /** Reads an answer aloud with a voice of the system. Nothing leaves the computer for it. */
@@ -105,15 +107,16 @@ export function createDive(island: { open: () => void; small: () => void; expand
     words.voice = window.speechSynthesis.getVoices().find((voice) => voice.localService && voice.default) ?? null;
     words.rate = 1.1;
     const over = () => {
-      if (!speaking) return;
-      speaking = false;
+      if (speaking !== words) return; // of an answer before this one
+      speaking = null;
+      clearTimeout(tooLong);
       goOn();
     };
     words.onend = words.onerror = over;
-    speaking = true;
+    speaking = words;
     hearing.off();
     window.speechSynthesis.speak(words);
-    setTimeout(over, 4_000 + text.length * 90); // some voices never say that they are done
+    tooLong = setTimeout(over, 4_000 + text.length * 90); // some voices never say that they are done
   }
   function run(text: string): void {
     if (state()?.running !== "ready") return;
@@ -169,6 +172,9 @@ export function createDive(island: { open: () => void; small: () => void; expand
   function news(next: DiveNews): void {
     if ("open" in next) return ask(next.open, next.listen, next.keys);
     if ("state" in next) {
+      // another model listens in another way, and a new start begins with the microphone shut
+      const other = state()?.ears !== next.state.ears || next.state.running !== "ready";
+      if (other && talking()) hush();
       setState(next.state);
       if (!next.state.accepted && (asking() || task())) close();
       return;
@@ -229,7 +235,16 @@ export function createDive(island: { open: () => void; small: () => void; expand
     if (!host) return;
     const stop = host.onDive(news);
     void host.dive("state").then(setState, () => undefined);
-    return stop;
+    // a live model must not hear on when the island that shows it is gone
+    const gone = () => {
+      if (talking() && ownEars()) void host.dive("mic", false).catch(() => undefined);
+    };
+    window.addEventListener("pagehide", gone);
+    return () => {
+      gone();
+      window.removeEventListener("pagehide", gone);
+      stop();
+    };
   });
   onCleanup(() => {
     clearTimeout(rest);

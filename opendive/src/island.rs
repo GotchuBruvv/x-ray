@@ -4,7 +4,10 @@
 //! The native HUD keeps what needs its guarantees: marks on the screen and the
 //! `Confirm` card, whose click has to come from a real mouse. Nothing in this
 //! protocol can approve a review.
-use std::sync::{Arc, OnceLock};
+use std::sync::{
+    Arc, OnceLock,
+    atomic::{AtomicU64, Ordering},
+};
 
 use futures::{future::BoxFuture, stream::BoxStream};
 use serde::Deserialize;
@@ -195,7 +198,10 @@ enum Request {
     Reset,
 }
 
-async fn say(server: &DaemonServer, text: String) -> Result<Value, ControlError> {
+/// Goes up with every stop. A request from before it must not begin after it.
+static STOPS: AtomicU64 = AtomicU64::new(0);
+
+async fn ready(server: &DaemonServer) -> Result<(), ControlError> {
     let control = server.control();
     if matches!(
         control.status().await?.state,
@@ -203,25 +209,46 @@ async fn say(server: &DaemonServer, text: String) -> Result<Value, ControlError>
     ) {
         control.resume().await?;
     }
+    Ok(())
+}
+
+async fn say(server: &DaemonServer, text: String, stops: u64) -> Result<Value, ControlError> {
+    if STOPS.load(Ordering::SeqCst) != stops {
+        return Ok(json!({"outcome":"stopped"}));
+    }
+    let control = server.control();
     let report = control.command_report(CommandOrigin::LocalText, text).await?;
     Ok(json!({"outcome":report.outcome}))
 }
 
-async fn obey(server: DaemonServer, request: Request) {
+/// In the order in which they came. Only the work of a request itself goes on beside the next ones.
+async fn obey(server: &DaemonServer, request: Request) {
     let control = server.control();
     let result = match request {
         Request::Say { id, text } => {
-            let mut done = match say(&server, text).await {
-                Ok(value) => value,
-                Err(error) => json!({"outcome":"failed","text":error.to_string()}),
-            };
-            done["ev"] = "done".into();
-            done["id"] = id.into();
-            return tell(done);
+            let stops = STOPS.load(Ordering::SeqCst);
+            let ready = ready(server).await;
+            let server = server.clone();
+            tokio::spawn(async move {
+                let result = match ready {
+                    Ok(()) => say(&server, text, stops).await,
+                    Err(error) => Err(error),
+                };
+                let mut done = result.unwrap_or_else(
+                    |error| json!({"outcome":"failed","text":error.to_string()}),
+                );
+                done["ev"] = "done".into();
+                done["id"] = id.into();
+                tell(done);
+            });
+            return;
         }
         Request::Resume => control.resume().await,
         Request::Pause => control.pause().await,
-        Request::Stop => control.stop().await,
+        Request::Stop => {
+            STOPS.fetch_add(1, Ordering::SeqCst);
+            control.stop().await
+        }
         Request::Mute { on } => control.set_muted(on).await,
         Request::Reset => control
             .reset_session(crate::control::SessionResetReason::UserRequested)
@@ -269,9 +296,7 @@ pub async fn serve(server: DaemonServer) {
             _ = cancel.cancelled() => break,
             line = lines.next_line() => match line {
                 Ok(Some(line)) => match serde_json::from_str::<Request>(&line) {
-                    Ok(request) => {
-                        tokio::spawn(obey(server.clone(), request));
-                    }
+                    Ok(request) => obey(&server, request).await,
                     Err(_) => tell(json!({"ev":"error","text":"Unknown request."})),
                 },
                 _ => break,
