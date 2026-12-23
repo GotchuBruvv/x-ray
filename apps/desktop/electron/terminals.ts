@@ -5,7 +5,7 @@ import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:pat
 import type { IPty } from "node-pty";
 import { watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
 
-export interface TermInfo { id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null }
+export interface TermInfo { needs?: import("@xray/engine").Service[]; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null }
 interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
 
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
@@ -13,6 +13,12 @@ export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )
 /** How the three apps ask for a yes, such as whether a folder may be trusted. Only used to point it out, never to answer. */
 export const ASKING = /do you (want to (proceed|make|create|allow|run)|trust (the|this))|trust this folder\?|would you like to run|requires permission to|yes, i trust|allow (this|once|command)\b|permission required|\[y\/n\]|\(y\/n\)/i;
 export const plainText = (s: string) => s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g, " ").replace(/\s+/g, " ");
+
+export function privatePrompt(output: string) {
+  const tail = plainText(output.slice(-1200).split(/[\r\n]/).filter(l => plainText(l).trim()).slice(-3).join(" ")).trim();
+  return /\b(?:password|passphrase|otp|2fa|verification[ _-]*code|one.time (?:code|password)|api[ _-]*key|token|pin)\b/i.test(tail) &&
+    (/(?:[:?>]|\b(?:password|passphrase|otp|pin))\s*$/i.test(tail) || /\b(?:enter|type|paste|provide|input|what is)\b/i.test(tail));
+}
 
 export function yesModeReply(output: string): string | null {
   const clean = output.slice(-4000).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "").trim();
@@ -114,11 +120,15 @@ export class Terminals {
   private asks = 0;
   constructor(private send: (id: string, data: string, end: number) => void, private changed: () => void) {}
 
-  list(): TermInfo[] { return [...this.all.values()].map(({ id, title, agent, folder, pid, startedAt, exit, progress, asked, plan, spent, asking, waitUntil }) => ({ plan, spent, asking, waitUntil, id, title, agent, folder, pid, startedAt, exit, progress, asked: asked.filter((a) => ![...(progress?.goals ?? []), ...(progress?.tasks ?? [])].some((x) => x.id === a.id)) })); }
+  list(): TermInfo[] { return [...this.all.values()].map(({ needs, id, title, agent, folder, pid, startedAt, exit, progress, asked, plan, spent, asking, waitUntil }) => ({ needs, plan, spent, asking, waitUntil, id, title, agent, folder, pid, startedAt, exit, progress, asked: asked.filter((a) => ![...(progress?.goals ?? []), ...(progress?.tasks ?? [])].some((x) => x.id === a.id)) })); }
   get running() { return [...this.all.values()].filter((t) => t.exit === null).length; }
   /** What the terminal has shown, and how many characters that was since it opened, so later pieces join up exactly. */
   text(id: string) { const t = this.all.get(id); return { text: t?.text ?? "", end: t?.end ?? 0 }; }
   /** How long a terminal has been silent, in milliseconds. */
+  privatePrompt(id: string) {
+    const t = this.all.get(id);
+    return !!t && privatePrompt(t.text.slice(Math.max(0, t.text.length - (t.end - t.answered))));
+  }
   silent(id: string) { const t = this.all.get(id); return t ? Date.now() - t.heard : 0; }
   busy(folder: string) { return [...this.all.values()].some((t) => t.agent && t.exit === null && t.folder.toLowerCase() === folder.toLowerCase()); }
   closing = false;
@@ -181,7 +191,7 @@ export class Terminals {
     t.pty.write(`\x1b[200~${text} \x1b[201~`);
   }
   /** Changes what X-RAY remembers about a build. */
-  set(id: string, x: { plan?: BuildPlan; progress?: Progress; waitUntil?: number | null }) {
+  set(id: string, x: { needs?: TermInfo["needs"]; plan?: BuildPlan; progress?: Progress; waitUntil?: number | null }) {
     const t = this.all.get(id);
     if (!t || (x.waitUntil !== undefined && x.waitUntil === t.waitUntil && !x.plan && !x.progress)) return;
     if (x.plan?.yesMode && !t.plan?.yesMode) this.settle(t);
@@ -198,7 +208,7 @@ export class Terminals {
   }
   drop(id: string, item: Item) { this.tell(id, `Please drop ${item.id} (${item.text}). Stop any work on it, leave the rest as it is, and take it out of the progress file.`); }
 
-  write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { clearTimeout(t.settled); t.keys?.forEach(clearTimeout); /* the person answers */ t.pty.write(data); } }
+  write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { clearTimeout(t.settled); t.keys?.forEach(clearTimeout); /* the person answers */ if (/[\r\n]/.test(data)) t.answered = t.end; t.pty.write(data); } }
   resize(id: string, cols: number, rows: number) { const t = this.all.get(id); if (t && t.exit === null) try { t.pty.resize(cols, rows); } catch { /* it is just closing */ } }
   get(id: string) { return this.list().find((t) => t.id === id) ?? null; }
   kill(id: string) {

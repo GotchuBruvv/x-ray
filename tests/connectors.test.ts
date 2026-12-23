@@ -1,4 +1,4 @@
-import { Connectors, NO_ONE } from "../apps/desktop/electron/connectors";
+import { Connectors, NO_ONE, restartForAccounts } from "../apps/desktop/electron/connectors";
 import { hider } from "../apps/desktop/electron/terminals";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -129,19 +129,71 @@ it("distinguishes failed sign-in from network errors", async () => {
 
 suite("in the app", () => {
   const safe = { on: () => true, lock: (t: string) => Buffer.from(t).toString("base64"), open: (t: string) => Buffer.from(t, "base64").toString() };
+  it("isolates ambiguous, signed out and unreadable accounts while other services work", async () => {
+    put(".vercel/project.json", '{"orgId":"team_test","projectId":"prj_test"}');
+    const storage = { ...safe };
+    const c = new Connectors(base, storage);
+    vi.spyOn(c, "check").mockResolvedValue();
+    const a = c.addToken("vercel", "A", "private-one"), b = c.addToken("vercel", "B", "private-two");
+    const g = c.addToken("github", "G", "gh-allowed");
+    c.pick(folder, "github", g);
+    const accounts = c["accounts"];
+    for (const id of [a, b, g]) accounts[id] = { who: id, signedIn: true, owns: [], problem: "" };
+    const isolated = async () => {
+      const x = await c.envFor(folder);
+      expect(x.missing).toEqual(["vercel"]);
+      expect(x.clear).toEqual(expect.arrayContaining(["VERCEL_TOKEN", "XRAY_VERCEL_DIR"]));
+      expect(x.env).toEqual({ GH_TOKEN: "gh-allowed" });
+      expect(x.secrets).toEqual(["gh-allowed"]);
+      expect(x.words).toEqual(["GitHub: " + g]);
+    };
+    await isolated();
+    c.pick(folder, "vercel", a);
+    accounts[a].signedIn = false;
+    await isolated();
+    accounts[a].signedIn = true;
+    storage.open = locked => {
+      const token = safe.open(locked);
+      if (token === "private-one") throw Error("locked");
+      return token;
+    };
+    await isolated();
+  });
+
+  it("clears inherited variables for a signed-out computer account", async () => {
+    const c = new Connectors(base, safe);
+    vi.spyOn(c, "check").mockResolvedValue();
+    c["all"] = () => [{ id: "own-vercel", service: "vercel", name: "This computer", kind: "own" }];
+    c["accounts"]["own-vercel"] = { who: "", signedIn: false, owns: [], problem: "" };
+    c.pick(folder, "vercel", "own-vercel");
+    expect(await c.envFor(folder)).toMatchObject({ missing: ["vercel"], clear: expect.arrayContaining(["VERCEL_TOKEN", "XRAY_VERCEL_DIR"]), env: {}, secrets: [] });
+  });
+
+  it("restarts once after the last answer, only for a live lead with new access", () => {
+    const active: Profile[] = [{ id: "v", service: "vercel", kind: "own", name: "V" }];
+    const initial: Service[] = ["github", "vercel"];
+    expect(restartForAccounts(initial, { missing: ["github"], active }, true, false)).toBe(false);
+    const ready = { missing: [], active };
+    expect(restartForAccounts(initial, ready, true, true)).toBe(false);
+    expect(restartForAccounts(initial, ready, false, false)).toBe(false);
+    expect(restartForAccounts(initial, ready, true, false)).toBe(true);
+    expect(restartForAccounts([], ready, true, false)).toBe(false);
+    expect(restartForAccounts(initial, { missing: [], active: [] }, true, false)).toBe(false);
+  });
+
   it("hides a secret in the terminal, also when it arrives in pieces", async () => {
     let out = ""; const put = hider(["tok_1234567890"], (d) => { out += d; });
     put("a tok_1234567890 b tok_12"); put("34567890 c"); put(" tok_"); await new Promise((r) => setTimeout(r, 350)); put("x");
     expect(out).toBe("a [hidden] b [hidden] c tok_x");
   });
-  it("never uses a saved profile that pretends to be a GitHub account, and refuses a build without a clear account", async () => {
+  it("never uses a saved profile that pretends to be a GitHub account, and leaves missing services open", async () => {
     const dir = mkdtempSync(join(tmpdir(), "xray-conn-")), project = join(dir, "p");
     mkdirSync(join(project, "supabase", ".temp"), { recursive: true }); writeFileSync(join(project, "supabase", ".temp", "project-ref"), "abcdefghijklmnopqrst");
     writeFileSync(join(dir, "connectors.json"), JSON.stringify({ profiles: [{ id: "gh-alice", service: "cloudflare", name: "alice", kind: "token" }, 5], tokens: { x: 3 }, picked: { a: { github: 4 } } }));
     const c = new Connectors(dir, safe); (c as unknown as { check: () => Promise<void> }).check = async () => {};
     expect(c.get("gh-alice")).toBeNull();
-    await expect(c.envFor(project)).rejects.toThrow(/Supabase/);
-    c.pick(project, "supabase", NO_ONE); expect((await c.envFor(project)).env).toEqual({});
+    expect((await c.envFor(project)).missing).toEqual(["supabase"]);
+    c.pick(project, "supabase", NO_ONE); expect(await c.envFor(project)).toMatchObject({ env: {}, missing: [], clear: expect.arrayContaining(["SUPABASE_ACCESS_TOKEN"]) });
     rmSync(dir, { recursive: true, force: true });
   });
 });

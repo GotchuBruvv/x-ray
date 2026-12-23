@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { editItem, teamNote, agentsIn, brief, checkPlan, lastPlan, leadCommand, parseProgress, progressPath, readProgress, startProgress, type BuildPlan } from "@xray/engine";
-import { ASKING, findProgram, plainText, SPENT } from "../apps/desktop/electron/terminals";
+import { ASKING, findProgram, plainText, privatePrompt, SPENT } from "../apps/desktop/electron/terminals";
 import { isOurs } from "../apps/desktop/electron/updateKey";
 
 const top = mkdtempSync(join(tmpdir(), "xray-build-"));
@@ -197,4 +197,17 @@ describe("tasks for a certain model", () => {
     expect(note).toContain("--model opencode/a-free"); expect(note).not.toMatch(/codex|agy/);
     expect(teamNote(checkPlan(plan({ workers: [] })), { ...none })).toContain("Nobody");
   });
+});
+
+it("keeps working while X-RAY asks for missing accounts", () => {
+  const text = brief(plan({ outside: true }), { ...none, accounts: ["GitHub: Alice"], missing: ["vercel", "supabase"] });
+  expect(text).toContain("GitHub: Alice");
+  expect(text).toContain("No account yet for Vercel, Supabase");
+  expect(text).toContain("Do all other work. Do not push or deploy with these services. Do not ask in the terminal. X-RAY asks the person.");
+});
+
+it("defers account hand-over at secret prompts, not old output", () => {
+  expect(privatePrompt("Password for user: ")).toBe(true);
+  expect(privatePrompt("Enter your verification code\n> ")).toBe(true);
+  expect(privatePrompt("Enter your password:\nSigned in\nWorking\nTests passed")).toBe(false);
 });

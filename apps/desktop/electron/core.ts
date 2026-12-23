@@ -25,7 +25,8 @@ import { earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILD
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
-import { Connectors } from "./connectors.ts";
+import type { Service } from "@xray/engine";
+import { Connectors, restartForAccounts } from "./connectors.ts";
 import { freeAgain, FULL, LimitWatch, nextModel, usedUp, worst } from "./limits.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
@@ -711,7 +712,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const keepNew = async () => { if (stopping || !service.settings.aiKeepNew || !service.settings.firstRunDone || atWork.size || terms.list().some((t) => t.exit === null)) return; const changed = await updateAiApps(undefined, () => !stopping && service.settings.aiKeepNew && !atWork.size && !starting.size && !terms.list().some((t) => t.exit === null)).catch(() => []); if (changed.length) { await openCodeModels(true); toWin("xray:aiChanged"); } };
     aiTimers = [setTimeout(() => void keepNew(), 90_000), setInterval(() => void keepNew(), 6 * 3600_000)];
     handle("xray:buildModels", (a: unknown) => { if (!BUILDERS.includes(a as never)) throw new Error("Invalid agent"); return listModels(a as string, homedir()).then(list => list.filter(m => isModel(m.id) && m.id)); });
-    handle("xray:buildPreview", (raw: unknown) => brief(planIn(raw), parts()));
+    handle("xray:buildPreview", (raw: unknown) => {
+      const plan = planIn(raw);
+      return brief(plan, { ...parts(), missing: plan.outside ? connectors.selection(plan.folder).missing : [] });
+    });
     /** Leads that the person stopped or paused: X-RAY leaves them alone. */
     const stopped = new Set<string>(), paused = new Set<string>();
     /** Leads that the person stopped or that another one has replaced: nothing starts them again. */
@@ -726,8 +730,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     };
     const NAMES: Record<Builder, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity", opencode: "OpenCode" };
     /** Throws, before anything is changed, when one of the apps in a plan is not there. */
-    const ready = (plan: BuildPlan, accounts: string[] = []) => {
-      const { program, args, env = {} } = leadCommand(plan, { ...parts(), accounts, session: connectors.browserOf(plan.folder) ?? undefined }), found = findProgram(program);
+    const ready = (plan: BuildPlan, accounts: string[] = [], missing: Service[] = []) => {
+      const { program, args, env = {} } = leadCommand(plan, { ...parts(), accounts, missing, session: connectors.browserOf(plan.folder) ?? undefined }), found = findProgram(program);
       if (!found) throw new Error(`X-RAY could not find ${NAMES[plan.lead.agent]} on this computer. Install it, sign in once, then try again.`);
       for (const agent of new Set(plan.workers.map(w => w.agent))) if (!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy", opencode: "opencode" }[agent])) throw new Error(`${NAMES[agent]} is not installed. Take it off the list.`);
       return { found, args, env };
@@ -743,7 +747,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const open = (x: { agent: Builder; model: string }) => x.agent === "opencode" && !x.model;
       const usual = open(wanted.lead) || wanted.workers.some(open) || wanted.owners?.some(open) ? openCodeUsual(await openCodeModels()) : "";
       const plan: BuildPlan = usual ? { ...wanted, lead: open(wanted.lead) ? { ...wanted.lead, model: usual } : wanted.lead, workers: wanted.workers.map((w) => open(w) ? { ...w, model: usual } : w), ...(wanted.owners ? { owners: wanted.owners.map((w) => open(w) ? { ...w, model: usual } : w) } : {}) } : wanted;
-      const mine = plan.outside ? await connectors.envFor(plan.folder) : { env: {}, words: [], secrets: [], clear: Connectors.KEYS }, { found, args, env: own } = ready(plan, mine.words);
+      const mine = plan.outside ? await connectors.envFor(plan.folder) : { env: {}, words: [], secrets: [], clear: Connectors.KEYS, missing: [] }, { found, args, env: own } = ready(plan, mine.words, mine.missing);
       terms.room();
       if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
       const earlier = first ? await earlierOf(plan) : []; // on a hand-over they are in the folder already
@@ -763,6 +767,11 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (plan.autoSwitch) { limits!.want(); leaveLimits(plan.folder); }
       const extra = hub.environment(plan);
       const id = terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]), ...own, ...mine.env, ...extra.env }, clear: mine.clear, secrets: [...mine.secrets, ...extra.secrets] });
+      if (plan.outside) {
+        initialNeeds.set(id, new Set(mine.missing));
+        terms.set(id, { needs: mine.missing });
+        connectors.changed();
+      }
       // this folder belongs to the new build now, so nothing that waited here may start again
       for (const t of terms.list()) if (t.id !== id && normPath(t.folder) === normPath(plan.folder)) { replaced.add(t.id); terms.set(t.id, { waitUntil: null }); terms.close(t.id); } // its last words are in the project now
       return id;
@@ -931,7 +940,31 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     });
     stopDive = dive.stop;
     handle("xray:social", (input: unknown) => host.social?.(input));
-    handle("xray:setupGuide", guide);
+    handle("xray:setupGuide", (action: unknown, input: unknown) => guide(action, input));
+    handle("xray:buildAccounts", async (raw: unknown) => {
+      const { folder, service, token, browser, separate } = (raw ?? {}) as { folder: string; service?: Service; token?: string; browser?: string; separate?: boolean };
+      const root = authorizedRoot(folder);
+      if (service !== undefined) {
+        if (!SERVICES.includes(service)) throw new Error("Unknown service.");
+        const before = connectors.picked(root, service), projectBrowser = connectors.browserOf(root);
+        const choose = (id: string) => {
+          if (connectors.picked(root, service) === before && connectors.browserOf(root) === projectBrowser) connectors.pick(root, service, id);
+        };
+        if (isStr(token, 4096) && token) {
+          const a = await connectors.adopt(service, "Project token", token, false, undefined, true);
+          if (!a.checked || !a.profile) throw new Error("Could not verify this token.");
+          choose(a.profile);
+        } else if (isStr(browser, 50) && browser) {
+          await guide("start", { agent: "claude-code", model: "", services: [service], profiles: [browser], way: separate === true ? "hutch" : "chrome", find: false, mail: false }, () => {
+            const p = connectors.view([]).profiles.find(x => x.service === service && x.browser === browser && x.signedIn);
+            if (!p) throw new Error("Could not verify this account.");
+            choose(p.id);
+          });
+        } else throw new Error("Choose a profile or paste a token.");
+      }
+      if (!connectors.view([]).at) await connectors.check();
+      return { missing: connectors.selection(root).missing, profiles: connectors.view([]).profiles };
+    });
     stopSetup = () => guide("cancel", null);
     const leaveLimits = (folder: string) => { try { leaveNote(folder, "limits.json", JSON.stringify({ checked: new Date(limits!.now.at).toISOString(), limits: limits!.now.list.map((x) => ({ ai: NAMES[x.agent], window: x.name, usedPercent: Math.round(x.used), startsAgain: x.resetsAt ? new Date(x.resetsAt).toISOString() : null })) }, null, 2)); } catch { /* the build works without it */ } };
     handle("xray:buildStart", (raw: unknown) => { const plan = planIn(raw); return alone(plan.folder, () => launch(plan)); });
@@ -970,7 +1003,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     };
     handle("xray:buildHandOver", (o: unknown) => buildHandOver(o, false));
     /** Ends a build's lead with everything it started, leaves its last words for the next one, and starts that one. */
-    const handOver = (id: string, next: Builder, agreed = false, change: Partial<BuildPlan> = {}, byItself = false, model?: string) => {
+    const handOver = (id: string, next: Builder, agreed = false, change: Partial<BuildPlan> = {}, byItself = false, model?: string, accounts = false) => {
       const t = terms.get(id);
       if (!t?.plan) throw new Error("That build cannot be continued.");
       const old = t.plan.lead;
@@ -985,6 +1018,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
           if (!me) throw new Error("X-RAY could not see what the old lead started, so nothing was changed. Try again.");
           const tree = [me];
           for (let i = 0; i < tree.length; i++) for (const p of all) if (p[1] === tree[i][0] && p[3] >= tree[i][3] && !tree.includes(p)) tree.push(p);
+          still();
+          if (accounts && !canRefresh(id)) return null;
           const r = await service.pc.act("stop", t.pid, me[3]);
           if (r !== "ok" && r !== "partly" && r !== "gone") throw new Error("The old lead could not be stopped, so nobody else was started.");
           terms.kill(t.id);
@@ -997,6 +1032,32 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         still();
         return launch(plan, agreed, false);
       });
+    };
+    const initialNeeds = new Map<string, Set<Service>>();
+    const canRefresh = (id: string) => {
+      const t = terms.get(id);
+      return !!t && restartForAccounts([...(initialNeeds.get(id) ?? [])], connectors.selection(t.folder),
+        t.exit === null && !stopped.has(id) && !paused.has(id) && !stopping, terms.privatePrompt(id));
+    };
+    const refreshAccounts = () => {
+      for (const [id, initial] of initialNeeds) {
+        const t = terms.get(id);
+        if (!t?.plan) { initialNeeds.delete(id); continue; }
+        if (starting.has(normPath(t.folder))) continue;
+        const { missing } = connectors.selection(t.folder);
+        for (const s of missing) initial.add(s);
+        if (missing.join() !== t.needs?.join()) terms.set(id, { needs: missing });
+        if (t.exit !== null || !initial.size || missing.length || !canRefresh(id)) continue;
+        void handOver(id, t.plan.lead.agent, true, {}, true, t.plan.lead.model, true)
+          .then(next => { if (next) toWin("xray:switched", { from: t.title, to: t.title, id: next, at: 0 }); })
+          .catch(e => notify("Could not continue with the new account. " + (e as Error).message));
+      }
+    };
+    let refreshTimer: ReturnType<typeof setTimeout>;
+    connectors.changed = () => {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(refreshAccounts, 250);
+      toWin("xray:hubChanged");
     };
     /** Switches a running build between working on its own and asking. The lead starts again from the same list. */
     handle("xray:buildAuto", async (o: unknown) => {
@@ -1058,7 +1119,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     limits = new LimitWatch((l) => { toWin("xray:limitsNow", l); buildsChanged(); if (l.checking) return; for (const t of builds()) leaveLimits(t.folder); void watchLeads(); }, () => builds().length > 0 || (service.phoneWatching() && Date.now() - limits!.now.at > 60_000),
       // for trying out hand-overs in a development copy: "codex 99 60" means 99% used, and a new limit in 60 seconds
       !app.isPackaged && process.env.XRAY_FAKE_LIMITS ? () => readFileSync(process.env.XRAY_FAKE_LIMITS!, "utf8").trim().split("\n").map((l) => l.split(" ")).map(([agent, used, reset]) => ({ agent: agent as Builder, name: "5 hours", used: Number(used), resetsAt: Number(reset) * 1000, seenAt: Date.now() })) : undefined);
-    resetCheck = setInterval(() => void watchLeads(), 15_000);
+    resetCheck = setInterval(() => { refreshAccounts(); void watchLeads(); }, 15_000);
     resetCheck.unref();
     let shellAllowed = false;
     handle("xray:termShell", async (folder: unknown) => {
