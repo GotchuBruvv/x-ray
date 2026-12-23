@@ -71,7 +71,7 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 - **Who thinks:** your Claude, Codex or OpenCode plan; a live voice model with your own key (Gemini Live, Qwen Omni), which hears and sees all the time; or Ollama, LM Studio, vLLM and other servers with a model that understands pictures.
 - **Your voice** is written down on this computer, except with a live voice model, which hears it itself.
 
-The hands and eyes are [DeskDive](https://github.com/lymvista/DeskDive) (MIT or Apache-2.0). In our own trial on a test page, Claude Sonnet with low effort pressed the asked-for button about 5 seconds after the request, took a change while it worked, and did a follow-up in the same conversation in under 5 seconds. OpenDive has not run OSWorld. [How it works, and what X-RAY changed](opendive/README.md)
+The hands and eyes are [DeskDive](https://github.com/lymvista/DeskDive) (MIT or Apache-2.0). In our own trial on a test page, Claude Sonnet with low effort pressed the asked-for button about 3 seconds after the request, took a change while it worked, and did a follow-up in the same conversation in about 3 seconds. Codex took about 9 and 6. Nearly all of that is the model thinking; a step itself takes about half a second with the look after it. OpenDive has not run OSWorld. [How it works, and what X-RAY changed](opendive/README.md)
 
 ## A team of bots
 

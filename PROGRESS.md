@@ -136,3 +136,19 @@ Compared with what OpenAI says about Skydive, OpenDive now has voice and text, a
 Codex reviewed read-only: 12 findings. Eleven are fixed; the twelfth (starting before the sentence is over) is wanted and is limited to opening programs.
 
 Tried in the real app: see `scripts/dive-check.mjs`. Not tried: a real microphone and a real voice, other languages, installing an AI app on a computer without it, drag in real programs, and the update from alpha.17 inside the app.
+
+## 2026-12-24: v0.1.0-alpha.19
+
+The owner asked for: builds that start and ask for accounts in the pane instead of an error, accounts that connect by code and mailed code in the chosen browser profile, several of them, kept; the switch between map and IDE that could not be pressed; OpenDive on DeskDive, continuous like Skydive; a simpler map and a lighter app.
+
+Codex wrote the account card and the restart of a build with a new account, and reviewed the whole branch read-only: 15 findings, all fixed. Claude wrote the rest.
+
+Cause of the switch: the hidden chat page still counted as a place to move the window by, so Windows kept the clicks. Clicks of a test go around Windows, so no check saw it. `scripts/smoke-app.mjs` now asks Windows about each button.
+
+Found in DeskDive: after a step that it cannot prove it wants a fresh look, and the picture it returns with the step is too early for that, so the next step was always refused; and the first typing in each program was refused once. X-RAY's copy looks again by itself. Its checks are unchanged.
+
+Tried for real: a conversation of three parts with Claude and with Codex on a page that covered the screen (`scripts/dive-live.mjs`); the whole way of the voice twice in one conversation with a made-up microphone and a made-up model (`scripts/dive-check.mjs voice`); a build of a project without a clear account (`scripts/accounts-check.mjs`); the pages of GitHub, Vercel and Supabase as they are today, read but not signed in. The person moved the mouse during a run, and OpenDive stopped and waited.
+
+The first runs with a model used a test page that did not cover the whole screen, so pictures of what was beside it went to the owner's own Claude and Codex accounts. The script now measures the page and refuses otherwise.
+
+Not tried: a complete sign-in with a real account, a mailed code from a real mailbox, a live voice model (no key here), OpenCode in OpenDive, the Confirm card with a real mouse, a build that goes on by itself with a new account, a real microphone, and the update from alpha.18 inside the app.

@@ -807,6 +807,10 @@ impl Dispatcher<'_> {
                 Ok(tool_result(data, false))
             }
             "desktop_observe" => self.observe(capture_params(args)?).await,
+            // X-RAY: one call for one step, see act_and_look.
+            "desktop_act" if crate::island::home().is_some() && looks_after(&args) => {
+                self.act_and_look(args).await
+            }
             "desktop_act" => self.act(params(args)?).await,
             "overlay_annotate" => self.annotate(params(args)?).await,
             _ => Err(error(-32602, "Unknown tool")),
@@ -1057,7 +1061,77 @@ impl ClientSession<'_> {
     }
 }
 
+/// Single actions only. Turns and held keys have their own way to be followed.
+fn looks_after(args: &Value) -> bool {
+    args.get("request_id").is_none()
+        && !["hold", "release", "release_all", "begin_turn", "finish"]
+            .iter()
+            .any(|scoped| args["action"].get(scoped).is_some())
+}
+
 impl Dispatcher<'_> {
+    /// X-RAY: do the step, let the screen settle, look, and answer with both.
+    /// The Owner asks for a fresh look after a step that it could not prove,
+    /// and the frame taken with the step itself is too early for that. This is
+    /// the same look that a client would have to ask for, without another
+    /// round of the model. A refused step is answered with the screen as well.
+    async fn act_and_look(&self, mut args: Value) -> Result<Value, Value> {
+        if let Some(fields) = args.as_object_mut() {
+            // The step belongs to what this client was shown last.
+            fields.remove("envelope");
+            fields.remove("return_observation");
+        }
+        let intent = args["update"]["semantic_action"]["intent"].as_str();
+        let settle = if matches!(intent, Some("launch_app" | "open_url")) {
+            1200
+        } else {
+            250
+        };
+        // The first question about the focus wakes the accessibility of a
+        // program, so its second answer differs and typing is refused once.
+        // The same step later is the same request: every check runs again.
+        let window = |seen: &Value| {
+            let meta = seen["content"][0]["text"].as_str()?;
+            let meta: Value = serde_json::from_str(meta).ok()?;
+            meta["active_window"]["id"].as_str().map(str::to_owned)
+        };
+        let again = args["action"].get("text").is_some().then(|| args.clone());
+        let mut done = self.act(params(args)?).await;
+        if let Some(args) = again
+            && done.as_ref().is_ok_and(|v| {
+                v["content"][0]["text"]
+                    .as_str()
+                    .is_some_and(|text| text.contains("\"stale_target\""))
+            })
+        {
+            let first = self.observe(params(json!({}))?).await?;
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            let second = self.observe(params(json!({}))?).await?;
+            if window(&first).is_some() && window(&first) == window(&second) {
+                done = self.act(params(args)?).await;
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(settle)).await;
+        let look = params::<Observe>(json!({}))?;
+        // Paused, stopped or waiting for the person: then there is no look.
+        let Ok(mut seen) = self.observe(look).await else {
+            return done;
+        };
+        let (said, failed) = match &done {
+            Ok(value) => (
+                value["content"][0]["text"].clone(),
+                value["isError"] == true,
+            ),
+            Err(error) => (error["message"].clone(), true),
+        };
+        let Some(content) = seen["content"].as_array_mut() else {
+            return done;
+        };
+        content.insert(0, json!({"type":"text", "text":said}));
+        seen["isError"] = json!(failed);
+        Ok(seen)
+    }
+
     async fn act(&self, act: Act) -> Result<Value, Value> {
         let options = SubmitOptions {
             post_action: act.post_action,

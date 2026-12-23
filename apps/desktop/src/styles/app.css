@@ -1100,3 +1100,4 @@ kbd { border-radius: 5px; }
 :root[data-motion="reduced"] .home-doors button:hover { transform: none; }
 @media (prefers-reduced-motion: reduce) { .home-doors button:hover { transform: none; } }
 .icon-tile { border-radius: 6px; }
+.account-ask { display: grid; gap: 12px; } .account-ask > * { margin: 0; } .account-ask small { text-transform: none; }

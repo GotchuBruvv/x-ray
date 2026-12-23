@@ -39,7 +39,7 @@ import { prefetchUsageReport, USAGE_WARM_UP_DELAY_MS } from "../usage/usage-repo
 import { createWorkflowMediaCredits } from "../workflows/workflow-media-credits";
 import { desktopMediaCredits } from "../workflows/workflows-port";
 import { useWrapped } from "../wrapped/wrapped-context";
-import { xrayAvailable } from "../../xray/xray-pages";
+import { openXrayPage, xrayAvailable } from "../../xray/xray-pages";
 import { RailHelpMenu } from "./RailHelpMenu";
 import { createRailServerResources } from "./rail-server-resources";
 import { useWindowPage } from "./window-page-context";
@@ -214,7 +214,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onPreloadWorkflows={() => void WorkflowsPage.preload()}
       onSchedule={windowPage.openSchedule}
       onTasks={tasksAvailable() ? windowPage.openTasks : undefined}
-      onUsage={windowPage.openUsage}
+      onUsage={(source) => (xrayAvailable() ? openXrayPage("usage") : windowPage.openUsage(source))}
       onPreloadUsage={() => preloadUsage(readyUsageServerId())}
       onLibrary={serverHasStorage(activeServer()) ? windowPage.openLibrary : undefined}
       onPreloadLibrary={() => {

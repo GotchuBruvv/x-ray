@@ -6,6 +6,7 @@ The part of X-RAY that uses the computer. It is [DeskDive](https://github.com/ly
 
 - `src/island.rs` (new): X-RAY's island shows what DeskDive's pill would show, over JSON lines on stdin and stdout. Nothing in it can approve an action.
 - `src/main.rs`: `daemon run` joins the island when `OPENDIVE_ISLAND=1`, without an icon of its own beside the clock. `mcp` refuses to work without a running session of X-RAY.
+- `src/mcp.rs`: `desktop_act` answers with a fresh look at the screen after each step. DeskDive wants one before the next step anyway; this saves a round of the model.
 - `src/config/mod.rs`, `src/daemon/ipc.rs`: with `OPENDIVE_HOME` everything is in that folder and the pipe has its own name, so a DeskDive that you installed yourself is not touched.
 - `src/control/owner.rs`: the microphone stays shut until the island opens it.
 

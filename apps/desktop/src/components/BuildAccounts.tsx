@@ -44,7 +44,7 @@ function AccountCard({ folder, service, accounts, profiles, setup }: {
     try { await work(); } catch (e) { setError(plainErr(e)); } finally { setBusy(false); }
   };
   const pick = (id: string) => run(() => api.connectorPick({ folder, service, id }));
-  return <div className="callout">
+  return <div className="callout account-ask">
     <b>Which {name} account should this project use?</b>
     <div className="actions">
       {accounts.map(p => <button className="btn small" key={p.id} disabled={busy} onClick={() => void pick(p.id)}>{p.who || p.name}{p.who && p.name !== p.who ? " (" + p.name + ")" : ""}</button>)}

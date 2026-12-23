@@ -1,17 +1,20 @@
 // Starts this copy of X-RAY as on every day after OpenDive was switched on, opens every page of the menu, and then speaks to
-// OpenDive through a made-up microphone. Run after a build: node scripts/dive-check.mjs <folder for pictures> [pages|voice|<request to type>] [spoken text]
+// OpenDive through a made-up microphone, to a made-up model on this computer. Run after a build: node scripts/dive-check.mjs <folder for pictures> [pages|voice|keyboard|start] [spoken text]
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(new URL("../apps/extension/package.json", import.meta.url))("playwright-core");
 const root = fileURLToPath(new URL("..", import.meta.url)), [pictures, what = "pages", spoken = "Open Notepad, then type hello from my voice."] = process.argv.slice(2);
-const port = Number(process.env.CHECK_PORT ?? 9671), dir = mkdtempSync(join(tmpdir(), "xray-dive-")), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const port = Number(process.env.CHECK_PORT ?? 9688), dir = mkdtempSync(join(tmpdir(), "xray-dive-")), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(pictures, { recursive: true }); mkdirSync(join(dir, "data", "opendive"), { recursive: true });
 writeFileSync(join(dir, "data", "settings.json"), JSON.stringify({ firstRunDone: true, roots: [], retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false, browserEnabled: false, autoUpdate: false }));
-const model = process.env.CHECK_MODEL ? { kind: "app", app: process.env.CHECK_MODEL, appModel: process.env.CHECK_MODEL === "claude-code" ? "sonnet" : "", effort: "low", url: "", model: "", remote: false, live: "gemini", lockedKey: "" } : undefined;
+const asked = [], fake = what === "voice" ? createServer((q, a) => { let b = ""; q.on("data", (d) => { b += d; }); q.on("end", () => { asked.push(b.slice(0, 200000)); a.writeHead(200, { "content-type": "text/event-stream" }); const chunk = (delta, finish_reason = null) => a.write(`data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", model: "made-up", choices: [{ index: 0, delta, finish_reason }] })}\n\n`); chunk({ role: "assistant", content: `This is answer ${asked.length}.` }); chunk({}, "stop"); a.end("data: [DONE]\n\n"); }); }).listen(0, "127.0.0.1") : null;
+if (fake) await new Promise((r) => fake.once("listening", r));
+const model = fake ? { kind: "http", url: `http://127.0.0.1:${fake.address().port}/v1`, model: "made-up", remote: false, app: "", appModel: "", effort: "", live: "gemini", lockedKey: "" } : process.env.CHECK_MODEL ? { kind: "app", app: process.env.CHECK_MODEL, appModel: process.env.CHECK_MODEL === "claude-code" ? "sonnet" : "", effort: "low", url: "", model: "", remote: false, live: "gemini", lockedKey: "" } : undefined;
 writeFileSync(join(dir, "data", "opendive", "settings.json"), JSON.stringify({ accepted: 2, ...(model ? { model } : {}) }));
 const args = [join(root, "openbot"), `--user-data-dir=${dir}`, `--remote-debugging-port=${port}`];
 const [said, later] = spoken.split("|"), laterFile = join(dir, "later.wav");
@@ -84,40 +87,26 @@ try {
     await island.locator(".dynamic-island-toggle").first().click(); await wait(900); console.log("after the keyboard:", await size()); await island.screenshot({ path: join(pictures, "island-typing.png") });
     await island.locator(".dive-island input").fill("volume up"); console.log("typed:", await island.locator(".dive-island input").inputValue());
   } else {
-    // A model gets to read the window in front. That must be an empty calculator and never something of the person's own.
-    if (process.env.CHECK_MODEL) { execFileSync("cmd", ["/c", "start", "", "calc.exe"], { windowsHide: true }); await wait(2500); const front = execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type 'using System; using System.Text; using System.Runtime.InteropServices; public class F { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n); }'; $s = New-Object Text.StringBuilder 200; [void][F]::GetWindowText([F]::GetForegroundWindow(), $s, 200); $s.ToString()`], { windowsHide: true }).toString().trim(); if (!/calculator/i.test(front)) throw new Error("Calculator is not in front, so no model is asked."); }
-    let state; for (let i = 0; i < 100; i++) { state = await x.evaluate(() => window.xrayHost.dive("state")); if (state.running === "ready" && (!model || state.model.name)) break; await wait(300); }
-    console.log("OpenDive:", state.running, "| model:", state.model.name || "none");
-    await x.locator('.window-rail-button[aria-label="OpenDive"]').first().click(); await wait(1500); shot("opendive");
-    await inside(what === "voice" ? `window.xray.opendive("talk")` : `window.xray.opendive("open", ${JSON.stringify(what)})`); await wait(900);
+    // The whole way of the voice, twice in one conversation, with a model that is made up and runs here: nothing leaves this computer.
+    let state; for (let i = 0; i < 60; i++) { state = await x.evaluate(() => window.xrayHost.dive("state")); if (state.running === "ready") break; await wait(300); }
+    console.log("OpenDive:", state.running, "| thinks:", state.model.name || "nobody");
+    await x.locator('.window-rail-button[aria-label="OpenDive"]').first().click(); await wait(1000); await inside(`window.xray.opendive("talk")`); await wait(1200);
     const all = (await (await chromium.connectOverCDP(`http://127.0.0.1:${port}`)).contexts()).flatMap((c) => c.pages()).filter((p) => p.url().includes("surface=dynamic-island"));
-    let island; for (const p of all) if (await p.locator(".dive-island, .dive-ear").count()) island = p;
+    let island; for (const p of all) if (await p.locator(".dive-ear").count()) island = p;
     if (!island) throw new Error("The island did not open.");
-    const cdp = await island.context().newCDPSession(island); await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false }); // the island closes when another window gets the keyboard, as it does for a person
-    await island.evaluate((until) => { window.heard = []; window.until = until; window.sizes = []; setInterval(() => { const e = document.querySelector(".dynamic-island-shell"), r = e?.getBoundingClientRect(); const now = JSON.stringify([innerHeight, Math.round(r?.width ?? 0), Math.round(r?.height ?? 0), document.hasFocus()]); if (window.sizes.at(-1)?.[1] !== now) window.sizes.push([Math.round(performance.now()), now]); }, 100); window.xrayHost.onDive((n) => { if (n.event) window.heard.push(JSON.stringify(n.event)); }); }, process.env.CHECK_UNTIL ?? "");
-    // The made-up microphone begins again each time it is opened, so what is said while OpenDive works comes from here. Without a second text it is silent.
-    if (what === "voice") await island.evaluate((wav) => {
-      const media = navigator.mediaDevices, first = media.getUserMedia.bind(media); let n = 0;
-      media.getUserMedia = async (o) => { if (n++ === 0 && document.querySelector(".dive-island-question")) return first(o); const c = new AudioContext(), out = c.createMediaStreamDestination(); if (wav) { const s = c.createBufferSource(); s.buffer = await c.decodeAudioData(Uint8Array.from(atob(wav), (x) => x.charCodeAt(0)).buffer); s.connect(out); s.start(); } return out.stream; };
-    }, later ? readFileSync(laterFile).toString("base64") : "");
-    await island.screenshot({ path: join(pictures, "island-open.png") });
-    if (what === "voice") {
-      const load = island.getByRole("button", { name: /download and listen/i });
-      if (await load.count()) { console.log("speech files are missing: loading them"); await load.click(); }
-      for (let i = 0; i < 900 && !(await island.evaluate(() => window.heard.some((e) => e.includes("task_started")))); i++) { await wait(300); if (i % 30 === 3) console.log("  ", (await island.locator(".dive-island, .dive-ear").first().innerText({ timeout: 500 }).catch(() => "closed")).replace(/\n+/g, " | ").slice(0, 160)); if (i === 5) await island.screenshot({ path: join(pictures, "island-listening.png") }); const wrong = await island.locator('.dive-island [role="alert"]').allInnerTexts().catch(() => []); if (wrong.length) throw new Error("Island: " + wrong.join(" ")); }
-    } else {
-      if (process.env.CHECK_SHOW) await island.getByRole("button", { name: /show me/i }).click();
-      await island.locator(".dive-island button[type=submit]").click();
-    }
-    if (process.env.CHECK_MID) { await wait(Number(process.env.CHECK_MID)); await island.screenshot({ path: join(pictures, "island-work.png") }); }
-    if (process.env.CHECK_ANSWER) { const b = island.getByRole("button", { name: process.env.CHECK_ANSWER }); await b.waitFor({ timeout: 15000 }); await wait(900); await island.screenshot({ path: join(pictures, "island-asks.png") }); console.log("question:", (await island.locator(".dive-island").innerText()).replace(/\n+/g, " | "), "| window", await island.evaluate(() => innerHeight)); await b.click(); }
-    for (let i = 0; i < 150 && !(await island.evaluate(() => window.heard.some((e) => e.includes("task_done") && (!window.until || e.includes(window.until))))); i++) await wait(200);
-    await wait(300); await island.screenshot({ path: join(pictures, "island-done.png") });
-    console.log("from the last sound to the request:", await island.evaluate(() => document.documentElement.dataset.heardMs ?? "typed"), "ms"); console.log("small island:", await island.evaluate(() => JSON.stringify([...document.querySelectorAll(".dive-ear, .dive-island, .dynamic-island-shell")].map((e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); let o = 1; for (let p = e; p; p = p.parentElement) o *= +getComputedStyle(p).opacity; return [e.className.slice(0, 60), Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), s.visibility, o, e.innerText.slice(0, 60)]; }))));
-    const heard = await island.evaluate(() => window.heard); console.log(heard.filter((e) => !e.includes('"observed"')).join("\n"));
-    if (process.env.CHECK_AFTER) { await wait(Number(process.env.CHECK_AFTER)); await island.screenshot({ path: join(pictures, "island-after.png") }); }
-    if (process.env.CHECK_SIZES) console.log("window height, island width and height, focus:", (await island.evaluate(() => window.sizes)).map((x) => x.join(" ")).join("\n  "));
-    if (!heard.some((e) => e.includes('"task_done"') && e.includes('"verified"'))) failed = "OpenDive did not reach a proven end";
+    await island.evaluate(() => { window.heard = []; window.xrayHost.onDive((n) => { if (n.event) window.heard.push(n.event); }); });
+    const load = island.getByRole("button", { name: /download and listen/i }); if (await load.count()) { console.log("speech files are missing: loading them"); await load.click(); }
+    const ends = () => island.evaluate(() => window.heard.filter((e) => e.ev === "task_done").length), says = async () => (await island.locator(".dive-island, .dive-ear").first().innerText({ timeout: 500 }).catch(() => "closed")).replace(/\s+/g, " ").slice(0, 120);
+    await island.screenshot({ path: join(pictures, "island-listening.png") });
+    let seen = 0; const until = Date.now() + Number(process.env.CHECK_TIME ?? 60000);
+    while (Date.now() < until && seen < 2) { await wait(400); const n = await ends(); if (n > seen) { seen = n; await wait(400); await island.screenshot({ path: join(pictures, `island-answer-${n}.png`) }); console.log(`answer ${n}:`, await says()); } }
+    console.log("told:", (await island.evaluate(() => window.heard.map((e) => `${e.ev}${e.goal ? ` "${e.goal}"` : ""}${e.note ? ` -> ${e.note}` : ""}`))).join(" | ")); console.log("asked the model:", asked.length, "times; pictures in it:", asked.some((a) => /image/.test(a)));
+    if (seen < 2) failed = "The conversation did not go on after the first answer: " + await says();
+    // closed: the microphone is shut and nothing more is heard
+    await island.evaluate(() => { window.open_ = 0; const m = navigator.mediaDevices, g = m.getUserMedia.bind(m); m.getUserMedia = (o) => { window.open_++; return g(o); }; });
+    await x.evaluate(() => window.xrayHost.dive("stop")); await wait(500); if (!(await island.locator(".dive-island").count())) { await island.locator(".dynamic-island-toggle").first().click(); await wait(700); }
+    await island.screenshot({ path: join(pictures, "island-open.png") }); await island.getByRole("button", { name: "Close", exact: true }).click(); await wait(300); const n = await ends(); await wait(5000);
+    if (await island.evaluate(() => window.open_) > 1 || await ends() > n) failed ||= "It went on listening after it was closed"; else console.log("closed: it does not listen any more");
   }
   if (problems.length) console.log("console:", [...new Set(problems)].slice(0, 10).join("\n  "));
 } catch (e) { failed = e.message.split("\n")[0]; }

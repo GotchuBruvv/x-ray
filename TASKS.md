@@ -68,5 +68,9 @@ U2 and U3 implemented on build/guided-setup. A real paired device is needed for 
 | T56 | Accounts for social media and mail; Claude in Chrome in its own tab | codex+claude | done | alpha.16; reviewed by agy |
 | T57 | Phones connect by scanning alone; full-screen phone app and landscape desktop | claude+codex | done | alpha.17; tried with a phone-sized browser |
 | T58 | Accounts in profiles; no OpenBot links; the Claude extension during setup | claude | done | alpha.17; not tried with real accounts |
-| T59 | OpenDive: engine, benchmarks, models, island (experimental) | claude | done | opendive/ROADMAP.md has what is missing |
+| T59 | OpenDive: engine, benchmarks, models, island (experimental) | claude | replaced by T60 | the old engine is gone |
+| T60 | OpenDive on DeskDive: one continuous conversation in the island | claude | done | opendive/README.md |
+| T61 | A build always starts and asks for accounts beside the terminal | codex, claude | done | BuildAccounts.tsx |
+| T62 | Accounts connect by the service's own code, with mailed codes | claude | done | signIn.ts |
+| T63 | A simpler map, pages loaded when opened, clicks that Windows kept | claude | done | |
 | T60 | Short menu, one Home, two setup steps, light glass | claude | done | alpha.17 |

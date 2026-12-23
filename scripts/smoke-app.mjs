@@ -1,6 +1,6 @@
 // Opens a built X-RAY with an empty profile and uses it with the mouse, as a person would. A click only counts when the page
 // under it gets it: alpha.12 was published with pages that looked right and did not react.
-// Run: node scripts/smoke-app.mjs <X-RAY.exe>
+// Run: node scripts/smoke-app.mjs <X-RAY.exe>, or <electron.exe> <openbot folder> for a copy that is not packed
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -9,11 +9,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const { chromium } = createRequire(new URL("../apps/extension/package.json", import.meta.url))("playwright-core");
-const exe = process.argv[2], port = 9666, dir = mkdtempSync(join(tmpdir(), "xray-smoke-")), project = join(dir, "project");
+const [exe, source] = process.argv.slice(2), port = 9666, dir = mkdtempSync(join(tmpdir(), "xray-smoke-")), project = join(dir, "project");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(join(dir, "data"), { recursive: true }); mkdirSync(project);
 writeFileSync(join(dir, "data", "settings.json"), JSON.stringify({ firstRunDone: true, roots: [project], retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false, browserEnabled: false, autoUpdate: false }));
-const app = spawn(exe, [`--user-data-dir=${dir}`, `--remote-debugging-port=${port}`], { stdio: "ignore" }), problems = [];
+const app = spawn(exe, [...(source ? [source] : []), `--user-data-dir=${dir}`, `--remote-debugging-port=${port}`], { stdio: "ignore" }), problems = [];
 const stop = async () => { spawn("taskkill", ["/PID", String(app.pid), "/T", "/F"], { stdio: "ignore" }); await wait(2000); try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* the temp folder is cleaned by Windows */ } };
 try {
   let browser, x;
@@ -50,6 +50,7 @@ try {
   const reach = async (page) => {
     if (process.platform !== "win32") return;
     const frame = await x.locator("webview").boundingBox(), l = JSON.parse(await inside(`JSON.stringify([...document.querySelectorAll("button, select, input, a")].map((e) => { const r = e.getBoundingClientRect(); return [(e.innerText || e.getAttribute("aria-label") || e.tagName).replace(/[^\\w ]/g, "").slice(0, 30), r.x + r.width / 2, r.y + r.height / 2, r.width]; }).filter(([, a, b, w]) => w > 8 && b > 0 && b < Math.min(innerHeight, 400) && a > 0 && a < innerWidth).slice(0, 40).map(([n, a, b]) => [n, a, b]))`));
+    if (!l.length) return;
     const said = execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", fileURLToPath(new URL("./window-hit.ps1", import.meta.url)), "-Id", String(app.pid), "-Points", l.map(([n, a, b]) => `${n},${a + frame.x},${b + frame.y}`).join(";")], { windowsHide: true }).toString().trim();
     for (const line of said.split(/\r?\n/)) if (line && !line.endsWith("| 1")) problems.push(`${page}: Windows keeps the click on ${line}`);
   };
