@@ -2,31 +2,32 @@ import { saveAppearance } from "./lib/appearance";
 import { applyLayoutAttrs, loadLayout, resetLayout, saveLayout, type HomeWidgets, type LayoutPrefs } from "./lib/layout";
 import { ResizeHandle } from "./components/ResizeHandle";
 import { nodeIcon } from "./lib/iconKey";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { XEvent } from "@xray/schema";
-import { project, type NodeType, type Filters, type GraphState } from "@xray/graph";
+import { project, type Filters, type GraphState } from "@xray/graph";
 import { GraphCanvas } from "./components/GraphCanvas";
-import { Timeline } from "./components/Timeline";
 import { Inspector, type Selection } from "./components/Inspector";
-import { HardwareView, SettingsView } from "./components/Views";
-import { BuildPane } from "./components/BuildPane";
-import { SetupPages } from "./components/SetupPages";
-import { UsagePage } from "./components/UsagePage";
 import { MAC } from "./lib/os";
-import { OpenDive } from "./components/OpenDive";
-import { PhonePage } from "./components/PhonePage";
-import { ConnectorsPage } from "./components/ConnectorsPage";
-import { SchedulePage } from "./components/SchedulePage";
-import { Tour } from "./components/Tour";
-import { IdeView } from "./components/IdeView";
 import type { Page } from "./lib/news";
 import { Home } from "./components/Home";
-import { MapFilter, type Certainty } from "./components/MapFilter";
 import { NodeMenu } from "./components/NodeMenu";
 import { Logo, Setup, CommandPalette, type Command } from "./components/Chrome";
 import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { LinkIcon } from "./components/LinkIcon";
 import { api, embedded, hasBridge, onlyMap, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
+
+// Each page is loaded when it is opened for the first time.
+const BuildPane = lazy(() => import("./components/BuildPane").then((m) => ({ default: m.BuildPane })));
+const SetupPages = lazy(() => import("./components/SetupPages").then((m) => ({ default: m.SetupPages })));
+const UsagePage = lazy(() => import("./components/UsagePage").then((m) => ({ default: m.UsagePage })));
+const OpenDive = lazy(() => import("./components/OpenDive").then((m) => ({ default: m.OpenDive })));
+const PhonePage = lazy(() => import("./components/PhonePage").then((m) => ({ default: m.PhonePage })));
+const ConnectorsPage = lazy(() => import("./components/ConnectorsPage").then((m) => ({ default: m.ConnectorsPage })));
+const SchedulePage = lazy(() => import("./components/SchedulePage").then((m) => ({ default: m.SchedulePage })));
+const IdeView = lazy(() => import("./components/IdeView").then((m) => ({ default: m.IdeView })));
+const Tour = lazy(() => import("./components/Tour").then((m) => ({ default: m.Tour })));
+const HardwareView = lazy(() => import("./components/Views").then((m) => ({ default: m.HardwareView })));
+const SettingsView = lazy(() => import("./components/Views").then((m) => ({ default: m.SettingsView })));
 
 type Tab = "opendive" | "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "graph" | "usage" | "connectors" | "phone" | "hardware" | "settings" | "bots" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone";
 /** The pages that can stand in a menu; the setup steps are only opened by the first start. */
@@ -74,22 +75,18 @@ export default function App() {
     return api.onPage(page => {
       selectTab(page === "build" ? "graph" : page === "build-schedule" ? "schedule" : page);
       if (page === "build") setSide("build");
-      if (page === "bots") { setSide("details"); setPrimaryId("live"); setSplit(false); setSel(null); setFitSignal((x) => x + 1); }
+      if (page === "bots") { setSide("details"); setPrimaryId("live"); setSel(null); setFitSignal((x) => x + 1); }
     });
   }, []);
   const [connTab, setConnTab] = useState<"accounts" | "guide">("accounts");
   useEffect(() => { if (tab !== "connectors" && tab !== "accounts") setConnTab("accounts"); }, [tab]); // only the button on Home leads to automatic setup
   const [sel, setSel] = useState<Selection>(null);
-  const [split, setSplit] = useState(false);
   const [palette, setPalette] = useState(false);
   const [captures, setCaptures] = useState<CaptureRow[]>([]);
   const [toast, setToast] = useState<ToastItem[]>([]);
   const toastSeq = useRef(0);
   const toastTimers = useRef(new Map<number, number>());
   const [hiddenAgents, setHiddenAgents] = useState<Set<string>>(new Set());
-  const [hiddenTypes, setHiddenTypes] = useState<Set<NodeType>>(new Set());
-  const [minConf, setMinConf] = useState<Certainty>("");
-  const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [fitSignal, setFitSignal] = useState(0);
   const [focusOn, setFocusOn] = useState<{ id: string; n: number } | null>(null);
@@ -112,15 +109,10 @@ export default function App() {
   const recs = useRef(new Map<string, Recording>());
   const liveRec = useMemo(() => { const r = new Recording("live", "Live", "live"); recs.current.set("live", r); return r; }, []);
   const [primaryId, setPrimaryId] = useState<string>("live");
-  const [secondaryId, setSecondaryId] = useState<string>("");
   const primary = recs.current.get(primaryId) ?? liveRec;
-  const secondary = secondaryId ? recs.current.get(secondaryId) ?? null : null;
 
   const paneA = usePane(primary, { startLive: primary.kind === "live", autoplay: primary.kind === "demo" });
-  const paneB = usePane(secondary, { startLive: false });
-  const [focus, setFocus] = useState<"a" | "b">("a");
-  const fp = focus === "b" && split && secondary ? paneB : paneA;
-  const frec = focus === "b" && split && secondary ? secondary : primary;
+  const fp = paneA, frec = primary;
 
   const dismissToast = useCallback((id: number) => {
     const timer = toastTimers.current.get(id);
@@ -179,7 +171,7 @@ export default function App() {
     return r;
   };
 
-  const loadCapture = async (id: string, into: "a" | "b") => {
+  const loadCapture = async (id: string) => {
     let r = recs.current.get(id);
     if (!r) {
       const row = captures.find((c) => c.id === id);
@@ -187,35 +179,29 @@ export default function App() {
       r.add(await api.loadCapture(id));
       recs.current.set(id, r);
     }
-    if (into === "a") { setPrimaryId(id); setSel(null); setTab("graph"); } else { setSecondaryId(id); setSplit(true); }
+    setPrimaryId(id); setSel(null); setTab("graph");
     setFitSignal((x) => x + 1);
   };
 
   // While it is live the map is worked out at most twice a second, however many events arrive.
   const beatA = useBeat(`${paneA.state.eventCount}|${primary.version}`, paneA.live);
-  const beatB = useBeat(`${paneB.state.eventCount}|${secondary?.version}`, paneB.live);
   const onlyBots = tab === "bots";
   const filters = useMemo<Filters>(() => {
     const pick = hiddenAgents.size || onlyBots;
-    const allAgents = pick ? [...paneA.state.nodes.values(), ...paneB.state.nodes.values()].filter((n) => onlyBots ? isBot(n) : n.type === "agent" || n.type === "unattributed").map((n) => n.id) : [];
-    const detail = layout.mapDetail, small = detail === "simple" || detail === "compact";
+    const allAgents = pick ? [...paneA.state.nodes.values()].filter((n) => onlyBots ? isBot(n) : n.type === "agent" || n.type === "unattributed").map((n) => n.id) : [];
     return {
       providers: pick ? new Set(allAgents.filter((a) => !hiddenAgents.has(a))) : undefined,
-      hiddenTypes, minConfidence: minConf || undefined, search, expanded, simple: detail === "simple",
-      maxNodes: small ? 160 : detail === "balanced" ? 280 : 450, collapseThreshold: small ? 6 : detail === "balanced" ? 10 : 16,
+      expanded, simple: true, maxNodes: 160, collapseThreshold: 6,
     };
-  }, [hiddenAgents, hiddenTypes, minConf, search, expanded, layout.mapDetail, onlyBots, hiddenAgents.size || onlyBots ? beatA + beatB : ""]);
+  }, [hiddenAgents, expanded, onlyBots, hiddenAgents.size || onlyBots ? beatA : ""]);
 
   const projA = useMemo(() => project(paneA.state, filters), [paneA.state, beatA, filters]);
-  const projB = useMemo(() => project(paneB.state, filters), [paneB.state, beatB, filters]);
 
   /** Imports, and recordings that older versions made. Live activity is never saved. */
-  const saved = captures.filter((c) => c.event_count > 0), canSplit = split || saved.length > 0;
+  const saved = captures.filter((c) => c.event_count > 0);
   useEffect(() => { // a recording that was deleted or ran out must not stay open
     const gone = (id: string) => recs.current.get(id)?.kind === "capture" && !saved.some((c) => c.id === id);
     if (gone(primaryId)) { setPrimaryId("live"); setSel(null); }
-    if (gone(secondaryId)) { setSecondaryId(""); setSplit(false); setFocus("a"); setSel(null); }
-    else if (!secondaryId && !saved.length) setSplit(false);
     for (const id of [...recs.current.keys()]) if (gone(id)) recs.current.delete(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [captures]);
@@ -265,18 +251,12 @@ export default function App() {
       if (e.defaultPrevented) return;
       const el = e.target as HTMLElement | null;
       const tag = el?.tagName ?? "";
-      const role = el?.getAttribute?.("role") ?? "";
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || !!el?.isContentEditable;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette(true); return; }
       if (typing) return;
-      const interactive = tag === "BUTTON" || tag === "A" || role === "button" || role === "checkbox" || role === "tab" || role === "option";
-      if (e.key === " " && !interactive) { e.preventDefault(); fp.setPlaying(!fp.playing); }
       if (e.key === "Escape" && !palette && !showSetup) setSel(null);
-      if (e.key === "ArrowLeft" && role !== "slider") fp.step(-1);
-      if (e.key === "ArrowRight" && role !== "slider") fp.step(1);
       if (e.key.toLowerCase() === "l" && !e.ctrlKey && !e.metaKey && !e.altKey && frec.kind === "live") fp.setLive(true);
       if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) setFitSignal((x) => x + 1);
-      if ((e.ctrlKey || e.metaKey) && e.key === "\\" && canSplit) setSplit((s) => !s);
       if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[1-9]$/.test(e.key)) {
         const idx = Number(e.key) - 1;
         if (TABS[idx]) setTab(TABS[idx][0]);
@@ -295,14 +275,11 @@ export default function App() {
       const [op, arg = "", arg2 = ""] = cmd.split(":");
       const latest = captures.filter((c) => c.event_count > 0)[0];
       const seek = (p: PaneView, frac: number) => { p.setPlaying(false); p.setPlayhead(p.start + (p.end - p.start) * frac); setFitSignal((x) => x + 1); };
-      if (op === "open") void (arg === "demo" ? loadDemo() : latest && loadCapture(latest.id, "a"));
-      else if (op === "split") { if (arg === "demo") void (async () => { const r = new Recording("demo", "Demo · synthetic", "demo"); r.add(await api.demo()); recs.current.set("demo", r); setSecondaryId("demo"); setSplit(true); })(); else if (latest) void loadCapture(latest.id, "b"); }
+      if (op === "open") void (arg === "demo" ? loadDemo() : latest && loadCapture(latest.id));
       else if (op === "seek") seek(paneA, Number(arg));
-      else if (op === "seekb") seek(paneB, Number(arg));
       else if (op === "tab") setTab(arg as Tab);
       else if (op === "fit") setFitSignal((x) => x + 1);
-      else if (op === "focus") setFocus(arg === "b" ? "b" : "a");
-      else if (op === "play") { paneA.setSpeed(Number(arg) || 1); paneA.setPlaying(true); }
+      else if (op === "play") paneA.setPlaying(true);
       else if (op === "select" && arg === "conflict") { const c = fp.state.conflicts[0]; if (c) setSel({ kind: "node", id: c.fileId }); }
       else if (op === "select" && arg === "agent") { const n = [...fp.state.nodes.values()].find((x) => x.type === "agent" && x.provider === arg2 && !x.sessionId?.startsWith("os:")); if (n) setSel({ kind: "node", id: n.id }); }
       else if (op === "select" && arg === "event") { const e = frec.tl.events.find((x) => x.kind === arg2); if (e) setSel({ kind: "event", id: e.event_id }); }
@@ -327,18 +304,16 @@ export default function App() {
     const cmds: Command[] = [
       { id: "c-capture", label: capturing ? "Stop live" : "Show live", hint: "live", icon: "●", run: toggleCapture },
       { id: "c-demo", label: "Try the demo", hint: "demo", icon: "◇", run: () => void loadDemo() },
-      ...(canSplit ? [{ id: "c-split", label: split ? "Close side by side" : "Show a saved recording side by side", hint: "Ctrl+\\", icon: "◫", run: () => setSplit(!split) }] : []),
       { id: "c-fit", label: "Fit the map to the window", hint: "F", icon: "⤢", run: () => setFitSignal((x) => x + 1) },
       ...TABS.map(([t, l], i) => ({ id: "tab-" + t, label: `Go to ${l}`, hint: i < 9 ? String(i + 1) : "", icon: "→", run: () => setTab(t) })),
       ...(embedded ? [{ id: "tab-providers", label: "Go to AI providers", hint: "", icon: ">", run: () => void api.hostPage("ai-providers") }] : []),
-      ...saved.map((c) => ({ id: "cap-" + c.id, label: `Open saved recording: ${c.label}`, hint: `${c.event_count} events`, icon: "⏺", run: () => void loadCapture(c.id, "a") })),
+      ...saved.map((c) => ({ id: "cap-" + c.id, label: `Open saved recording: ${c.label}`, hint: `${c.event_count} events`, icon: "⏺", run: () => void loadCapture(c.id) })),
     ];
     for (const n of s.nodes.values()) cmds.push({ id: "n-" + n.id, label: n.label, hint: `${n.type}${n.sublabel ? " · " + n.sublabel : ""}`, iconName: nodeIcon(n), icon: "·", run: () => { setTab("graph"); setSel({ kind: "node", id: n.id }); setTimeout(() => zoomTo(n.id), 60); } });
     return cmds;
-  }, [fp.state, fp.state.eventCount, frec.id, captures, split, canSplit, capturing]);
+  }, [fp.state, fp.state.eventCount, frec.id, captures, capturing]);
 
   const agents = [...fp.state.nodes.values()].filter((n) => onlyBots ? isBot(n) : n.type === "agent" || n.type === "unattributed").sort((a, b) => (a.type === "unattributed" ? 1 : b.type === "unattributed" ? -1 : a.label.localeCompare(b.label)));
-  const projects = useMemo(() => new Set(frec.tl.events.map((e) => e.project_id).filter(Boolean) as string[]), [frec.version, frec.id]);
   const eventsUpTo = frec.tl.upTo(fp.playhead);
 
   const onTheme = (k: string, v: string) => {
@@ -346,7 +321,6 @@ export default function App() {
     if (k === "motion") setReduced(v === "reduced");
   };
 
-  const filterButton = <MapFilter agents={agents} projects={[...projects]} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents} hiddenTypes={hiddenTypes} setHiddenTypes={setHiddenTypes} sure={minConf} setSure={setMinConf} project={search} setProject={setSearch} />;
   const row = frec.kind === "capture" ? captures.find((c) => c.id === frec.id) : undefined;
   const place = frec.isDemo ? "Demo" : frec.kind === "live" ? (capturing ? "Live" : "Idle") : row ? new Date(row.started_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : frec.label;
   const closeRecording = () => { setPrimaryId("live"); setSel(null); paneA.setLive(true); setTab(capturing ? "graph" : "home"); };
@@ -472,7 +446,7 @@ export default function App() {
           </div>
         </nav>}
 
-        <section className="center">
+        <section className="center"><Suspense fallback={null}>
           {tab === "graph" || tab === "bots" ? (
             <div className="workspace-col">
               <div className="workspace-bar" role="group" aria-label="Workspace mode">
@@ -492,34 +466,10 @@ export default function App() {
                   say={notify}
                 />
               ) : (
-                <div className={"panes " + (split ? "split" : "")}>
-              <GraphPane bots={onlyBots} focusOn={focusOn} pane={paneA} timelineHeight={layout.timelineHeight} onResizeTimeline={(timelineHeight) => updateLayout({ timelineHeight })} tools={<>{filterButton}{canSplit && <button className="btn small" aria-pressed={split} onClick={() => setSplit(!split)} title="Ctrl+\">Side by side</button>}</>} rec={primary} proj={projA} label={primary.kind === "live" ? (paneA.live ? "LIVE" : "LIVE · paused") : primary.isDemo ? "DEMO" : "REPLAY"} focused={focus === "a"} onFocus={() => setFocus("a")}
-                sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents}
-                capturing={!!capturing} firstRun={!app?.settings.firstRunDone} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
-              {split && (secondary ? (
-                <GraphPane focusOn={focusOn} pane={paneB} timelineHeight={layout.timelineHeight} onResizeTimeline={(timelineHeight) => updateLayout({ timelineHeight })} rec={secondary} proj={projB} label={secondary.isDemo ? "DEMO" : "REPLAY"} focused={focus === "b"} onFocus={() => setFocus("b")}
-                  sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents}
-                  capturing={false} firstRun={false} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
-              ) : (
-                <div className="pane"><div className="graph-wrap"><div className="empty"><div>
-                  <h3>Side by side</h3><p>Pick a saved recording to show here, next to the other one.</p>
-                  <div style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
-                    {saved.slice(0, 6).map((c) => <button key={c.id} className="btn small" onClick={() => void loadCapture(c.id, "b")}>{new Date(c.started_at).toLocaleTimeString()} · {c.event_count}</button>)}
-                    <button className="btn small" onClick={async () => {
-                      let r = recs.current.get("demo");
-                      if (!r) {
-                        let evs: XEvent[];
-                        if (hasBridge) evs = await api.demo();
-                        else { const { generateFixture } = await import("../../../packages/engine/src/fixture.ts"); evs = generateFixture({ start: new Date(Date.now() - 60_000).toISOString() }); }
-                        r = new Recording("demo", "Demo · synthetic", "demo");
-                        r.add(evs);
-                        recs.current.set("demo", r);
-                      }
-                      setSecondaryId(r.id); setFocus("b");
-                    }}>Demo recording</button>
-                  </div>
-                </div></div></div></div>
-              ))}
+                <div className="panes">
+                  <GraphPane bots={onlyBots} focusOn={focusOn} pane={paneA} rec={primary} proj={projA} label={primary.kind === "live" ? "LIVE" : primary.isDemo ? "DEMO" : "SAVED"}
+                    sel={sel} setSel={setSel} reduced={reduced} fitSignal={fitSignal} onExpand={(id) => setExpanded(new Set([...expanded, id]))} hiddenAgents={hiddenAgents} setHiddenAgents={setHiddenAgents}
+                    capturing={!!capturing} firstRun={!app?.settings.firstRunDone} onCapture={toggleCapture} onDemo={() => void loadDemo()} hasBridge={hasBridge} />
                 </div>
               )}
             </div>
@@ -542,7 +492,7 @@ export default function App() {
               {tab === "settings" && <SettingsView app={app} refresh={refresh} events={eventsUpTo} isDemo={frec.isDemo} onTheme={onTheme} layout={layout} onLayout={updateLayout} onResetLayout={handleResetLayout} say={notify} />}
             </div>
           )}
-        </section>
+        </Suspense></section>
 
         {(PANEL.has(tab)) && (
           <aside className={"inspector " + side + (onlyBots ? " alone" : "")} aria-label={side === "build" ? "Build" : "Details"}>
@@ -558,14 +508,14 @@ export default function App() {
               />
             )}
             {hasBridge && !onlyBots && !onlyMap && <div className="side-tabs" role="group" aria-label="What to show here"><button aria-pressed={side === "details"} onClick={() => setSide("details")}>Details</button><button aria-pressed={side === "build"} onClick={() => setSide("build")}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button></div>}
-            {side === "build" && !onlyBots && <BuildPane folder={buildIn} openTermId={buildTermId} app={app} terms={terms} say={notify} planHeightPct={layout.planHeightPct} onResizePlan={(planHeightPct) => updateLayout({ planHeightPct })} onStarted={() => { showLive(); void refresh(); }} />}
-            {side === "details" && <Inspector bots={onlyBots} sel={sel} setSel={setSel} state={fp.state as GraphState} proj={fp === paneB ? projB : projA} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} onError={notify} />}
+            {side === "build" && !onlyBots && <Suspense fallback={null}><BuildPane folder={buildIn} openTermId={buildTermId} app={app} terms={terms} say={notify} planHeightPct={layout.planHeightPct} onResizePlan={(planHeightPct) => updateLayout({ planHeightPct })} onStarted={() => { showLive(); void refresh(); }} /></Suspense>}
+            {side === "details" && <Inspector bots={onlyBots} sel={sel} setSel={setSel} state={fp.state as GraphState} proj={projA} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} onError={notify} />}
           </aside>
         )}
       </div>
 
       {!embedded && showSetup && app && <Setup app={app} onDone={() => { fresh.current = !app.settings.firstRunDone; setShowSetup(false); setTab("home"); void refresh(); }} onDemo={() => void loadDemo()} />}
-      {!embedded && tour && !showSetup && <Tour news={tour === "news"} go={tourTo} onDone={endTour} />}
+      {!embedded && tour && !showSetup && <Suspense fallback={null}><Tour news={tour === "news"} go={tourTo} onDone={endTour} /></Suspense>}
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
       <div className="toast-stack" aria-live="polite" aria-relevant="additions">
         {toast.map((t) => (
@@ -603,39 +553,33 @@ function botsNow(bots: { label: string; status?: string }[]): string {
 interface PaneProps {
   /** shows only the bots of the app around X-RAY */
   bots?: boolean;
-  focusOn: { id: string; n: number } | null; tools?: React.ReactNode; hiddenAgents: Set<string>; setHiddenAgents: (s: Set<string>) => void;
-  pane: PaneView; rec: Recording; proj: ReturnType<typeof project>; label: string; focused: boolean; onFocus: () => void;
+  focusOn: { id: string; n: number } | null; hiddenAgents: Set<string>; setHiddenAgents: (s: Set<string>) => void;
+  pane: PaneView; rec: Recording; proj: ReturnType<typeof project>; label: string;
   sel: Selection; setSel: (s: Selection) => void; reduced: boolean; fitSignal: number; onExpand: (id: string) => void;
   capturing: boolean; firstRun: boolean; onCapture: () => void; onDemo: () => void; hasBridge: boolean;
-  timelineHeight: number; onResizeTimeline: (h: number) => void;
 }
 
 function GraphPane(p: PaneProps) {
   const [ownFit, setOwnFit] = useState(0); // the Fit button affects only its own pane
   const conflictFiles = useMemo(() => new Set(p.pane.state.conflicts.map((c) => c.fileId)), [p.pane.state.conflicts.length]);
-  const gaps = p.pane.state.gaps.map((g) => {
-    const ev = p.rec.byId.get(g.eventId);
-    return { at: g.at, dur: ev?.operation.duration_ms ?? 0 };
-  });
   const empty = p.proj.nodes.length === 0;
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const node = menu && p.sel?.id === menu.id ? p.proj.nodes.find((n) => n.id === menu.id) : undefined;
   const shut = (e: React.SyntheticEvent) => { if (menu && !(e.target as Element).closest(".node-menu, .file-diff")) setMenu(null); };
   return (
-    <div className="pane" onMouseDown={p.onFocus} style={{ outline: p.focused ? "none" : undefined }}>
+    <div className="pane">
       <div className="graph-wrap" onPointerDownCapture={shut} onWheelCapture={shut}>
         <div className="grid-bg" />
         <div className="pane-head">
           <span className={"badge " + (p.label.startsWith("LIVE") ? "live" : p.label.startsWith("DEMO") ? "demo" : "")}>{p.label.startsWith("LIVE") && <span className={"dot " + (p.pane.live ? "live" : "")} />}{p.label}</span>
-          <span className="mono faint" style={{ fontSize: 10.5 }}>{p.bots ? "" : `${p.pane.state.eventCount.toLocaleString()} events`}{p.proj.hidden ? ` · ${p.proj.hidden} older items hidden` : ""}</span>
         </div>
         <div className="graph-tools">
-          {p.tools}<button className="btn small" onClick={() => setOwnFit((x) => x + 1)} title="F">Fit</button>
+          {p.hiddenAgents.size > 0 && <button className="btn small" onClick={() => p.setHiddenAgents(new Set())}>Show all</button>}<button className="btn small" onClick={() => setOwnFit((x) => x + 1)} title="F">Fit</button>
         </div>
         {!empty && (
           <GraphCanvas projection={p.proj} pulses={p.pane.pulses} selected={p.sel?.kind !== "event" ? p.sel?.id ?? null : null}
             onSelect={(id, kind, at) => { p.setSel(id ? { kind: kind!, id } : null); setMenu(id && kind === "node" ? { id, ...at } : null); }} onExpand={p.onExpand} conflictFiles={conflictFiles}
-            reducedMotion={p.reduced} now={p.pane.playhead} fitSignal={p.fitSignal + ownFit} focusOn={p.focused ? p.focusOn : null} />
+            reducedMotion={p.reduced} now={p.pane.playhead} fitSignal={p.fitSignal + ownFit} focusOn={p.focusOn} />
         )}
         {menu && node && <NodeMenu key={menu.id} at={menu} node={node} state={p.pane.state} demo={p.rec.isDemo} onExpand={p.onExpand} close={() => setMenu(null)}
           agents={p.proj.nodes.filter((n) => n.type === "agent" || n.type === "unattributed").map((n) => n.id)} hiddenAgents={p.hiddenAgents} setHiddenAgents={p.setHiddenAgents} />}
@@ -652,17 +596,10 @@ function GraphPane(p: PaneProps) {
                     {p.hasBridge && !p.firstRun && <button className="btn primary" onClick={p.onCapture}>Show live</button>}
                     <button className="btn" onClick={p.onDemo}>Try the demo</button>
                   </div></>
-            ) : <><h3>Nothing yet</h3><p>Press play, or move along the timeline below.</p></>}
+            ) : <><h3>Nothing to show</h3><p>This has no activity in it.</p></>}
           </div></div>
         )}
-        <div className="graph-legend" aria-hidden="true">
-          <span><i style={{ color: "var(--text)", fontStyle: "normal" }}>■</i> file was changed</span><span><i style={{ color: "var(--error)", fontStyle: "normal" }}>▢</i> failed</span><span>── certain</span><span>- - likely</span><span>· · unsure</span>
-        </div>
       </div>
-      <Timeline lanes={p.bots ? p.pane.lanes.filter((l) => l.id.startsWith("agent:bot:")) : p.pane.lanes} start={p.pane.start} end={Math.max(p.pane.end, p.pane.start + 1)} playhead={p.pane.playhead} live={p.pane.live} playing={p.pane.playing} speed={p.pane.speed}
-        canLive={p.rec.kind === "live"} onSeek={p.pane.setPlayhead} onPlay={() => p.pane.setPlaying(!p.pane.playing)} onSpeed={p.pane.setSpeed}
-        onJumpLive={() => p.pane.setLive(true)} onStep={p.pane.step} onSelectEvent={(id) => p.setSel({ kind: "event", id })} gaps={gaps}
-        panelHeight={p.timelineHeight} onResizeHeight={p.onResizeTimeline} />
     </div>
   );
 }

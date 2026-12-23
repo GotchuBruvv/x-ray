@@ -1,6 +1,5 @@
 /** Persisted, configurable layout and dashboard preferences (ink-and-bone structure). */
 export type Density = "comfortable" | "compact";
-export type MapDetail = "simple" | "compact" | "balanced" | "detailed";
 export type HomeWidgets = {
   actions: boolean;
   activeBuilds: boolean;
@@ -14,13 +13,9 @@ export type HomeWidgets = {
 export interface LayoutPrefs {
   sidebarCollapsed: boolean;
   density: Density;
-  mapDetail: MapDetail;
-  /** false until the person chooses a level, so that a new usual level reaches everyone else */
-  mapChosen: boolean;
   defaultTab: string;
   inspectorWidth: number;
   buildWidth: number;
-  timelineHeight: number;
   planHeightPct: number;
   homeWidgets: HomeWidgets;
   /** the order of the panels on Home */
@@ -37,12 +32,9 @@ const KEY = "xray.layout.v1";
 export const DEFAULT_LAYOUT: LayoutPrefs = {
   sidebarCollapsed: false,
   density: "comfortable",
-  mapDetail: "simple",
-  mapChosen: false,
   defaultTab: "home",
   inspectorWidth: 344,
   buildWidth: 520,
-  timelineHeight: 190,
   planHeightPct: 48,
   homeWidgets: {
     actions: true,
@@ -75,12 +67,9 @@ export function loadLayout(): LayoutPrefs {
     return {
       sidebarCollapsed: raw.sidebarCollapsed === true,
       density: raw.density === "compact" ? "compact" : "comfortable",
-      mapDetail: raw.mapDetail === "detailed" || raw.mapDetail === "balanced" || (raw.mapChosen === true && raw.mapDetail === "compact") ? raw.mapDetail : "simple",
-      mapChosen: raw.mapChosen === true,
       defaultTab: typeof raw.defaultTab === "string" && PAGES.some(([p]) => p === raw.defaultTab) ? raw.defaultTab : "home",
       inspectorWidth: clamp(Number(raw.inspectorWidth ?? DEFAULT_LAYOUT.inspectorWidth), 260, 640),
       buildWidth: clamp(Number(raw.buildWidth ?? DEFAULT_LAYOUT.buildWidth), 360, 6000),
-      timelineHeight: clamp(Number(raw.timelineHeight ?? DEFAULT_LAYOUT.timelineHeight), 92, 420),
       planHeightPct: clamp(Number(raw.planHeightPct ?? DEFAULT_LAYOUT.planHeightPct), 24, 76),
       homeWidgets: {
         actions: hw.actions !== false,

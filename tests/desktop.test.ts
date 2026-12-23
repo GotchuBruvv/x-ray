@@ -4,11 +4,8 @@ import { Timeline, reduce, fingerprint, compareEvents } from "@xray/graph";
 import {
   createCursor,
   advanceCursor,
-  stepEventTime,
   clampPlayhead,
   nextPlaybackTime,
-  scrubTimeFromX,
-  segmentTolerance,
   fitCamera,
   type TimelineLike,
 } from "../apps/desktop/src/lib/playback";
@@ -171,24 +168,6 @@ describe("desktop playback: advanceCursor", () => {
 });
 
 describe("desktop playback: stepping, clock & clamp", () => {
-  it("stepEventTime skips resource.sample events in both directions", () => {
-    const sample = makeEvent({
-      source_event_id: "test:sample",
-      occurred_at: new Date(BASE + 150).toISOString(),
-      captured_at: new Date(BASE + 150).toISOString(),
-      source: "test",
-      kind: "resource.sample",
-      actor: { provider: "claude-code" },
-      resource: { type: "metric", id: "cpu", display: "cpu" },
-      evidence: { classification: "os-observed", confidence: "exact", reason: "s" },
-    });
-    const evs = [fileEv("e1", 100, "a.ts"), sample, fileEv("e2", 200, "b.ts")];
-    expect(stepEventTime(evs, BASE + 100, 1)).toBe(BASE + 200);
-    expect(stepEventTime(evs, BASE + 200, -1)).toBe(BASE + 100);
-    expect(stepEventTime(evs, BASE + 200, 1)).toBe(null);
-    expect(stepEventTime(evs, BASE + 100, -1)).toBe(null);
-  });
-
   it("clampPlayhead handles NaN, inverted bounds, and clamping", () => {
     expect(clampPlayhead(50, 100, 500)).toBe(100);
     expect(clampPlayhead(999, 100, 500)).toBe(500);
@@ -206,24 +185,6 @@ describe("desktop playback: stepping, clock & clamp", () => {
 });
 
 describe("desktop Timeline & GraphCanvas math", () => {
-  it("scrubTimeFromX accounts for right padding and avoids division by zero", () => {
-    // rectLeft=100, rectWidth=682, labelW=168, padRight=14 -> trackW = 500
-    expect(scrubTimeFromX(268, 100, 682, 168, 14, 1000, 2000)).toBe(1000);
-    expect(scrubTimeFromX(518, 100, 682, 168, 14, 1000, 2000)).toBe(1500);
-    expect(scrubTimeFromX(768, 100, 682, 168, 14, 1000, 2000)).toBe(2000);
-    expect(scrubTimeFromX(999, 100, 682, 168, 14, 1000, 2000)).toBe(2000);
-    expect(scrubTimeFromX(50, 100, 682, 168, 14, 1000, 2000)).toBe(1000);
-    // Degenerate narrow container (trackW <= 0) must return start, never NaN
-    expect(scrubTimeFromX(200, 100, 150, 168, 14, 1000, 2000)).toBe(1000);
-    expect(scrubTimeFromX(200, 100, 682, 168, 14, 2000, 2000)).toBe(2000);
-  });
-
-  it("segmentTolerance matches the padded track width and guards zero width", () => {
-    expect(segmentTolerance(682, 168, 14, 1000, 6000, 4)).toBe(40);
-    expect(segmentTolerance(150, 168, 14, 1000, 6000, 4)).toBe(0);
-    expect(segmentTolerance(682, 168, 14, 2000, 2000, 4)).toBe(0);
-  });
-
   it("fitCamera handles empty nodes, zero-sized canvas, and clamps zoom safely", () => {
     expect(fitCamera([], 1000, 600)).toBeNull();
     expect(fitCamera([{ x: 0, y: 0 }], 0, 600)).toBeNull();

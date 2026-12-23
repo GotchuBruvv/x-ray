@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { XEvent } from "@xray/schema";
-import { Timeline, compareEvents, buildLanes, type GraphState, type Lane } from "@xray/graph";
+import { Timeline, compareEvents, type GraphState } from "@xray/graph";
 import type { Pulse } from "../components/GraphCanvas";
-import { createCursor, advanceCursor, stepEventTime, clampPlayhead, nextPlaybackTime, type PlaybackCursor } from "./playback";
+import { createCursor, advanceCursor, clampPlayhead, nextPlaybackTime, type PlaybackCursor } from "./playback";
 
 export type SourceKind = "live" | "demo" | "capture";
 
@@ -36,19 +36,15 @@ export class Recording {
 
 export interface PaneView {
   state: GraphState;
-  lanes: Lane[];
   playhead: number;
   live: boolean;
   playing: boolean;
-  speed: number;
   pulses: Pulse[];
   start: number;
   end: number;
   setPlayhead: (t: number) => void;
   setLive: (b: boolean) => void;
   setPlaying: (b: boolean) => void;
-  setSpeed: (s: number) => void;
-  step: (dir: -1 | 1) => void;
 }
 
 const pulseKind = (e: XEvent): Pulse["kind"] =>
@@ -63,7 +59,6 @@ export function usePane(rec: Recording | null, opts: { startLive: boolean; autop
   const [playhead, setPlayheadState] = useState(0);
   const [live, setLive] = useState(opts.startLive);
   const [playing, setPlaying] = useState(!!opts.autoplay);
-  const [speed, setSpeed] = useState(1);
   const [, force] = useState(0);
   const cur = useRef<PlaybackCursor>(createCursor(null));
   const pulses = useRef<Pulse[]>([]);
@@ -95,7 +90,7 @@ export function usePane(rec: Recording | null, opts: { startLive: boolean; autop
   useEffect(() => {
     cur.current = createCursor(rec?.id ?? null, rec?.orderVersion ?? 0);
     pulses.current = [];
-    const t0 = rec ? (opts.startLive ? rec.tl.end : rec.tl.start) : 0;
+    const t0 = rec ? (opts.autoplay ? rec.tl.start : rec.tl.end) : 0;
     ph.current = t0;
     if (rec && rec.tl.events.length > 0) advanceTo(t0, false);
     setPlayheadState(t0);
@@ -122,7 +117,7 @@ export function usePane(rec: Recording | null, opts: { startLive: boolean; autop
     let raf = 0, last = performance.now();
     const tick = (now: number) => {
       const dt = now - last; last = now;
-      const { time: t, done } = nextPlaybackTime(ph.current, rec.tl.start, rec.tl.end, dt, speed);
+      const { time: t, done } = nextPlaybackTime(ph.current, rec.tl.start, rec.tl.end, dt, 1);
       if (done) setPlaying(false);
       ph.current = t;
       advanceTo(t, true);
@@ -132,7 +127,7 @@ export function usePane(rec: Recording | null, opts: { startLive: boolean; autop
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, live, speed, rec?.id]);
+  }, [playing, live, rec?.id]);
 
   const setPlayhead = (t: number) => {
     if (!rec) return;
@@ -144,29 +139,11 @@ export function usePane(rec: Recording | null, opts: { startLive: boolean; autop
     setPlayheadState(clamped);
   };
 
-  const step = (dir: -1 | 1) => {
-    if (!rec) return;
-    const nextT = stepEventTime(rec.tl.events, ph.current, dir);
-    if (nextT !== null) {
-      setPlaying(false);
-      setLive(false);
-      ph.current = nextT;
-      advanceTo(nextT, dir > 0);
-      setPlayheadState(nextT);
-    }
-  };
-
-  const lanes = useMemo(() => (rec ? buildLanes(rec.tl.events, live ? Infinity : rec.tl.end) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rec?.id, rec?.version, live]);
-
   return {
     state: cur.current.state,
-    lanes,
     playhead,
     live,
     playing,
-    speed,
     pulses: pulses.current,
     start: rec?.tl.start ?? 0,
     end: rec?.tl.end ?? 0,
@@ -183,7 +160,5 @@ export function usePane(rec: Recording | null, opts: { startLive: boolean; autop
       setLive(false);
       setPlaying(b);
     },
-    setSpeed,
-    step,
   };
 }

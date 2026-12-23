@@ -102,58 +102,6 @@ export function advanceCursor(
   };
 }
 
-/** Find the timestamp of the previous or next non-sample event relative to `currentTime`. */
-export function stepEventTime(events: XEvent[], currentTime: number, dir: -1 | 1): number | null {
-  if (dir > 0) {
-    for (let i = 0; i < events.length; i++) {
-      const e = events[i];
-      if (e.kind === "resource.sample") continue;
-      const t = ts(e);
-      if (t > currentTime) return t;
-    }
-    return null;
-  }
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i];
-    if (e.kind === "resource.sample") continue;
-    const t = ts(e);
-    if (t < currentTime) return t;
-  }
-  return null;
-}
-
-/** Map a pointer clientX coordinate on the Timeline canvas to a clamped timestamp. */
-export function scrubTimeFromX(
-  clientX: number,
-  rectLeft: number,
-  rectWidth: number,
-  labelW: number,
-  padRight: number,
-  start: number,
-  end: number,
-): number {
-  const trackW = rectWidth - labelW - padRight;
-  if (!Number.isFinite(trackW) || trackW <= 0 || !Number.isFinite(end - start) || end <= start) {
-    return start;
-  }
-  const f = Math.min(1, Math.max(0, (clientX - rectLeft - labelW) / trackW));
-  return start + f * (end - start);
-}
-
-/** Pixel tolerance (default 4px) converted to milliseconds for Timeline segment hit-testing. */
-export function segmentTolerance(
-  rectWidth: number,
-  labelW: number,
-  padRight: number,
-  start: number,
-  end: number,
-  px = 4,
-): number {
-  const trackW = rectWidth - labelW - padRight;
-  if (!Number.isFinite(trackW) || trackW <= 0 || end <= start) return 0;
-  return ((end - start) / trackW) * px;
-}
-
 export interface Camera {
   x: number;
   y: number;

@@ -1,0 +1,321 @@
+//! X-RAY's dynamic island as DeskDive's face. Only used when X-RAY starts the
+//! daemon with `OPENDIVE_ISLAND=1`: JSON lines on stdin and stdout, nothing else.
+//!
+//! The native HUD keeps what needs its guarantees: marks on the screen and the
+//! `Confirm` card, whose click has to come from a real mouse. Nothing in this
+//! protocol can approve a review.
+use std::sync::{Arc, OnceLock};
+
+use futures::{future::BoxFuture, stream::BoxStream};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    sync::mpsc,
+};
+
+use crate::{
+    control::{CommandOrigin, ControlError, SessionEvent, SessionState},
+    daemon::DaemonServer,
+    overlay::{
+        CaptureStrategy, ConfirmPreview, FrameTapState, HudContext, HudCue, HudCueKind, HudPhase,
+        Overlay, OverlayError, OverlayEvent, PresentationSlot, PresentationTicket, Scene,
+        TrustedPresentation, panel,
+    },
+    tray::TrayAvailability,
+};
+
+static OUT: OnceLock<mpsc::UnboundedSender<Value>> = OnceLock::new();
+
+pub fn enabled() -> bool {
+    std::env::var_os("OPENDIVE_ISLAND").is_some_and(|v| v == "1")
+}
+
+/// A copy with its own folder never shares a pipe or settings with a DeskDive
+/// that the person installed themselves.
+pub fn home() -> Option<std::path::PathBuf> {
+    std::env::var_os("OPENDIVE_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
+fn tell(value: Value) {
+    if let Some(out) = OUT.get() {
+        let _ = out.send(value);
+    }
+}
+
+fn phase(phase: HudPhase) -> &'static str {
+    match phase {
+        HudPhase::Thinking => "Thinking",
+        HudPhase::Locating => "Looking",
+        HudPhase::Moving => "Moving the mouse",
+        HudPhase::Clicking => "Clicking",
+        HudPhase::Dragging => "Dragging",
+        HudPhase::Scrolling => "Scrolling",
+        HudPhase::Typing => "Typing",
+        HudPhase::Checking => "Checking",
+    }
+}
+
+fn cue(kind: &HudCueKind) -> Option<Value> {
+    match kind {
+        HudCueKind::Partial(text) => Some(json!({"ev":"heard","text":text})),
+        HudCueKind::Phase(p) => Some(json!({"ev":"step","text":phase(*p)})),
+        HudCueKind::Shortcut(keys) => Some(json!({"ev":"step","text":format!("Pressing {keys}")})),
+        HudCueKind::ActionFinished => Some(json!({"ev":"stepped"})),
+        _ => None,
+    }
+}
+
+/// The native overlay, with everything it is told also passed to the island.
+pub struct IslandOverlay(Arc<dyn Overlay>);
+
+impl IslandOverlay {
+    pub fn wrap(inner: Arc<dyn Overlay>) -> Arc<dyn Overlay> {
+        // The island is the always visible indicator that a tray icon would be.
+        inner.set_tray_availability(TrayAvailability::Available);
+        Arc::new(Self(inner))
+    }
+}
+
+type Done<'a> = BoxFuture<'a, Result<(), OverlayError>>;
+
+impl Overlay for IslandOverlay {
+    fn presentation_slot(&self) -> &PresentationSlot {
+        self.0.presentation_slot()
+    }
+    fn active_trusted(&self) -> Option<TrustedPresentation> {
+        self.0.active_trusted()
+    }
+    fn present_reserved(&self, s: Scene, c: HudContext, t: PresentationTicket) -> Done<'_> {
+        self.0.present_reserved(s, c, t)
+    }
+    fn present_trusted(&self, s: Scene, c: HudContext, card: TrustedPresentation) -> Done<'_> {
+        if let TrustedPresentation::DesktopReview { prompt, .. } = &card {
+            tell(json!({"ev":"review","text":prompt.details.fallback_summary()}));
+        }
+        self.0.present_trusted(s, c, card)
+    }
+    fn present_dry_run(&self, s: Scene, c: HudContext, steps: Vec<ConfirmPreview>) -> Done<'_> {
+        self.0.present_dry_run(s, c, steps)
+    }
+    fn supports_confirmation(&self) -> bool {
+        self.0.supports_confirmation()
+    }
+    fn is_visible_surface(&self) -> bool {
+        self.0.is_visible_surface()
+    }
+    fn bind_frame_tap(&self, connection: crate::surface::LocalConnection) {
+        self.0.bind_frame_tap(connection)
+    }
+    fn set_frame_tap(&self, state: FrameTapState) -> Done<'_> {
+        self.0.set_frame_tap(state)
+    }
+    // The island has the settings, so the panel of the HUD stays closed.
+    fn toggle_quick_panel(&self) {}
+    fn present_hud(&self, scene: Scene, context: HudContext) -> Done<'_> {
+        self.0.present_hud(scene, context)
+    }
+    fn finish_hud(&self, scene: Scene, context: HudContext) -> Done<'_> {
+        self.0.finish_hud(scene, context)
+    }
+    fn invalidate_feedback(&self, generation_id: u64) {
+        self.0.invalidate_feedback(generation_id)
+    }
+    fn feedback(&self, hint: HudCue) {
+        if let Some(value) = cue(&hint.kind) {
+            tell(value);
+        }
+        self.0.feedback(hint)
+    }
+    fn set_motion_trail(&self, enabled: bool) {
+        self.0.set_motion_trail(enabled)
+    }
+    fn start_visual_replay(&self, steps: crate::telemetry::history::HistorySteps) -> Done<'_> {
+        self.0.start_visual_replay(steps)
+    }
+    fn cancel_visual_replay(&self) {
+        self.0.cancel_visual_replay()
+    }
+    fn set_locale(&self, locale: crate::i18n::Locale) {
+        self.0.set_locale(locale)
+    }
+    fn set_skin(&self, skin: crate::config::SkinId) {
+        self.0.set_skin(skin)
+    }
+    fn set_hud_anchor(&self, anchor: crate::config::HudAnchor) {
+        self.0.set_hud_anchor(anchor)
+    }
+    fn set_hud_style(&self, style: crate::config::HudStyle) {
+        self.0.set_hud_style(style)
+    }
+    // Always available here: see `wrap`.
+    fn set_tray_availability(&self, _: TrayAvailability) {}
+    fn set_quick_panel(&self, panel: panel::QuickPanel) {
+        self.0.set_quick_panel(panel)
+    }
+    fn set_companion_outcome(&self, outcome: crate::control::CommandOutcome) {
+        self.0.set_companion_outcome(outcome)
+    }
+    fn panel_actions(&self) -> BoxStream<'static, panel::PanelAction> {
+        self.0.panel_actions()
+    }
+    fn hud_diagnostics(&self) -> Option<(f32, CaptureStrategy)> {
+        self.0.hud_diagnostics()
+    }
+    fn clear_trusted(&self, presentation_id: u64) -> Done<'_> {
+        self.0.clear_trusted(presentation_id)
+    }
+    fn present(&self, scene: Scene) -> Done<'_> {
+        self.0.present(scene)
+    }
+    fn events(&self) -> BoxStream<'static, Result<OverlayEvent, OverlayError>> {
+        self.0.events()
+    }
+    fn hide_for_capture(&self) -> Done<'_> {
+        self.0.hide_for_capture()
+    }
+    fn restore_after_capture(&self) -> Done<'_> {
+        self.0.restore_after_capture()
+    }
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(tag = "cmd", rename_all = "snake_case", deny_unknown_fields)]
+enum Request {
+    /// A request, or a change to the one that runs. The session goes on.
+    Say { id: u64, text: String },
+    /// Get ready to act again after a stop or after the person took over.
+    Resume,
+    Pause,
+    Stop,
+    Mute { on: bool },
+    /// Forget the conversation so far.
+    Reset,
+}
+
+async fn say(server: &DaemonServer, text: String) -> Result<Value, ControlError> {
+    let control = server.control();
+    if matches!(
+        control.status().await?.state,
+        SessionState::Paused | SessionState::Terminated | SessionState::Editing
+    ) {
+        control.resume().await?;
+    }
+    let report = control.command_report(CommandOrigin::LocalText, text).await?;
+    Ok(json!({"outcome":report.outcome}))
+}
+
+async fn obey(server: DaemonServer, request: Request) {
+    let control = server.control();
+    let result = match request {
+        Request::Say { id, text } => {
+            let mut done = match say(&server, text).await {
+                Ok(value) => value,
+                Err(error) => json!({"outcome":"failed","text":error.to_string()}),
+            };
+            done["ev"] = "done".into();
+            done["id"] = id.into();
+            return tell(done);
+        }
+        Request::Resume => control.resume().await,
+        Request::Pause => control.pause().await,
+        Request::Stop => control.stop().await,
+        Request::Mute { on } => control.set_muted(on).await,
+        Request::Reset => control
+            .reset_session(crate::control::SessionResetReason::UserRequested)
+            .await
+            .map(|_| ()),
+    };
+    if let Err(error) = result {
+        tell(json!({"ev":"error","text":error.to_string()}));
+    }
+}
+
+async fn state(server: &DaemonServer) {
+    if let Ok(status) = server.control().status().await {
+        tell(json!({"ev":"state","state":status.state,"cause":status.pause_cause,"error":status.error_pause}));
+    }
+}
+
+/// Runs until X-RAY closes the pipe. The daemon ends with it, so nothing can
+/// go on using the computer after the app is gone.
+pub async fn serve(server: DaemonServer) {
+    let cancel = server.cancellation_token();
+    let _guard = cancel.clone().drop_guard();
+    let (tx, mut rx) = mpsc::unbounded_channel::<Value>();
+    if OUT.set(tx).is_err() {
+        return;
+    }
+    let writer = tokio::spawn(async move {
+        let mut out = tokio::io::stdout();
+        while let Some(value) = rx.recv().await {
+            let mut line = value.to_string();
+            line.push('\n');
+            if out.write_all(line.as_bytes()).await.is_err() || out.flush().await.is_err() {
+                break;
+            }
+        }
+    });
+    let Ok(mut events) = server.control().events().await else {
+        return;
+    };
+    tell(json!({"ev":"ready"}));
+    state(&server).await;
+    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    loop {
+        tokio::select! {
+            _ = cancel.cancelled() => break,
+            line = lines.next_line() => match line {
+                Ok(Some(line)) => match serde_json::from_str::<Request>(&line) {
+                    Ok(request) => {
+                        tokio::spawn(obey(server.clone(), request));
+                    }
+                    Err(_) => tell(json!({"ev":"error","text":"Unknown request."})),
+                },
+                _ => break,
+            },
+            event = events.recv() => match event {
+                Ok(SessionEvent::State(_)) => state(&server).await,
+                Ok(SessionEvent::Text(text)) => tell(json!({"ev":"text","text":text})),
+                Ok(SessionEvent::Error(text)) => tell(json!({"ev":"error","text":text})),
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => state(&server).await,
+                Err(_) => break,
+            },
+        }
+    }
+    writer.abort();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_request_can_approve_a_review() {
+        for text in [
+            r#"{"cmd":"confirm"}"#,
+            r#"{"cmd":"answer","yes":true}"#,
+            r#"{"cmd":"say","id":1,"text":"a","confirm":true}"#,
+        ] {
+            assert!(serde_json::from_str::<Request>(text).is_err(), "{text}");
+        }
+        assert_eq!(
+            serde_json::from_str::<Request>(r#"{"cmd":"say","id":1,"text":"a"}"#).unwrap(),
+            Request::Say {
+                id: 1,
+                text: "a".into()
+            }
+        );
+    }
+
+    #[test]
+    fn cues_become_plain_words() {
+        assert_eq!(
+            cue(&HudCueKind::Phase(HudPhase::Typing)).unwrap()["text"],
+            "Typing"
+        );
+        assert!(cue(&HudCueKind::Pointer { at: (1, 2) }).is_none());
+    }
+}

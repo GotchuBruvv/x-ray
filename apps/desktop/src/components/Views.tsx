@@ -438,17 +438,6 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
                       </div>
                     </div>
                   </div>}
-                  <div className="settings-row">
-                    <span className="settings-row-label">Map detail</span>
-                    <div className="settings-row-ctrl">
-                      <div className="seg" role="group" aria-label="Map detail">
-                        <button type="button" aria-pressed={layout.mapDetail === "simple"} onClick={() => updateLayoutPref({ mapDetail: "simple", mapChosen: true }, "Map detail set to simple.")}>Simple</button>
-                        <button type="button" aria-pressed={layout.mapDetail === "compact"} onClick={() => updateLayoutPref({ mapDetail: "compact", mapChosen: true }, "Map detail set to compact.")}>Compact</button>
-                        <button type="button" aria-pressed={layout.mapDetail === "balanced"} onClick={() => updateLayoutPref({ mapDetail: "balanced", mapChosen: true }, "Map detail set to balanced.")}>Balanced</button>
-                        <button type="button" aria-pressed={layout.mapDetail === "detailed"} onClick={() => updateLayoutPref({ mapDetail: "detailed", mapChosen: true }, "Map detail set to detailed.")}>Detailed</button>
-                      </div>
-                    </div>
-                  </div>
                   {!embedded && <><div className="settings-row">
                     <span className="settings-row-label">Sidebar</span>
                     <div className="settings-row-ctrl">

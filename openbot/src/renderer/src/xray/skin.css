@@ -1068,6 +1068,13 @@ body {
   -webkit-app-region: drag;
 }
 
+/* A page that is covered by one of X-RAY's still counts as a place to drag the window by, and Windows then keeps every click
+   above its old header for itself. Only the strip above and the menu move the window here. */
+.app-frame:has(> .xray-frame[data-shown]) > :not(.window-rail),
+.app-frame:has(> .xray-frame[data-shown]) > :not(.window-rail) * {
+  -webkit-app-region: no-drag !important;
+}
+
 /* ---- Light glass. A soft glow far behind gives it something to show. */
 .app-frame {
   background:
