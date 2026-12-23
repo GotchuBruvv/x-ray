@@ -31,7 +31,7 @@ function highEntropy(line) {
   return false;
 }
 
-// The fork of OpenBot in openbot/ has thousands of names such as task-list and many made-up keys in its tests, so there the
+// The fork of OpenBot in openbot/ (and DeskDive in opendive/) has thousands of names such as task-list and many made-up keys in its tests, so there the
 // scan looks for whole keys of known kinds, also over several lines. The made-up and public ones that came with it were
 // read by hand and are known by their fingerprint, so a new one is found in any file.
 const forkRules = [
@@ -69,7 +69,7 @@ function scan(path, all) {
   }
   const test = /(?:^|\/)(?:tests?|__tests__)\//i.test(path) || /\.(?:test|spec)\.[^/]+$/i.test(path);
   const text = bytes.toString(bytes[0] === 255 && bytes[1] === 254 ? "utf16le" : "utf8");
-  if (path.startsWith("openbot/")) return scanFork(path, text);
+  if (/^(?:openbot|opendive)\//.test(path)) return scanFork(path, text);
   text.split(/\r?\n/).forEach((line, i) => {
     if (test && /fake|example|REDACTED|abcdefghijk/i.test(line)) return;
     const rule = rules.find(([, pattern]) => pattern.test(line));
