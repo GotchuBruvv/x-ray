@@ -56,3 +56,9 @@ A real program: "open Calculator then press 7" took 0.75 to 0.82 seconds in the 
 | About 2 minutes for a task of OSWorld 2.1 instead of 11, with similar success | **Not measured.** OpenDive has not run OSWorld. |
 
 Skydive is driven by a frontier model and understands far more than a 4B model on a laptop. OpenDive runs on your own computer, with a model you choose, and is quick where a program describes its controls.
+
+## Since then (24 December 2026)
+
+The numbers above were taken before OpenDive got more actions, which made the text a model reads longer. After that change the free requests were run once more with Claude Sonnet at low effort, one time each: all of them were done. The times were not measured again.
+
+Speech, in X-RAY: 0.56 to 0.86 seconds from the last sound to the start of the request, over seven runs with a computer voice through a made-up microphone. A real room was not measured.

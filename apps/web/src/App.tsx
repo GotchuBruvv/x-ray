@@ -16,10 +16,10 @@ const NAV = [['bots', 'Bots'], ['agents', 'Agents'], ['graph', 'Graph'], ['dive'
 type Points = [string, string][];
 
 const NEW: [SceneId, string, string][] = [
-  ['modal', 'OpenDive, experimental', 'Say what to do in the island at the top of your screen, and it clicks and types on your computer.'],
+  ['modal', 'Talk to OpenDive', 'A small island listens. It opens the first program while you still speak, and stops when you say stop. Experimental.'],
   ['agent', 'Your phone connects by itself', 'Scan the code once. Remote desktop, bots and builds are there, and fill the screen when you turn the phone.'],
   ['account', 'Two WhatsApps, three Gmails', 'Profiles keep your accounts apart, and your bots write from the right one.'],
-  ['project', 'Half the buttons', 'One question on Home, a short menu, and a first start that shows each part in motion.'],
+  ['project', 'Everything installed for you', 'The first start gets what is missing: AI apps, speech and more. Settings can show it again.'],
   ['bot', 'Soft and clear', 'Light glass and round corners. The bots stay blocky.'],
 ];
 
@@ -40,10 +40,10 @@ const BUILD: Points = [
 /** opendive/docs/benchmarks/clicks.json, rounded */
 const DECIDING = 57;
 const DIVE: Points = [
+  ['It listens', 'What you say is written down on your computer. Change your mind while it works, and it follows. Or let it show you where to click.'],
   ['Fast because it reads', 'Programs tell Windows about their own buttons. OpenDive asks for those, not for a picture, and looks again only where something changed.'],
   ['Your model, or none', 'Plain requests need no model. For free ones use a local model, Ollama, LM Studio, or your Claude, Codex, Gemini or OpenCode subscription, with the model and effort you choose.'],
   ['It asks first', 'Before it sends, buys or deletes something. Passwords stay with you, and it never opens a command line by itself.'],
-  ['It learns the way', 'What worked once is done again without a model. It keeps the steps, never what was typed.'],
 ];
 
 const HARNESS: { id: SceneId; title: string; text: string }[] = [
@@ -63,7 +63,7 @@ const MORE: Points = [
 
 const SHOTS = [
   { id: 'app-home', title: 'Home', body: 'One question, three doors, and one short menu with your usage at the bottom.', alt: 'The Home page of X-RAY: Ask a bot, Build something, Use this computer' },
-  { id: 'app-opendive', title: 'OpenDive', body: 'Experimental. It is off until you read the warning and switch it on.', alt: 'The OpenDive page of X-RAY with its warning' },
+  { id: 'app-opendive', title: 'OpenDive', body: 'Experimental. Off until you switch it on. Then talk to it, or type.', alt: 'The OpenDive page of X-RAY with the buttons Talk to it and Type instead' },
   { id: 'app-accounts', title: 'Accounts', body: 'A profile for work, one for home, each with its own WhatsApp, Gmail and more.', alt: 'The Accounts page of X-RAY with a list of apps to connect' },
   { id: 'app-bots', title: 'A bot in a minute', body: 'Choose a face, a name, a job and a model, or create a whole team from one prompt.', alt: 'Creating a bot in X-RAY' },
   { id: 'phone', title: 'On your phone', body: 'Scan the code once. Home, bots and everything else fill the screen.', alt: 'Three screens of the X-RAY phone app' },
@@ -195,7 +195,7 @@ export function App() {
           <IdeDemo />
         </Section>
 
-        <Section id="dive" n={6} tag="OpenDive" title={<>It uses your <span className="outline">computer</span><span className="exp">Experimental</span></>} lead="Say it in the island at the top of your screen. OpenDive clicks and types it, proves every step, and stops the moment you touch the mouse.">
+        <Section id="dive" n={6} tag="OpenDive" title={<>It uses your <span className="outline">computer</span><span className="exp">Experimental</span></>} lead="Say it in the island at the top of your screen. OpenDive clicks and types it, proves every step, and stops when you say so or touch the mouse.">
           <DiveDemo />
           <DiveRace deciding={DECIDING} />
           <Four points={DIVE} />
