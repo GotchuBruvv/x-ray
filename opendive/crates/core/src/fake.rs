@@ -62,6 +62,14 @@ impl Platform for FakeScreen {
         self.now.window = WindowRef { handle: 2, pid: 11, app: name.to_lowercase(), title: name.into() };
         Ok(r)
     }
+    fn arrived(&mut self, now: &Snapshot, name: &str) -> bool { crate::matcher::plain(&now.window.title) == crate::matcher::plain(name) }
     fn focus_window(&mut self, name: &str, permit: &Permit) -> Res<Receipt> { self.open_app(name, permit) }
+    fn open_url(&mut self, url: &str, permit: &Permit) -> Res<Receipt> {
+        let r = self.send(format!("web {url}"), permit)?;
+        self.now.window = WindowRef { handle: 3, pid: 12, app: "browser".into(), title: url.into() };
+        Ok(r)
+    }
+    fn window(&mut self, _w: i64, how: &str, permit: &Permit) -> Res<Receipt> { let r = self.send(format!("window {how}"), permit)?; self.now.window.title += how; Ok(r) }
+    fn drag(&mut self, _w: i64, from: &Node, to: &Node, permit: &Permit) -> Res<Receipt> { let r = self.send(format!("drag {} to {}", from.name, to.name), permit)?; self.now.window.title += "."; Ok(r) }
     fn wait_change(&mut self, _ms: u64) -> bool { false }
 }

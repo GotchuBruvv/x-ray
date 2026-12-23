@@ -112,7 +112,8 @@ pub enum Target {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Op {
-    OpenApp, FocusWindow, Click, SetValue, TypeText, KeyChord, Toggle, Select, Scroll, WaitFor, ReadState, RequestUser, Done,
+    OpenApp, FocusWindow, /** an https address in the person's own browser */ OpenUrl, /** minimize, maximize, restore or close */ Window,
+    Click, DoubleClick, RightClick, /** from the target to the control that the value names */ Drag, SetValue, TypeText, KeyChord, Toggle, Select, Scroll, WaitFor, ReadState, RequestUser, Done,
 }
 
 /// One step as the grammar, a recipe or a model proposes it. It carries no authority: the policy decides.

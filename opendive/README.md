@@ -22,6 +22,12 @@ target/release/opendive bench clicks
 
 Numbers and how they were measured: [docs/performance.md](docs/performance.md).
 
+## Speaking with it
+
+The app around OpenDive hears the person; OpenDive itself only gets text. In X-RAY the speech is written down by a model on this computer. The first program is opened while the person still speaks, a pause of about half a second ends a whole sentence, and "stop" stops. What is said while it works changes the request. A yes to a question has to be pressed.
+
+With `"show": true` a run points at each control and waits until the person has used it. It opens programs and websites itself.
+
 ## Models are parts
 
 | Kind | For | Settings |
@@ -38,6 +44,7 @@ The rules are plain code that no model and no text on the screen can change ([po
 
 - It asks before a control whose name sends, buys, pays, deletes, installs and the like. **It knows such controls by their names, so it can miss one.** An answer counts for that one action in that state of the window.
 - Passwords, sign-in, consent and password programs are left to you. Values of password fields are never read.
+- It opens only https addresses. One that a model thought of needs a yes, unless the person named exactly that place, or it is a search made only of the words of the request.
 - It asks before any text or click in a command line, and has no way of its own to run commands.
 - It works only in the program it began in and those it opened. When another comes to the front, it stops.
 - After a stop nothing more is sent, also when a model or a window hangs.

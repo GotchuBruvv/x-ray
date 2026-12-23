@@ -64,6 +64,12 @@ pub trait Platform {
     }
     fn open_app(&mut self, name: &str, permit: &Permit) -> Res<Receipt>;
     fn focus_window(&mut self, name: &str, permit: &Permit) -> Res<Receipt>;
+    fn open_url(&mut self, url: &str, permit: &Permit) -> Res<Receipt>;
+    /// `how`: minimize, maximize, restore or close
+    fn window(&mut self, window: i64, how: &str, permit: &Permit) -> Res<Receipt>;
+    fn drag(&mut self, window: i64, from: &Node, to: &Node, permit: &Permit) -> Res<Receipt>;
+    /// Marks a place for the person and touches nothing.
+    fn point(&mut self, _at: Rect) {}
     /// Sleeps until the system reports a change on the screen, or the time is over.
     fn wait_change(&mut self, ms: u64) -> bool;
     /// Text that is only drawn, read from the pixels. An empty list when it cannot.

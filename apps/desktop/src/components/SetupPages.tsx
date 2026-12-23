@@ -4,16 +4,19 @@ import { Guide } from "./Guide";
 import { ProviderIcon } from "./Icon";
 import { RemoteCard } from "./RemoteCard";
 import { AgentsScene, BuildScene, DiveScene, PhoneScene } from "./SetupScenes";
+import { InstallStep } from "./InstallStep";
+import { OpenDiveSetup } from "./OpenDive";
 import { Social } from "./Social";
 
 const plain = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "");
 /** The steps that X-RAY adds to the first start of the app around it. Each shows an example of its part, and all can be skipped. */
-export function SetupPages({ page, app, onApp }: { page: "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone"; app: AppState | null; onApp: (s: AppState) => void }) {
+export function SetupPages({ page, app, onApp }: { page: "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone"; app: AppState | null; onApp: (s: AppState) => void }) {
   const [hutch, setHutch] = useState(true);
+  if (page === "setup-install") return <Frame title="Get everything ready" text="X-RAY installs what it needs. You can go on while it works."><InstallStep /></Frame>;
   if (page === "setup-build") return <BuildStep app={app} onApp={onApp} />;
-  if (page === "setup-opendive") return <Frame title="It uses your computer" badge="Experimental" text="Say what to do, and OpenDive clicks and types it for you.">
+  if (page === "setup-opendive") return <Frame title="It uses your computer" badge="Experimental" text="Tell it what to do with your voice, and OpenDive clicks and types it for you.">
     <DiveScene />
-    <p className="muted">It is off for now. Open OpenDive in the menu, read its short warning, and switch it on there.</p>
+    <OpenDiveSetup />
   </Frame>;
   if (page === "setup-phone") return <Frame title="All of it on your phone" text="Your phone is a remote control for X-RAY: builds, bots and the screen of this computer.">
     <PhoneScene />

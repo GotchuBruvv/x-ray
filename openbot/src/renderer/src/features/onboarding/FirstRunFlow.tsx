@@ -37,15 +37,16 @@ const STEP_NAMES = {
   choose: "Welcome",
   plan: "Your AI apps",
   computer: "This computer",
+  install: "Install",
   build: "Build",
   accounts: "Agents",
   opendive: "OpenDive",
   phone: "Phone",
 } as const satisfies Record<FirstRunStep, string>;
 
-type FirstRunStep = "choose" | "plan" | "computer" | "build" | "accounts" | "opendive" | "phone";
-function ownPage(step: FirstRunStep): "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone" | undefined {
-  if (step === "build" || step === "accounts" || step === "opendive" || step === "phone") return `setup-${step}`;
+type FirstRunStep = "choose" | "plan" | "computer" | "install" | "build" | "accounts" | "opendive" | "phone";
+function ownPage(step: FirstRunStep): "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone" | undefined {
+  if (step === "install" || step === "build" || step === "accounts" || step === "opendive" || step === "phone") return `setup-${step}`;
   return undefined;
 }
 
@@ -100,7 +101,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
   const stepsFor = (path: FirstRunPath): FirstRunStep[] => {
     // X-RAY's own steps: each shows what a part does, and asks for the one thing that part needs. OpenDive exists for Windows only.
     const dive: FirstRunStep[] = props.platform === "win32" ? ["opendive"] : [];
-    const own: FirstRunStep[] = xrayAvailable() ? ["build", "accounts", ...dive, "phone"] : [];
+    const own: FirstRunStep[] = xrayAvailable() ? ["install", "build", "accounts", ...dive, "phone"] : [];
     return path === "plan" ? ["choose", "plan", ...own] : ["choose", ...own];
   };
   const steps = () => stepsFor(state.path);

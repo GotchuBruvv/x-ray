@@ -54,7 +54,7 @@ impl Book {
         let mut steps = Vec::new();
         for (s, on) in done {
             let mut s = s.clone();
-            if matches!(s.op, Op::RequestUser) { return false }
+            if matches!(s.op, Op::RequestUser | Op::Drag | Op::OpenUrl) { return false }
             if s.target.is_some() {
                 let Some((role, name)) = on else { return false };
                 if name.trim().is_empty() || name.len() > 80 || crate::policy::heavy(name) { return false }

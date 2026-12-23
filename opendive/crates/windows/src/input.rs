@@ -22,6 +22,7 @@ fn code(name: &str) -> Option<(u16, bool)> {
         "enter" => (0x0D, false), "tab" => (0x09, false), "esc" => (0x1B, false), "space" => (0x20, false), "backspace" => (0x08, false),
         "delete" => (0x2E, true), "insert" => (0x2D, true), "home" => (0x24, true), "end" => (0x23, true), "pageup" => (0x21, true), "pagedown" => (0x22, true),
         "left" => (0x25, true), "up" => (0x26, true), "right" => (0x27, true), "down" => (0x28, true),
+        "volumeup" => (0xAF, true), "volumedown" => (0xAE, true), "mute" => (0xAD, true), "playpause" => (0xB3, true), "nexttrack" => (0xB0, true), "previoustrack" => (0xB1, true), "printscreen" => (0x2C, true),
         f if f.len() > 1 && f.starts_with('f') => (0x6F + f[1..].parse::<u16>().ok().filter(|n| (1..=12).contains(n))?, false),
         c => { let v = unsafe { VkKeyScanW(c.encode_utf16().next()?) }; if v == -1 { return None } ((v & 0xFF) as u16, false) }
     })
@@ -63,6 +64,33 @@ pub fn click(x: i32, y: i32, permit: &Permit) -> Res<()> {
     let (down, up) = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 { (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP) } else { (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP) };
     permit.pass()?;
     send(&[mouse(a, b, 0, AT), mouse(a, b, 0, AT | down), mouse(a, b, 0, AT | up)])
+}
+pub fn double(x: i32, y: i32, permit: &Permit) -> Res<()> { click(x, y, permit)?; click(x, y, permit) }
+pub fn right(x: i32, y: i32, permit: &Permit) -> Res<()> {
+    let (a, b) = place(x, y);
+    let (down, up) = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 { (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP) } else { (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP) };
+    permit.pass()?;
+    send(&[mouse(a, b, 0, AT), mouse(a, b, 0, AT | down), mouse(a, b, 0, AT | up)])
+}
+/// Programs start a drag only after real movement, so it goes in small steps. After a stop it is called off with Escape before
+/// the button is let go, so that nothing is dropped.
+pub fn drag(from: (i32, i32), to: (i32, i32), permit: &Permit) -> Res<()> {
+    let (down, up) = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 { (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP) } else { (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP) };
+    let at = |t: i32| place(from.0 + (to.0 - from.0) * t / 12, from.1 + (to.1 - from.1) * t / 12);
+    let (a, b) = at(0);
+    permit.pass()?;
+    send(&[mouse(a, b, 0, AT), mouse(a, b, 0, AT | down)])?;
+    let mut r = Ok(());
+    for t in 1..=12 {
+        std::thread::sleep(std::time::Duration::from_millis(12));
+        r = permit.pass().and_then(|()| { let (a, b) = at(t); send(&[mouse(a, b, 0, AT)]) });
+        if r.is_err() { break }
+    }
+    if r.is_ok() { std::thread::sleep(std::time::Duration::from_millis(60)); r = permit.pass(); }
+    if r.is_err() { let _ = send(&[key(0x1B, 0, KEYBD_EVENT_FLAGS(0)), key(0x1B, 0, KEYEVENTF_KEYUP)]); }
+    // the button never stays down
+    let let_go = send(&[mouse(0, 0, 0, up)]);
+    r.and(let_go)
 }
 pub fn wheel(x: i32, y: i32, down: bool, permit: &Permit) -> Res<()> {
     let (a, b) = place(x, y);

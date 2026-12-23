@@ -13,14 +13,23 @@ beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "dive-")); });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 function fake() {
-  const sent: Record<string, any>[] = [], tell = vi.fn(), needs = vi.fn();
+  const sent: Record<string, any>[] = [], tell = vi.fn(), needs = vi.fn(), states: unknown[] = [];
   let child: any;
   const launch = vi.fn(() => { child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill: vi.fn() }); child.stdin.on("data", (d: Buffer) => sent.push(...String(d).trim().split("\n").map((l) => JSON.parse(l)))); return child; });
   const exe = join(dir, "opendive.exe");
   writeFileSync(exe, "");
-  const dive = openDive({ dir, exe, lock: (s) => "locked:" + Buffer.from(s).toString("base64"), unlock: (s) => Buffer.from(s.slice(7), "base64").toString(), tell, change: () => {}, needsPerson: needs, launch: launch as never });
-  return { dive, sent, tell, needs, launch, say: (e: object) => child.stdout.write(JSON.stringify(e) + "\n") };
+  const dive = openDive({ dir, exe, lock: (s) => "locked:" + Buffer.from(s).toString("base64"), unlock: (s) => Buffer.from(s.slice(7), "base64").toString(), tell, change: (s) => { states.push(s); }, needsPerson: needs, launch: launch as never });
+  return { dive, states, sent, tell, needs, launch, say: (e: object) => child.stdout.write(JSON.stringify(e) + "\n") };
 }
+it.runIf(process.platform === "win32")("starts by itself the next time and tells its state before it has returned", () => {
+  // This took every page of X-RAY down from the second start on (alpha.17): the state was asked back from something not made yet.
+  mkdirSync(join(dir, "opendive"), { recursive: true });
+  writeFileSync(join(dir, "opendive", "settings.json"), JSON.stringify({ accepted: true }));
+  const f = fake();
+  expect(f.launch).toHaveBeenCalledOnce();
+  expect(f.states[0]).toMatchObject({ accepted: true, running: "starting" });
+  f.dive.stop();
+});
 const soon = () => new Promise((r) => setTimeout(r, 20));
 
 it.runIf(process.platform === "win32")("does nothing before the warning was accepted, then runs, asks and stops", async () => {
@@ -32,7 +41,7 @@ it.runIf(process.platform === "win32")("does nothing before the warning was acce
   f.say({ ev: "ready", model: null }); await soon();
   expect((await f.dive.handle("run", { goal: " open Notepad " })).running).toBe("ready");
   await soon();
-  expect(f.sent.at(-1)).toEqual({ cmd: "run", goal: "open Notepad", dry: false });
+  expect(f.sent.at(-1)).toEqual({ cmd: "run", goal: "open Notepad", dry: false, show: false });
   f.say({ ev: "approval_needed", approval: "0123456789abcdef", action: "Click Send", why: "It sends." }); await soon();
   expect(f.needs).toHaveBeenCalledWith("Click Send? It sends.");
   await f.dive.handle("answer", { approval: "0123456789abcdef", yes: true });

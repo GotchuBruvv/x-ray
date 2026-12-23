@@ -38,7 +38,8 @@ pub fn fits(op: Op, n: &Node) -> bool {
         Op::Toggle => n.on.is_some() || matches!(n.role, Role::CheckBox | Role::Radio | Role::Button),
         Op::Select => !matches!(n.role, Role::Window | Role::Pane | Role::Text) || n.source == Source::Ocr,
         // drawn text can be clicked; a caption the app itself calls a text usually does nothing
-        Op::Click => n.role.actionable() || n.source == Source::Ocr,
+        Op::Click | Op::DoubleClick => n.role.actionable() || n.source == Source::Ocr,
+        Op::RightClick | Op::Drag => !matches!(n.role, Role::Window) || n.source == Source::Ocr,
         _ => true,
     }
 }

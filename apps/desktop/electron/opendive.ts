@@ -25,11 +25,18 @@ export interface DiveState {
   local: { there: boolean; bytes: number; got: number; busy: boolean; note: string };
   apps: { id: Builder; name: string; efforts: boolean }[];
   learn: boolean;
+  /** the island listens as soon as it is opened with the keys */
+  listen: boolean;
+  /** a pause before each action, in milliseconds */
+  pace: number;
+  /** of the island and its marks */
+  color: string;
   blocked: string[];
   note: string;
 }
-interface Saved { accepted: boolean; model: Omit<Extract<DiveModel, { kind: "http" }>, "key" | "kind"> & { kind: DiveModel["kind"]; app: Builder | ""; appModel: string; effort: string; lockedKey: string }; learn: boolean; blocked: string[] }
+interface Saved { accepted: boolean; model: Omit<Extract<DiveModel, { kind: "http" }>, "key" | "kind"> & { kind: DiveModel["kind"]; app: Builder | ""; appModel: string; effort: string; lockedKey: string }; learn: boolean; listen: boolean; pace: number; color: string; blocked: string[] }
 
+export const COLORS = ["#ffb84d", "#5ea0ff", "#5ee0a0", "#ff7ab8", "#b48cff", "#f2f2ee"];
 const HUB = "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/1cd86afb9a95c410a6038ab3b40d8b578c892266/";
 const RUNS = "https://github.com/ggml-org/llama.cpp/releases/download/b13636/";
 interface Part { name: string; url: string; sha256: string; bytes: number; /** the model itself; everything else is unpacked */ model?: true }
@@ -78,21 +85,22 @@ export async function fetchFile(to: string, url: string, sha256: string, signal:
   } catch (e) { rmSync(part, { force: true }); throw e; }
 }
 
-export function openDive(o: { dir: string; exe: string; lock: (s: string) => string; unlock: (s: string) => string; tell: (event: unknown) => void; change: () => void; needsPerson: (text: string) => void; launch?: typeof spawn }) {
+export function openDive(o: { dir: string; exe: string; lock: (s: string) => string; unlock: (s: string) => string; tell: (event: unknown) => void; /** gets the state itself: this can come before openDive has returned */ change: (state: DiveState) => void; needsPerson: (text: string) => void; launch?: typeof spawn }) {
   const dir = join(o.dir, "opendive"), file = join(dir, "settings.json"), models = join(dir, "models"), server = join(models, "llama", "llama-server.exe"), FILES = files(existsSync(system("nvidia-smi.exe"))), weights = join(models, FILES.at(-1)!.name), whole = join(models, "llama", "whole");
-  const saved: Saved = { accepted: false, model: { kind: "none", url: "", model: "", remote: false, app: "", appModel: "", effort: "", lockedKey: "" }, learn: true, blocked: [] };
-  try { const s = JSON.parse(readFileSync(file, "utf8")); if (typeof s.accepted === "boolean") saved.accepted = s.accepted; if (typeof s.learn === "boolean") saved.learn = s.learn; if (Array.isArray(s.blocked)) saved.blocked = s.blocked.filter((x: unknown) => typeof x === "string").slice(0, 100); if (s.model && typeof s.model.kind === "string") Object.assign(saved.model, s.model); } catch { /* first time */ }
+  const saved: Saved = { accepted: false, model: { kind: "none", url: "", model: "", remote: false, app: "", appModel: "", effort: "", lockedKey: "" }, learn: true, listen: true, pace: 0, color: COLORS[0], blocked: [] };
+  try { const s = JSON.parse(readFileSync(file, "utf8")); if (typeof s.accepted === "boolean") saved.accepted = s.accepted; if (typeof s.learn === "boolean") saved.learn = s.learn; if (typeof s.listen === "boolean") saved.listen = s.listen; if ([0, 500, 1200].includes(s.pace)) saved.pace = s.pace; if (COLORS.includes(s.color)) saved.color = s.color; if (Array.isArray(s.blocked)) saved.blocked = s.blocked.filter((x: unknown) => typeof x === "string").slice(0, 100); if (s.model && typeof s.model.kind === "string") Object.assign(saved.model, s.model); } catch { /* first time */ }
   const save = () => { mkdirSync(dir, { recursive: true }); writeFileSync(file, JSON.stringify(saved), { mode: 0o600 }); };
   let child: ChildProcess | undefined, running: DiveState["running"] = "off", note = "", modelName = "", download: AbortController | undefined, got = 0, dlNote = "", failures = 0;
   const available = process.platform === "win32" && existsSync(o.exe);
   const localThere = () => existsSync(whole) && existsSync(server) && existsSync(weights) && statSync(weights).size > 1e9;
   const app = (id: Builder) => findProgram(APPS[id].program);
   const state = (): DiveState => ({
-    available, accepted: saved.accepted, running, note, learn: saved.learn, blocked: saved.blocked,
+    available, accepted: saved.accepted, running, note, learn: saved.learn, listen: saved.listen, pace: saved.pace, color: saved.color, blocked: saved.blocked,
     model: { kind: saved.model.kind, name: modelName, url: saved.model.url, model: saved.model.kind === "app" ? saved.model.appModel : saved.model.model, hasKey: !!saved.model.lockedKey, remote: saved.model.remote, app: saved.model.app, effort: saved.model.effort },
     local: { there: localThere(), bytes: FILES.reduce((n, f) => n + f.bytes, 0), got, busy: !!download, note: dlNote },
     apps: BUILDERS.filter((a) => !!app(a)).map((id) => ({ id, name: APPS[id].name, efforts: APPS[id].efforts })),
   });
+  const changed = () => o.change(state());
   const send = (m: object) => { if (child?.stdin?.writable) child.stdin.write(JSON.stringify(m) + "\n"); };
 
   function config(): object | null {
@@ -108,8 +116,8 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
   function hear(line: string) {
     let e: { ev?: string; text?: string; model?: string | null; why?: string; action?: string };
     try { e = JSON.parse(line); } catch { return; }
-    if (e.ev === "ready") { running = "ready"; failures = 0; modelName = e.model ?? ""; o.change(); }
-    if (e.ev === "note") { note = e.text ?? ""; o.change(); }
+    if (e.ev === "ready") { running = "ready"; failures = 0; modelName = e.model ?? ""; changed(); }
+    if (e.ev === "note") { note = e.text ?? ""; changed(); }
     if (e.ev === "approval_needed") o.needsPerson(`${e.action}? ${e.why}`);
     if (e.ev === "needs_person") o.needsPerson(e.why ?? "");
     o.tell(e);
@@ -125,14 +133,14 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
       child = undefined; modelName = "";
       running = "failed"; note = "OpenDive ended unexpectedly.";
       o.tell({ ev: "task_done", task: 0, verdict: "failed", note, ms: 0 });
-      o.change();
+      changed();
       if (++failures < 3) setTimeout(start, 1000);
     };
     c.once("error", ended).once("exit", ended);
-    send({ cmd: "options", learn: saved.learn, rules: { blocked_apps: saved.blocked } });
+    send({ cmd: "options", learn: saved.learn, pace_ms: saved.pace, rules: { blocked_apps: saved.blocked } });
     const m = config();
     if (m) send({ cmd: "model", config: m });
-    o.change();
+    changed();
   }
   function stop() { const c = child; child = undefined; running = "off"; modelName = ""; if (c) { c.stdin?.end(); setTimeout(() => c.kill(), 1500).unref(); } }
 
@@ -141,8 +149,8 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
     const mine = download = new AbortController();
     got = 0; dlNote = "";
     let told = 0;
-    const count = (n: number) => { got += n; if (Date.now() - told > 500) { told = Date.now(); o.change(); } };
-    o.change();
+    const count = (n: number) => { got += n; if (Date.now() - told > 500) { told = Date.now(); changed(); } };
+    changed();
     try {
       mkdirSync(models, { recursive: true });
       const folder = join(models, "llama"), unpacked = existsSync(whole);
@@ -160,7 +168,7 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
       saved.model.kind = "local"; save();
       send({ cmd: "model", config: config() });
     } catch (e) { dlNote = mine.signal.aborted ? "Stopped." : (e as Error).message; }
-    finally { download = undefined; o.change(); }
+    finally { download = undefined; changed(); }
   }
 
   if (saved.accepted) start();
@@ -170,14 +178,15 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
       if (action !== "state" && !available) throw new Error("OpenDive works on Windows only so far.");
       if (action === "accept") { saved.accepted = true; failures = 0; save(); start(); }
       else if (action === "off") { saved.accepted = false; save(); stop(); }
+      else if (action === "listen") { if (typeof input !== "boolean") throw new Error("Invalid setting"); saved.listen = input; save(); }
       else if (action === "stop") send({ cmd: "stop" });
       else if (action === "wake") send({ cmd: "wake" });
       else if (action === "run") {
-        const { goal, dry } = (input ?? {}) as { goal?: unknown; dry?: unknown };
+        const { goal, dry, show } = (input ?? {}) as { goal?: unknown; dry?: unknown; show?: unknown };
         if (typeof goal !== "string" || !goal.trim() || goal.length > 4000) throw new Error("Say what OpenDive should do.");
         if (!saved.accepted) throw new Error("Switch OpenDive on first.");
         if (running === "failed") { failures = 0; start(); }
-        send({ cmd: "run", goal: goal.trim(), dry: dry === true });
+        send({ cmd: "run", goal: goal.trim(), dry: dry === true, show: show === true });
       } else if (action === "answer") {
         const { approval, yes } = (input ?? {}) as { approval?: unknown; yes?: unknown };
         if (typeof approval !== "string" || !/^[0-9a-f]{16}$/.test(approval) || typeof yes !== "boolean") throw new Error("Invalid answer");
@@ -193,10 +202,12 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
       else if (action === "cancelGet") download?.abort();
       else if (action === "removeLocal") { if (saved.model.kind === "local") { saved.model.kind = "none"; save(); send({ cmd: "model", config: null }); await new Promise((r) => setTimeout(r, 800)); } rmSync(models, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); }
       else if (action === "options") {
-        const { learn, blocked } = (input ?? {}) as { learn?: unknown; blocked?: unknown };
+        const { learn, blocked, pace, color } = (input ?? {}) as { learn?: unknown; blocked?: unknown; pace?: unknown; color?: unknown };
+        if (pace === 0 || pace === 500 || pace === 1200) saved.pace = pace;
+        if (COLORS.includes(color as string)) saved.color = color as string;
         if (typeof learn === "boolean") saved.learn = learn;
         if (Array.isArray(blocked) && blocked.length <= 100 && blocked.every((x) => typeof x === "string" && /^[\w .+-]{1,60}$/.test(x))) saved.blocked = blocked;
-        save(); send({ cmd: "options", learn: saved.learn, rules: { blocked_apps: saved.blocked } });
+        save(); send({ cmd: "options", learn: saved.learn, pace_ms: saved.pace, rules: { blocked_apps: saved.blocked } });
       } else if (action === "forget") send({ cmd: "forget" });
       else if (action !== "state") throw new Error("Unknown action");
       return state();

@@ -18,6 +18,8 @@ import { dynamicIslandPort } from "./dynamic-island-port";
 
 const DEFAULT_NOTCH_WIDTH = 192;
 const DEFAULT_NOTCH_HEIGHT = 32;
+/** X-RAY's island is about half as wide as the original at the same setting */
+const SMALL = 0.45;
 const SHAPED_WINDOW = currentDevicePlatform() === "linux";
 const SHAPE_PARTS = ".dynamic-island-shell, .dynamic-island-hover-zone";
 const SHAPE_TARGET = ".dynamic-island-shell .dynamic-island-size-target";
@@ -73,7 +75,17 @@ export function DynamicIslandSurface() {
       setViewState("expanded");
       void syncInteractive();
     },
-    expand: () => setViewState("expanded"),
+    small: () => {
+      // it takes neither the keyboard nor the front from the program that is worked in
+      closeInteraction();
+      setViewState("compact");
+    },
+    expand: () => {
+      // the window grows with it, or the question would be cut off and could not be answered; the keyboard stays where it is
+      pointerInside = true;
+      setViewState("expanded");
+      void syncInteractive();
+    },
     close: () => {
       setViewState("compact");
       closeInteraction();
@@ -173,7 +185,15 @@ export function DynamicIslandSurface() {
     if (reason === "hover-exit" && keyboardInside && isTextField(document.activeElement)) return;
     if (reason === "pointer" || reason === "keyboard" || reason === "escape") performHaptic();
     if (next === "expanded" && !dive.shown() && presentation().mode === "idle" && dive.ready()) {
-      dive.ask("");
+      dive.ask("", false, true);
+      return;
+    }
+    if (next === "expanded" && dive.asking()) {
+      dive.type();
+      pointerInside = true;
+      keyboardInside = true;
+      setViewState("expanded");
+      void syncInteractive();
       return;
     }
     if (next === "compact") dive.leave();
@@ -301,7 +321,7 @@ export function DynamicIslandSurface() {
       focusInside = false;
       keyboardInside = false;
       setViewState("compact");
-      dive.leave();
+      dive.blur();
       clearActionError();
       applyQueuedPresentation();
       void dynamicIslandPort().dynamicIsland.setInteractive({ interactive: false });
@@ -347,8 +367,8 @@ export function DynamicIslandSurface() {
             builtInDisplay={builtInDisplay}
             variant={variant}
             notchSize={displayMode === "notch" ? notchSize() : undefined}
-            widthPercent={preference().widthPercent}
-            heightPercent={preference().heightPercent}
+            widthPercent={Math.max(20, Math.round(preference().widthPercent * SMALL))}
+            heightPercent={Math.max(75, Math.round(preference().heightPercent * 0.8))}
             extendedHoverArea
             idleInsideNotch
             inlineReply

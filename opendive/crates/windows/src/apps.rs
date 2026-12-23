@@ -49,6 +49,18 @@ pub fn is_it(id: &str, h: HWND, pid: u32, program: &str) -> bool {
     let file = id.rsplit('\\').next().unwrap_or("").to_lowercase();
     file.strip_suffix(".exe").is_some_and(|f| f == program)
 }
+/// The program that opens websites, with its whole path.
+pub fn browser() -> Option<String> {
+    let (mut b, mut n) = ([0u16; 1024], 1024u32);
+    unsafe { AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE, windows::core::w!("https"), windows::core::w!("open"), Some(windows::core::PWSTR(b.as_mut_ptr())), &mut n) }.ok().ok()?;
+    Some(String::from_utf16_lossy(&b[..n.saturating_sub(1) as usize])).filter(|s| !s.is_empty())
+}
+/// Only for addresses that `grammar::host` has accepted.
+pub fn visit(url: &str) -> Res<()> {
+    if opendive_core::grammar::host(url).is_none() { return Err(Fault::Denied("Only https addresses can be opened.".into())) }
+    let r = unsafe { ShellExecuteW(None, windows::core::w!("open"), &HSTRING::from(url), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    if r.0 as isize > 32 { Ok(()) } else { Err(Fault::Failed("The browser did not open.".into())) }
+}
 pub fn launch(app: &App) -> Res<()> {
     let target = HSTRING::from(format!("shell:AppsFolder\\{}", app.id));
     let r = unsafe { ShellExecuteW(None, windows::core::w!("open"), &target, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };

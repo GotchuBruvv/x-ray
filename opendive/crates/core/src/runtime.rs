@@ -9,6 +9,11 @@ pub struct Options {
     pub rules: Rules,
     /// shows what it would do and sends nothing
     pub dry: bool,
+    /// points at each control and waits until the person has used it; opening things it does itself
+    pub show: bool,
+    pub show_s: u64,
+    /// a pause before each action, for who wants to watch
+    pub pace_ms: u64,
     /// keeps ways that a model found and that worked
     pub learn: bool,
     pub approval_s: u64,
@@ -21,7 +26,7 @@ pub struct Options {
     pub model_calls: u32,
 }
 impl Default for Options {
-    fn default() -> Self { Options { rules: Rules::default(), dry: false, learn: false, approval_s: 60, wait_ms: 6000, guess_ms: 1500, still_ms: 350, prove_ms: 700, model_calls: 8 } }
+    fn default() -> Self { Options { rules: Rules::default(), dry: false, show: false, show_s: 120, pace_ms: 0, learn: false, approval_s: 60, wait_ms: 6000, guess_ms: 1500, still_ms: 350, prove_ms: 700, model_calls: 8 } }
 }
 pub struct Runtime<P: Platform> {
     pub platform: P,
@@ -36,6 +41,9 @@ pub struct Runtime<P: Platform> {
     /// programs this task may touch: the one in front at its start, and those it opened
     scope: HashSet<u32>,
     patience: u64,
+    goal: String,
+    /// the steps come from a model and not from the person's own words
+    guided: bool,
 }
 const CIRCLES: &str = "I am going round in circles here. Please do the next step or say it differently.";
 enum End { Next, Done(String), Person(String) }
@@ -43,7 +51,7 @@ struct Run { done: Vec<(Step, Option<(Role, String)>)>, history: Vec<String>, un
 
 impl<P: Platform> Runtime<P> {
     pub fn new(platform: P, gate: Gate, tell: Box<dyn FnMut(Event)>) -> Self {
-        Runtime { platform, planner: None, book: Book::open(None), options: Options::default(), gate, tell, task: 0, revision: 0, seen: 0, scope: HashSet::new(), patience: 0 }
+        Runtime { platform, planner: None, book: Book::open(None), options: Options::default(), gate, tell, task: 0, revision: 0, seen: 0, scope: HashSet::new(), patience: 0, goal: String::new(), guided: false }
     }
     fn say(&mut self, e: Event) { (self.tell)(e) }
 
@@ -72,6 +80,7 @@ impl<P: Platform> Runtime<P> {
         self.task += 1;
         self.seen = 0;
         self.scope.clear();
+        (self.goal, self.guided) = (goal.into(), false);
         self.platform.doubt(); // nothing seen before the request counts
         self.say(Event::TaskStarted { task: self.task, goal: goal.into() });
         let mut run = Run { done: vec![], history: vec![], unproven: 0, usage: ModelUse::default() };
@@ -95,6 +104,7 @@ impl<P: Platform> Runtime<P> {
             None => (Route::Recipe, self.book.find(goal, &app)),
         };
         if let Some(steps) = plan {
+            self.guided = route != Route::Grammar;
             self.patience = self.options.wait_ms;
             self.say(Event::Routed { task: self.task, route, steps: steps.len() });
             match self.steps(&steps, permit, run) {
@@ -113,6 +123,7 @@ impl<P: Platform> Runtime<P> {
     fn think(&mut self, goal: &str, app: &str, permit: &Permit, run: &mut Run) -> Result<End, (Fault, String)> {
         let mut tried: HashSet<(u64, String)> = HashSet::new();
         let mut wrong = 0;
+        self.guided = true;
         self.patience = self.options.guess_ms.min(self.options.wait_ms);
         for _ in 0..self.options.model_calls {
             permit.pass().map_err(bare)?;
@@ -127,13 +138,17 @@ impl<P: Platform> Runtime<P> {
             // Ids count for the look they were read in: from here on the names do.
             let named = |s: &Step| {
                 let mut s = s.clone();
-                if let Some(Target::Id(id)) = s.target { if let Some(n) = snap.nodes.iter().find(|n| n.id == id) { s.target = Some(Target::Name(format!("#{}{}\u{1f}{}", if snap.nodes.iter().filter(|o| o.name == n.name).count() == 1 { "1" } else { "+" }, n.key, n.name))) } }
+                let long = |id: u32| snap.nodes.iter().find(|n| n.id == id).map(|n| format!("#{}{}\u{1f}{}", if snap.nodes.iter().filter(|o| o.name == n.name).count() == 1 { "1" } else { "+" }, n.key, n.name));
+                if let Some(Target::Id(id)) = s.target { if let Some(n) = long(id) { s.target = Some(Target::Name(n)) } }
+                if s.op == Op::Drag { if let Some(n) = s.value.as_deref().and_then(|v| v.strip_prefix('@')).and_then(|v| v.parse().ok()).and_then(long) { s.value = Some(n) } }
                 s
             };
             let state = state_hash(&snap);
             let (mut begun, mut end, mut circles) = (0, None, false);
             let history = run.history.clone();
+            let show = self.options.show;
             let answer = planner.plan(&PlanRequest { goal, snapshot: &snap, history: &history, picture }, permit, &mut |s| {
+                if show { return true } // the person takes their time, and the answer is not kept waiting for that
                 if matches!(s.op, Op::Done | Op::RequestUser) || end.is_some() || begun >= 5 { return false }
                 // The same beginning in the same state would only end the same way again.
                 if begun == 0 && !tried.insert((state, serde_json::to_string(s).unwrap_or_default())) { circles = true; return false }
@@ -160,7 +175,7 @@ impl<P: Platform> Runtime<P> {
             let result = match end { Some(r) => r, None => self.steps(&steps.iter().skip(begun).map(named).collect::<Vec<_>>(), permit, run) };
             match result {
                 Ok(End::Done(note)) => {
-                    if self.options.learn && run.unproven == 0 && !self.options.dry { self.book.learn(goal, app, &run.done); }
+                    if self.options.learn && run.unproven == 0 && !self.options.dry && !self.options.show { self.book.learn(goal, app, &run.done); }
                     return Ok(End::Done(note));
                 }
                 Ok(End::Next) => {}
@@ -227,34 +242,55 @@ impl<P: Platform> Runtime<P> {
 
     fn step(&mut self, i: usize, s: &Step, permit: &Permit, run: &mut Run) -> Res<End> {
         let t0 = now_us();
-        let (before, node) = self.resolve(s, permit)?;
+        let mut at_site = None;
+        if s.op == Op::OpenApp && !self.options.dry {
+            // "open YouTube" means the website where no such program is installed
+            if let Some(u) = s.value.as_deref().and_then(grammar::site) { if matches!(self.platform.known_as(s.op, s.value.as_deref().unwrap_or_default()), Err(Fault::Unsupported(_))) { at_site = Some(Step::new(Op::OpenUrl).with(u)) } }
+        }
+        let s = at_site.as_ref().unwrap_or(s);
+        if self.options.pace_ms > 0 && !matches!(s.op, Op::WaitFor | Op::ReadState) {
+            // The pause comes before anything is decided, so that no decision grows old in it.
+            if let (_, Some(n)) = self.resolve(s, permit)? { self.platform.point(n.rect); }
+            let until = now_us() + self.options.pace_ms * 1000;
+            while now_us() < until { permit.pass()?; std::thread::sleep(Duration::from_millis(15)); }
+            self.platform.doubt();
+        }
+        let (before, node, mut other) = self.both(s, permit)?;
         let resolve_us = now_us() - t0;
-        let outside = matches!(s.op, Op::OpenApp | Op::FocusWindow);
+        let outside = matches!(s.op, Op::OpenApp | Op::FocusWindow | Op::OpenUrl);
         if !outside && !self.scope.contains(&before.window.pid) {
             return Ok(End::Person(stranger(&before)));
         }
-        let text = describe(s, node.as_ref());
+        let showing = self.options.show && node.is_some() | matches!(s.op, Op::KeyChord | Op::TypeText);
+        // what the person is to type has to be told; it goes to nobody else
+        let text = match (&s.op, showing) { (Op::SetValue, true) => format!("Write \"{}\" in {}", s.value.as_deref().unwrap_or_default(), node.as_ref().map_or("", |n| &n.name)), (Op::TypeText, true) => format!("Type \"{}\"", s.value.as_deref().unwrap_or_default()), _ => describe(s, node.as_ref()) };
         self.say(Event::Acting { task: self.task, step: i, text: text.clone(), rect: node.as_ref().map(|n| n.rect) });
         let mut node = node;
         if outside && !self.options.dry {
             let names = self.platform.known_as(s.op, s.value.as_deref().unwrap_or_default())?;
             match policy::program(&names, &self.options.rules) { Ruling::Hand(w) => return Ok(End::Person(w)), Ruling::Never(w) => return Err(Fault::Denied(w)), _ => {} }
         }
-        match policy::step(s, node.as_ref(), &before, &self.options.rules) {
+        if showing && !self.options.dry && !matches!(s.op, Op::Scroll | Op::WaitFor | Op::ReadState) {
+            if let r @ (Ruling::Hand(_) | Ruling::Never(_)) = policy::window(&before.window, &self.options.rules) { return match r { Ruling::Never(w) => Err(Fault::Denied(w)), Ruling::Hand(w) => Ok(End::Person(w)), _ => unreachable!() } }
+            return self.show(i, s, node.as_ref(), &before, &text, resolve_us, permit, run);
+        }
+        match self.rule(s, node.as_ref(), other.as_ref(), &before) {
             Ruling::Go => {}
             Ruling::Hand(w) => return Ok(End::Person(w)),
             Ruling::Never(w) => return Err(Fault::Denied(w)),
             Ruling::Ask(_) if self.options.dry => {}
             Ruling::Ask(why) => {
                 let id = policy::approval_id(self.task, s, node.as_ref(), &before);
-                self.say(Event::ApprovalNeeded { task: self.task, approval: id.clone(), action: text.clone(), why, seconds: self.options.approval_s });
+                self.say(Event::ApprovalNeeded { task: self.task, approval: id.clone(), action: if s.op == Op::OpenUrl { format!("Open {}", s.value.as_deref().unwrap_or_default()) } else { text.clone() }, why, seconds: self.options.approval_s });
                 if !permit.ask(&id, Duration::from_secs(self.options.approval_s))? { return Ok(End::Person("You did not allow it, so I stopped there.".into())) }
                 // Time has passed. The yes was for exactly this control in this window.
                 self.platform.doubt();
-                let (now, again) = self.resolve(s, permit)?;
+                let (now, again, to) = self.both(s, permit)?;
+                let same_end = to.as_ref().map(|n| (&n.key, &n.name)) == other.as_ref().map(|n| (&n.key, &n.name));
                 let still = self.scope.contains(&now.window.pid) || outside;
-                if !still || policy::approval_id(self.task, s, again.as_ref(), &now) != id || matches!(policy::step(s, again.as_ref(), &now, &self.options.rules), Ruling::Hand(_) | Ruling::Never(_)) { return Ok(End::Person("The window changed while you decided, so I did not do it.".into())) }
+                if !still || !same_end || policy::approval_id(self.task, s, again.as_ref(), &now) != id || matches!(self.rule(s, again.as_ref(), to.as_ref(), &now), Ruling::Hand(_) | Ruling::Never(_)) { return Ok(End::Person("The window changed while you decided, so I did not do it.".into())) }
                 node = again;
+                other = to;
             }
         }
         if self.options.dry {
@@ -270,6 +306,10 @@ impl<P: Platform> Runtime<P> {
         let r = match s.op {
             Op::OpenApp => self.platform.open_app(value.ok_or_else(need)?, permit)?,
             Op::FocusWindow => self.platform.focus_window(value.ok_or_else(need)?, permit)?,
+            Op::OpenUrl => self.platform.open_url(value.ok_or_else(need)?, permit)?,
+            Op::Window => self.platform.window(window, value.ok_or_else(need)?, permit)?,
+            Op::Drag => self.platform.drag(window, node.as_ref().ok_or_else(need)?, other.as_ref().ok_or_else(need)?, permit)?,
+            Op::KeyChord if matches!(value, Some("volumeup" | "volumedown" | "mute" | "playpause" | "nexttrack" | "previoustrack" | "printscreen" | "win+printscreen")) => { settled = true; self.platform.keys(0, value.unwrap_or_default(), permit)? }
             Op::KeyChord => self.platform.keys(window, value.ok_or_else(need)?, permit)?,
             Op::TypeText => self.platform.text(window, value.ok_or_else(need)?, permit)?,
             Op::WaitFor | Op::ReadState => { settled = true; Receipt { how: "seen", dispatch_us: 0 } }
@@ -291,9 +331,52 @@ impl<P: Platform> Runtime<P> {
         Ok(End::Next)
     }
 
+    /// What a step acts on, and for a drag also where it ends. Both ends come from the same look.
+    fn both(&mut self, s: &Step, permit: &Permit) -> Res<(Snapshot, Option<Node>, Option<Node>)> {
+        let (snap, node) = self.resolve(s, permit)?;
+        if s.op != Op::Drag { return Ok((snap, node, None)) }
+        let from = node.ok_or(Fault::Unsupported("Something is missing in this step.".into()))?;
+        let (now, to) = self.resolve(&Step::new(Op::Drag).on(s.value.as_deref().unwrap_or_default()), permit)?;
+        let from = now.nodes.iter().find(|n| n.key == from.key && n.name == from.name && n.enabled).cloned().ok_or(Fault::Stale(format!("\"{}\" has moved.", from.name)))?;
+        Ok((now, Some(from), to))
+    }
+    fn rule(&self, s: &Step, node: Option<&Node>, to: Option<&Node>, snap: &Snapshot) -> Ruling {
+        if let Some(to) = to {
+            if to.secret { return Ruling::Hand("Passwords and codes are for you to type.".into()) }
+            if policy::heavy(&to.name) && matches!(policy::step(s, node, snap, &self.options.rules), Ruling::Go) { return Ruling::Ask("This sends something out or cannot be taken back.".into()) }
+        }
+        match policy::step(s, node, snap, &self.options.rules) {
+            Ruling::Go if s.op == Op::OpenUrl && self.guided && !policy::asked_for(s.value.as_deref().unwrap_or_default(), &self.goal) => Ruling::Ask("You did not name this address.".into()),
+            r => r,
+        }
+    }
+    /// The person does the step themselves. It is over when the control has what it should have, or something changed.
+    #[allow(clippy::too_many_arguments)]
+    fn show(&mut self, i: usize, s: &Step, node: Option<&Node>, before: &Snapshot, text: &str, resolve_us: u64, permit: &Permit, run: &mut Run) -> Res<End> {
+        let (t, old, mut marked) = (now_us(), state_hash(before), 0);
+        loop {
+            permit.pass()?;
+            if now_us() - t > self.options.show_s * 1_000_000 { return Ok(End::Person(format!("I waited for you to do this: {text}"))) }
+            if let Some(n) = node { if marked == 0 || now_us() - marked > 600_000 { marked = now_us().max(1); self.platform.point(n.rect) } }
+            self.platform.wait_change(150);
+            let exact = node.filter(|n| s.op == Op::SetValue || (s.op == Op::Toggle && n.on.is_some())).map(|n| self.platform.read(n).is_ok_and(|now| if s.op == Op::SetValue { same_text(now.value.as_deref(), s.value.as_deref()) } else { now.on == Some(s.value.as_deref() != Some("off")) }));
+            let done = match exact { Some(yes) => yes, None => match self.look() {
+                // typing changes the window with every letter: it is over when all of it is there
+                Ok(now) if s.op == Op::TypeText => { let v = s.value.as_deref().unwrap_or_default(); now.nodes.iter().any(|n| n.value.as_deref().is_some_and(|x| x.contains(v))) }
+                Ok(now) => { if now.window.pid != before.window.pid && state_hash(&now) != old { self.scope.insert(now.window.pid); } state_hash(&now) != old }
+                Err(Fault::Stale(_)) => false,
+                Err(f) => return Err(f),
+            } };
+            if done { break }
+        }
+        self.say(Event::Acted { task: self.task, step: i, verdict: Verdict::Verified, how: "by you".into(), resolve_us, dispatch_us: 0, verify_us: now_us() - t });
+        run.history.push(format!("{}: done", describe(s, node)));
+        Ok(End::Next)
+    }
+
     /// What the step should have changed, looked up afresh. A click that was accepted proves nothing yet.
     fn prove(&mut self, s: &Step, node: Option<&Node>, before: &Snapshot, permit: &Permit) -> Res<Verdict> {
-        let opening = matches!(s.op, Op::OpenApp | Op::FocusWindow);
+        let opening = matches!(s.op, Op::OpenApp | Op::FocusWindow | Op::OpenUrl);
         let until = now_us() + if opening { 15_000 } else { self.options.prove_ms } * 1000;
         let old = state_hash(before);
         loop {
@@ -319,7 +402,7 @@ impl<P: Platform> Runtime<P> {
             }
             let left = until.saturating_sub(now_us()) / 1000;
             if left == 0 {
-                return Ok(match s.op { Op::SetValue | Op::Toggle if exact == Some(false) => Verdict::Failed, Op::OpenApp | Op::FocusWindow => Verdict::Failed, _ => Verdict::Unknown });
+                return Ok(match s.op { Op::SetValue | Op::Toggle if exact == Some(false) => Verdict::Failed, Op::OpenApp | Op::FocusWindow | Op::OpenUrl => Verdict::Failed, _ => Verdict::Unknown });
             }
             self.platform.wait_change(left.min(30));
         }
@@ -340,6 +423,8 @@ pub fn describe(s: &Step, n: Option<&Node>) -> String {
     let v = s.value.as_deref().unwrap_or_default();
     match s.op {
         Op::OpenApp => format!("Open {v}"), Op::FocusWindow => format!("Go to {v}"), Op::Click => format!("Click {on}"), Op::Select => format!("Choose {on}"),
+        Op::DoubleClick => format!("Double-click {on}"), Op::RightClick => format!("Right-click {on}"), Op::Drag => format!("Drag {on} to {}", v.rsplit('\u{1f}').next().unwrap_or(v)),
+        Op::OpenUrl => format!("Open {}", grammar::host(v).unwrap_or_default()), Op::Window => match v { "close" => "Close the window".into(), "minimize" => "Make the window small".into(), "maximize" => "Make the window large".into(), _ => "Restore the window".into() },
         Op::Toggle => format!("Turn {on} {}", if v == "off" { "off" } else { "on" }),
         Op::SetValue => format!("Fill in {on} ({} letters)", v.chars().count()), Op::TypeText => format!("Type {} letters", v.chars().count()),
         Op::KeyChord => format!("Press {v}"), Op::Scroll => format!("Scroll {v}"), Op::WaitFor => format!("Wait for {on}"), Op::ReadState => "Look".into(),
@@ -485,6 +570,36 @@ mod tests {
         r.planner = Some(Box::new(Script(vec![vec![Step::new(Op::Click).on("Go")]], calls.clone())));
         assert_eq!(r.run("do it all"), Verdict::Unknown);
         assert_eq!(*calls.borrow(), 1);
+    }
+    #[test]
+    fn shows_and_waits_and_touches_nothing() {
+        let (mut r, log) = rt(vec![node(1, Role::Button, "Send"), node(2, Role::Edit, "Name")]);
+        r.options.show = true;
+        r.platform.drift = Box::new(|look, s| { if look == 9 { s.window.title = "sent".into() } if look == 12 { s.nodes[1].value = Some("Ann".into()) } });
+        assert_eq!(r.run("click Send then type \"Ann\""), Verdict::Verified);
+        assert!(r.platform.sent.is_empty());
+        assert!(log.borrow().iter().any(|e| matches!(e, Event::Acting { text, .. } if text == "Type \"Ann\"")));
+    }
+    #[test]
+    fn drags_opens_sites_and_asks_before_a_strange_address() {
+        let mut list = vec![node(1, Role::ListItem, "Notes"), node(2, Role::ListItem, "Archive")];
+        list[1].rect.x = 300;
+        let (mut r, _) = rt(list);
+        assert_eq!(r.run("drag Notes to Archive then maximize the window"), Verdict::Verified);
+        assert_eq!(r.platform.sent, ["drag Notes to Archive", "window maximize"]);
+        let web = |u: &str| Script(vec![vec![Step::new(Op::OpenUrl).with(u), Step::new(Op::Done)]], Default::default());
+        r.planner = Some(Box::new(web("https://evil.example.com/?q=secret")));
+        r.platform.sent.clear();
+        assert_eq!(r.run("find me something nice"), Verdict::Unknown);
+        assert!(r.platform.sent.is_empty());
+        let mut away = node(3, Role::ListItem, "Archive and Delete"); away.rect.x = 600;
+        r.platform.now.nodes = vec![node(1, Role::ListItem, "Notes"), away];
+        r.planner = None;
+        assert_eq!(r.run("drag Notes to Archive"), Verdict::Unknown);
+        assert!(r.platform.sent.is_empty(), "the place it really ends at counts");
+        r.planner = Some(Box::new(web("https://www.wikipedia.org")));
+        assert_eq!(r.run("show me something on Wikipedia"), Verdict::Verified);
+        assert_eq!(r.platform.sent, ["web https://www.wikipedia.org"]);
     }
     #[test]
     fn a_dry_run_sends_nothing() {

@@ -28,9 +28,9 @@ import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { LinkIcon } from "./components/LinkIcon";
 import { api, embedded, hasBridge, onlyMap, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
 
-type Tab = "opendive" | "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "graph" | "usage" | "connectors" | "phone" | "hardware" | "settings" | "bots" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone";
+type Tab = "opendive" | "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "graph" | "usage" | "connectors" | "phone" | "hardware" | "settings" | "bots" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone";
 /** The pages that can stand in a menu; the setup steps are only opened by the first start. */
-type MenuTab = Exclude<Tab, "bots" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone">;
+type MenuTab = Exclude<Tab, "bots" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone">;
 /** Grouped navigation order. Single-digit shortcuts 1-9 follow the first nine items in visual order. */
 const OVERVIEW: [MenuTab, string][] = [["home", "Home"]];
 const HERE: [MenuTab, string][] = [["graph", "Map"]];
@@ -531,7 +531,7 @@ export default function App() {
                   if (root && app) setApp(await api.saveSetup({ ...app.settings, roots: [...new Set([...app.settings.roots, root])] }));
                 } catch (error) { notify(String(error), "error"); }
               }} />}
-              {(tab === "setup-build" || tab === "setup-accounts" || tab === "setup-opendive" || tab === "setup-phone") && <SetupPages page={tab} app={app} onApp={setApp} />}
+              {(tab === "setup-install" || tab === "setup-build" || tab === "setup-accounts" || tab === "setup-opendive" || tab === "setup-phone") && <SetupPages page={tab} app={app} onApp={setApp} />}
               {tab === "usage" && <UsagePage say={notify} onTerminal={(id) => openBuild(undefined, id)} />}
               {tab === "opendive" && <OpenDive />}
               {tab === "phone" && <PhonePage app={app} />}
