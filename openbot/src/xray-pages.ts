@@ -12,6 +12,7 @@ export const XRAY_PAGES = [
   "build-schedule",
   "bots",
   "phone",
+  "setup-install",
   "setup-build",
   "setup-accounts",
   "setup-opendive",
@@ -35,6 +36,9 @@ export interface DiveState {
   accepted: boolean;
   running: "off" | "starting" | "ready" | "failed";
   model: { name: string };
+  /** listens as soon as the island is opened with the keys */
+  listen: boolean;
+  color: string;
 }
 export interface DiveEvent {
   ev: string;
@@ -51,8 +55,8 @@ export interface DiveEvent {
   ms?: number;
   usage?: { calls: number };
 }
-export type DiveNews = { state: DiveState } | { event: DiveEvent } | { open: string };
-export type DiveAction = "state" | "run" | "stop" | "answer";
+export type DiveNews = { state: DiveState } | { event: DiveEvent } | { open: string; listen?: boolean; keys?: boolean };
+export type DiveAction = "state" | "run" | "stop" | "answer" | "listen" | "setup";
 
 export interface XrayHostInfo {
   url: string | null;

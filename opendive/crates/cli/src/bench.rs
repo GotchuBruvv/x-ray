@@ -39,6 +39,9 @@ impl Platform for Fenced {
     fn text(&mut self, w: i64, t: &str, p: &Permit) -> Res<Receipt> { if windows_list::pid(windows_list::hwnd(w)) != self.pid { return Err(Fault::Denied("Not here.".into())) } self.desk.text(w, t, p) }
     fn open_app(&mut self, _: &str, _: &Permit) -> Res<Receipt> { Err(Fault::Denied("Not while measuring.".into())) }
     fn focus_window(&mut self, _: &str, _: &Permit) -> Res<Receipt> { Err(Fault::Denied("Not while measuring.".into())) }
+    fn open_url(&mut self, _: &str, _: &Permit) -> Res<Receipt> { Err(Fault::Denied("Not while measuring.".into())) }
+    fn window(&mut self, _: i64, _: &str, _: &Permit) -> Res<Receipt> { Err(Fault::Denied("Not while measuring.".into())) }
+    fn drag(&mut self, w: i64, a: &Node, b: &Node, p: &Permit) -> Res<Receipt> { self.desk.drag(w, a, b, p) }
     fn wait_change(&mut self, ms: u64) -> bool { self.desk.wait_change(ms) }
     fn read_pixels(&mut self, s: &Snapshot) -> Vec<Node> { self.desk.read_pixels(s) }
     fn picture(&mut self, a: Rect, m: u32) -> Option<Vec<u8>> { self.desk.picture(a, m) }

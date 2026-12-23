@@ -10,17 +10,17 @@ use std::{io::{BufRead, Write}, sync::mpsc};
 #[derive(Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
-    Run { goal: String, #[serde(default)] dry: bool },
+    Run { goal: String, #[serde(default)] dry: bool, #[serde(default)] show: bool },
     Stop,
     Answer { approval: String, yes: bool },
     /// null: work without a model
     Model { config: Option<Config> },
-    Options { #[serde(default)] learn: bool, #[serde(default)] rules: Rules },
+    Options { #[serde(default)] learn: bool, #[serde(default)] pace_ms: u64, #[serde(default)] rules: Rules },
     Forget,
     /// the person is about to ask something
     Wake,
 }
-enum Work { Wake, Run(String, bool, Permit), Model(Option<Config>), Options(bool, Rules), Forget }
+enum Work { Wake, Run(String, bool, bool, Permit), Model(Option<Config>), Options(bool, u64, Rules), Forget }
 
 fn print(e: &Event) { let mut o = std::io::stdout().lock(); let _ = serde_json::to_writer(&mut o, e); let _ = o.write_all(b"\n"); let _ = o.flush(); }
 fn flag<'a>(args: &[&'a str], name: &str) -> Option<&'a str> { args.iter().position(|a| *a == name).and_then(|i| args.get(i + 1)).copied() }
@@ -46,9 +46,9 @@ pub fn serve(args: &[&str]) -> i32 {
             let work = match serde_json::from_str::<Command>(&line) {
                 Ok(Command::Stop) => { ears.stop(Why::Person); continue }
                 Ok(Command::Answer { approval, yes }) => { ears.answer(&approval, yes); continue }
-                Ok(Command::Run { goal, dry }) => Work::Run(goal.chars().take(4000).collect(), dry, ears.begin()),
+                Ok(Command::Run { goal, dry, show }) => Work::Run(goal.chars().take(4000).collect(), dry, show, ears.begin()),
                 Ok(Command::Model { config }) => Work::Model(config),
-                Ok(Command::Options { learn, rules }) => Work::Options(learn, rules),
+                Ok(Command::Options { learn, pace_ms, rules }) => Work::Options(learn, pace_ms.min(3000), rules),
                 Ok(Command::Forget) => Work::Forget,
                 Ok(Command::Wake) => Work::Wake,
                 Err(_) => { print(&Event::Note { text: "I did not understand that message.".into() }); continue }
@@ -64,8 +64,8 @@ pub fn serve(args: &[&str]) -> i32 {
         let work = match take.recv_timeout(std::time::Duration::from_secs(120)) { Ok(w) => w, Err(mpsc::RecvTimeoutError::Timeout) => { if let Some(p) = rt.planner.as_mut() { p.rest() } continue } Err(_) => break };
         match work {
             Work::Wake => if let Some(p) = rt.planner.as_mut() { p.wake() },
-            Work::Run(goal, dry, permit) => { rt.options.dry = dry; hooks::listen(true); rt.run_with(&goal, &permit); hooks::listen(false); }
-            Work::Options(learn, rules) => { rt.options.learn = learn; rt.options.rules = rules; }
+            Work::Run(goal, dry, show, permit) => { rt.options.dry = dry; rt.options.show = show; hooks::listen_for(true, !show); rt.run_with(&goal, &permit); hooks::listen(false); }
+            Work::Options(learn, pace, rules) => { rt.options.learn = learn; rt.options.pace_ms = pace; rt.options.rules = rules; }
             Work::Forget => rt.book.clear(),
             Work::Model(c) => {
                 rt.planner = None; // the old one leaves the memory before the new one comes

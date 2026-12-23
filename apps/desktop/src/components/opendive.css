@@ -27,3 +27,22 @@
 .dive-ways select, .dive-ways input:not([type="checkbox"]) { width: 100%; }
 .dive input:not([type="checkbox"]) { font: inherit; padding: 9px; background: none; color: inherit; border: 1px solid var(--line-2); min-width: 0; }
 .dive progress { width: 100%; }
+.dive-quick { display: grid; gap: 14px; }
+.dive-can { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 14px 28px; }
+.dive-can dt { font-weight: 600; }
+.dive-can dd { margin: 2px 0 0; color: var(--text-2); }
+.dive-setup { margin: 0; }
+.dive-colors { display: flex; gap: 9px; }
+.dive-colors button { width: 26px; height: 26px; border-radius: 50%; border: 0; cursor: pointer; }
+.dive-colors button[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 3px; }
+.install-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.install-list li { display: flex; align-items: center; gap: 14px; padding: 11px 0; }
+.install-list li > div { flex: 1; min-width: 0; }
+.install-list p { margin: 2px 0 0; font-size: 13px; }
+.install-list progress { width: 100%; margin-top: 6px; }
+.install-list li[data-failed] p { color: #ff8f7d; }
+.install-ok { color: #5ee0a0; font-weight: 600; }
+.install-fold summary span { margin-left: 10px; font-weight: 400; color: var(--text-2); }
+.install-fold[data-state="ready"] summary span { color: #5ee0a0; }
+.install-fold[data-state="missing"] summary span { color: #ffb84d; }
+.install-list .setup-live { display: flex; align-items: center; gap: 12px; }

@@ -2,7 +2,7 @@ import type { BrowserWindow, WebContents } from "electron";
 import type { Answer, Ask } from "@xray/remote";
 import type { BotStep, Project } from "./manager.ts";
 
-export type EmbedPage = "home" | "opendive" | "build" | "usage" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "build-schedule" | "bots" | "phone" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone";
+export type EmbedPage = "home" | "opendive" | "build" | "usage" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "build-schedule" | "bots" | "phone" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone";
 
 export interface XrayHost {
   parent(): BrowserWindow | null;
@@ -11,7 +11,11 @@ export interface XrayHost {
   social?(input: unknown): Promise<unknown>;
   /** OpenDive runs in the island at the top of the screen: what it shows, and a wish to open it with a request in it */
   onDive?(news: { state: import("./opendive.ts").DiveState } | { event: unknown }): void;
-  openDive?(goal: string): void;
+  openDive?(goal: string, listen?: boolean): void;
+  /** The speech recognition of the app around it: whether its files are there, and getting them. */
+  speech?(action: "state" | "get"): Promise<{ phase: "missing" | "downloading" | "ready" | "error"; progress: number; note: string }>;
+  /** Shows the first start again. */
+  firstStart?(): Promise<void>;
   onNavigate(page: string): void;
   /** The person wants a map in a window of its own. */
   onMapWindow?(kind: "build" | "bots"): void;

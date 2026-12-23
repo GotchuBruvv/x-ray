@@ -1,12 +1,12 @@
 import { accounts } from "../../backend/xray-accounts";
 import { existsSync, realpathSync } from "node:fs";
-import { readFile, realpath } from "node:fs/promises";
+import { readFile, realpath, rename } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { app, BrowserWindow, globalShortcut, screen, session, type WebContents } from "electron";
-import { type DiveNews, type DiveState, isXrayPage, XRAY_CHANNELS, type XrayHostInfo, type XrayPage, type XrayStatus } from "../../xray-pages";
+import { type DiveAction, type DiveNews, type DiveState, isXrayPage, XRAY_CHANNELS, type XrayHostInfo, type XrayPage, type XrayStatus } from "../../xray-pages";
 import { connectXray, type XrayBots } from "../../backend/xray-link";
 import { applicationContentType } from "../application-content-type";
 import type { PhoneScreen } from "./phone-screen";
@@ -45,7 +45,9 @@ interface XrayBundle {
     resources: string | null;
     social(input: unknown): Promise<unknown>;
     onDive(news: DiveNews): void;
-    openDive(goal: string): void;
+    openDive(goal: string, listen?: boolean): void;
+    speech(action: "state" | "get"): Promise<SpeechFiles>;
+    firstStart(): Promise<void>;
     onNavigate(page: string): void;
     onMapWindow(kind: "build" | "bots"): void;
     onStatus(status: XrayStatus): void;
@@ -63,6 +65,12 @@ export interface Island {
   /** switched on, in case the person had hidden it */
   show(): Promise<void>;
 }
+export interface SpeechFiles {
+  phase: "missing" | "downloading" | "ready" | "error";
+  progress: number;
+  note: string;
+}
+const DIVE_ACTIONS: readonly DiveAction[] = ["state", "run", "stop", "answer", "listen", "setup"];
 const DIVE_KEYS = "Control+Alt+Space";
 
 /** Runs X-RAY's Home, Build, Usage, Whole PC, Accounts and Browser setup inside this app. */
@@ -76,12 +84,16 @@ export class XrayHost {
   readonly #maps = new Map<"build" | "bots", BrowserWindow>();
   #status: XrayStatus | null = null;
   #island: Island | null = null;
+  #speech: ((action: "state" | "get") => Promise<SpeechFiles>) | null = null;
 
   constructor(parent: () => BrowserWindow | null) {
     this.#parent = parent;
     handleTrusted(XRAY_CHANNELS.info, () => this.#info());
     handleTrusted(XRAY_CHANNELS.status, () => this.#status);
-    handleTrusted(XRAY_CHANNELS.dive, decodeDive, async ({ action, input }) => (await this.start()).dive(action, input));
+    handleTrusted(XRAY_CHANNELS.dive, decodeDive, async ({ action, input }) => {
+      if (action === "setup") this.#showPage("opendive");
+      return (await this.start()).dive(action === "setup" ? "state" : action, input);
+    });
     handleTrusted(XRAY_CHANNELS.open, decodePage, (page) => this.#runtime?.openPage(page));
     handleTrusted(XRAY_CHANNELS.theme, decodeTheme, (theme) => {
       this.#theme = theme;
@@ -141,6 +153,25 @@ export class XrayHost {
     };
   }
 
+  /** The speech recognition of the app, for the page that installs everything. */
+  setSpeech(speech: (action: "state" | "get") => Promise<SpeechFiles>): void {
+    this.#speech = speech;
+  }
+
+  /** Shows the first start again. Bots, chats and accounts stay: only the note that it is finished is put aside. */
+  async #firstStart(): Promise<void> {
+    const window = this.#parent();
+    if (!window || window.isDestroyed()) throw new Error("There is no window of X-RAY.");
+    if (!(await this.canClose())) return;
+    const file = join(app.getPath("userData"), "openbot-setup-v2.json");
+    await rename(file, `${file}.before`).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    setTimeout(() => {
+      if (!window.isDestroyed()) window.webContents.reload();
+    }, 150); // after the answer has reached the page that asked
+  }
+
   setIsland(island: Island): void {
     this.#island = island;
   }
@@ -148,19 +179,29 @@ export class XrayHost {
   #tellIsland(news: DiveNews): void {
     if ("state" in news) {
       const on = news.state.accepted && news.state.available && !this.#stopped;
-      if (on && !globalShortcut.isRegistered(DIVE_KEYS)) globalShortcut.register(DIVE_KEYS, () => void this.#openDive(""));
+      if (on && !globalShortcut.isRegistered(DIVE_KEYS)) globalShortcut.register(DIVE_KEYS, () => void this.#openDive("", false, true));
       if (!on && globalShortcut.isRegistered(DIVE_KEYS)) globalShortcut.unregister(DIVE_KEYS);
     }
     for (const window of this.#island?.windows ?? []) window.webContents.send(XRAY_CHANNELS.diveNews, news);
   }
 
-  async #openDive(goal: string): Promise<void> {
+  /** From the island, where the person needs a page of the app: its window comes forward with it. */
+  #showPage(page: XrayPage): void {
+    const window = this.#parent();
+    if (!window || window.isDestroyed()) throw new Error("Open X-RAY first, and then OpenDive in its menu.");
+    if (window.isMinimized()) window.restore();
+    window.show();
+    window.focus();
+    window.webContents.send(XRAY_CHANNELS.navigate, page);
+  }
+
+  async #openDive(goal: string, listen = false, keys = false): Promise<void> {
     const island = this.#island;
     if (!island) return;
     void this.#runtime?.dive("wake", null).catch(() => undefined); // while the person types, a model can get ready
     await island.show().catch((error) => logger.warn("The island did not open.", toLogValue(error)));
     const window = island.windowAt(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id);
-    window?.webContents.send(XRAY_CHANNELS.diveNews, { open: goal } satisfies DiveNews);
+    window?.webContents.send(XRAY_CHANNELS.diveNews, { open: goal, listen, keys } satisfies DiveNews);
   }
 
   canClose(): Promise<boolean> {
@@ -262,7 +303,12 @@ export class XrayHost {
       resources: app.isPackaged ? root : null,
       social: async (input) => accounts?.request(input),
       onDive: (news) => this.#tellIsland(news),
-      openDive: (goal) => void this.#openDive(goal),
+      openDive: (goal, listen) => void this.#openDive(goal, listen),
+      speech: async (action) => {
+        if (!this.#speech) throw new Error("Speech is not ready yet. Try again in a moment.");
+        return this.#speech(action);
+      },
+      firstStart: () => this.#firstStart(),
       onNavigate: (page) => {
         const window = this.#parent();
         if (window && !window.isDestroyed()) window.webContents.send(XRAY_CHANNELS.navigate, page);
@@ -296,10 +342,11 @@ function decodePage(value: unknown): XrayPage {
   return value;
 }
 
-function decodeDive(value: unknown): { action: "state" | "run" | "stop" | "answer"; input: unknown } {
+function decodeDive(value: unknown): { action: DiveAction; input: unknown } {
   const { action, input } = (value ?? {}) as { action?: unknown; input?: unknown };
-  if (action !== "state" && action !== "run" && action !== "stop" && action !== "answer") throw new Error("Unknown action.");
-  return { action, input };
+  const known = DIVE_ACTIONS.find((one) => one === action);
+  if (!known) throw new Error("Unknown action.");
+  return { action: known, input };
 }
 
 function decodeTheme(value: unknown): "dark" | "light" {

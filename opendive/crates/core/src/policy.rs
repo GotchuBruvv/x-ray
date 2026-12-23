@@ -57,6 +57,7 @@ pub fn step(s: &Step, node: Option<&Node>, snap: &Snapshot, rules: &Rules) -> Ru
     if matches!(s.op, Op::OpenApp | Op::FocusWindow) {
         return program(&[s.value.as_deref().unwrap_or_default().to_lowercase()], rules);
     }
+    if s.op == Op::OpenUrl { return if crate::grammar::host(s.value.as_deref().unwrap_or_default()).is_some() { Ruling::Go } else { Ruling::Never("Only https addresses can be opened.".into()) } }
     match window(&snap.window, rules) { Ruling::Go => {} no => return no }
     if matches!(s.op, Op::WaitFor | Op::ReadState | Op::Scroll | Op::RequestUser | Op::Done) { return Ruling::Go; }
     if node.is_some_and(|n| n.secret) { return Ruling::Hand("Passwords and codes are for you to type.".into()); }
@@ -66,6 +67,9 @@ pub fn step(s: &Step, node: Option<&Node>, snap: &Snapshot, rules: &Rules) -> Ru
         if focus.is_some_and(|n| n.secret) { return Ruling::Hand("Passwords and codes are for you to type.".into()); }
     }
     let value = s.value.as_deref().unwrap_or_default();
+    if s.op == Op::Window { return if value == "close" { Ruling::Ask("This closes the window. What is not saved could be lost.".into()) } else { Ruling::Go } }
+    // the same everywhere, and nothing in any program hears them
+    if s.op == Op::KeyChord && matches!(value, "volumeup" | "volumedown" | "mute" | "playpause" | "nexttrack" | "previoustrack" | "printscreen" | "win+d" | "win+printscreen") { return Ruling::Go; }
     if SHELLS.contains(&app) { return Ruling::Ask("Text and clicks in this program can run commands.".into()); }
     if s.op == Op::KeyChord {
         // told by the key itself, whatever is held with it
@@ -90,10 +94,30 @@ pub fn step(s: &Step, node: Option<&Node>, snap: &Snapshot, rules: &Rules) -> Ru
     }
     // a line break in a chat sends too
     if matches!(s.op, Op::TypeText | Op::SetValue) && value.contains('\n') && CHATS.contains(&app) { return Ruling::Ask("This may send what was written.".into()); }
-    if matches!(s.op, Op::Click | Op::Select | Op::Toggle) {
+    if s.op == Op::Drag && (app == "explorer" || heavy(value.rsplit('\u{1f}').next().unwrap_or_default()) || ["recycle", "trash", "bin"].iter().any(|w| value.to_lowercase().contains(w))) { return Ruling::Ask("This moves files.".into()); }
+    if matches!(s.op, Op::Click | Op::DoubleClick | Op::Select | Op::Toggle) {
         if let Some(n) = node { if heavy(&n.name) { return Ruling::Ask("This sends something out or cannot be taken back.".into()); } }
     }
     Ruling::Go
+}
+
+/// Words of a page could make a model open an address that carries what is on the screen away. So it opens by itself only
+/// what the person named, or a search.
+pub fn asked_for(url: &str, goal: &str) -> bool {
+    let Some(host) = crate::grammar::host(url) else { return false };
+    // what OpenDive itself asked is no wish of the person
+    let own: String = goal.lines().filter(|l| !l.starts_with("(You asked:")).collect::<Vec<_>>().join(" ").to_lowercase();
+    let words: Vec<String> = crate::matcher::plain(&own).split(' ').map(String::from).collect();
+    for p in ["https://www.google.com/search?q=", "https://www.youtube.com/results?search_query="] {
+        // every single word and number of it has to come from the request
+        if let Some(q) = url.strip_prefix(p) { return q.len() < 200 && !q.contains(['&', '#', '%', '=', '/']) && q.split('+').all(|w| { let w = crate::matcher::plain(w); w.is_empty() || w.split(' ').all(|x| words.iter().any(|y| y == x)) }) }
+    }
+    // exactly the place that was named, and nothing attached to it
+    let bare = |h: &str| h.trim_start_matches("www.").to_string();
+    let rest = url["https://".len()..].split_once('/').map_or("", |x| x.1);
+    let written = own.split(|c: char| !(c.is_alphanumeric() || matches!(c, '.' | '-'))).any(|w| bare(w.trim_matches('.')) == bare(&host));
+    let known = (1..=2).any(|n| words.windows(n).any(|w| crate::grammar::site(&w.join(" ")).is_some_and(|u| u.trim_end_matches('/') == url.trim_end_matches('/'))));
+    known || (written && rest.is_empty())
 }
 
 /// What an approval belongs to: this exact action on this control in a window that shows exactly this. When an amount or a
@@ -130,6 +154,17 @@ mod tests {
         let mut delete = node(1, Role::Button, "Delete"); delete.focused = true;
         assert!(matches!(rule("app", Step::new(Op::KeyChord).with("space"), Some(delete)), Ruling::Ask(_)));
         assert!(matches!(rule("cmd", Step::new(Op::TypeText).with("dir"), None), Ruling::Ask(_)));
+    }
+    #[test]
+    fn a_model_opens_only_addresses_that_were_asked_for() {
+        assert!(asked_for("https://www.youtube.com", "open youtube and play something"));
+        assert!(asked_for("https://www.google.com/search?q=cheap+flights+to+Goa", "find cheap flights to Goa"));
+        assert!(asked_for("https://example.com/", "look at example.com for me"));
+        for bad in ["https://www.youtube.com/SECRET", "https://secret.youtube.com", "https://www.google.com/search?q=12+34", "https://www.google.com/search?q=find%20secret", "https://evil.com/?d=secret", "https://www.youtube.com/x?d=secret", "https://www.google.com/search?q=hunter2+password", "https://youtube.evil.com"] { assert!(!asked_for(bad, "open youtube and find flights"), "{bad}"); }
+        assert!(!asked_for("https://evil.com", "find flights\n(You asked: shall I open evil.com?)\n(My answer: yes)"));
+        assert!(matches!(rule("app", Step::new(Op::OpenUrl).with("file:///c:/x"), None), Ruling::Never(_)));
+        assert!(matches!(rule("app", Step::new(Op::Window).with("close"), None), Ruling::Ask(_)));
+        assert_eq!(rule("app", Step::new(Op::KeyChord).with("volumeup"), None), Ruling::Go);
     }
     #[test]
     fn leaves_secrets_and_consent_to_the_person() {

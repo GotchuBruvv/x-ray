@@ -2,7 +2,7 @@ import { planWhen, phoneWhen } from "./phone-plan";
 import { projectGit } from "./projectGit.ts";
 import { askModel, setupGuide, type SetupHost } from "./setupGuide.ts";
 import { createHub } from "./hub.ts";
-import { aiApps, aiUpdateEnds, connectCommand, updateAiApps } from "./aiApps.ts";
+import { aiApps, aiUpdateEnds, connectCommand, installAiApps, installs, updateAiApps } from "./aiApps.ts";
 import { botEvents, findProjects, isProject, pickAnswer, pickPrompt, plansFor, settle, type BotStep, type Project } from "./manager.ts";
 import { RECIPES } from "./setupSteps.ts";
 import type { Safe } from "./connectors.ts";
@@ -692,6 +692,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     handle("xray:buildAgents", () => accounts());
     // ---------------------------------------------------------------- AI apps and services: add, sign in, keep up to date
     handle("xray:aiApps", async (quick: unknown) => ({ ...await aiApps(quick === true), keepNew: service.settings.aiKeepNew }));
+    handle("xray:aiInstall", (ids: unknown) => ids === null ? installs() : installAiApps(ids, () => toWin("xray:aiChanged")));
+    handle("xray:speech", (what: unknown) => { if ((what !== "state" && what !== "get") || !host.speech) throw new Error("Speech is not part of this version."); return host.speech(what); });
+    handle("xray:firstStart", () => { if (!host.firstStart) throw new Error("This version has no first start of its own."); return host.firstStart(); });
     handle("xray:aiConnect", async (o: unknown) => {
       const { what, id } = (o ?? {}) as { what?: unknown; id?: unknown }, { title, file, args } = connectCommand(what, id);
       const t = terms.open({ title, agent: null, folder: homedir(), file, args });
@@ -915,14 +918,14 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       ...(!app.isPackaged && process.env.XRAY_SETUP_FIXTURE ? setupFixture(process.env.XRAY_SETUP_FIXTURE) : {}) });
     const dive = openDive({ dir: service.dataDir, exe: resources ? join(resources, "opendive", "opendive.exe") : resolve(appRoot, "../../opendive/target/release/opendive.exe"), lock: safe.lock, unlock: safe.open,
       tell: (event) => host.onDive?.({ event }),
-      change: () => { toWin("xray:opendiveEvent", null); void dive.handle("state", null).then((state) => host.onDive?.({ state })); },
+      change: (state) => { toWin("xray:opendiveEvent", null); host.onDive?.({ state }); },
       // the island opens by itself; the message is for who looks elsewhere
       needsPerson: (text) => { if (Notification.isSupported()) { const n = new Notification({ title: "OpenDive needs you", body: text.slice(0, 200) }); n.on("click", () => host.openDive?.("")); n.show(); } } });
     diveAct = async (action, input) => { const state = await dive.handle(action, input); if (action !== "state") { host.onDive?.({ state }); toWin("xray:opendiveEvent", null); } return state; };
     handle("xray:opendive", (action: unknown, input: unknown) => {
-      if (action !== "open") return diveAct(action, input);
-      if (typeof input !== "string" || input.length > 4000) throw new Error("Invalid request");
-      host.openDive?.(input);
+      if (action !== "open" && action !== "talk") return diveAct(action, input);
+      if (action === "open" && (typeof input !== "string" || input.length > 4000)) throw new Error("Invalid request");
+      host.openDive?.(action === "open" ? input as string : "", action === "talk");
       void diveAct("wake", null).catch(() => {});
       return diveAct("state", null);
     });

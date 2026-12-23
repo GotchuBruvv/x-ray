@@ -69,6 +69,23 @@ export function updateAiApps(only?: Builder, /** asked before each app */ may: (
   })().finally(() => { updating = null; });
 }
 
+export interface Installing { id: string; name: string; state: "waiting" | "working" | "done" | "failed"; note: string }
+let installing: Installing[] = [], chain: Promise<unknown> = Promise.resolve();
+export const installs = () => installing.map((x) => ({ ...x }));
+/** Installs apps one after the other with npm, from their makers' own packages. Goes on when the page is left. */
+export function installAiApps(ids: unknown, change: () => void): Installing[] {
+  const wanted = Array.isArray(ids) ? APPS.filter((a) => a.pack && ids.includes(a.id) && !findProgram(a.program) && !installing.some((x) => x.id === a.id && x.state !== "failed" && x.state !== "done")) : [];
+  installing = [...installing.filter((x) => !wanted.some((a) => a.id === x.id)), ...wanted.map((a) => ({ id: a.id, name: a.name, state: "waiting" as const, note: "" }))];
+  for (const a of wanted) chain = chain.then(async () => {
+    const set = (state: Installing["state"], note = "") => { installing = installing.map((x) => x.id === a.id ? { ...x, state, note } : x); change(); };
+    set("working");
+    if (!findProgram("npm")) return set("failed", "This needs Node.js. Install it from nodejs.org, then try again.");
+    const r = await run("npm", ["install", "--global", `${a.pack}@latest`], 10 * 60_000);
+    if (findProgram(a.program)) set("done"); else set("failed", /EACCES|EPERM/.test(r.out) ? "Windows did not allow it. Try again, or install it from its own site." : "It could not be installed. Check the internet connection and try again.");
+  }).catch(() => {});
+  return installs();
+}
+
 /** Resolves when no app is being replaced any more. Nothing may start before that. */
 export const aiUpdateEnds = async () => { if (updating) await Promise.race([updating.catch(() => {}), new Promise((_r, no) => setTimeout(() => no(new Error("Your AI apps are being updated. Try again in a few minutes.")), 120_000))]); };
 

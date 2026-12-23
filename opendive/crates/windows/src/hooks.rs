@@ -11,6 +11,8 @@ use windows::Win32::{Foundation::*, Graphics::Gdi::*, System::{LibraryLoader::Ge
 struct Ears { gate: Gate, own: Vec<u32>, frame: AtomicI64 }
 static EARS: OnceLock<Ears> = OnceLock::new();
 static THREAD: AtomicU32 = AtomicU32::new(0);
+/// false: the person is meant to use the computer, and only Esc twice stops
+static TAKEOVER: AtomicBool = AtomicBool::new(true);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static SINCE: AtomicU64 = AtomicU64::new(0);
 static BEAT: Mutex<u64> = Mutex::new(0);
@@ -52,7 +54,9 @@ pub fn start(gate: Gate, own: Vec<u32>) {
     let _ = wait.recv();
 }
 /// The person's input counts from now on, or no longer.
-pub fn listen(on: bool) {
+pub fn listen(on: bool) { listen_for(on, true) }
+pub fn listen_for(on: bool, takeover: bool) {
+    TAKEOVER.store(takeover, SeqCst);
     SINCE.store(now_us(), SeqCst);
     if let Ok(mut m) = MOVED.lock() { m.0 = 0; }
     ACTIVE.store(on, SeqCst);
@@ -78,7 +82,7 @@ unsafe extern "system" fn changed(_: HWINEVENTHOOK, e: u32, h: HWND, object: i32
     *BEAT.lock().unwrap_or_else(|e| e.into_inner()) += 1;
     BELL.notify_all();
 }
-fn stop(why: Why) { if ACTIVE.load(SeqCst) { if let Some(e) = EARS.get() { e.gate.stop(why); } BELL.notify_all(); } }
+fn stop(why: Why) { if ACTIVE.load(SeqCst) && (why == Why::Person || TAKEOVER.load(SeqCst)) { if let Some(e) = EARS.get() { e.gate.stop(why); } BELL.notify_all(); } }
 fn ours(h: HWND) -> bool { EARS.get().is_some_and(|e| e.own.contains(&pid(h))) }
 unsafe extern "system" fn keys(n: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {

@@ -1,3 +1,4 @@
+import { InstallStep } from "./InstallStep";
 import { HutchSetupStep } from "./hub/HubSetupSteps";
 import { MAC, SYSTEM } from "../lib/os";
 import { useModalFocus } from "../lib/useModalFocus";
@@ -189,6 +190,7 @@ type SettingsArea = "roots" | "retention" | "updates" | "startup" | "appearance"
 type SettingsFeedback = { area: SettingsArea; tone: FeedbackTone; text: string };
 
 const SETTINGS_SECTIONS: [string, string][] = [
+  ["settings-start", "First start"],
   ["settings-hutch", "Hutch"],
   ["settings-recording", "Watching & privacy"],
   ["settings-appearance", "Appearance & layout"],
@@ -255,12 +257,20 @@ export function SettingsView({ app, refresh, events, isDemo, onTheme, layout, on
       <p className="lede">Live activity is shown and never saved. Only a phone you pair can see it too.</p>
 
       <nav className="settings-nav" aria-label="Settings sections">
-        {SETTINGS_SECTIONS.filter(([id]) => !embedded || id !== "settings-system").map(([id, label]) => (
+        {SETTINGS_SECTIONS.filter(([id]) => embedded ? id !== "settings-system" : id !== "settings-start").map(([id, label]) => (
           <button key={id} type="button" className="btn small" onClick={() => jumpTo(id)}>{label}</button>
         ))}
       </nav>
 
       <div className="settings-sections">
+        {embedded && <section id="settings-start" className="settings-section" aria-labelledby="settings-h-start">
+          <div className="settings-sec-head">
+            <h3 id="settings-h-start">First start</h3>
+            <p className="muted">Go through the whole setup again: install what is missing, connect your AIs, accounts, OpenDive and your phone. Your bots, chats and accounts stay.</p>
+          </div>
+          <div className="actions"><button type="button" className="btn primary" onClick={() => void api.firstStart().catch((e) => say?.(plainErr(e)))}>Show the first start again</button></div>
+          <InstallStep folded />
+        </section>}
         <section id="settings-hutch" className="settings-section" aria-labelledby="settings-h-hutch">
           <div className="settings-sec-head">
             <h3 id="settings-h-hutch">Browser automation</h3>

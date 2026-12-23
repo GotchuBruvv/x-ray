@@ -126,3 +126,13 @@ Codex wrote the phone layout and reviewed OpenDive read-only (15 findings, all f
 Tried in the real app: `scripts/remote-desktop-check.mjs` (no question on the computer, all rights, moving video, landscape), `scripts/look.mjs` (every page, also at six widths from 420 to 3600), and OpenDive from the island before the review fixes. OpenDive's measurements and how they were taken are in `opendive/docs/performance.md`. Skydive publishes no absolute times, so there is no direct comparison, and OSWorld was not run.
 
 Not tried: a real iPhone, real social accounts, adding the extension in a real first start, OpenDive's model download inside the app, choosing a subscription for it with the mouse, OpenDive from the island after the review fixes, the light theme, and the update from alpha.16 inside the app.
+
+## 2026-12-24: v0.1.0-alpha.18
+
+The owner reported pages that did not open, and OpenDive without voice and other functions. Cause of the pages: OpenDive told its state before it existed, on every start after it was switched on. Tests had always used a new profile. `scripts/dive-check.mjs` now starts the app as on every later day, opens every page, and speaks to OpenDive through a made-up microphone.
+
+Compared with what OpenAI says about Skydive, OpenDive now has voice and text, a first step while the person still speaks, changes while it works, answers in text, pointing on the screen, a question before heavy steps, and stop by mouse, Esc twice, the starting keys or a word. It has no live picture or sound going into one model: it reads controls and writes speech down first.
+
+Codex reviewed read-only: 12 findings. Eleven are fixed; the twelfth (starting before the sentence is over) is wanted and is limited to opening programs.
+
+Tried in the real app: see `scripts/dive-check.mjs`. Not tried: a real microphone and a real voice, other languages, installing an AI app on a computer without it, drag in real programs, and the update from alpha.17 inside the app.

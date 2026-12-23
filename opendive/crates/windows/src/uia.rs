@@ -62,6 +62,8 @@ pub struct Desktop {
     opening: Option<Opening>,
     /// the window that was opened or brought forward last
     there: Option<i64>,
+    /// a website that was just opened: the titles of the windows before, and when
+    page: Option<(Vec<(i64, String)>, u64)>,
     apps: Vec<apps::App>,
     hand: Hand,
     seen: u64,
@@ -70,7 +72,7 @@ pub struct Desktop {
     reader: Option<Reader>,
 }
 /// The last look, and which window of the system each control is, where it is one of its own.
-struct Opening { name: String, id: String, before: Vec<i64> }
+struct Opening { name: String, id: String, before: Vec<i64>, /** a website: a window of the browser that is open already will do */ web: bool }
 struct Last { snap: Snapshot, owner: Vec<i64>, full_us: u64 }
 /// After this long everything is looked at again, in case a program did not tell about a change.
 const TRUST_US: u64 = 250_000;
@@ -119,7 +121,7 @@ impl Desktop {
             let seen = ui.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &VARIANT::from(false)).map_err(fault)?;
             let shown = ui.CreateAndCondition(&ui.ControlViewCondition().map_err(fault)?, &seen).map_err(fault)?;
             hooks::start(gate, own.clone());
-            Ok(Desktop { ui, want, shown, own, elements: HashMap::new(), prefer: None, only: None, opening: None, there: None, apps: vec![], hand: Hand::new(), seen: 0, last: None, camera: None, reader: None })
+            Ok(Desktop { ui, want, shown, own, elements: HashMap::new(), prefer: None, only: None, opening: None, there: None, page: None, apps: vec![], hand: Hand::new(), seen: 0, last: None, camera: None, reader: None })
         }
     }
     pub fn only(&mut self, pid: u32) { self.only = Some(pid); }
@@ -141,22 +143,26 @@ impl Desktop {
             let d = describe(*h);
             let app = opendive_core::matcher::plain(&d.app).replace(' ', "");
             let sure = apps::is_it(&o.id, *h, d.pid, &d.app);
+            // a website: only a window that is new or shows something else than before is surely the right one
+            if o.web { return sure && (new || self.page.as_ref().is_some_and(|(old, at)| old.iter().any(|(i, t)| *i == h.0 as i64 && *t != d.title) || (now_us() - at > 4_000_000 && self.browsers(&o.id) == 1))) }
             (sure && (new || unsafe { GetForegroundWindow() } == *h)) || (new && !sure && app.len() > 2 && (want.contains(&app) || app.contains(&want)))
         });
         if let Some(h) = hit { raise(h); self.prefer = Some(h); self.there = Some(h.0 as i64); self.opening = None; }
     }
+    fn browsers(&self, id: &str) -> usize { real_windows(&self.own).into_iter().filter(|h| { let d = describe(*h); apps::is_it(id, *h, d.pid, &d.app) }).count() }
     fn front_is(&self, window: i64) -> Res<()> {
         if raise(hwnd(window)) { Ok(()) } else { Err(Fault::Denied("Windows did not let me bring the window to the front.".into())) }
     }
     /// A real click, only where this very window is under the pointer.
-    fn press(&self, window: i64, r: Rect, permit: &Permit) -> Res<()> {
+    fn press(&self, window: i64, r: Rect, permit: &Permit) -> Res<()> { let (x, y) = self.reach(window, r)?; input::click(x, y, permit) }
+    fn reach(&self, window: i64, r: Rect) -> Res<(i32, i32)> {
         let (x, y) = r.center();
         let main = hwnd(window);
         if self.front().is_none_or(|f| f.main != main) { return Err(Fault::Stale("Another window came to the front.".into())); }
         if !raise(main) { return Err(Fault::Denied("Windows did not let me bring the window to the front.".into())); }
         let under = unsafe { WindowFromPoint(POINT { x, y }) };
         if r.is_empty() || under.is_invalid() || pid(under) != pid(main) && unsafe { GetAncestor(under, GA_ROOT) } != main { return Err(Fault::Stale("Something lies over the control.".into())); }
-        input::click(x, y, permit)
+        Ok((x, y))
     }
     /// Brings the last look up to date with only what Windows says has changed. Nothing when that is not surely enough.
     fn patch(&mut self, f: &Front, news: &[(i64, u32)], at_us: u64) -> Option<Snapshot> {
@@ -237,7 +243,8 @@ impl Platform for Desktop {
         let mut f = self.front();
         // while one window closes and the next takes its place there is none for a moment
         for _ in 0..30 { if f.as_ref().is_some_and(|f| pid(f.main) != 0) { break } std::thread::sleep(Duration::from_millis(5)); f = self.front(); }
-        let f = f.ok_or(Fault::Stale("There is no open window to work in.".into()))?;
+        // An empty desktop is a place to begin too: programs and websites can be opened from it.
+        let Some(f) = f else { self.last = None; self.elements.clear(); return Ok(Snapshot { revision: 0, at_us, window: WindowRef { title: "the desktop".into(), ..Default::default() }, rect: Rect::default(), nodes: vec![] }) };
         if let Some(s) = news.and_then(|n| self.patch(&f, &n, at_us)) { return Ok(s) }
         self.last = None;
         self.elements.clear();
@@ -272,13 +279,19 @@ impl Platform for Desktop {
     fn act(&mut self, window: i64, n: &Node, op: Op, value: Option<&str>, permit: &Permit) -> Res<Receipt> {
         if !opendive_core::matcher::fits(op, n) && op != Op::Scroll { return Err(Fault::Unsupported(format!("\"{}\" cannot take this.", n.name))) }
         hooks::mark(n.rect);
-        if n.source == Source::Ocr { let t = now_us(); self.press(window, n.rect, permit)?; return Ok(Receipt { how: "real click", dispatch_us: now_us() - t }) }
+        if n.source == Source::Ocr { let t = now_us(); let (x, y) = self.reach(window, n.rect)?; match op { Op::DoubleClick => input::double(x, y, permit)?, Op::RightClick => input::right(x, y, permit)?, _ => input::click(x, y, permit)? } return Ok(Receipt { how: "real click", dispatch_us: now_us() - t }) }
         if op == Op::Scroll { self.front_is(window)?; let t = now_us(); let (x, y) = n.rect.center(); input::wheel(x, y, value != Some("up"), permit)?; return Ok(Receipt { how: "wheel", dispatch_us: now_us() - t }) }
         let e = self.element(n)?.clone();
         // One last look at this very control: it may have changed since the window was read.
         let now = self.read(n)?;
         if now.name != n.name || now.role != n.role || now.secret != n.secret { return Err(Fault::Stale(format!("\"{}\" has changed.", n.name))) }
         if !now.enabled { return Err(Fault::Stale(format!("\"{}\" is switched off now.", n.name))) }
+        if matches!(op, Op::DoubleClick | Op::RightClick) {
+            let (x, y) = self.reach(window, n.rect)?;
+            let t = now_us();
+            if op == Op::DoubleClick { input::double(x, y, permit)? } else { input::right(x, y, permit)? }
+            return Ok(Receipt { how: "real click", dispatch_us: now_us() - t });
+        }
         if op == Op::SetValue {
             let text = value.unwrap_or_default();
             unsafe {
@@ -313,7 +326,7 @@ impl Platform for Desktop {
         Ok(Receipt { how: "real click", dispatch_us: now_us() - t })
     }
     fn keys(&mut self, window: i64, chord: &str, permit: &Permit) -> Res<Receipt> {
-        self.front_is(window)?;
+        if window != 0 { self.front_is(window)?; }
         let t = now_us();
         input::chord(chord, permit)?;
         Ok(Receipt { how: "keys", dispatch_us: now_us() - t })
@@ -325,12 +338,53 @@ impl Platform for Desktop {
         Ok(Receipt { how: "typed", dispatch_us: now_us() - t })
     }
     fn known_as(&mut self, op: Op, name: &str) -> Res<Vec<String>> {
+        if op == Op::OpenUrl { let b = apps::browser().unwrap_or_default().to_lowercase(); return Ok(vec![b.rsplit('\\').next().unwrap_or(&b).trim_end_matches(".exe").to_string()]) }
         if op == Op::FocusWindow { let d = describe(self.window_called(name)?); return Ok(vec![d.app]) }
         if self.apps.is_empty() { self.apps = apps::installed(); }
         let app = apps::pick(&self.apps, name)?;
         Ok(vec![app.name.to_lowercase(), app.id.to_lowercase()])
     }
-    fn arrived(&mut self, now: &Snapshot, _: &str) -> bool { self.there == Some(now.window.handle) }
+    fn arrived(&mut self, now: &Snapshot, _: &str) -> bool {
+        if self.there != Some(now.window.handle) { return false }
+        true
+    }
+    fn open_url(&mut self, url: &str, permit: &Permit) -> Res<Receipt> {
+        let id = apps::browser().ok_or(Fault::Unsupported("Windows has no browser set for websites.".into()))?;
+        permit.pass()?;
+        let t = now_us();
+        let before: Vec<i64> = real_windows(&self.own).iter().map(|h| h.0 as i64).collect();
+        self.page = Some((before.iter().map(|h| (*h, title(hwnd(*h)))).collect(), t));
+        apps::visit(url)?;
+        self.there = None;
+        let name = id.rsplit('\\').next().unwrap_or(&id).trim_end_matches(".exe").to_string();
+        self.opening = Some(Opening { name, id, before, web: true });
+        Ok(Receipt { how: "browser", dispatch_us: now_us() - t })
+    }
+    fn window(&mut self, window: i64, how: &str, permit: &Permit) -> Res<Receipt> {
+        let h = hwnd(window);
+        if window == 0 || unsafe { !IsWindow(Some(h)).as_bool() } { return Err(Fault::Stale("There is no window in front.".into())) }
+        permit.pass()?;
+        let t = now_us();
+        unsafe {
+            match how {
+                "minimize" => { let _ = ShowWindowAsync(h, SW_MINIMIZE); }
+                "maximize" => { let _ = ShowWindowAsync(h, SW_MAXIMIZE); }
+                "restore" => { let _ = ShowWindowAsync(h, SW_RESTORE); }
+                // the program can still ask whether to save
+                "close" => PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)).map_err(fault)?,
+                _ => return Err(Fault::Unsupported("A window can be made small, large, restored or closed.".into())),
+            }
+        }
+        Ok(Receipt { how: "window", dispatch_us: now_us() - t })
+    }
+    fn drag(&mut self, window: i64, from: &Node, to: &Node, permit: &Permit) -> Res<Receipt> {
+        for r in [from.rect, to.rect] { self.reach(window, r)?; }
+        hooks::mark(from.rect);
+        let t = now_us();
+        input::drag(from.rect.center(), to.rect.center(), permit)?;
+        Ok(Receipt { how: "drag", dispatch_us: now_us() - t })
+    }
+    fn point(&mut self, at: Rect) { hooks::mark(at) }
     fn open_app(&mut self, name: &str, permit: &Permit) -> Res<Receipt> {
         if self.apps.is_empty() { self.apps = apps::installed(); }
         let app = apps::pick(&self.apps, name)?;
@@ -339,7 +393,8 @@ impl Platform for Desktop {
         let before = real_windows(&self.own).iter().map(|h| h.0 as i64).collect();
         apps::launch(app)?;
         self.there = None;
-        self.opening = Some(Opening { name: app.name.clone(), id: app.id.clone(), before });
+        self.opening = Some(Opening { name: app.name.clone(), id: app.id.clone(), before, web: false });
+        self.page = None;
         Ok(Receipt { how: "start menu", dispatch_us: now_us() - t })
     }
     fn focus_window(&mut self, name: &str, permit: &Permit) -> Res<Receipt> {

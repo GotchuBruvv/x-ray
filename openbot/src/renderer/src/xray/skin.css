@@ -823,39 +823,53 @@ body:has(.first-run-screen) .ui-toaster {
 /* OpenDive in the island */
 .dive-island {
   display: grid;
-  gap: 10px;
-  padding: 8px 18px 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 12px 12px;
   color: #f2f2ee;
-  font-size: 13.5px;
+  font-size: 12.5px;
   user-select: text;
 }
 
 .dive-island form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px;
 }
 
 .dive-island input {
   border-radius: 14px;
   min-width: 0;
-  padding: 11px 13px;
+  padding: 7px 10px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.07);
   color: inherit;
   font: inherit;
-  font-size: 15px;
+  font-size: 13px;
   outline: none;
 }
 
-.dive-island input:focus {
-  border-color: #ffb84d;
+.dive-island input:focus,
+.dive-island input:focus-visible {
+  border-color: var(--dive, #ffb84d);
+  outline: none;
+  box-shadow: none;
+}
+
+.dive-island-question {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.dive-island-question > p {
+  flex: 1 0 100%;
+  line-height: 1.4;
 }
 
 .dive-island button {
-  border-radius: 12px;
-  min-height: 34px;
-  padding: 0 14px;
+  border-radius: 11px;
+  min-height: 28px;
+  padding: 0 10px;
   border: 1px solid #4a4a4a;
   background: transparent;
   color: inherit;
@@ -876,13 +890,56 @@ body:has(.first-run-screen) .ui-toaster {
   color: #050505;
 }
 
+.dive-island button.dive-speak {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  padding: 0;
+}
+
+.dive-island button[aria-pressed="true"] {
+  border-color: var(--dive, #ffb84d);
+  color: var(--dive, #ffb84d);
+}
+
+.dive-keyboard {
+  flex: none;
+  opacity: 0.75;
+}
+
+.dive-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+}
+
+.dive-level > i {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--dive, #ffb84d);
+  transition: height 60ms linear;
+}
+
+.dive-island-row > p {
+  min-width: 0;
+  flex: 1;
+}
+
+.dive-island-row > button {
+  flex: none;
+}
+
 .dive-island button:disabled {
   opacity: 0.45;
   cursor: default;
 }
 
 .dive-island p {
+  max-height: 190px;
   margin: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .dive-island-head,
@@ -893,7 +950,12 @@ body:has(.first-run-screen) .ui-toaster {
   gap: 12px;
 }
 
+.dive-island-head > :not(strong) {
+  flex: none;
+}
+
 .dive-island-head strong {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -902,7 +964,7 @@ body:has(.first-run-screen) .ui-toaster {
 .dive-island-tag {
   border-radius: 999px;
   padding: 1px 8px;
-  background: #ffb84d;
+  background: var(--dive, #ffb84d);
   color: #050505;
   font-size: 10px;
   font-weight: 700;
@@ -952,7 +1014,7 @@ body:has(.first-run-screen) .ui-toaster {
 
 .dive-island li[data-state="unknown"] > i,
 .dive-ear[data-state="unknown"] > i {
-  background: #ffb84d;
+  background: var(--dive, #ffb84d);
 }
 
 .dive-island li[data-state="failed"] > i,
@@ -1058,4 +1120,53 @@ body {
 
 .xray-welcome-choice button {
   border-radius: 20px;
+}
+
+/* A small island: OpenDive's needs no empty row for a notch above its question. */
+.dynamic-island-external {
+  --dynamic-island-expanded-width: 360px;
+}
+
+.dynamic-island-external:has(.dive-ear) {
+  --dynamic-island-expanded-width: 320px;
+  --dynamic-island-notch-height: 26px;
+}
+
+.dynamic-island-external:has(.dive-island)[data-layout-state="expanded"] .dynamic-island-size-target {
+  padding-top: 0;
+}
+
+/* The words get the room, and what stands at the right end is never cut. */
+.dynamic-island-external:has(.dive-ear) .dynamic-island-toggle {
+  display: flex;
+  padding-inline: 8px 11px;
+}
+
+.dynamic-island-external:has(.dive-ear) .dynamic-island-ear {
+  flex: none;
+  overflow: visible;
+}
+
+.dynamic-island-external:has(.dive-ear) .dynamic-island-ear-leading {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.dive-ear > span:not(.block-bot):not(.dive-level) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dynamic-island-external .dynamic-island-ear-trailing .dynamic-island-ear-content,
+.dynamic-island-external .dynamic-island-ear-trailing .dynamic-island-hover-content,
+.dynamic-island-external .dynamic-island-ear-trailing .dive-ear {
+  flex: none;
+  min-width: max-content;
+  max-width: none;
+}
+
+.dynamic-island-external:has(.dive-ear) :is(.dynamic-island-trailing-content, .dynamic-island-trailing-compact) {
+  position: relative;
+  inset: auto;
+  width: max-content;
 }

@@ -2145,6 +2145,11 @@ if (!hasSingleInstanceLock) {
           else if (island.windows.length === 0) await Effect.runPromise(island.reconcileWindow());
         },
       });
+      const { voice } = built;
+      xrayHost.setSpeech(async (action) => {
+        const status = await runCauseEffect(action === "get" ? voice.prepareModel() : voice.getModelStatus());
+        return { phase: status.phase, progress: status.progress ?? 0, note: status.message ?? "" };
+      });
       void xrayHost.start().catch((error) => logger.warn("X-RAY's pages did not start.", toLogValue(error)));
       if (!localServerChild) {
         const changed = xrayHost.connectPhones(createPhoneBots({ service, host }), host.phoneScreen());

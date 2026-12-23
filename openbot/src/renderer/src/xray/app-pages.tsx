@@ -1,5 +1,6 @@
 import { type AppPage, setAppPages } from "@openbot/ui/features/window/app-pages";
 import type { XrayPage } from "../../../xray-pages";
+import { createSignal } from "solid-js";
 import { openXrayPage, xrayAvailable, xrayPage } from "./xray-pages";
 import { botsMark, buildMark, followXray } from "./xray-status";
 
@@ -40,15 +41,31 @@ function page(id: XrayPage, label: string, mark?: AppPage["mark"]): AppPage {
   };
 }
 
+/** Next to OpenDive: it moves while the speech files are downloaded, and asks while they are missing. */
+const [diveMark, setDiveMark] = createSignal<"run" | "ask" | undefined>(undefined);
+async function followDownloads(): Promise<void> {
+  for (;;) {
+    const [dive, speech] = await Promise.all([
+      window.xrayHost?.dive("state").catch(() => null),
+      window.openbot.voice.getModelStatus().catch(() => null),
+    ]);
+    const missing = dive?.accepted === true && speech !== null && speech.phase !== "ready";
+    setDiveMark(speech?.phase === "downloading" ? "run" : missing ? "ask" : undefined);
+    if (dive?.accepted && speech?.phase === "ready") return;
+    await new Promise((next) => setTimeout(next, speech?.phase === "downloading" ? 2_000 : 10_000));
+  }
+}
+
 /** Puts X-RAY's own pages into the menus. */
 export function addXrayPages(): void {
   if (!xrayAvailable()) return;
   followXray();
+  void followDownloads();
   setAppPages({
-    first: [page("home", "Home"), page("opendive", "OpenDive"), page("build", "Build", buildMark)],
+    first: [page("home", "Home"), page("opendive", "OpenDive", diveMark), page("build", "Build", buildMark)],
     after: [page("accounts", "Accounts"), page("usage", "Usage"), page("phone", "Phone")],
     more: [page("bots", "Agents map", botsMark)],
     marketplace: [],
-    settings: [page("settings", "Live view, Hutch & folders")],
+    settings: [page("settings", "First start, live view & folders")],
   });
 }

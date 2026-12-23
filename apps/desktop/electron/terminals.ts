@@ -201,7 +201,19 @@ export class Terminals {
   write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { clearTimeout(t.settled); t.keys?.forEach(clearTimeout); /* the person answers */ t.pty.write(data); } }
   resize(id: string, cols: number, rows: number) { const t = this.all.get(id); if (t && t.exit === null) try { t.pty.resize(cols, rows); } catch { /* it is just closing */ } }
   get(id: string) { return this.list().find((t) => t.id === id) ?? null; }
-  kill(id: string) { const t = this.all.get(id); if (t && t.exit === null) try { t.pty.kill(); } catch { /* already gone */ } }
+  kill(id: string) {
+    const t = this.all.get(id);
+    if (!t || t.exit !== null) return;
+    if (process.platform === "win32") {
+      // node-pty lists the programs of a terminal with a helper that the installed app may not start: that failed unheard and
+      // left them running. Windows ends the whole family itself, and node-pty is told only of the first.
+      const pid = t.pty.pid, agent = (t.pty as unknown as { _agent?: { _getConsoleProcessList?: () => Promise<number[]> } })._agent;
+      if (agent) agent._getConsoleProcessList = () => Promise.resolve([]);
+      execFile(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, () => { try { if (t.exit === null) t.pty.kill(); } catch { /* already gone */ } });
+      return;
+    }
+    try { t.pty.kill(); } catch { /* already gone */ }
+  }
   /** Takes a finished terminal off the list. */
   close(id: string) { const t = this.all.get(id); if (t && t.exit !== null) { this.all.delete(id); this.changed(); } }
 

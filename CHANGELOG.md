@@ -4,6 +4,21 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.18] - 2026-12-24
+### Added
+- **Talk to OpenDive.** It listens in the island, writes down what you say on this computer, and carries it out about half a second after your last word. It opens the first program while you still speak. Say "stop" to stop it, or say something else to change what it does. A yes must be pressed: a video could say it too.
+- **More that OpenDive does:** websites and searches, right and double click, drag, minimize, maximize and close windows, sound and music keys, and short answers about what is on the screen. It also starts from an empty desktop.
+- **Show me:** it points at each place, and you do it yourself. "Teach me how to..." does that by itself.
+- **Your own words with one press:** use your Claude, Codex, Gemini or OpenCode plan. Speed and color of the island are in Options.
+- **The first start installs everything** that is missing: the AI apps, the speech files and, if you want, a model for this computer. Settings can show the whole first start again. Bots, chats and accounts stay.
+- **Downloads** on the page of OpenDive and in Settings say what is there and what is missing. A mark in the menu shows it too.
+### Changed
+- The island is about half as wide. OpenDive opens in it small and listening; its keyboard button makes it larger to type. Ctrl+Alt+Space also stops OpenDive while it works.
+### Fixed
+- **X-RAY's pages did not open any more** once OpenDive had been switched on and the app was started again.
+- A question of OpenDive could be cut off and could not be answered.
+- Stopping a build in the installed app could leave its programs running.
+
 ## [0.1.0-alpha.17] - 2026-12-23
 ### Added
 - **OpenDive, experimental.** Say what to do in the island at the top of the screen (Ctrl+Alt+Space), and it clicks and types on this computer. It proves each step and asks before it sends, buys or deletes. A click, a key or Esc twice stops it. Off until you accept its warning. Windows only. Works without a model for plain requests, and with a local model, Ollama, LM Studio, any compatible server, or your Claude, Codex, Gemini or OpenCode subscription, each with its models and effort, for free ones. A program of its own in `opendive/`.
