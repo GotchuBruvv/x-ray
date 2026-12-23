@@ -36,7 +36,7 @@ interface Bridge {
   aiInstall(ids: string[] | null): Promise<import("../../electron/aiApps").Installing[]>;
   speech(what: "state" | "get"): Promise<{ phase: "missing" | "downloading" | "ready" | "error"; progress: number; note: string }>;
   firstStart(): Promise<void>;
-  opendive(action: "open" | "talk" | "listen" | "wake" | "state" | "accept" | "off" | "run" | "stop" | "answer" | "model" | "get" | "cancelGet" | "removeLocal" | "options" | "forget", input?: unknown): Promise<import("../../electron/opendive").DiveState>;
+  opendive(action: "open" | "talk" | "listen" | "wake" | "state" | "accept" | "off" | "run" | "stop" | "resume" | "mic" | "fresh" | "speak" | "model" | "removeOld" | "options", input?: unknown): Promise<import("../../electron/opendive").DiveState>;
   /** its settings or its model changed */
   onOpendive(fn: (e: unknown) => void): () => void;
   social(input: unknown): Promise<import("../components/Social").AccountsView>;

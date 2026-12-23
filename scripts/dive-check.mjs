@@ -11,8 +11,8 @@ const root = fileURLToPath(new URL("..", import.meta.url)), [pictures, what = "p
 const port = Number(process.env.CHECK_PORT ?? 9671), dir = mkdtempSync(join(tmpdir(), "xray-dive-")), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(pictures, { recursive: true }); mkdirSync(join(dir, "data", "opendive"), { recursive: true });
 writeFileSync(join(dir, "data", "settings.json"), JSON.stringify({ firstRunDone: true, roots: [], retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false, browserEnabled: false, autoUpdate: false }));
-const model = process.env.CHECK_MODEL ? { kind: "app", app: process.env.CHECK_MODEL, appModel: process.env.CHECK_MODEL === "claude-code" ? "sonnet" : "", effort: "low", url: "", model: "", remote: false, lockedKey: "" } : undefined;
-writeFileSync(join(dir, "data", "opendive", "settings.json"), JSON.stringify({ accepted: true, ...(model ? { model } : {}) }));
+const model = process.env.CHECK_MODEL ? { kind: "app", app: process.env.CHECK_MODEL, appModel: process.env.CHECK_MODEL === "claude-code" ? "sonnet" : "", effort: "low", url: "", model: "", remote: false, live: "gemini", lockedKey: "" } : undefined;
+writeFileSync(join(dir, "data", "opendive", "settings.json"), JSON.stringify({ accepted: 2, ...(model ? { model } : {}) }));
 const args = [join(root, "openbot"), `--user-data-dir=${dir}`, `--remote-debugging-port=${port}`];
 const [said, later] = spoken.split("|"), laterFile = join(dir, "later.wav");
 const speak = (wav, text, before) => execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile($env:XRAY_WAV); $p = New-Object System.Speech.Synthesis.PromptBuilder; $p.AppendBreak([TimeSpan]::FromSeconds(${before})); $p.AppendText($env:XRAY_SAY); $p.AppendBreak([TimeSpan]::FromSeconds(12)); $s.Speak($p); $s.Dispose()`], { windowsHide: true, env: { ...process.env, XRAY_WAV: wav, XRAY_SAY: text } });

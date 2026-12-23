@@ -30,7 +30,7 @@ export const XRAY_CHANNELS = {
   diveNews: "xray-host:dive-news",
 } as const;
 
-/** OpenDive as the island needs it. The same shapes as in ../apps/desktop/electron/opendive.ts and opendive/crates/protocol. */
+/** OpenDive as the island needs it. The same shapes as in ../apps/desktop/electron/opendive.ts. */
 export interface DiveState {
   available: boolean;
   accepted: boolean;
@@ -38,6 +38,10 @@ export interface DiveState {
   model: { name: string };
   /** listens as soon as the island is opened with the keys */
   listen: boolean;
+  /** reads its answers aloud */
+  speak: boolean;
+  /** who listens: this app, or a live model that hears by itself */
+  ears: "app" | "model";
   color: string;
 }
 export interface DiveEvent {
@@ -45,18 +49,12 @@ export interface DiveEvent {
   goal?: string;
   text?: string;
   verdict?: "verified" | "unknown" | "failed" | "cancelled";
-  resolve_us?: number;
-  dispatch_us?: number;
-  verify_us?: number;
-  approval?: string;
-  action?: string;
   why?: string;
   note?: string;
   ms?: number;
-  usage?: { calls: number };
 }
 export type DiveNews = { state: DiveState } | { event: DiveEvent } | { open: string; listen?: boolean; keys?: boolean };
-export type DiveAction = "state" | "run" | "stop" | "answer" | "listen" | "setup";
+export type DiveAction = "state" | "run" | "stop" | "resume" | "mic" | "listen" | "setup";
 
 export interface XrayHostInfo {
   url: string | null;

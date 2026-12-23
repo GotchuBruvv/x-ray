@@ -352,7 +352,8 @@ impl Owner {
             speech: None,
             playback: None,
             runtime,
-            muted: false,
+            // X-RAY: the microphone stays shut until the island opens it.
+            muted: crate::island::enabled(),
             authority,
             voice_grant: None,
             memory_reload_task: None,

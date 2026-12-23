@@ -1,214 +1,251 @@
-import { spawn, execFile, type ChildProcess } from "node:child_process";
-import { createHash } from "node:crypto";
-import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { Readable, Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import { BUILDERS, EFFORTS, isModel, type Builder } from "@xray/engine";
+import { DRIVERS, openDriver, type Driver, type DriverNews } from "./diveDriver.ts";
 import { findProgram } from "./terminals.ts";
 
-/** OpenDive uses the computer by itself. It is a program of its own (opendive/): this file starts it, passes on what the person says and shows what it tells. */
-export type DiveModel = { kind: "none" } | { kind: "local" } | { kind: "http"; url: string; model: string; key: string; remote: boolean } | { kind: "app"; app: Builder; model: string; effort: (typeof EFFORTS)[number] };
-/** The apps whose subscriptions can be used, and whether they take an effort of its own. Gemini comes through Antigravity, whose model names say the effort. */
+/** OpenDive uses the computer in one long conversation. The hands, the eyes and the Confirm card are DeskDive (opendive/), which
+ *  runs as a program of its own. Who thinks is chosen by the person: an app with their subscription (diveDriver.ts), a live voice
+ *  model that hears and sees by itself, or a server of their own. This file joins them and tells the island what goes on. */
+export type LiveKind = "gemini" | "qwen";
+export type DiveModel = { kind: "none" } | { kind: "app"; app: Builder; model: string; effort: (typeof EFFORTS)[number] } | { kind: "live"; live: LiveKind; key: string } | { kind: "http"; url: string; model: string; key: string; remote: boolean };
+/** The apps whose subscriptions can be used, and whether they take an effort of their own. */
 export const APPS: Record<Builder, { name: string; program: string; efforts: boolean }> = {
   "claude-code": { name: "Claude", program: "claude", efforts: true }, codex: { name: "Codex", program: "codex", efforts: true },
   antigravity: { name: "Gemini", program: "agy", efforts: false }, opencode: { name: "OpenCode", program: "opencode", efforts: true },
 };
+export const LIVE: Record<LiveKind, { name: string; kind: string }> = { gemini: { name: "Gemini Live", kind: "gemini-live" }, qwen: { name: "Qwen Omni", kind: "qwen-omni-realtime" } };
+const IDLE = 10 * 60_000;
+/** Goes up when more of the screen leaves the computer than the person agreed to. */
+const AGREED = 2;
 export interface DiveState {
   /** false: this system has no OpenDive, or its program is missing */
   available: boolean;
   /** the person read the warning and wants to use it */
   accepted: boolean;
+  /** said yes to an earlier version that sent less */
+  again: boolean;
   running: "off" | "starting" | "ready" | "failed";
-  model: { kind: DiveModel["kind"]; name: string; url: string; model: string; hasKey: boolean; remote: boolean; app: string; effort: string };
-  local: { there: boolean; bytes: number; got: number; busy: boolean; note: string };
+  model: { kind: DiveModel["kind"]; name: string; url: string; model: string; hasKey: boolean; remote: boolean; app: string; effort: string; live: string };
+  /** who listens: the app, which writes down what is said, or the live model itself */
+  ears: "app" | "model";
   apps: { id: Builder; name: string; efforts: boolean }[];
-  learn: boolean;
-  /** the island listens as soon as it is opened with the keys */
+  /** opens listening; off: opens with the keyboard */
   listen: boolean;
+  /** reads its answers aloud */
+  speak: boolean;
   /** a pause before each action, in milliseconds */
   pace: number;
   /** of the island and its marks */
   color: string;
   blocked: string[];
   note: string;
+  /** bytes of the model files that earlier versions downloaded */
+  old: number;
 }
-interface Saved { accepted: boolean; model: Omit<Extract<DiveModel, { kind: "http" }>, "key" | "kind"> & { kind: DiveModel["kind"]; app: Builder | ""; appModel: string; effort: string; lockedKey: string }; learn: boolean; listen: boolean; pace: number; color: string; blocked: string[] }
+interface Saved { accepted: number; model: { kind: DiveModel["kind"]; url: string; model: string; remote: boolean; app: Builder | ""; appModel: string; effort: string; live: LiveKind; lockedKey: string }; listen: boolean; speak: boolean; pace: number; color: string; blocked: string[] }
 
 export const COLORS = ["#ffb84d", "#5ea0ff", "#5ee0a0", "#ff7ab8", "#b48cff", "#f2f2ee"];
-const HUB = "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/1cd86afb9a95c410a6038ab3b40d8b578c892266/";
-const RUNS = "https://github.com/ggml-org/llama.cpp/releases/download/b13636/";
-interface Part { name: string; url: string; sha256: string; bytes: number; /** the model itself; everything else is unpacked */ model?: true }
-/** Pinned with their published checksums: what differs by one byte is thrown away. NVIDIA cards get a build of their own, which answers nearly twice as fast. */
-export const files = (nvidia: boolean): Part[] => [
-  ...(nvidia ? [
-    { name: "llama-cuda.zip", url: RUNS + "llama-b13636-bin-win-cuda-12.4-x64.zip", sha256: "4fe46c186de34e3cbaa6388fa358d7e5dfb065726079c7313e07e6f11b176509", bytes: 409_000_000 },
-    { name: "cuda.zip", url: RUNS + "cudart-llama-bin-win-cuda-12.4-x64.zip", sha256: "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6", bytes: 391_000_000 },
-  ] : [{ name: "llama.zip", url: RUNS + "llama-b13636-bin-win-vulkan-x64.zip", sha256: "53b2798a10f5a336992037d8801986596dfb0050c068c7cfff16e9ee789596eb", bytes: 30_000_000 }]),
-  { name: "Qwen3VL-4B-Instruct-Q4_K_M.gguf", url: HUB + "Qwen3VL-4B-Instruct-Q4_K_M.gguf", sha256: "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a", bytes: 2_497_000_000, model: true },
-];
-const system = (file: string) => join(process.env.SystemRoot ?? "C:\\Windows", "System32", file);
 
 export function diveModel(raw: unknown): DiveModel {
   const m = (raw ?? {}) as Record<string, unknown>, text = (v: unknown, max: number) => typeof v === "string" && v.length <= max && !/[\x00-\x1f]/.test(v);
-  if (m.kind === "none" || m.kind === "local") return { kind: m.kind };
-  if (m.kind === "app" && BUILDERS.includes(m.app as Builder) && isModel(m.model) && EFFORTS.includes(m.effort as "")) return { kind: "app", app: m.app as Builder, model: m.model as string, effort: APPS[m.app as Builder].efforts ? m.effort as "" : "" };
+  if (m.kind === "none") return { kind: "none" };
+  if (m.kind === "app" && BUILDERS.includes(m.app as Builder) && DRIVERS[m.app as Builder] && isModel(m.model) && EFFORTS.includes(m.effort as "")) return { kind: "app", app: m.app as Builder, model: m.model as string, effort: APPS[m.app as Builder].efforts ? m.effort as "" : "" };
+  if (m.kind === "live" && Object.hasOwn(LIVE, String(m.live)) && text(m.key, 400)) return { kind: "live", live: m.live as LiveKind, key: m.key as string };
   if (m.kind === "http" && text(m.url, 300) && text(m.model, 200) && m.model && text(m.key, 400) && typeof m.remote === "boolean" && URL.canParse(m.url as string)) {
-    const url = new URL(m.url as string);
+    const url = new URL(m.url as string), here = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname);
+    if (!here && !m.remote) throw new Error("That server is not on this computer. Say that pictures of your screen may go there.");
     if (/^https?:$/.test(url.protocol) && !url.username && !url.password) return { kind: "http", url: url.href.replace(/\/$/, ""), model: m.model as string, key: m.key as string, remote: m.remote };
   }
   throw new Error("Give the server's address, such as http://localhost:11434/v1, and the model's name.");
 }
 
-/** How each app is asked. It gets the question and nothing else: no tools, no project and no settings of its own, so all it can do is answer. */
-export function appCommand(app: Builder, p: { file: string; before: string[] }, model: string, effort: string) {
-  const base = { kind: "command", name: [APPS[app].name, model.split("/").at(-1), effort].filter(Boolean).join(", "), program: p.file };
-  switch (app) {
-    case "claude-code": return { ...base, talk: "stream", args: [...p.before, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--setting-sources", "", "--system-prompt", "{system}", ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : [])] };
-    case "codex": return { ...base, talk: "input", args: [...p.before, "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "-c", "features.shell_tool=false", ...(model ? ["-m", model] : []), ...(effort ? ["-c", `model_reasoning_effort="${effort}"`] : []), "-"] };
-    case "antigravity": return { ...base, talk: "argument", args: [...p.before, ...(model ? ["--model", model] : []), "-p", "{question}"] };
-    // a variant belongs to a model, so without one there is no effort
-    case "opencode": return { ...base, talk: "argument", args: [...p.before, "run", ...(model ? ["--model", model + (effort ? `#${effort}` : "")] : []), "{question}"], env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { "*": "deny" }, share: "disabled", autoupdate: false }) } };
-  }
+/** DeskDive's settings. The key is not in it: it goes to the program in its environment. */
+export function engineConfig(s: Pick<Saved, "model" | "pace" | "blocked">, hasKey: boolean): string {
+  const q = JSON.stringify, m = s.model, key = hasKey ? '\napi_key_env = "OPENDIVE_KEY"' : "";
+  const provider = m.kind === "live" ? `[providers.brain]\nkind = ${q(LIVE[m.live].kind)}${key}\n` : m.kind === "http" ? `[providers.brain]\nkind = "openai-compat"\nendpoint = ${q(m.url)}\nmodel = ${q(m.model)}${key}\n` : "";
+  return `version = 1
+${provider}
+[routing]
+speech = ${q(m.kind === "live" ? "passthrough" : "disabled")}
+brain = ${q(provider ? "brain" : "disabled")}
+[control]
+execution_mode = "standard"
+pacing = ${q(s.pace === 0 ? "fast" : s.pace === 500 ? "standard" : "calm")}
+[ui]
+locale = "en"
+hud_style = "tray-only"
+[privacy]
+excluded_apps = ${JSON.stringify([...new Set(s.blocked.map((b) => b.toLowerCase()).flatMap((b) => /\.exe$/.test(b) ? [b] : [b, `${b}.exe`]))])}
+`;
 }
 
-export async function fetchFile(to: string, url: string, sha256: string, signal: AbortSignal, got: (bytes: number) => void): Promise<void> {
-  const part = to + ".part";
-  const r = await fetch(url, { signal });
-  if (!r.ok || !r.body) throw new Error("The download did not start. Check the internet connection.");
-  const hash = createHash("sha256");
+const size = (dir: string): number => { try { return readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? size(join(dir, e.name)) : e.isFile() ? statSync(join(dir, e.name)).size : 0), 0); } catch { return 0; } };
+const PAUSED: Record<string, string> = { physical_takeover: "You took over. Say or type what to do next, or press Go on.", monitor_lost: "Move the mouse once, then press Go on.", no_progress: "It got nowhere, so it stopped. Say it in another way." };
+
+export function openDive(o: { dir: string; exe: string; lock: (s: string) => string; unlock: (s: string) => string; tell: (event: unknown) => void; /** gets the state itself: this can come before openDive has returned */ change: (state: DiveState) => void; needsPerson: (text: string) => void; launch?: typeof spawn; driver?: typeof openDriver; find?: typeof findProgram }) {
+  const dir = join(o.dir, "opendive"), file = join(dir, "settings.json"), home = join(dir, "engine"), config = join(home, "deskdive.toml"), oldModels = join(dir, "models"), find = o.find ?? findProgram;
+  const saved: Saved = { accepted: 0, model: { kind: "none", url: "", model: "", remote: false, app: "", appModel: "", effort: "", live: "gemini", lockedKey: "" }, listen: true, speak: true, pace: 0, color: COLORS[0], blocked: [] };
   try {
-    await pipeline(Readable.fromWeb(r.body as never), new Transform({ transform(chunk, _e, done) { hash.update(chunk); got(chunk.length); done(null, chunk); } }), createWriteStream(part), { signal });
-    if (hash.digest("hex") !== sha256) throw new Error("The download was damaged and was thrown away. Try again.");
-    renameSync(part, to);
-  } catch (e) { rmSync(part, { force: true }); throw e; }
-}
-
-export function openDive(o: { dir: string; exe: string; lock: (s: string) => string; unlock: (s: string) => string; tell: (event: unknown) => void; /** gets the state itself: this can come before openDive has returned */ change: (state: DiveState) => void; needsPerson: (text: string) => void; launch?: typeof spawn }) {
-  const dir = join(o.dir, "opendive"), file = join(dir, "settings.json"), models = join(dir, "models"), server = join(models, "llama", "llama-server.exe"), FILES = files(existsSync(system("nvidia-smi.exe"))), weights = join(models, FILES.at(-1)!.name), whole = join(models, "llama", "whole");
-  const saved: Saved = { accepted: false, model: { kind: "none", url: "", model: "", remote: false, app: "", appModel: "", effort: "", lockedKey: "" }, learn: true, listen: true, pace: 0, color: COLORS[0], blocked: [] };
-  try { const s = JSON.parse(readFileSync(file, "utf8")); if (typeof s.accepted === "boolean") saved.accepted = s.accepted; if (typeof s.learn === "boolean") saved.learn = s.learn; if (typeof s.listen === "boolean") saved.listen = s.listen; if ([0, 500, 1200].includes(s.pace)) saved.pace = s.pace; if (COLORS.includes(s.color)) saved.color = s.color; if (Array.isArray(s.blocked)) saved.blocked = s.blocked.filter((x: unknown) => typeof x === "string").slice(0, 100); if (s.model && typeof s.model.kind === "string") Object.assign(saved.model, s.model); } catch { /* first time */ }
+    const s = JSON.parse(readFileSync(file, "utf8"));
+    saved.accepted = s.accepted === true ? 1 : Number.isInteger(s.accepted) ? s.accepted : 0;
+    for (const k of ["listen", "speak"] as const) if (typeof s[k] === "boolean") saved[k] = s[k];
+    if ([0, 500, 1200].includes(s.pace)) saved.pace = s.pace;
+    if (COLORS.includes(s.color)) saved.color = s.color;
+    if (Array.isArray(s.blocked)) saved.blocked = s.blocked.filter((x: unknown) => typeof x === "string").slice(0, 100);
+    if (s.model && ["none", "app", "live", "http"].includes(s.model.kind)) Object.assign(saved.model, s.model);
+    if (saved.model.kind === "app" && !DRIVERS[saved.model.app as Builder]) saved.model.kind = "none";
+  } catch { /* first time */ }
   const save = () => { mkdirSync(dir, { recursive: true }); writeFileSync(file, JSON.stringify(saved), { mode: 0o600 }); };
-  let child: ChildProcess | undefined, running: DiveState["running"] = "off", note = "", modelName = "", download: AbortController | undefined, got = 0, dlNote = "", failures = 0;
-  const available = process.platform === "win32" && existsSync(o.exe);
-  const localThere = () => existsSync(whole) && existsSync(server) && existsSync(weights) && statSync(weights).size > 1e9;
-  const app = (id: Builder) => findProgram(APPS[id].program);
-  const state = (): DiveState => ({
-    available, accepted: saved.accepted, running, note, learn: saved.learn, listen: saved.listen, pace: saved.pace, color: saved.color, blocked: saved.blocked,
-    model: { kind: saved.model.kind, name: modelName, url: saved.model.url, model: saved.model.kind === "app" ? saved.model.appModel : saved.model.model, hasKey: !!saved.model.lockedKey, remote: saved.model.remote, app: saved.model.app, effort: saved.model.effort },
-    local: { there: localThere(), bytes: FILES.reduce((n, f) => n + f.bytes, 0), got, busy: !!download, note: dlNote },
-    apps: BUILDERS.filter((a) => !!app(a)).map((id) => ({ id, name: APPS[id].name, efforts: APPS[id].efforts })),
-  });
+  let child: ChildProcess | undefined, driver: Driver | undefined, running: DiveState["running"] = "off", note = "", failures = 0, old = size(oldModels);
+  let tired: ReturnType<typeof setTimeout> | undefined;
+  /** what the engine says it is doing, and what the island was told */
+  let engine = "ready", working = false, goal = "", began = 0, said = "", lastSay = 0, stepOpen = false, muted = true;
+  const available = process.platform === "win32" && existsSync(o.exe), agreed = () => saved.accepted >= AGREED;
+  const here = () => BUILDERS.filter((a) => DRIVERS[a] && !!find(APPS[a].program));
+  const state = (): DiveState => {
+    const m = saved.model;
+    return { available, accepted: agreed(), again: saved.accepted > 0 && !agreed(), running, note, listen: saved.listen, speak: saved.speak, pace: saved.pace, color: saved.color, blocked: saved.blocked, old,
+      ears: m.kind === "live" ? "model" : "app",
+      model: { kind: m.kind, name: m.kind === "app" && m.app ? [APPS[m.app].name, m.appModel.split("/").at(-1), m.effort].filter(Boolean).join(", ") : m.kind === "live" ? LIVE[m.live].name : m.kind === "http" ? m.model : "", url: m.url, model: m.kind === "app" ? m.appModel : m.model, hasKey: !!m.lockedKey, remote: m.remote, app: m.app, effort: m.effort, live: m.live },
+      apps: here().map((id) => ({ id, name: APPS[id].name, efforts: APPS[id].efforts })) };
+  };
   const changed = () => o.change(state());
   const send = (m: object) => { if (child?.stdin?.writable) child.stdin.write(JSON.stringify(m) + "\n"); };
 
-  function config(): object | null {
-    const m = saved.model;
-    if (m.kind === "local") return localThere() ? { kind: "local", server, model: weights } : null;
-    if (m.kind === "http") return { kind: "http", url: m.url, model: m.model, remote: m.remote, ...(m.lockedKey ? { key: o.unlock(m.lockedKey) } : {}) };
-    if (m.kind === "app" && m.app && isModel(m.appModel) && EFFORTS.includes(m.effort as "")) {
-      const p = app(m.app);
-      return p ? appCommand(m.app, p, m.appModel, m.effort) : null;
-    }
-    return null;
+  // ---- what the island sees of one request
+  const begin = (text: string) => { working = true; goal = text; began = Date.now(); said = ""; stepOpen = false; o.tell({ ev: "task_started", goal: text }); };
+  const step = (text: string) => { if (stepOpen) o.tell({ ev: "acted", verdict: "verified" }); stepOpen = true; o.tell({ ev: "acting", text }); };
+  const finish = (verdict: "verified" | "unknown" | "failed" | "cancelled", text: string) => {
+    if (!working) return;
+    working = stepOpen = false;
+    o.tell({ ev: "task_done", verdict, note: text.trim().slice(0, 2000), ms: Date.now() - began });
+  };
+  function fromDriver(n: DriverNews) {
+    if (n.is === "step") { if (!working) begin(goal || "Going on"); step(n.text); }
+    else if (n.is === "stepped") { if (stepOpen) { stepOpen = false; o.tell({ ev: "acted", verdict: n.ok ? "verified" : "failed" }); } }
+    else if (n.is === "done") finish(n.ok ? "verified" : "failed", n.note || (n.ok ? "Done." : "It did not work."));
+    else if (n.is === "gone") { driver = undefined; note = n.note; finish("failed", n.note); changed(); }
   }
   function hear(line: string) {
-    let e: { ev?: string; text?: string; model?: string | null; why?: string; action?: string };
+    let e: { ev?: string; text?: string; state?: string; cause?: string | null; error?: boolean; id?: number; outcome?: string };
     try { e = JSON.parse(line); } catch { return; }
-    if (e.ev === "ready") { running = "ready"; failures = 0; modelName = e.model ?? ""; changed(); }
-    if (e.ev === "note") { note = e.text ?? ""; changed(); }
-    if (e.ev === "approval_needed") o.needsPerson(`${e.action}? ${e.why}`);
-    if (e.ev === "needs_person") o.needsPerson(e.why ?? "");
-    o.tell(e);
+    if (e.ev === "ready") { running = "ready"; failures = 0; note = ""; send({ cmd: "mute", on: muted }); changed(); }
+    else if (e.ev === "review") { o.tell({ ev: "approval_needed", why: e.text ?? "" }); o.needsPerson(`${e.text ?? "Something"}? Press Confirm on the screen, or Cancel.`); }
+    else if (e.ev === "heard") o.tell({ ev: "heard", text: e.text ?? "" });
+    else if (e.ev === "state") {
+      const before = engine; engine = e.state ?? "";
+      if (before === "reviewing" && engine !== "reviewing") o.tell({ ev: "approval_over" });
+      if (engine === "running" && !driver && !working) begin("");
+      if (engine === "terminated" && before !== "terminated") { driver?.interrupt(); finish("cancelled", "Stopped."); }
+      // the person moved the mouse: the app's turn is over as well, and the conversation waits
+      if (engine === "paused" && before !== "paused") { driver?.interrupt(); const why = PAUSED[e.cause ?? ""] ?? (e.error ? said || "Something went wrong. Try again." : "Paused."); if (working) finish("unknown", why); o.tell({ ev: "paused", why }); }
+      if ((engine === "listening" || engine === "ready") && !driver && working && saved.model.kind === "live") finish("verified", said || "Done.");
+    } else if (!driver) { // the engine's own model speaks
+      if (e.ev === "text") said += e.text ?? "";
+      else if (e.ev === "step" && e.text !== "Thinking") { if (!working) begin(""); step(e.text ?? ""); }
+      else if (e.ev === "stepped" && stepOpen) { stepOpen = false; o.tell({ ev: "acted", verdict: "verified" }); }
+      else if (e.ev === "error") said = e.text ?? "";
+      else if (e.ev === "done" && e.id === lastSay) finish(e.outcome === "completed" ? "verified" : e.outcome === "cancelled" || e.outcome === "stopped" ? "cancelled" : e.outcome === "failed" ? "failed" : "unknown", said || (e.outcome === "failed" ? e.text || "It did not work." : "Done."));
+    }
   }
+  /** The app gets ready before the first word, so that the first request does not wait for it. */
+  function wake() {
+    const m = saved.model;
+    rest();
+    if (driver || m.kind !== "app" || !m.app || running !== "ready") return;
+    const program = find(APPS[m.app].program);
+    if (!program) { note = `${APPS[m.app].name} is not installed any more. Choose another one.`; return; }
+    note = "";
+    const mine: Driver = driver = (o.driver ?? openDriver)({ app: m.app, program, model: m.appModel, effort: m.effort, dir: join(dir, "work"), tools: { command: o.exe, args: ["--config", config, "mcp"], env: { OPENDIVE_HOME: home } }, tell: (n) => { if (driver === mine || n.is === "gone" && !driver) fromDriver(n); } });
+  }
+  const sleep = () => { clearTimeout(tired); const d = driver; driver = undefined; d?.stop(); };
+  /** An app that nobody talks to any more is closed, and its conversation with it. */
+  const rest = () => { clearTimeout(tired); tired = setTimeout(() => working ? rest() : sleep(), IDLE); tired.unref(); };
+
   function start() {
-    if (child || !available || !saved.accepted) return;
-    running = "starting"; note = "";
-    const c = child = (o.launch ?? spawn)(o.exe, ["serve", "--own", String(process.pid), "--data", dir], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+    if (child || !available || !agreed()) return;
+    running = "starting"; note = ""; engine = "ready";
+    let key = "";
+    try { key = saved.model.lockedKey ? o.unlock(saved.model.lockedKey) : ""; } catch { note = "The saved key cannot be read. Enter it again."; }
+    mkdirSync(home, { recursive: true }); writeFileSync(config, engineConfig(saved, !!key), { mode: 0o600 });
+    const env: Record<string, string | undefined> = { ...process.env, OPENDIVE_HOME: home, OPENDIVE_ISLAND: "1" };
+    if (key) env.OPENDIVE_KEY = key;
+    const c = child = (o.launch ?? spawn)(o.exe, ["--config", config, "daemon", "run"], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env });
     createInterface({ input: c.stdout! }).on("line", (line) => { if (child === c) hear(line); }); // not from one that was switched off
     c.stdin!.on("error", () => {});
     const ended = () => {
       if (child !== c) return;
-      child = undefined; modelName = "";
+      child = undefined; sleep();
       running = "failed"; note = "OpenDive ended unexpectedly.";
-      o.tell({ ev: "task_done", task: 0, verdict: "failed", note, ms: 0 });
+      finish("failed", note);
       changed();
       if (++failures < 3) setTimeout(start, 1000);
     };
     c.once("error", ended).once("exit", ended);
-    send({ cmd: "options", learn: saved.learn, pace_ms: saved.pace, rules: { blocked_apps: saved.blocked } });
-    const m = config();
-    if (m) send({ cmd: "model", config: m });
     changed();
   }
-  function stop() { const c = child; child = undefined; running = "off"; modelName = ""; if (c) { c.stdin?.end(); setTimeout(() => c.kill(), 1500).unref(); } }
+  function stop() { const c = child; child = undefined; sleep(); running = "off"; working = false; if (c) { c.stdin?.end(); setTimeout(() => c.kill(), 2500).unref(); } }
+  const restart = () => { if (child) stop(); failures = 0; start(); };
 
-  async function getModel() {
-    if (download) return;
-    const mine = download = new AbortController();
-    got = 0; dlNote = "";
-    let told = 0;
-    const count = (n: number) => { got += n; if (Date.now() - told > 500) { told = Date.now(); changed(); } };
-    changed();
-    try {
-      mkdirSync(models, { recursive: true });
-      const folder = join(models, "llama"), unpacked = existsSync(whole);
-      if (!unpacked) { rmSync(folder, { recursive: true, force: true }); mkdirSync(folder, { recursive: true }); }
-      for (const f of FILES) {
-        const to = join(models, f.name);
-        if (f.model ? existsSync(to) : unpacked) { got += f.bytes; continue; }
-        await fetchFile(to, f.url, f.sha256, mine.signal, count);
-        if (f.model) continue;
-        await new Promise<void>((done, fail) => execFile(system("tar.exe"), ["-xf", to, "-C", folder], { windowsHide: true }, (e) => e ? fail(new Error("The program that runs the model could not be unpacked.")) : done()));
-        rmSync(to, { force: true });
-      }
-      if (!unpacked) writeFileSync(whole, ""); // only now is every part of it there
-      if (!localThere()) throw new Error("The model is not complete. Try again.");
-      saved.model.kind = "local"; save();
-      send({ cmd: "model", config: config() });
-    } catch (e) { dlNote = mine.signal.aborted ? "Stopped." : (e as Error).message; }
-    finally { download = undefined; changed(); }
+  /** The first app that is here, so that nobody has to choose before it works. */
+  function usual() {
+    if (saved.model.kind !== "none") return;
+    const app = here()[0];
+    if (app) Object.assign(saved.model, { kind: "app", app, appModel: app === "claude-code" ? "sonnet" : "", effort: app === "opencode" ? "" : "low" });
+  }
+  function say(text: string, show: boolean) {
+    if (running === "failed") restart();
+    if (running !== "ready") throw new Error("OpenDive is still starting. Try again in a moment.");
+    if (saved.model.kind === "none") throw new Error("Choose who thinks first, on OpenDive's page in X-RAY.");
+    wake();
+    const wish = show ? `${text}\n(Do not do it for me. Point at each place with overlay_annotate and tell me what to do.)` : text;
+    if (saved.model.kind === "app") {
+      if (!driver) throw new Error(note || "The app did not start.");
+      if (engine === "paused" || engine === "terminated") send({ cmd: "resume" }); // the person asks for more, so it may go on
+      if (working && driver.busy) { goal = `${goal}\n${text}`.slice(-4000); o.tell({ ev: "added", text }); } else begin(text);
+      driver.say(wish);
+    } else {
+      if (working) o.tell({ ev: "added", text }); else begin(text);
+      send({ cmd: "say", id: ++lastSay, text: wish });
+    }
   }
 
-  if (saved.accepted) start();
+  if (agreed()) start();
   return {
-    stop: () => { download?.abort(); stop(); },
+    stop,
     async handle(action: unknown, input: unknown): Promise<DiveState> {
       if (action !== "state" && !available) throw new Error("OpenDive works on Windows only so far.");
-      if (action === "accept") { saved.accepted = true; failures = 0; save(); start(); }
-      else if (action === "off") { saved.accepted = false; save(); stop(); }
-      else if (action === "listen") { if (typeof input !== "boolean") throw new Error("Invalid setting"); saved.listen = input; save(); }
-      else if (action === "stop") send({ cmd: "stop" });
-      else if (action === "wake") send({ cmd: "wake" });
+      if (action === "accept") { saved.accepted = AGREED; failures = 0; usual(); save(); restart(); }
+      else if (action === "off") { saved.accepted = 0; save(); stop(); }
+      else if (action === "listen" || action === "speak") { if (typeof input !== "boolean") throw new Error("Invalid setting"); saved[action] = input; save(); }
+      else if (action === "stop") { driver?.interrupt(); send({ cmd: "stop" }); finish("cancelled", "Stopped."); }
+      else if (action === "wake") { if (running === "ready") wake(); }
+      else if (action === "mic") { muted = input !== true; send({ cmd: "mute", on: muted }); if (!muted && (engine === "paused" || engine === "terminated")) send({ cmd: "resume" }); }
+      else if (action === "resume") { if (engine === "paused" || engine === "terminated") { if (saved.model.kind === "app") say("Go on with what you were doing. Look at the screen first.", false); else send({ cmd: "resume" }); } }
+      else if (action === "fresh") { sleep(); send({ cmd: "reset" }); wake(); }
       else if (action === "run") {
-        const { goal, dry, show } = (input ?? {}) as { goal?: unknown; dry?: unknown; show?: unknown };
-        if (typeof goal !== "string" || !goal.trim() || goal.length > 4000) throw new Error("Say what OpenDive should do.");
-        if (!saved.accepted) throw new Error("Switch OpenDive on first.");
-        if (running === "failed") { failures = 0; start(); }
-        send({ cmd: "run", goal: goal.trim(), dry: dry === true, show: show === true });
-      } else if (action === "answer") {
-        const { approval, yes } = (input ?? {}) as { approval?: unknown; yes?: unknown };
-        if (typeof approval !== "string" || !/^[0-9a-f]{16}$/.test(approval) || typeof yes !== "boolean") throw new Error("Invalid answer");
-        send({ cmd: "answer", approval, yes });
+        const { goal: text, show } = (input ?? {}) as { goal?: unknown; show?: unknown };
+        if (typeof text !== "string" || !text.trim() || text.length > 4000) throw new Error("Say what OpenDive should do.");
+        if (!agreed()) throw new Error("Switch OpenDive on first.");
+        say(text.trim(), show === true);
       } else if (action === "model") {
-        const m = diveModel(input), old = saved.model;
-        saved.model = { kind: m.kind, url: m.kind === "http" ? m.url : old.url, model: m.kind === "http" ? m.model : old.model, remote: m.kind === "http" && m.remote, app: m.kind === "app" ? m.app : old.app, appModel: m.kind === "app" ? m.model : old.appModel, effort: m.kind === "app" ? m.effort : old.effort,
-          // an empty key keeps the one that is there, but only for the same server
-          lockedKey: m.kind !== "http" ? "" : m.key ? o.lock(m.key) : old.url === m.url ? old.lockedKey : "" };
-        save(); note = "";
-        send({ cmd: "model", config: config() });
-      } else if (action === "get") void getModel();
-      else if (action === "cancelGet") download?.abort();
-      else if (action === "removeLocal") { if (saved.model.kind === "local") { saved.model.kind = "none"; save(); send({ cmd: "model", config: null }); await new Promise((r) => setTimeout(r, 800)); } rmSync(models, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); }
-      else if (action === "options") {
-        const { learn, blocked, pace, color } = (input ?? {}) as { learn?: unknown; blocked?: unknown; pace?: unknown; color?: unknown };
+        const m = diveModel(input), was = saved.model, key = m.kind === "http" || m.kind === "live" ? m.key : "";
+        // an empty key keeps the one that is there, but only for the same service
+        const same = m.kind === was.kind && (m.kind === "http" ? m.url === was.url : m.kind === "live" && m.live === was.live);
+        if (m.kind === "live" && !key && !(same && was.lockedKey)) throw new Error("A live model needs a key.");
+        saved.model = { ...was, kind: m.kind, ...(m.kind === "http" ? { url: m.url, model: m.model, remote: m.remote } : m.kind === "app" ? { app: m.app, appModel: m.model, effort: m.effort } : m.kind === "live" ? { live: m.live } : {}), lockedKey: key ? o.lock(key) : same ? was.lockedKey : "" };
+        save(); if (agreed()) restart();
+      } else if (action === "options") {
+        const { blocked, pace, color } = (input ?? {}) as { blocked?: unknown; pace?: unknown; color?: unknown };
+        const before = engineConfig(saved, false);
         if (pace === 0 || pace === 500 || pace === 1200) saved.pace = pace;
         if (COLORS.includes(color as string)) saved.color = color as string;
-        if (typeof learn === "boolean") saved.learn = learn;
         if (Array.isArray(blocked) && blocked.length <= 100 && blocked.every((x) => typeof x === "string" && /^[\w .+-]{1,60}$/.test(x))) saved.blocked = blocked;
-        save(); send({ cmd: "options", learn: saved.learn, pace_ms: saved.pace, rules: { blocked_apps: saved.blocked } });
-      } else if (action === "forget") send({ cmd: "forget" });
+        save(); if (agreed() && engineConfig(saved, false) !== before) restart();
+      } else if (action === "removeOld") { rmSync(oldModels, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); old = size(oldModels); }
       else if (action !== "state") throw new Error("Unknown action");
       return state();
     },

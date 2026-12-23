@@ -196,7 +196,7 @@ export function DynamicIslandSurface() {
       void syncInteractive();
       return;
     }
-    if (next === "compact") dive.leave();
+    if (next === "compact") dive.leave(reason === "escape");
     setViewState(next);
     if (next === "compact" && keyboardInside) {
       keyboardInside = false;

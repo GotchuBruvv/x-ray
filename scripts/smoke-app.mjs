@@ -1,11 +1,12 @@
 // Opens a built X-RAY with an empty profile and uses it with the mouse, as a person would. A click only counts when the page
 // under it gets it: alpha.12 was published with pages that looked right and did not react.
 // Run: node scripts/smoke-app.mjs <X-RAY.exe>
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const { chromium } = createRequire(new URL("../apps/extension/package.json", import.meta.url))("playwright-core");
 const exe = process.argv[2], port = 9666, dir = mkdtempSync(join(tmpdir(), "xray-smoke-")), project = join(dir, "project");
@@ -44,8 +45,16 @@ try {
     await x.mouse.click(frame.x + at.x, frame.y + at.y); await wait(400);
     if (await inside("window.__hit") !== true) problems.push(`${page}: "${at.name}" did not get the click`); else console.log(`  ${page}: ok`);
   };
+  // Clicks of a test go straight to the page. Those of a person go through Windows, which keeps every one on a place to drag the
+  // window by: alpha.18 had such places left over above "Visual map" and "IDE mode". So Windows is asked about each button.
+  const reach = async (page) => {
+    if (process.platform !== "win32") return;
+    const frame = await x.locator("webview").boundingBox(), l = JSON.parse(await inside(`JSON.stringify([...document.querySelectorAll("button, select, input, a")].map((e) => { const r = e.getBoundingClientRect(); return [(e.innerText || e.getAttribute("aria-label") || e.tagName).replace(/[^\\w ]/g, "").slice(0, 30), r.x + r.width / 2, r.y + r.height / 2, r.width]; }).filter(([, a, b, w]) => w > 8 && b > 0 && b < Math.min(innerHeight, 400) && a > 0 && a < innerWidth).slice(0, 40).map(([n, a, b]) => [n, a, b]))`));
+    const said = execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", fileURLToPath(new URL("./window-hit.ps1", import.meta.url)), "-Id", String(app.pid), "-Points", l.map(([n, a, b]) => `${n},${a + frame.x},${b + frame.y}`).join(";")], { windowsHide: true }).toString().trim();
+    for (const line of said.split(/\r?\n/)) if (line && !line.endsWith("| 1")) problems.push(`${page}: Windows keeps the click on ${line}`);
+  };
   const more = async (name) => { await x.locator('.window-rail-button[aria-label="More"], .window-rail-button[aria-haspopup]').first().click(); await wait(600); await x.getByRole("menuitem", { name }).first().click(); await wait(1500); };
-  for (const page of ["Home", "OpenDive", "Build", "Accounts", "Usage", "Phone"]) { await open(page); await check(page); }
+  for (const page of ["Home", "OpenDive", "Build", "Accounts", "Usage", "Phone"]) { await open(page); await check(page); await reach(page); }
   await more("Agents map"); await check("Agents map");
   await more("Schedule"); await x.getByRole("button", { name: "Schedule a build" }).click(); await wait(1500); await check("Schedule a build");
 } catch (e) { problems.push(e.message.split("\n")[0]); }

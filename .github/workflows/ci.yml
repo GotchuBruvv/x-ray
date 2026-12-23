@@ -80,5 +80,6 @@ jobs:
         working-directory: opendive
     steps:
       - uses: actions/checkout@v4
-      - run: cargo test --workspace --locked
+      # the library and what X-RAY added; DeskDive's suites that need a desktop run in its own repository
+      - run: cargo test --locked --lib
       - run: cargo build --release --locked

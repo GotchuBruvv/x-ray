@@ -70,7 +70,7 @@ export interface SpeechFiles {
   progress: number;
   note: string;
 }
-const DIVE_ACTIONS: readonly DiveAction[] = ["state", "run", "stop", "answer", "listen", "setup"];
+const DIVE_ACTIONS: readonly DiveAction[] = ["state", "run", "stop", "resume", "mic", "listen", "setup"];
 const DIVE_KEYS = "Control+Alt+Space";
 
 /** Runs X-RAY's Home, Build, Usage, Whole PC, Accounts and Browser setup inside this app. */

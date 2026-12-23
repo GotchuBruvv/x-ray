@@ -161,10 +161,18 @@ win:
   extraResources:
     - from: ../native/windows-monitor/bin/Release/net48
       to: xray/monitor
-    - from: ../opendive/target/release/opendive.exe
-      to: xray/opendive/opendive.exe
+    - from: ../opendive/target/release/deskdive.exe
+      to: xray/opendive/deskdive.exe
     - from: ../opendive/THIRD-PARTY.txt
       to: licenses/OPENDIVE-THIRD-PARTY.txt
+    - from: ../opendive/NOTICE
+      to: licenses/DESKDIVE-NOTICE.txt
+    - from: ../opendive/LICENSE-MIT
+      to: licenses/DESKDIVE-MIT.txt
+    - from: ../opendive/LICENSE-APACHE
+      to: licenses/DESKDIVE-APACHE.txt
+    - from: ../opendive/THIRD_PARTY_LICENSES
+      to: licenses/DESKDIVE
     - from: .openbot-build/voice/runtime
       to: voice/runtime
     - from: build/remote-desktop-runtime

@@ -928,7 +928,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }, change: () => toWin("xray:hubChanged"),
       // Development only: a file with other addresses, so that the whole way can be tried without a real account.
       ...(!app.isPackaged && process.env.XRAY_SETUP_FIXTURE ? setupFixture(process.env.XRAY_SETUP_FIXTURE) : {}) });
-    const dive = openDive({ dir: service.dataDir, exe: resources ? join(resources, "opendive", "opendive.exe") : resolve(appRoot, "../../opendive/target/release/opendive.exe"), lock: safe.lock, unlock: safe.open,
+    const dive = openDive({ dir: service.dataDir, exe: resources ? join(resources, "opendive", "deskdive.exe") : process.env.XRAY_DIVE_EXE ?? resolve(appRoot, "../../opendive/target/release/deskdive.exe"), lock: safe.lock, unlock: safe.open,
       tell: (event) => host.onDive?.({ event }),
       change: (state) => { toWin("xray:opendiveEvent", null); host.onDive?.({ state }); },
       // the island opens by itself; the message is for who looks elsewhere
