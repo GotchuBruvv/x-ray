@@ -38,10 +38,10 @@ const BUILD: Points = [
 ];
 
 const DIVE: Points = [
-  ['It goes on', 'It stays open, listens while it works, answers aloud and waits for the next thing. The conversation goes on where it was.'],
-  ['You are in charge', 'Move the mouse and it pauses. Esc twice stops it. Press Go on, or say what should be different.'],
+  ['It goes on', 'It acts while it is still thinking, listens the whole time, and changes its plan when you say so.'],
+  ['You are in charge', 'Use the mouse and it waits, then goes on by itself. Say “stop”, press the square or press Esc twice to stop it.'],
   ['Your plan, or a live model', 'Use your Claude, Codex or OpenCode plan. Or a live voice model with your key, which hears and sees all the time. Or a server of your own.'],
-  ['It asks first', 'Risky steps, such as sending or deleting, wait for a real click on a card on your screen. No AI can press it.'],
+  ['It asks first', 'Risky steps, such as sending or deleting, wait for a real click on a card on your screen. No AI can press it. It knows them by their names, so it can miss one.'],
 ];
 
 const HARNESS: { id: SceneId; title: string; text: string }[] = [
@@ -196,7 +196,7 @@ export function App() {
         <Section id="dive" n={6} tag="OpenDive" title={<>It uses your <span className="outline">computer</span><span className="exp">Experimental</span></>} lead="Talk to the island at the top of your screen. OpenDive sees the screen, clicks and types for you, and listens the whole time.">
           <DiveDemo />
           <Four points={DIVE} />
-          <p className="fine">Experimental: it can click the wrong thing, so stay at the computer. While it works, pictures of your screen go to the AI you chose. In our own trial with Claude Sonnet, a click came about three seconds after the request. The hands and eyes are <a href="https://github.com/lymvista/DeskDive">DeskDive</a>, open source. <a href={`${REPO}/blob/main/opendive/README.md`}>How it works</a></p>
+          <p className="fine">Experimental: it can click the wrong thing, so stay at the computer. While it works, pictures of your screen go to the AI you chose. In our own trials with Claude Sonnet the first step came 1.2 to 2.8 seconds after the request, and a form of 14 steps took 4 to 5 seconds. The hands and eyes are <a href="https://github.com/lymvista/DeskDive">DeskDive</a>, open source. <a href={`${REPO}/blob/main/opendive/README.md`}>How it works</a></p>
         </Section>
 
         <Section id="harness" n={7} tag="Harness" title={<>One harness, <span className="outline">all your AIs</span></>} lead="Made to be the best multimodal, multi-agent, multi-bot tool for efficient coding and automation.">

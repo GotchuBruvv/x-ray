@@ -4,6 +4,21 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.21] - 2026-12-24
+### Added
+- **OpenDive acts while it thinks.** The AI writes short lines, and each is carried out as soon as it is there. A form of 14 steps took 4 to 5 seconds in our trials with Claude Sonnet.
+- **Notes on the screen:** answers, circles, arrows and marks appear beside what they are about, and do not catch your clicks.
+- **It follows things that move** and clicks them, about 210 times a minute on our test page.
+- A square in the island stops it.
+### Changed
+- **OpenDive goes on by itself after you used the mouse.** Before, it waited for Go on. To stop it, say "stop", press the square or press Esc twice.
+- What you say in the middle of a task changes the plan at once.
+- **When it asks for Confirm:** a click on a button that is called Send, Delete, Pay or similar asks now. Enter in a search field, an address bar or a text editor does not ask any more, nor does deleting letters in a text. It goes by names, so it can miss one.
+- Reading answers aloud is off at first. You can switch it on.
+### Fixed
+- It could stop in the middle of a task and say that it is done. Now it looks once more before it ends.
+- Long texts are written much faster, and Notepad does not lose letters.
+
 ## [0.1.0-alpha.20] - 2026-12-24
 ### Changed
 - **OpenDive's microphone stays open for the whole conversation.** Before, it closed after each sentence, and what was said in between was lost. It learns how loud the room is, so a quiet microphone is heard too, and keeps the first sound of each sentence.

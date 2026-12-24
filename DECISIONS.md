@@ -69,3 +69,10 @@ Multiple candidates remain ambiguous. Neither inference establishes process iden
 - More leaves the computer than before (pictures instead of names of buttons), so the agreement is asked again.
 - Accounts are connected with each service's own device sign-in instead of making tokens on websites. No model decides what is pressed: fixed rules, only on the sign-in pages of that service, only for a sign-in that X-RAY began. Chrome does not let programs steer a person's real profile, so the automatic way has a window of its own for each profile.
 - The live-only map needs no timeline. The graph package keeps its checkpoints for reports and tests.
+
+## 2026-12-24: OpenDive acts while the model writes
+
+- The owner asked for the speed and the behaviour of Skydive with the models that are there. The time went into waiting for whole answers and tool calls, so the model now writes lines, and each is carried out when it is complete.
+- After the mouse of the person it goes on by itself, because the owner asked for it. An explicit Pause, Stop and Esc twice still hold.
+- Confirm depends on the name of what is pressed. This asks in places where DeskDive did not (a click on Send) and does not ask in others where it did (Enter in a search). If the name cannot be found out, DeskDive's rule holds; asking for every such click would stop it in every program without names.
+- Behaviour and layout are like Skydive's. The icon, the name and the look are X-RAY's own.

@@ -77,7 +77,7 @@ export function readLine(raw: string): Line | null {
     case "drag": { const p = nums(4); return p && p.v.every(on) ? act("Dragging", { action: { drag: { from: point(p.v[0]!, p.v[1]!), to: point(p.v[2]!, p.v[3]!) } } }, true) : null; }
     case "chase": { const p = nums(2); if (!p || !p.v.every(on)) return null; const s = parseFloat(p.text); return act("Following it", { chase: { x: p.v[0]! / 1000, y: p.v[1]! / 1000, seconds: Math.max(1, Math.min(60, s > 0 ? s : 5)) } }, true); }
     case "scroll": { const p = nums(3); return p && p.v.slice(0, 2).every(on) && p.v[2] ? act("Scrolling", { action: { scroll: { target: point(p.v[0]!, p.v[1]!), delta: Math.max(-40, Math.min(40, Math.round(p.v[2]!))) } } }, true) : null; }
-    case "type": { const words = typed(text?.[1] ?? m[2] ?? ""); return words ? act("Typing", { action: { text: words.slice(0, 4000) } }) : null; }
+    case "type": { const words = typed(text?.[1] ?? m[2] ?? ""); return words ? act("Typing", { action: { text: words } }) : null; }
     case "key": case "press": {
       const chord = rest.toLowerCase().split(rest === "+" ? /$^/ : /\s*\+\s*/).filter(Boolean).map((k) => KEYS[k] ?? k);
       return chord.length && chord.length <= 5 && chord.every((k) => /^\S{1,12}$/.test(k)) ? act(`Pressing ${chord.join(" + ")}`, { action: { key: { chord } } }) : null;
@@ -220,8 +220,8 @@ export function openMind(d: MindSetup): Mind {
     while ((at = partial.indexOf("\n")) >= 0) { const l = partial.slice(0, at); partial = partial.slice(at + 1); take(l); }
   }
   function take(raw: string) {
-    // Enter after one line of text is a step of its own, and is judged as one.
-    const enter = /^(\s*(?:careful\s+)?)(type[ \t]+(?:(?!\\n).)+)\\n\s*$/i.exec(raw); if (enter) { take(enter[2]!); take(`${enter[1]}key enter`); return; }
+    // Enter after one line of text is a step of its own, and is judged as one. What the person has to confirm stays whole.
+    const enter = /^\s*(type[ \t]+(?:(?!\\n).)+)\\n\s*$/i.exec(raw); if (enter) { take(enter[1]!); take("key enter"); return; }
     d.trace?.(`> ${raw}`); const l = readLine(raw); if (!l || !busy) return;
     if (l.is === "status") tell({ is: "status", text: l.text });
     else if (l.is === "say") { talked = true; said = l.text; remember(`You said: ${l.text}`); tell({ is: "said", text: l.text }); }
@@ -242,6 +242,8 @@ export function openMind(d: MindSetup): Mind {
           await d.hands.rest(l.ms, () => mine !== work || !free || after && !open && !queue.length); continue; }
         // a click was planned for what the picture showed: with another window in front it would hit something else
         if (l.place && front && planned && front !== planned) { drop(l, "another window came to the front"); break; }
+        const words = (l.args.action as { text?: string } | undefined)?.text; // the engine takes no more at once, and only what is confirmed may be typed
+        if (l.careful && words && words.length > 4000) { acted = true; drop(l, "a text that has to be confirmed can have 4000 characters at most: write it in parts"); break; }
         acted = did = true; tell({ is: "step", text: l.careful ? `${l.text}?` : l.text, ...(l.at ? { at: l.at } : {}) });
         const r = await d.hands.act({ ...l.args, ...(l.careful ? { careful: true } : {}) }, () => mine !== work || !free);
         if (over) return;

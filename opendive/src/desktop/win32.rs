@@ -495,19 +495,21 @@ impl Driver for Win32Desktop {
                 return done;
             }
             let letters = text.chars().collect::<Vec<_>>();
-            let size = if quick { 16 } else { 8 };
-            for (index, part) in letters.chunks(size).enumerate() {
+            for (index, part) in letters.chunks(8).enumerate() {
                 // A page can move the keyboard to another field meanwhile.
                 if index > 0 {
-                    match semantic::touch::protected().await {
+                    let mut answer = semantic::touch::protected().await;
+                    if answer.is_none() {
+                        answer = semantic::touch::protected().await; // a busy program
+                    }
+                    match answer {
                         Some(false) => {}
-                        None if !quick => {} // it was asked before the first letter
                         answer => {
                             return Err(DesktopError::Unavailable(
                                 if answer.is_some() {
-                                    "The keyboard is in a field for a password now"
+                                    "The keyboard is in a field for a password now. Part of the text was typed"
                                 } else {
-                                    "It cannot be told any more what has the keyboard"
+                                    "It cannot be told any more what has the keyboard. Part of the text was typed"
                                 }
                                 .into(),
                             ));

@@ -10,13 +10,29 @@ The part of X-RAY that uses the computer. It is [DeskDive](https://github.com/ly
 - `src/config/mod.rs`, `src/daemon/ipc.rs`: with `OPENDIVE_HOME` everything is in that folder and the pipe has its own name, so a DeskDive that you installed yourself is not touched.
 - `src/control/owner.rs`: the microphone stays shut until the island opens it.
 
-DeskDive's guarantees are kept as they are: moving the mouse pauses it, Esc twice stops it, its own windows are not in the pictures, and risky actions wait for a real click on its Confirm card.
+- `src/control/careful.rs`, `src/desktop/semantic/touch.rs` (new): which steps wait for Confirm. See below.
+- `src/chase.rs` (new): `desktop_act` can follow something that moves by its colour and size and click it. It ends when another window comes to the front.
+- `src/control/owner/session.rs`: after the person used the mouse, X-RAY goes on when nothing was touched for 0.9 seconds. It does not after Pause, Stop or Esc.
+- `src/desktop/win32.rs`, `win32/focus.rs`: long texts go in at once in the text fields of Windows, and quickly in Chromium programs. Between two pieces it asks whether the keyboard is in a field for a password.
+- `src/desktop/driver.rs`: the pointer glides for a shorter time.
+
+Kept as they are: the mouse and keyboard of the person win, Esc twice stops it, its own windows are not in the pictures, and what waits for Confirm needs a real click on DeskDive's card.
+
+### When it asks
+
+DeskDive asks before every Enter, because it cannot know where that goes, and never before a click on a point. X-RAY asks Windows (UI Automation) for the name of the thing first:
+
+- a click, Enter or Space on something called Send, Delete, Pay and the like waits for Confirm;
+- Enter in a search field, an address bar or a text editor, deleting letters in a text, closing a tab of a browser, and ordinary text with words such as "del" in it do not wait;
+- the model can also ask for Confirm by itself.
+
+The limits: it goes by names, so a button without a name, with only a picture, or with a wrong name is not recognised. When Windows does not answer, DeskDive's own rule holds, so such a click does not wait.
 
 ## How X-RAY uses it
 
 `apps/desktop/electron/opendive.ts` starts it. Who thinks is one of these:
 
-- an app with your subscription (Claude Code, Codex, OpenCode), which keeps one conversation open and has only DeskDive's six tools (`diveDriver.ts`);
+- an app with your subscription (Claude Code, Codex, OpenCode), which keeps one conversation open. Claude Code and Codex have no tools: they write lines such as `click 500 250`, and `diveMind.ts` carries out each one while the next is being written, then sends a picture of the screen. `done` counts only after a look without a new step. OpenCode still uses DeskDive's six tools (`diveDriver.ts`);
 - a live voice model (Gemini Live, Qwen Omni) with a key, which DeskDive talks to itself, with sound and pictures all the time;
 - a server with the common chat format.
 
@@ -25,6 +41,7 @@ DeskDive's guarantees are kept as they are: moving the mouse pauses it, Esc twic
 ```
 cargo test --locked --lib
 cargo build --release --locked
+node ../scripts/dive-bench.mjs <deskdive.exe> claude-code sonnet low   # speed, on pages that cover the screen
 node ../scripts/dive-licences.mjs       # after Cargo.lock changed
 node ../scripts/dive-live.mjs <deskdive.exe> claude-code sonnet low   # a real conversation on a page that covers the screen
 ```

@@ -111,7 +111,13 @@ describe("OpenDive's mind", () => {
   it("presses Enter as a step of its own", async () => {
     const f = setup(), seen: any[] = []; f.act((a) => { seen.push(a); return { ok: true, why: "", front: "1", waits: false, taken: false }; });
     f.mind.say("x"); await soon(); await f.write("type Mont Blanc\\n\ncareful type hi\\n\ntype a\\nb\\n\n");
-    expect(seen.map((a) => a.action.text ?? a.action.key.chord.join() + (a.careful ? "!" : ""))).toEqual(["Mont Blanc", "enter", "hi", "enter!", "a\nb\n"]); f.mind.stop();
+    expect(seen.map((a) => (a.action.text ?? a.action.key.chord.join()) + (a.careful ? "!" : ""))).toEqual(["Mont Blanc", "enter", "hi\n!", "a\nb\n"]); f.mind.stop();
+  });
+  it("asks nobody to confirm a part of a text", async () => {
+    const f = setup(), seen: any[] = []; f.act((a) => { seen.push(a); return { ok: true, why: "", front: "1", waits: false, taken: false }; });
+    f.mind.say("x"); await soon(); await f.write(`careful type ${"a".repeat(4500)}\n`); expect(seen).toEqual([]); f.mind.stop();
+    const g = setup(), all: any[] = []; g.act((a) => { all.push(a); return { ok: true, why: "", front: "1", waits: false, taken: false }; });
+    g.mind.say("x"); await soon(); await g.write(`type ${"b".repeat(4500)}\n`); expect(all.map((a) => a.action.text.length)).toEqual([4500]); g.mind.stop();
   });
   it("does not carry out half a line when the answer breaks off", async () => {
     const f = setup(); f.mind.say("x"); await soon(); await f.write("click 1 1\ntype 10"); f.children[0].stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: true, result: "Overloaded" }) + "\n"); await soon();

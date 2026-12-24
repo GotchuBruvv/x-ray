@@ -158,3 +158,13 @@ Not tried: a complete sign-in with a real account, a mailed code from a real mai
 The owner said that the last version could not hear them, and asked for more speed and one that runs continuously. Windows had no record of alpha.18 ever opening the microphone; the packed alpha.19 does open it (`scripts/mic-check.mjs`, which measures loudness only). New: one microphone for the whole conversation, an ear that learns the room, and a numbered picture with each request. Claude's first click came 2.1 and 3.5 seconds after the request in two runs. Codex found 6 bugs in it, all fixed.
 
 Not tried: a sentence really spoken by a person, and the update inside the app.
+
+## 2026-12-24: v0.1.0-alpha.21 (prepared)
+
+The owner asked for OpenDive as fast and as steady as OpenAI's Skydive, with its notes on the screen, going on by itself after the mouse. New: `diveMind.ts` (lines instead of tool calls), `dive-canvas.ts` (notes), `careful.rs` and `touch.rs` (Confirm by name), `chase.rs`.
+
+Measured with Claude Sonnet, low effort, a few runs each: form of 14 steps 12.9 s at the start of the work, 4.0 to 4.9 s at the end; correction in the middle 5.5 to 5.7 s; moving target 207 to 219 hits a minute; Wikipedia question 8.3, 16.7 and 17.0 s; 528 characters in Notepad in 0.23 s, exact. Haiku failed two tasks before the instructions were made clearer and was not tried again. Codex: `gpt-6.1-terra` 7.7 s for the form, `gpt-6-luna` failed it.
+
+Codex reviewed it three times, read-only. The first found 14 defects, the second 8 and the third 5, all fixed except one that is a decision (see DECISIONS.md: a click when Windows cannot tell the name). The fixes of the third were tested, not reviewed again.
+
+Not comparable: Skydive's own numbers come from other tests, and OpenDive has not run OSWorld. Not tried: a sentence spoken by a person, a live voice model, the Confirm card with a real mouse, two screens, and the update inside the app.

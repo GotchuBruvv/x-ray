@@ -196,13 +196,12 @@ fn risky(hit: &Touched) -> bool {
             !word.is_empty() && !matches!(*word, "terminal" | "shell" | "feedback" | "settings")
         })
         .collect::<Vec<_>>();
-    // A long link is mostly a headline, and a line of a list is what somebody wrote: "Buy milk".
-    let look = match hit.kind {
-        Kind::Pick if words.len() > 1 => return false,
-        Kind::Link if words.len() > 8 => 2,
-        _ => words.len(),
-    };
-    super::gate::destructive(&words[..look].join(" "))
+    // A line of a list is what somebody wrote: "Buy milk". A long link may be only
+    // a headline, but it may close an account too, so it asks once too often.
+    if hit.kind == Kind::Pick && words.len() > 1 {
+        return false;
+    }
+    super::gate::destructive(&words.join(" "))
 }
 
 #[cfg(all(test, windows))]
@@ -246,8 +245,8 @@ mod tests {
             "Delete original files",
             "chrome.exe"
         )));
-        let headline = "How to buy a house in ten easy steps";
-        assert!(!risky(&on(Kind::Link, headline, "chrome.exe")));
+        let long = "Click here to permanently delete your account and all associated data";
+        assert!(risky(&on(Kind::Link, long, "chrome.exe")));
         assert!(risky(&on(Kind::Pick, "Delete", "chrome.exe")));
         assert!(risky(&on(Kind::Pick, "Recycle Bin", "explorer.exe")));
     }

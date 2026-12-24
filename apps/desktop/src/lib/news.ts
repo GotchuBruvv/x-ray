@@ -1,5 +1,11 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.21", items: [
+    "OpenDive is much faster: it acts while it is still thinking, and checks the screen before it says that it is done.",
+    "Use the mouse and it waits, then goes on by itself. To stop it, say \"stop\", press the square in the island or press Esc twice.",
+    "It writes notes on the screen, beside what they are about. Reading aloud is off now; switch it on under OpenDive.",
+    "It asks before it presses Send, Delete or Pay, and no longer for Enter in a search.",
+  ] },
   { version: "0.1.0-alpha.20", items: [
     "OpenDive's microphone stays open for the whole conversation and hears quiet voices too.",
     "It starts sooner: the AI gets a picture of the screen with your words.",

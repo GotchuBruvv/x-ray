@@ -70,6 +70,7 @@ U2 and U3 implemented on build/guided-setup. A real paired device is needed for 
 | T58 | Accounts in profiles; no OpenBot links; the Claude extension during setup | claude | done | alpha.17; not tried with real accounts |
 | T59 | OpenDive: engine, benchmarks, models, island (experimental) | claude | replaced by T60 | the old engine is gone |
 | T60 | OpenDive on DeskDive: one continuous conversation in the island | claude | done | opendive/README.md |
+| T61 | OpenDive acts while it thinks, notes on the screen, goes on after the mouse | claude, reviewed by codex | done | scripts/dive-bench.mjs |
 | T61 | A build always starts and asks for accounts beside the terminal | codex, claude | done | BuildAccounts.tsx |
 | T62 | Accounts connect by the service's own code, with mailed codes | claude | done | signIn.ts |
 | T63 | A simpler map, pages loaded when opened, clicks that Windows kept | claude | done | |
