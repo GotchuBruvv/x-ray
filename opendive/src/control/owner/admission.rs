@@ -207,6 +207,10 @@ impl SafetyAdmission {
                 && work.policy.requires_clear())
         {
             true
+        } else if work.careful {
+            true
+        } else if let Some(review) = crate::control::careful::judge(update, work).await? {
+            review
         } else if gate::single_backspace(update) {
             !gate::editable(&work.capture(work.capture_request.clone()).await?)
         } else {
@@ -215,6 +219,8 @@ impl SafetyAdmission {
         // A decider never receives an opportunity to waive the mandatory floor.
         if !floor {
             let (editable, frame) = match update {
+                // X-RAY: these pictures are for an adviser elsewhere, and there is none.
+                _ if crate::island::enabled() => (None, None),
                 Update::Ready(Action::Text(_)) if mode == ExecutionMode::Standard => {
                     // Focus evidence is optional: unavailable capture stays None (fail-closed)
                     // instead of aborting before execution or post-action verification.

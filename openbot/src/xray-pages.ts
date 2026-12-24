@@ -52,7 +52,17 @@ export interface DiveEvent {
   why?: string;
   note?: string;
   ms?: number;
+  /** what is drawn on the screen, with places from 0 to 1000 */
+  shape?: DiveShape;
+  /** where a step goes, in the same places */
+  at?: { x: number; y: number };
+  /** the screen that the places belong to, in its own pixels */
+  bounds?: { x: number; y: number; width: number; height: number };
 }
+export type DiveShape =
+  | { is: "note" | "label"; x: number; y: number; text: string }
+  | { is: "box" | "arrow"; x: number; y: number; x2: number; y2: number }
+  | { is: "circle"; x: number; y: number; r: number };
 export type DiveNews = { state: DiveState } | { event: DiveEvent } | { open: string; listen?: boolean; keys?: boolean };
 export type DiveAction = "state" | "run" | "stop" | "resume" | "mic" | "listen" | "setup";
 

@@ -1382,6 +1382,7 @@ impl Owner {
             policy: self.policy.clone(),
             pacing: self.config.pacing,
             post_action: PostAction::Automatic,
+            careful: false,
             entry: None,
             verify: self.models.verify.clone(),
             motor: self.models.motor.clone(),
@@ -1760,6 +1761,7 @@ impl Owner {
                 || self.client_observation.is_some(),
         };
         let mut work = self.work_for(&reply);
+        work.careful = reply.options.careful;
         let outstanding = self.progress.awaiting_capture();
         let reconcile = self.reconcile_after.is_some() && effect(&update).is_actuation();
         self.job = Some(Box::pin(async move {

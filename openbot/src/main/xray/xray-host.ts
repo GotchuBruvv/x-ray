@@ -12,6 +12,7 @@ import { applicationContentType } from "../application-content-type";
 import type { PhoneScreen } from "./phone-screen";
 import type { PhoneBots } from "./phone-bots";
 import { handleTrusted } from "../trusted-ipc";
+import { DiveCanvas } from "./dive-canvas";
 
 const logger = createOpenBotLogger("x-ray");
 
@@ -71,6 +72,8 @@ export interface SpeechFiles {
   note: string;
 }
 const DIVE_ACTIONS: readonly DiveAction[] = ["state", "run", "stop", "resume", "mic", "listen", "setup"];
+/** The small island at the top. OpenDive's answers stand under it. */
+const ISLAND_HEIGHT = 44;
 const DIVE_KEYS = "Control+Alt+Space";
 
 /** Runs X-RAY's Home, Build, Usage, Whole PC, Accounts and Browser setup inside this app. */
@@ -84,6 +87,7 @@ export class XrayHost {
   readonly #maps = new Map<"build" | "bots", BrowserWindow>();
   #status: XrayStatus | null = null;
   #island: Island | null = null;
+  readonly #canvas = new DiveCanvas();
   #speech: ((action: "state" | "get") => Promise<SpeechFiles>) | null = null;
 
   constructor(parent: () => BrowserWindow | null) {
@@ -182,6 +186,11 @@ export class XrayHost {
       if (on && !globalShortcut.isRegistered(DIVE_KEYS)) globalShortcut.register(DIVE_KEYS, () => void this.#openDive("", false, true));
       if (!on && globalShortcut.isRegistered(DIVE_KEYS)) globalShortcut.unregister(DIVE_KEYS);
     }
+    if ("state" in news) this.#canvas.color(news.state.color);
+    if ("event" in news && !this.#stopped) this.#canvas.tell(news.event, (id) => {
+        const island = this.#island?.windowAt(id)?.getBounds().height ?? 0;
+        return island > 100 ? null : ISLAND_HEIGHT; // unfolded, it shows the answer itself
+      });
     for (const window of this.#island?.windows ?? []) window.webContents.send(XRAY_CHANNELS.diveNews, news);
   }
 
@@ -212,6 +221,7 @@ export class XrayHost {
     this.#stopped = true;
     if (globalShortcut.isRegistered(DIVE_KEYS)) globalShortcut.unregister(DIVE_KEYS);
     connectXray(null);
+    this.#canvas.stop();
     for (const window of this.#maps.values()) if (!window.isDestroyed()) window.destroy();
     const runtime = this.#runtime ?? (await this.#starting?.catch(() => null));
     await runtime?.stop();

@@ -580,6 +580,8 @@ impl<D: Driver> Action<'_, D> {
         let duration_ms = match self.pacing {
             ActionPacing::Calm => duration_ms * 3 / 2,
             ActionPacing::Standard => duration_ms,
+            // X-RAY: still a movement that can be followed, two or three pictures long.
+            ActionPacing::Fast if crate::island::enabled() => duration_ms / 6,
             ActionPacing::Fast => duration_ms / 3,
         };
         let steps = (duration_ms * 60).div_ceil(1000).max(1);

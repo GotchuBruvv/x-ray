@@ -182,7 +182,10 @@ impl SubmitOptions {
         update: &Update,
     ) -> Result<(), HostError> {
         use crate::{control::Action, models::Target};
-        if self == Self::default()
+        if (Self {
+            careful: false,
+            ..self
+        }) == Self::default()
             || owner == Some(GrantOwner::Mcp)
                 && matches!(
                     update,
@@ -220,6 +223,9 @@ pub struct SubmitOptions {
     pub post_action: PostAction,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub return_observation: bool,
+    /// X-RAY: whoever plans the step says that the person has to confirm it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub careful: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

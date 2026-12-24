@@ -58,7 +58,7 @@ enum Query {
 }
 
 #[derive(Serialize, Deserialize)]
-enum Reply {
+pub(super) enum Reply {
     Entry {
         window: WindowIdentity,
         protected: bool,
@@ -179,6 +179,14 @@ impl SemanticProvider for Client {
 
     fn focused_entry(&self) -> BoxFuture<'_, Result<EntryEvidence, DesktopError>> {
         Box::pin(async move {
+            // X-RAY: the same question on a thread that is already there. Starting
+            // a program for every word that is typed took longer than the typing.
+            if crate::island::enabled() {
+                let sampled = self.clock_origin.elapsed().as_micros() as u64;
+                if let Some(reply) = super::touch::entry().await {
+                    return reply.into_entry(sampled);
+                }
+            }
             let (sampled_mono_us, reply) = self.query(Query::FocusedEntry).await?;
             reply.into_entry(sampled_mono_us)
         })
@@ -244,6 +252,11 @@ fn push_node(
         },
         state,
     ) && state == EntryState::Clear
+}
+
+#[cfg(windows)]
+pub(super) fn entry_on(uia: &windows::Win32::UI::Accessibility::IUIAutomation) -> Reply {
+    native::focused_entry(uia).unwrap_or_else(Reply::Unavailable)
 }
 
 #[cfg(windows)]
@@ -387,7 +400,7 @@ mod native {
         bool::try_from(value).map_err(reason)
     }
 
-    fn focused_entry(uia: &IUIAutomation) -> Result<Reply, EntryReason> {
+    pub(super) fn focused_entry(uia: &IUIAutomation) -> Result<Reply, EntryReason> {
         let (_, window) = win32::foreground_identity().ok_or(EntryReason::NoValue)?;
         let focus = unsafe { uia.GetFocusedElement() }.map_err(reason)?;
         let protected = boolean(uia, &focus, UIA_IsPasswordPropertyId, || true)?;

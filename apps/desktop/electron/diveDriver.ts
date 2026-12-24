@@ -3,15 +3,21 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Builder } from "@xray/engine";
+import { BRAINS, openMind, type Shape } from "./diveMind.ts";
 
 /** One conversation with an AI app that uses the computer through DeskDive's tools. It stays open: what the person says while
  *  it works reaches it between two steps, and the next request goes on from the last one. */
-export type DriverNews = { is: "step"; text: string } | { is: "stepped"; ok: boolean; /** why not, for tests */ why?: string } | { is: "text"; text: string } | { is: "done"; ok: boolean; note: string } | { is: "gone"; note: string };
+export type DriverNews = { is: "step"; text: string; at?: { x: number; y: number } } | { is: "stepped"; ok: boolean; /** why not, for tests */ why?: string } | { is: "text"; text: string } | { is: "status" | "said"; text: string } | { is: "draw"; shape: Shape } | { is: "erase" } | { is: "done"; ok: boolean; note: string } | { is: "gone"; note: string };
 /** A JPEG in base64, and the number under which DeskDive knows it. */
-export interface Picture { data: string; id: number }
+export interface Picture { data: string; id: number; /** the window in front of everything */ front?: string; /** where the picture is on the desktop, in pixels */ bounds?: { x: number; y: number; width: number; height: number } }
+export interface Seen extends Picture { front: string }
+/** What a step came to. `waits`: the person was asked to confirm it. `taken`: the person has the mouse. */
+export interface Did { ok: boolean; why: string; front: string; waits: boolean; taken: boolean }
+/** The eyes and hands of the mind in diveMind.ts. */
+export interface Hands { /** `enough`: ends a step that goes on for a while */ act(args: Record<string, unknown>, enough?: () => boolean): Promise<Did>; /** the screen once it stands still */ settled(moved: boolean): Promise<Seen | undefined>; /** waits, but not longer than until `enough` */ rest(ms: number, enough: () => boolean): Promise<void>; /** until the person has answered the Confirm card */ answered(): Promise<void> }
 const about = (text: string, picture?: Picture) => picture ? `${text}\n(Picture ${picture.id} shows the screen now. Give "seen":${picture.id} with your first action.)` : text;
 export interface Driver { /** `picture`: the screen right now, so that the first round of the model can act already */ say(text: string, picture?: Picture): void; /** ends the turn, not the conversation */ interrupt(): void; stop(): void; readonly busy: boolean }
-export interface DriverSetup { app: Builder; program: { file: string; before: string[] }; model: string; effort: string; dir: string; tools: { command: string; args: string[]; env: Record<string, string> }; tell: (n: DriverNews) => void; launch?: typeof spawn }
+export interface DriverSetup { app: Builder; program: { file: string; before: string[] }; model: string; effort: string; dir: string; tools: { command: string; args: string[]; env: Record<string, string> }; hands?: Hands; trace?: ((text: string) => void) | undefined; tell: (n: DriverNews) => void; launch?: typeof spawn }
 const SERVER = "deskdive";
 
 export const RULES = `You are OpenDive. You use the person's Windows computer for them, live, through the ${SERVER} tools, while they watch and talk to you.
@@ -58,7 +64,7 @@ function lines(child: ChildProcess, hear: (m: Json) => void) {
   child.stdin?.on("error", () => {});
 }
 const send = (child: ChildProcess | undefined, m: object) => { if (child?.stdin?.writable) child.stdin.write(JSON.stringify(m) + "\n"); };
-function end(child: ChildProcess | undefined) {
+export function end(child: ChildProcess | undefined) {
   if (!child || child.exitCode !== null) return;
   child.stdin?.end();
   if (process.platform === "win32" && child.pid) spawn(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"), ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }).on("error", () => {});
@@ -191,30 +197,72 @@ function opencode(d: DriverSetup): Driver {
   };
 }
 
-/** Eyes of our own, beside those of the app: a picture of the screen in a tenth of a second. DeskDive leaves out what it must. */
-export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spawn): { look(ms?: number): Promise<Picture | undefined>; stop(): void } {
+/** Eyes and hands of our own, without an app between: a picture of the screen in a tenth of a second, and one step after the
+ *  other without a new picture. Every step goes through DeskDive, which refuses or asks the person as always. */
+export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spawn): Hands & { look(ms?: number): Promise<Picture | undefined>; stop(): void } {
   const child = launch(tools.command, tools.args, { windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, ...tools.env } }), waiting = new Map<number, (m: Json) => void>();
-  let id = 0;
+  let id = 0, opened = false, shown: Seen | undefined;
   child.once("error", () => {});
   lines(child, (m) => { waiting.get(m.id)?.(m); waiting.delete(m.id); });
   send(child, { jsonrpc: "2.0", id: ++id, method: "initialize", params: {} });
+  const call = (name: string, args: object, ms: number) => new Promise<Json | undefined>((done) => {
+    const mine = ++id, timer = setTimeout(() => { waiting.delete(mine); done(undefined); }, ms);
+    waiting.set(mine, (m) => { clearTimeout(timer); done(m); });
+    send(child, { jsonrpc: "2.0", id: mine, method: "tools/call", params: { name, arguments: args } });
+  });
+  const parts = (m: Json | undefined): Json[] => (m?.result?.content ?? []).filter((c: Json) => c.type === "text").map((c: Json) => { try { return JSON.parse(c.text); } catch { return { said: c.text }; } });
+  async function see(ms: number, since?: number): Promise<Seen | "same" | undefined> {
+    const m = await call("desktop_observe", { max_size: PICTURE, ...(since ? { since_observation_id: since } : {}) }, ms), meta = parts(m)[0], image = m?.result?.content?.find((c: Json) => c.type === "image");
+    if (!m?.result || m.result.isError || !meta) return undefined;
+    if (meta.status === "unchanged") return "same";
+    const number = meta.envelope?.observation_id;
+    return image && typeof number === "number" ? { data: image.data, id: number, front: String(meta.active_window?.id ?? ""), ...(meta.bounds ? { bounds: meta.bounds } : {}) } : undefined;
+  }
+  async function one(args: Record<string, unknown>): Promise<Did> {
+    const m = await call("desktop_act", { ...args, look: false }, 45_000), [first, after] = parts(m), status = String(first?.status ?? "");
+    if (process.env.DIVE_TRACE && args.chase) console.log("chase", JSON.stringify(parts(m).at(-1)));
+    if ((args.update as Json | undefined)?.semantic_action) opened = true;
+    const said = String(m?.error?.message ?? first?.reason ?? first?.said ?? status), ok = !!m?.result && !m.result.isError && status !== "reviewing";
+    return { ok, why: ok ? "" : m ? said.slice(0, 200) : "no answer", front: String(after?.front ?? ""), waits: status === "reviewing", taken: m?.error?.code === -32001 };
+  }
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   return {
-    look: (ms = 900) => new Promise((done) => {
-      const mine = ++id, timer = setTimeout(() => { waiting.delete(mine); done(undefined); }, ms);
-      waiting.set(mine, (m) => { clearTimeout(timer); const of = (t: string) => m.result?.content?.find((c: Json) => c.type === t); let number: unknown; try { number = JSON.parse(of("text")?.text).envelope?.observation_id; } catch { /* no picture then */ } done(m.result && !m.result.isError && of("image") && typeof number === "number" ? { data: of("image").data, id: number } : undefined); });
-      send(child, { jsonrpc: "2.0", id: mine, method: "tools/call", params: { name: "desktop_observe", arguments: { max_size: PICTURE } } });
-    }),
+    async look(ms = 900) { const s = await see(ms); if (s && s !== "same") shown = s; return s === "same" ? undefined : s; },
+    async settled(moved) {
+      const began = Date.now(), until = opened ? 1800 : 650; if (moved) await pause(opened ? 350 : 70); opened = false;
+      let last = await see(2500); if (last === "same" || !last) return undefined;
+      while (moved && Date.now() - began < until) { const next = await see(1500, last.id); if (!next || next === "same") break; last = next; await pause(30); }
+      return shown = last;
+    },
+    async act(args, enough) {
+      // A thing that moves: the engine follows it by itself, a second at a time, so that a word of the person ends it at once.
+      const chase = args.chase as { x: number; y: number; seconds: number } | undefined;
+      if (chase) {
+        const from = shown, until = Date.now() + chase.seconds * 1000; if (!from?.bounds) return { ok: false, why: "there is no picture yet", front: "", waits: false, taken: false };
+        let r: Did, first = true;
+        do {
+          r = await one({ ...args, chase: { x: chase.x, y: chase.y, ms: Math.max(300, Math.min(1000, until - Date.now())), picture: from.data, bounds: from.bounds } });
+          if (!r.ok && !first && !r.waits && !r.taken) return { ...r, ok: true }; // it was clicked, and is gone now
+          first = false;
+        } while (r.ok && Date.now() < until - 200 && !enough?.());
+        return r;
+      }
+      return one(args);
+    },
+    async rest(ms, enough) { const until = Date.now() + ms; while (Date.now() < until && !enough()) await pause(Math.min(100, until - Date.now())); },
+    async answered() { const until = Date.now() + 90_000; await pause(400); while (Date.now() < until && !await see(1500)) await pause(300); },
     stop() { child.stdin?.end(); setTimeout(() => child.kill(), 1500).unref(); },
   };
 }
 /** Models make larger pictures smaller anyway. */
 export const PICTURE = [1568, 1568];
 
-/** The apps that can use the computer for a whole conversation. */
+/** The apps that can use the computer for a whole conversation. Claude and Codex act while they think (diveMind.ts), the others go step by step. */
 export const DRIVERS: Partial<Record<Builder, (d: DriverSetup) => Driver>> = { "claude-code": claude, codex, opencode };
 export function openDriver(d: DriverSetup): Driver {
   const open = DRIVERS[d.app];
   if (!open) throw new Error("That app cannot use the computer yet.");
+  if (d.hands && BRAINS[d.app]) return openMind({ ...d, hands: d.hands });
   mkdirSync(d.dir, { recursive: true });
   return open(d);
 }

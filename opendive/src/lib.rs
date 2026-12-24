@@ -1,5 +1,6 @@
 pub mod audio;
 pub mod bench;
+mod chase;
 pub mod cli;
 pub mod config;
 pub mod connect;

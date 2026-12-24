@@ -469,6 +469,74 @@ mod native {
         send(unicode_pairs(ch, &mut [INPUT::default(); 4]))
     }
 
+    /// X-RAY: letters that the keyboard of the program in front has are pressed
+    /// as real keys. Windows 11 loses characters that come as packets when they
+    /// come quickly, and does not lose these. None: write it in the careful way.
+    fn plain_keys(text: &str) -> Option<Vec<INPUT>> {
+        const CJK: [u16; 3] = [0x04, 0x11, 0x12]; // letters there begin a composition
+        let layout = unsafe {
+            GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), null_mut()))
+        };
+        if layout.is_null()
+            || CJK.contains(&(layout as usize as u16 & 0x3ff))
+            || unsafe { GetKeyState(VK_CAPITAL.into()) } & 1 != 0
+            || [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
+                .iter()
+                .any(|vk| unsafe { GetAsyncKeyState((*vk).into()) } < 0)
+        {
+            return None;
+        }
+        let mut inputs = Vec::with_capacity(text.len() * 3);
+        for ch in text.chars() {
+            if !(' '..='~').contains(&ch) {
+                return None;
+            }
+            let code = unsafe { VkKeyScanExW(ch as u16, layout) };
+            let (vk, shift) = ((code & 0xff) as u16, code >> 8);
+            // An accent that waits for its letter, or a key that needs more than Shift.
+            if code == -1
+                || !(0..=1).contains(&shift)
+                || unsafe { MapVirtualKeyExW(vk.into(), MAPVK_VK_TO_CHAR, layout) } >> 31 != 0
+            {
+                return None;
+            }
+            let scan = unsafe { MapVirtualKeyExW(vk.into(), MAPVK_VK_TO_VSC_EX, layout) } as u16;
+            if shift == 1 {
+                inputs.push(keyboard(VK_SHIFT, 0x2a, 0));
+            }
+            inputs.push(keyboard(vk, scan & 0xff, 0));
+            inputs.push(keyboard(vk, scan & 0xff, KEYEVENTF_KEYUP));
+            if shift == 1 {
+                inputs.push(keyboard(VK_SHIFT, 0x2a, KEYEVENTF_KEYUP));
+            }
+        }
+        Some(inputs)
+    }
+
+    /// False: nothing was typed, and it has to be written in the careful way.
+    pub(crate) fn type_plain(text: &str) -> Result<bool, DesktopError> {
+        let Some(inputs) = plain_keys(text) else {
+            return Ok(false);
+        };
+        let size = size_of::<INPUT>() as i32;
+        let sent = unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size) } as usize;
+        if sent == inputs.len() {
+            return Ok(true);
+        }
+        // Cut off in the middle: no key may stay down.
+        let up = inputs[sent..]
+            .iter()
+            .filter(|input| unsafe { input.Anonymous.ki }.dwFlags & KEYEVENTF_KEYUP != 0)
+            .take(2)
+            .copied()
+            .collect::<Vec<_>>();
+        unsafe { SendInput(up.len() as u32, up.as_ptr(), size) };
+        Err(DesktopError::Backend(format!(
+            "SendInput ({sent}/{})",
+            inputs.len()
+        )))
+    }
+
     fn unicode_pairs(ch: char, inputs: &mut [INPUT; 4]) -> &[INPUT] {
         let mut written = 0;
         for &unit in ch.encode_utf16(&mut [0; 2]).iter() {

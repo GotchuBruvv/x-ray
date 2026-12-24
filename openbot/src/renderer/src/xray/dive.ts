@@ -11,20 +11,30 @@ export interface DiveTask {
   ask: string;
   /** why it waits for the person */
   paused: string;
+  /** two or three words about what it is at, from the model */
+  status: string;
+  /** the person has the mouse; it goes on by itself */
+  yours: boolean;
   end: DiveEvent | null;
 }
 const KEPT = 40;
 
 /** What the island shows of a request, from what OpenDive tells one by one. */
 export function follow(task: DiveTask | null, event: DiveEvent): DiveTask | null {
-  if (event.ev === "task_started") return { goal: event.goal ?? "", lines: [], ask: "", paused: "", end: null };
+  if (event.ev === "task_started") return { goal: event.goal ?? "", lines: [], ask: "", paused: "", status: "", yours: false, end: null };
   if (!task) return task;
   const closed = (state: DiveLine["state"]) => task.lines.map((line) => (line.state === "now" ? { ...line, state } : line));
   switch (event.ev) {
     case "added":
       return { ...task, goal: event.text ?? task.goal, paused: "" };
+    case "status":
+      return { ...task, status: event.text ?? "" };
+    case "yours":
+      return { ...task, yours: true };
+    case "back":
+      return { ...task, yours: false, paused: "" };
     case "acting":
-      return { ...task, paused: "", lines: [...closed("verified"), { text: event.text ?? "", state: "now" as const }].slice(-KEPT) };
+      return { ...task, paused: "", yours: false, lines: [...closed("verified"), { text: event.text ?? "", state: "now" as const }].slice(-KEPT) };
     case "acted":
       return { ...task, lines: closed(event.verdict === "failed" ? "failed" : "verified") };
     case "approval_needed":
@@ -34,7 +44,7 @@ export function follow(task: DiveTask | null, event: DiveEvent): DiveTask | null
     case "paused":
       return { ...task, ask: "", paused: event.why ?? "" };
     case "task_done":
-      return { ...task, ask: "", end: event, lines: closed(event.verdict === "verified" ? "verified" : "failed") };
+      return { ...task, ask: "", yours: false, end: event, lines: closed(event.verdict === "verified" ? "verified" : "failed") };
     default:
       return task;
   }

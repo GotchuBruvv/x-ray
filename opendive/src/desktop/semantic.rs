@@ -17,6 +17,8 @@ pub mod atspi;
 #[cfg(target_os = "macos")]
 pub mod ax;
 #[cfg(target_os = "windows")]
+pub mod touch;
+#[cfg(target_os = "windows")]
 pub mod uia;
 
 /// Construct once per Session. Only an available provider may be advertised.

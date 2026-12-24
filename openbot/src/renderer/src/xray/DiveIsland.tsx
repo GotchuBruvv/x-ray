@@ -19,7 +19,8 @@ const TEXT = {
   stop: "Stop",
   close: "Close",
   thinking: "Thinking...",
-  how: "Move the mouse to take over. Esc twice stops it.",
+  how: "Use the mouse whenever you like: it waits and goes on. Esc twice stops it.",
+  yours: "You have the mouse",
   starting: "OpenDive is starting...",
   failed: "OpenDive did not start. Open its page in X-RAY and press Start again.",
   speak: "Speak",
@@ -123,7 +124,7 @@ export function createDive(island: { open: () => void; small: () => void; expand
     if (state()?.running !== "ready") return;
     quiet();
     clearTimeout(rest);
-    setDraft("");
+    if (text === draft().trim()) setDraft(""); // what is half typed stays when something is said
     setAsking(true);
     void act("run", { goal: text, show: showing() || wantsToLearn(text) });
   }
@@ -165,11 +166,6 @@ export function createDive(island: { open: () => void; small: () => void; expand
       island.open();
     }
   }
-  /** The keyboard was pressed: now it is typed. */
-  function type(): void {
-    setDraft(hearing.words() || draft());
-    hush();
-  }
   function news(next: DiveNews): void {
     if ("open" in next) return ask(next.open, next.listen, next.keys);
     if ("state" in next) {
@@ -191,17 +187,15 @@ export function createDive(island: { open: () => void; small: () => void; expand
       clearTimeout(rest);
       setHeard("");
     }
-    if (event.ev === "approval_needed" || event.ev === "paused") island.expand();
-    if (event.ev === "approval_over") island.small();
+    if (event.ev === "paused") island.expand();
     if (event.ev !== "task_done") return;
     clearTimeout(rest);
     if (task()?.paused || event.verdict === "unknown") {
       island.expand();
       return; // it waits for the person, for as long as that takes
     }
+    // the answer stands on the screen under the island, see dive-canvas.ts
     const answer = event.verdict === "cancelled" ? "" : outcome(event);
-    // an answer is more than the small island can say
-    if (answer && answer !== "Done.") island.expand();
     aloud(answer);
     const end = () => {
       if (busy() || speaking || draft()) {
@@ -215,7 +209,7 @@ export function createDive(island: { open: () => void; small: () => void; expand
         island.close();
       }
     };
-    rest = setTimeout(end, REST_MS + Math.min(30_000, answer.length * 60));
+    rest = setTimeout(end, talking() ? 1_500 : REST_MS); // who talks sees at once that it listens
   }
   async function act(action: "run" | "stop" | "resume" | "mic" | "setup", input?: unknown): Promise<boolean> {
     setProblem("");
@@ -267,7 +261,6 @@ export function createDive(island: { open: () => void; small: () => void; expand
     showing,
     setShowing,
     hush,
-    type,
     close,
     /** what is being said right now */
     words: () => hearing.words() || heard(),
@@ -296,7 +289,8 @@ export function DiveIsland(props: {
     if (task()?.ask) return "Needs you";
     if (task()?.paused) return "You have the mouse";
     if (props.dive.words()) return props.dive.words().slice(-26);
-    if (props.dive.busy()) return task()?.lines.at(-1)?.text || TEXT.thinking;
+    if (task()?.yours) return TEXT.yours;
+    if (props.dive.busy()) return task()?.status || task()?.lines.at(-1)?.text || TEXT.thinking;
     if (props.dive.hearing.understanding()) return TEXT.understanding;
     if (props.dive.hearing.phase() === "loading") return `${Math.round(props.dive.hearing.progress())}%`;
     return props.dive.talking() ? "Listening" : TEXT.label;
@@ -323,13 +317,36 @@ export function DiveIsland(props: {
           <Show when={props.dive.talking()}>
             <Level level={props.dive.state()?.ears === "model" ? 0.4 : props.dive.hearing.level()} />
           </Show>
-          <Show when={task()} fallback={<Keyboard />}>
-            <i />
+          <Show when={props.dive.busy()} fallback={<Keyboard />}>
+            <StopSquare dive={props.dive} />
           </Show>
         </span>
       }
       expandedContent={<DivePanel dive={props.dive} />}
     />
+  );
+}
+
+/** Ends the work and nothing else: it goes on listening. Inside the island's own button, so it is not one itself. */
+function StopSquare(props: { dive: Dive }) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a button may not stand in a button
+    <span
+      class="dive-stop"
+      role="button"
+      tabindex={-1}
+      aria-label={TEXT.stop}
+      title={TEXT.stop}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        event.preventDefault();
+        void props.dive.act("stop");
+      }}
+      onKeyDown={(event) => event.key === "Enter" && void props.dive.act("stop")}
+    >
+      <b />
+    </span>
   );
 }
 
@@ -419,14 +436,12 @@ function Line(props: { dive: Dive; label: string; hint: string }) {
         ref={(element) => {
           field = element;
         }}
-        value={props.dive.words() || props.dive.draft()}
+        value={props.dive.draft() || props.dive.words()}
         maxlength={4000}
         aria-label={props.label}
         placeholder={props.dive.hearing.phase() === "listening" ? TEXT.listening : props.dive.hearing.understanding() ? TEXT.understanding : props.hint}
         onInput={(event) => {
-          const text = event.currentTarget.value;
-          props.dive.hush(); // who types does not speak
-          props.dive.setDraft(text);
+          props.dive.setDraft(event.currentTarget.value);
         }}
       />
       <button type="submit" data-main="" disabled={!ready() || !props.dive.draft().trim()}>

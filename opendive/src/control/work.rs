@@ -56,6 +56,7 @@ pub(super) struct Work {
     pub policy: Arc<execution::Policy>,
     pub pacing: ActionPacing,
     pub post_action: PostAction,
+    pub careful: bool,
     pub entry: Option<TextEntryEvidence>,
     pub desktop: Arc<dyn DesktopBackend>,
     pub verify: Arc<dyn Verify>,

@@ -5,7 +5,7 @@ import { microphoneName, silentMicrophoneText, voiceCaptureError, voiceTranscrip
 
 const PREVIEW_MS = 350;
 /** This much quiet after speech ends a request. */
-const PAUSE_MS = { whole: 480, unknown: 800, open: 1_500 } as const;
+const PAUSE_MS = { whole: 380, unknown: 700, open: 1_500 } as const;
 const UNFINISHED = /(?:,|\b(?:and|then|to|the|a|an|in|into|on|for|with|of|open|type|write|click|press|go|search|my|or|called|named|um|uh))$/iu;
 const LONGEST_MS = Math.min(60, VOICE_AUDIO_LIMITS.maximumSeconds - 1) * 1_000;
 const WORD = /[\p{L}\p{N}]/u;

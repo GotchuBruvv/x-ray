@@ -189,7 +189,6 @@ export function DynamicIslandSurface() {
       return;
     }
     if (next === "expanded" && dive.asking()) {
-      dive.type();
       pointerInside = true;
       keyboardInside = true;
       setViewState("expanded");

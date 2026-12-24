@@ -551,6 +551,9 @@ fn tools() -> Value {
                 "envelope":envelope,"action":action,"update":update,"coordinates":coordinates,
                 "request_id":{"type":"string","pattern":"^[0-9]+$","description":"Increasing ID for correlated actions, required for turn and hold controls."},
                 "post_action":{"type":"string","enum":["automatic","client_managed"],"default":"automatic","description":"For point moves, clicks and scrolls, client_managed skips optional verification. Local review and progress checks still apply."},
+                "look":{"type":"boolean","default":true,"description":"false: do not answer with the screen, because another step follows at once."},
+                "chase":{"type":"object","description":"Instead of an action: click a thing of one colour that moves, again and again for up to 5000 ms. x and y from 0 to 1 on the JPEG in picture (base64), bounds of that monitor."},
+                "careful":{"type":"boolean","default":false,"description":"true: the person has to press Confirm for this step."},
                 "return_observation":{"type":"boolean","default":false,"description":"Return a fresh JPEG after applying a point move, click or scroll. A missing image does not undo the action."}
             },"additionalProperties":false}},
         {"name":"overlay_annotate","description":"Append shapes on the captured desktop, including in Guide. An empty list clears the canvas. Unavailable during review.","inputSchema":{
@@ -579,6 +582,8 @@ struct Act {
     post_action: PostAction,
     #[serde(default)]
     return_observation: bool,
+    #[serde(default)]
+    careful: bool,
 }
 
 #[derive(Deserialize)]
@@ -1063,6 +1068,18 @@ impl ClientSession<'_> {
 }
 
 /// Single actions only. Turns and held keys have their own way to be followed.
+/// X-RAY: a thing that moves, and the picture on which it was pointed at.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(not(windows), allow(dead_code))]
+struct Chase {
+    x: f32,
+    y: f32,
+    ms: u64,
+    picture: String,
+    bounds: crate::desktop::Rect,
+}
+
 fn looks_after(args: &Value) -> bool {
     args.get("request_id").is_none()
         && !["hold", "release", "release_all", "begin_turn", "finish"]
@@ -1077,6 +1094,10 @@ impl Dispatcher<'_> {
     /// the same look that a client would have to ask for, without another
     /// round of the model. A refused step is answered with the screen as well.
     async fn act_and_look(&self, mut args: Value) -> Result<Value, Value> {
+        let look = args
+            .as_object_mut()
+            .and_then(|fields| fields.remove("look"))
+            .is_none_or(|look| look != false);
         if let Some(fields) = args.as_object_mut() {
             fields.remove("return_observation");
             // X-RAY sent a picture itself. Its number says which screen this
@@ -1090,6 +1111,12 @@ impl Dispatcher<'_> {
                 header.observation_id = Some(seen);
                 fields.insert("envelope".into(), json!(header));
             }
+        }
+        if let Some(chase) = args.as_object_mut().and_then(|f| f.remove("chase")) {
+            return self.chase(params(chase)?, args).await;
+        }
+        if !look {
+            return self.act_blind(args).await;
         }
         let intent = args["update"]["semantic_action"]["intent"].as_str();
         let settle = if matches!(intent, Some("launch_app" | "open_url")) {
@@ -1120,10 +1147,156 @@ impl Dispatcher<'_> {
         Ok(seen)
     }
 
+    /// X-RAY: one of several steps that were planned on the same picture. The
+    /// next one follows at once, so there is no look and no proof here. Which
+    /// window is in front afterwards says whether the plan still fits.
+    async fn act_blind(&self, mut args: Value) -> Result<Value, Value> {
+        let point = ["click", "move", "scroll"]
+            .iter()
+            .any(|kind| args["action"][kind]["target"].get("point").is_some());
+        if point && let Some(fields) = args.as_object_mut() {
+            fields.insert("post_action".into(), json!("client_managed"));
+        }
+        // No claim about a picture, unless the caller made one: the Owner takes its own first.
+        if args.get("envelope").is_none() {
+            let (status, _) = self.status().await?;
+            let mut header = envelope(&status);
+            header.observation_id = None;
+            args["envelope"] = json!(header);
+        }
+        let mut done = self.act(params(args)?).await?;
+        #[cfg(windows)]
+        if let Some((id, title)) = crate::desktop::win32::title_in_front()
+            && let Some(content) = done["content"].as_array_mut()
+        {
+            content
+                .push(json!({"type":"text","text":json!({"front":id,"title":title}).to_string()}));
+        }
+        done["isError"] = json!(done["isError"] == true);
+        Ok(done)
+    }
+
+    /// Clicks a thing that moves, again and again, see chase.rs. `args` holds
+    /// nothing but the rest of the call. Whatever is not simply done ends it:
+    /// a refusal, a pause, or a click that the person has to confirm.
+    #[cfg(windows)]
+    async fn chase(&self, chase: Chase, args: Value) -> Result<Value, Value> {
+        use crate::{chase, desktop::win32::gdi::Dib};
+        let began = Instant::now();
+        let seen = STANDARD
+            .decode(&chase.picture)
+            .ok()
+            .and_then(|bytes| {
+                image::load_from_memory_with_format(&bytes, image::ImageFormat::Jpeg).ok()
+            })
+            .ok_or_else(|| error(-32602, "The picture cannot be read"))?
+            .into_rgba8();
+        let (mut x, mut y) = (chase.x, chase.y);
+        let mark = chase::mark(&seen, x, y).ok_or_else(|| {
+            error(
+                -32602,
+                "There is no single thing of one colour at that place, use click",
+            )
+        })?;
+        let limit = std::time::Duration::from_millis(chase.ms.min(5_000));
+        let mut course = chase::Course::default();
+        // Seconds from a look to the click on it, learned while it goes on.
+        let mut late = 0.12_f32;
+        let (mut clicks, mut still, mut gone) = (0, 0, 0);
+        let mut before = None;
+        let (mut looking, mut acting, mut looks) = (0.0_f32, 0.0_f32, 0);
+        let mut last = json!(null);
+        while began.elapsed() < limit {
+            // Seen a moment ago: then only the place around it, which is much quicker.
+            let near = course
+                .known()
+                .then(|| chase::around(chase.bounds, mark, x, y));
+            if near.is_some() {
+                tokio::time::sleep(std::time::Duration::from_millis(12)).await;
+            }
+            let (area, whole) = (near.unwrap_or(chase.bounds), chase.bounds);
+            let looked = Instant::now();
+            let at = began.elapsed().as_secs_f32();
+            let spot = tokio::task::spawn_blocking(move || {
+                Dib::capture(area).map(|frame| chase::find(&frame, area, whole, mark, x, y))
+            })
+            .await
+            .map_err(|e| error(-32000, e.to_string()))?
+            .map_err(|e| error(-32000, e.to_string()))?;
+            looking += looked.elapsed().as_secs_f32();
+            looks += 1;
+            let Some(spot) = spot else {
+                if near.is_some() {
+                    course = chase::Course::default(); // it got out of there: look everywhere
+                    continue;
+                }
+                gone += 1;
+                if gone > 12 {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+                continue;
+            };
+            gone = 0;
+            (x, y) = (spot.x, spot.y);
+            let away = |x: f32, y: f32| {
+                before.is_none_or(|(a, b): (f32, f32)| (a - x).hypot(b - y) > 0.01)
+            };
+            if !course.saw(spot, at) {
+                continue;
+            }
+            // What stands still needs no chase, and is not clicked for ever.
+            still = if course.moves() || away(x, y) {
+                0
+            } else {
+                still + 1
+            };
+            if still > 3 {
+                break;
+            }
+            before = Some((x, y));
+            let (px, py) = course.ahead(late).unwrap_or((x, y));
+            let mut step = args.clone();
+            step["action"] =
+                json!({"click":{"target":{"point":{"x":px,"y":py}},"button":"left","count":1}});
+            let pressed = Instant::now();
+            last = self.act_blind(step).await?;
+            acting += pressed.elapsed().as_secs_f32();
+            let status = last["structuredContent"]["status"].as_str().unwrap_or("");
+            if last["isError"] == true || matches!(status, "reviewing" | "cancelled") {
+                return Ok(last);
+            }
+            clicks += 1;
+            // The button goes down a little before the answer is here.
+            late += (looked.elapsed().as_secs_f32() - 0.02 - late) * 0.3;
+            // What it does after a click is on the screen only a moment later,
+            // and until then it would be found where it was.
+            course = chase::Course::default();
+            tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        }
+        if last.is_null() {
+            return Err(error(
+                -32000,
+                "It is not on the screen any more, or it does not move",
+            ));
+        }
+        tracing::debug!(clicks, looks, looking, acting, late, "chase");
+        if let Some(content) = last["content"].as_array_mut() {
+            content.push(json!({"type":"text","text":json!({"clicks":clicks,"looks":looks,"looking":looking,"acting":acting,"late":late}).to_string()}));
+        }
+        Ok(last)
+    }
+
+    #[cfg(not(windows))]
+    async fn chase(&self, _: Chase, _: Value) -> Result<Value, Value> {
+        Err(error(-32000, "Not on this system"))
+    }
+
     async fn act(&self, act: Act) -> Result<Value, Value> {
         let options = SubmitOptions {
             post_action: act.post_action,
             return_observation: act.return_observation,
+            careful: act.careful,
         };
         let action = match (act.action, act.update) {
             (Some(McpAction::Legacy(action)), None) => {

@@ -188,12 +188,17 @@ impl Overlay for IslandOverlay {
 #[serde(tag = "cmd", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     /// A request, or a change to the one that runs. The session goes on.
-    Say { id: u64, text: String },
+    Say {
+        id: u64,
+        text: String,
+    },
     /// Get ready to act again after a stop or after the person took over.
     Resume,
     Pause,
     Stop,
-    Mute { on: bool },
+    Mute {
+        on: bool,
+    },
     /// Forget the conversation so far.
     Reset,
 }
@@ -217,7 +222,9 @@ async fn say(server: &DaemonServer, text: String, stops: u64) -> Result<Value, C
         return Ok(json!({"outcome":"stopped"}));
     }
     let control = server.control();
-    let report = control.command_report(CommandOrigin::LocalText, text).await?;
+    let report = control
+        .command_report(CommandOrigin::LocalText, text)
+        .await?;
     Ok(json!({"outcome":report.outcome}))
 }
 
@@ -234,9 +241,8 @@ async fn obey(server: &DaemonServer, request: Request) {
                     Ok(()) => say(&server, text, stops).await,
                     Err(error) => Err(error),
                 };
-                let mut done = result.unwrap_or_else(
-                    |error| json!({"outcome":"failed","text":error.to_string()}),
-                );
+                let mut done = result
+                    .unwrap_or_else(|error| json!({"outcome":"failed","text":error.to_string()}));
                 done["ev"] = "done".into();
                 done["id"] = id.into();
                 tell(done);
@@ -260,9 +266,71 @@ async fn obey(server: &DaemonServer, request: Request) {
     }
 }
 
+/// How long the person has to leave the mouse and the keyboard alone before
+/// OpenDive goes on. Only Esc twice, Stop or a word ends its work.
+#[cfg(windows)]
+const HANDS_OFF: u32 = 900;
+
+#[cfg(windows)]
+fn idle_ms() -> u32 {
+    use windows_sys::Win32::{
+        System::SystemInformation::GetTickCount,
+        UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
+    };
+    let mut last = LASTINPUTINFO {
+        cbSize: size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
+    if unsafe { GetLastInputInfo(&mut last) } == 0 {
+        return 0;
+    }
+    unsafe { GetTickCount() }.wrapping_sub(last.dwTime)
+}
+
+#[cfg(windows)]
+fn hands(cause: Option<crate::control::PauseCause>) -> bool {
+    use crate::control::PauseCause::{ExternalInput, PhysicalTakeover};
+    matches!(cause, Some(PhysicalTakeover | ExternalInput))
+}
+
+/// The person has the mouse. It is theirs as long as they use it.
+#[cfg(windows)]
+fn wait_for_hands(server: &DaemonServer) {
+    static WAITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if WAITING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let (server, stops) = (server.clone(), STOPS.load(Ordering::SeqCst));
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            let mine =
+                STOPS.load(Ordering::SeqCst) == stops
+                    && !server.cancellation_token().is_cancelled()
+                    && server.control().status().await.is_ok_and(|now| {
+                        now.state == SessionState::Paused && hands(now.pause_cause)
+                    });
+            if !mine {
+                break;
+            }
+            if idle_ms() >= HANDS_OFF {
+                let _ = server.control().resume().await;
+                break;
+            }
+        }
+        WAITING.store(false, Ordering::SeqCst);
+    });
+}
+
 async fn state(server: &DaemonServer) {
     if let Ok(status) = server.control().status().await {
-        tell(json!({"ev":"state","state":status.state,"cause":status.pause_cause,"error":status.error_pause}));
+        #[cfg(windows)]
+        if status.state == SessionState::Paused && hands(status.pause_cause) {
+            wait_for_hands(server);
+        }
+        tell(
+            json!({"ev":"state","state":status.state,"cause":status.pause_cause,"error":status.error_pause}),
+        );
     }
 }
 

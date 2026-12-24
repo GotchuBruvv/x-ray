@@ -902,6 +902,28 @@ body:has(.first-run-screen) .ui-toaster {
   color: var(--dive, #ffb84d);
 }
 
+.dive-stop {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+
+.dive-stop > b {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: #ff6b57;
+}
+
+.dive-stop:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
 .dive-keyboard {
   flex: none;
   opacity: 0.75;

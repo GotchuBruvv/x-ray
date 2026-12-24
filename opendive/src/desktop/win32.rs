@@ -29,6 +29,7 @@ use windows_sys::{
 
 use super::*;
 pub(super) use focus::{excluded_class, foreground_identity};
+pub(crate) use focus::{process_name, title_in_front};
 use gdi::{Dib, PhysicalPixels};
 pub(crate) use input::{ReviewScrollHit, is_own_input, take_overlay_press, take_overlay_wheel};
 
@@ -475,6 +476,23 @@ impl Driver for Win32Desktop {
     }
 
     async fn type_text(&self, text: &str) -> Result<(), DesktopError> {
+        if crate::island::enabled() {
+            let letters = text.chars().collect::<Vec<_>>();
+            let mut done = 0;
+            for part in letters.chunks(8) {
+                if !input::type_plain(&part.iter().collect::<String>())? {
+                    break;
+                }
+                done += part.len();
+                // The program gets its turn, and a stop its chance.
+                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            }
+            for ch in &letters[done..] {
+                input::type_char(*ch)?;
+                tokio::time::sleep(TEXT_CHAR_GAP).await;
+            }
+            return Ok(());
+        }
         for (index, ch) in text.chars().enumerate() {
             if index > 0 {
                 tokio::time::sleep(TEXT_CHAR_GAP).await;
