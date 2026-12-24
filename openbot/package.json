@@ -2,7 +2,7 @@
   "name": "x-ray-app",
   "productName": "X-RAY",
   "desktopName": "x-ray.desktop",
-  "version": "0.1.0-alpha.18",
+  "version": "0.1.0-alpha.19",
   "description": "X-RAY: a team of AI agents on your computer, and a live view of what they do. A fork of OpenBot.",
   "author": {
     "name": "Norbert Bodziony",
