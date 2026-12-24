@@ -1,25 +1,35 @@
 import { expect, it } from "vitest";
-import { createEar, meansStop, pauseAfter } from "./hearing";
+import { createEar, meansStop, pauseAfter, RATE } from "./hearing";
 
-it("waits for a pause after speech, and gives up when nobody speaks", () => {
-  const ear = createEar(() => 1000, 5000);
-  const run = (level: number, from: number, to: number) => {
-    let last = "";
-    for (let now = from; now < to; now += 50) last = ear.hear(level, now);
-    return last;
-  };
-  expect(run(0, 100, 3000)).toBe("go on");
-  expect(run(0.5, 3000, 3100)).toBe("go on");
-  expect(ear.spoke).toBe(false); // a click of the mouse is no speech
-  expect(run(0, 3100, 3500)).toBe("go on");
-  expect(run(0.5, 3500, 4200)).toBe("go on");
-  expect(ear.spoke).toBe(true);
-  expect(run(0, 4200, 5000)).toBe("go on");
-  expect(run(0, 5000, 5300)).toBe("done");
-  const other = createEar(() => 1000, 5000);
-  let last = "";
-  for (let now = 100; now < 5300; now += 50) last = other.hear(0, now);
-  expect(last).toBe("nothing");
+/** a hum as loud as asked, in decibels */
+const sound = (db: number, ms: number) => {
+  const amplitude = 10 ** (db / 20) * Math.SQRT2;
+  return Array.from({ length: Math.round((ms / 1000) * (RATE / 1024)) }, () => Float32Array.from({ length: 1024 }, (_, n) => amplitude * Math.sin(n / 3)));
+};
+const play = (ear: ReturnType<typeof createEar>, blocks: Float32Array[]) => blocks.map((block) => ear.hear(block).said).filter((said) => said !== null);
+const ms = (said: readonly Float32Array[] | undefined) => ((said?.length ?? 0) * 1024 * 1000) / RATE;
+
+it.each([["loud", -20, -55], ["quiet", -46, -72], ["in a noisy room", -22, -38]])("hears a %s voice, sentence after sentence, without a break", (_name, voice, room) => {
+  const ear = createEar(() => 500);
+  const said = play(ear, [...sound(room, 1500), ...sound(voice, 1200), ...sound(room, 900), ...sound(voice, 800), ...sound(room, 900)]);
+  expect(said).toHaveLength(2);
+  expect(ms(said[0])).toBeGreaterThan(1200 + 300); // with a little from before the first word
+  expect(ms(said[1])).toBeGreaterThan(800 + 300);
+});
+
+it("hears somebody who speaks already when the microphone opens", () => {
+  expect(play(createEar(() => 500), [...sound(-24, 1500), ...sound(-58, 800)])).toHaveLength(1);
+});
+
+it("takes no click, no silence and no steady hum for speech, and keeps no endless recording of them", () => {
+  const ear = createEar(() => 500);
+  expect(play(ear, [...sound(-60, 2000), ...sound(-20, 64), ...sound(-60, 3000), ...sound(-100, 1000)])).toHaveLength(0);
+  expect(ms(ear.blocks)).toBeLessThan(700);
+  expect(play(createEar(() => 500), sound(-40, 20_000))).toHaveLength(0);
+});
+
+it("does not let a video that talks on and on fill the memory", () => {
+  expect(play(createEar(() => 500, 5000), [...sound(-60, 1000), ...sound(-20, 11_000)]).length).toBeGreaterThanOrEqual(2);
 });
 
 it("hears how people stop something, and nothing else", () => {

@@ -547,6 +547,7 @@ fn tools() -> Value {
             }}},
         {"name":"desktop_act","description":"Submit one action or update with the observed envelope. Guide blocks desktop input. DryRun returns a plan. StepConfirm and destructive actions require local confirmation.","inputSchema":{
             "type":"object","properties":{
+                "seen":{"type":"integer","minimum":0,"description":"Number of the picture that came with the request, for the first action on it."},
                 "envelope":envelope,"action":action,"update":update,"coordinates":coordinates,
                 "request_id":{"type":"string","pattern":"^[0-9]+$","description":"Increasing ID for correlated actions, required for turn and hold controls."},
                 "post_action":{"type":"string","enum":["automatic","client_managed"],"default":"automatic","description":"For point moves, clicks and scrolls, client_managed skips optional verification. Local review and progress checks still apply."},
@@ -1078,6 +1079,17 @@ impl Dispatcher<'_> {
     async fn act_and_look(&self, mut args: Value) -> Result<Value, Value> {
         if let Some(fields) = args.as_object_mut() {
             fields.remove("return_observation");
+            // X-RAY sent a picture itself. Its number says which screen this
+            // step was decided on, and an older one is refused as always.
+            if let Some(seen) = fields.remove("seen") {
+                let seen = seen
+                    .as_u64()
+                    .ok_or_else(|| error(-32602, "seen is the number of a picture"))?;
+                let (status, _) = self.status().await?;
+                let mut header = envelope(&status);
+                header.observation_id = Some(seen);
+                fields.insert("envelope".into(), json!(header));
+            }
         }
         let intent = args["update"]["semantic_action"]["intent"].as_str();
         let settle = if matches!(intent, Some("launch_app" | "open_url")) {
@@ -1087,7 +1099,8 @@ impl Dispatcher<'_> {
         };
         let done = self.act(params(args)?).await;
         tokio::time::sleep(std::time::Duration::from_millis(settle)).await;
-        let look = params::<Observe>(json!({}))?;
+        // Larger pictures only take longer to read.
+        let look = params::<Observe>(json!({"max_size":[1568, 1568]}))?;
         // Paused, stopped or waiting for the person: then there is no look.
         let Ok(mut seen) = self.observe(look).await else {
             return done;

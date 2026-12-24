@@ -60,22 +60,17 @@ export function createDive(island: { open: () => void; small: () => void; expand
   const hearing = createHearing(
     (text) => {
       lastWord = Date.now();
+      setProblem("");
       if (busy() ? meansStop(text) : meansBye(text)) {
         if (!busy()) return close();
         void act("stop");
       } else if (!busy() || text.trim().includes(" ")) run(text); // a single word beside the work is mostly noise
-      goOn();
     },
-    () => {
-      if (!busy() && Date.now() - lastWord > ALONE_MS) close();
-      else goOn();
-    },
-    () => undefined,
   );
-  /** The microphone opens again after each sentence, but not while an answer is read aloud: it would hear itself. */
-  function goOn(): void {
-    if (talking() && !ownEars() && !speaking && !hearing.active()) void hearing.start();
-  }
+  /** The microphone is open for the whole conversation. Left alone, it is shut after a while. */
+  const alone = setInterval(() => {
+    if (talking() && !busy() && !speaking && Date.now() - lastWord > ALONE_MS) close();
+  }, 10_000);
   function talk(download = false): void {
     lastWord = Date.now();
     setTalking(true);
@@ -98,6 +93,7 @@ export function createDive(island: { open: () => void; small: () => void; expand
     speaking = null;
     clearTimeout(tooLong);
     window.speechSynthesis?.cancel();
+    hearing.cover(false);
   }
   /** Reads an answer aloud with a voice of the system. Nothing leaves the computer for it. */
   function aloud(text: string): void {
@@ -110,11 +106,14 @@ export function createDive(island: { open: () => void; small: () => void; expand
       if (speaking !== words) return; // of an answer before this one
       speaking = null;
       clearTimeout(tooLong);
-      goOn();
+      lastWord = Date.now();
+      setTimeout(() => {
+        if (!speaking) hearing.cover(false);
+      }, 250); // the last sound of the answer is still in the room
     };
     words.onend = words.onerror = over;
     speaking = words;
-    hearing.off();
+    hearing.cover(true);
     window.speechSynthesis.speak(words);
     tooLong = setTimeout(over, 4_000 + text.length * 90); // some voices never say that they are done
   }
@@ -189,7 +188,6 @@ export function createDive(island: { open: () => void; small: () => void; expand
     if (event.ev === "task_started") {
       clearTimeout(rest);
       setHeard("");
-      goOn();
     }
     if (event.ev === "approval_needed" || event.ev === "paused") island.expand();
     if (event.ev === "approval_over") island.small();
@@ -197,14 +195,12 @@ export function createDive(island: { open: () => void; small: () => void; expand
     clearTimeout(rest);
     if (task()?.paused || event.verdict === "unknown") {
       island.expand();
-      goOn();
       return; // it waits for the person, for as long as that takes
     }
     const answer = event.verdict === "cancelled" ? "" : outcome(event);
     // an answer is more than the small island can say
     if (answer && answer !== "Done.") island.expand();
     aloud(answer);
-    goOn();
     const end = () => {
       if (busy() || speaking || draft()) {
         rest = setTimeout(end, 1_000);
@@ -248,6 +244,7 @@ export function createDive(island: { open: () => void; small: () => void; expand
   });
   onCleanup(() => {
     clearTimeout(rest);
+    clearInterval(alone);
     quiet();
     hearing.off();
   });
@@ -298,6 +295,7 @@ export function DiveIsland(props: {
     if (task()?.paused) return "You have the mouse";
     if (props.dive.words()) return props.dive.words().slice(-26);
     if (props.dive.busy()) return task()?.lines.at(-1)?.text || TEXT.thinking;
+    if (props.dive.hearing.understanding()) return TEXT.understanding;
     if (props.dive.hearing.phase() === "loading") return `${Math.round(props.dive.hearing.progress())}%`;
     return props.dive.talking() ? "Listening" : TEXT.label;
   };
@@ -363,8 +361,7 @@ function Speak(props: { dive: Dive }) {
       title={TEXT.speak}
       aria-pressed={props.dive.talking() ? "true" : "false"}
       onClick={() => {
-        if (hearing().phase() === "listening" && hearing().words()) hearing().done();
-        else if (props.dive.talking()) props.dive.hush();
+        if (props.dive.talking()) props.dive.hush();
         else props.dive.talk();
       }}
     >
@@ -423,7 +420,7 @@ function Line(props: { dive: Dive; label: string; hint: string }) {
         value={props.dive.words() || props.dive.draft()}
         maxlength={4000}
         aria-label={props.label}
-        placeholder={props.dive.hearing.phase() === "listening" ? TEXT.listening : props.dive.hearing.phase() === "understanding" ? TEXT.understanding : props.hint}
+        placeholder={props.dive.hearing.phase() === "listening" ? TEXT.listening : props.dive.hearing.understanding() ? TEXT.understanding : props.hint}
         onInput={(event) => {
           const text = event.currentTarget.value;
           props.dive.hush(); // who types does not speak

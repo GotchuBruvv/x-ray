@@ -1,20 +1,17 @@
 import { VOICE_AUDIO_LIMITS, VOICE_MODELS } from "@openbot/contracts/ipc";
-import { recordingToSamples, samplesToWav, startVoiceMeter } from "@openbot/ui/voice-recording";
+import { samplesToWav } from "@openbot/ui/voice-recording";
 import { createSignal } from "solid-js";
 import { microphoneName, silentMicrophoneText, voiceCaptureError, voiceTranscriptionError } from "../features/conversation/voice-status";
 
-const SLICE_MS = 250;
-const PREVIEW_MS = 300;
+const PREVIEW_MS = 350;
 /** This much quiet after speech ends a request. */
-const PAUSE_MS = { whole: 550, unknown: 900, open: 1_600 } as const;
+const PAUSE_MS = { whole: 480, unknown: 800, open: 1_500 } as const;
 const UNFINISHED = /(?:,|\b(?:and|then|to|the|a|an|in|into|on|for|with|of|open|type|write|click|press|go|search|my|or|called|named|um|uh))$/iu;
-const NOTHING_MS = 9_000;
 const LONGEST_MS = Math.min(60, VOICE_AUDIO_LIMITS.maximumSeconds - 1) * 1_000;
-const LOUD = 0.12;
 const WORD = /[\p{L}\p{N}]/u;
 
-/** off, asks: the speech files are missing and the person decides, loading, listening, understanding */
-export type HearingPhase = "off" | "asks" | "loading" | "listening" | "understanding";
+/** off, asks: the speech files are missing and the person decides, loading, listening */
+export type HearingPhase = "off" | "asks" | "loading" | "listening";
 
 /** Who stops after "and then" goes on in a moment; a whole sentence is carried out at once. */
 export function pauseAfter(words: string): number {
@@ -23,33 +20,69 @@ export function pauseAfter(words: string): number {
   return UNFINISHED.test(text) ? PAUSE_MS.open : PAUSE_MS.whole;
 }
 
-/** Tells from the loudness when somebody began to speak and when they are done. */
-export function createEar(pause: () => number, nothing = NOTHING_MS) {
-  let began = 0;
+const BLOCK = 1024;
+export const RATE = 16_000;
+/** Kept from before somebody is loud enough, so that the first sound of a word is not cut off. */
+const BEFORE_MS = 450;
+
+/** How loud a piece of sound is, in decibels. */
+export function decibels(samples: Float32Array): number {
+  let sum = 0;
+  for (const sample of samples) sum += sample * sample;
+  return 20 * Math.log10(Math.max(Math.sqrt(sum / Math.max(1, samples.length)), 1e-5));
+}
+
+/**
+ * Cuts an endless recording into what was said. It learns how loud the room is, so a quiet microphone is heard as well as a
+ * loud one, and it never stops: the next sentence can begin while the last one is still being written down.
+ */
+export function createEar(pause: () => number, longest = LONGEST_MS) {
+  let room = Number.NaN;
+  let blocks: Float32Array[] = [];
   let loud = 0;
-  let last = 0;
-  let spoke = false;
+  let quiet = 0;
+  let speaking = false;
+  const ms = (list: readonly Float32Array[]) => (list.reduce((sum, block) => sum + block.length, 0) / RATE) * 1000;
+  const reset = () => {
+    blocks = [];
+    loud = quiet = 0;
+    speaking = false;
+  };
   return {
-    get spoke() {
-      return spoke;
+    get speaking() {
+      return speaking;
     },
-    /** when it was last loud */
-    get last() {
-      return began;
+    /** what was said since the last sentence */
+    get blocks(): readonly Float32Array[] {
+      return blocks;
     },
-    hear(level: number, now: number): "go on" | "done" | "nothing" {
-      if (!began) began = last = now;
-      const step = now - last;
-      last = now;
-      if (level >= LOUD) {
-        loud += step;
-        if (loud >= 120) spoke = true;
-        began = now;
-        return "go on";
+    reset,
+    /** Gives the sentence when it is over. */
+    hear(block: Float32Array): { level: number; said: Float32Array[] | null } {
+      const now = decibels(block);
+      const length = ms([block]);
+      // quieter counts at once, louder slowly; a voice does not become the room within a sentence
+      if (now > -95) room = Number.isNaN(room) ? Math.min(now, -45) : now < room ? now : Math.min(now, room + (speaking ? 0.4 : 3) * (length / 1000));
+      const over = Number.isNaN(room) ? 0 : now - room;
+      const voice = over > 9 && now > -62;
+      blocks.push(block);
+      if (voice) {
+        loud += length;
+        quiet = 0;
+        if (loud >= 110) speaking = true;
+      } else {
+        quiet += length;
+        if (!speaking && quiet > 200) loud = 0;
       }
-      loud = 0;
-      if (spoke) return now - began >= pause() ? "done" : "go on";
-      return now - began >= nothing ? "nothing" : "go on";
+      const level = Math.min(1, Math.max(0, (over - 6) / 24));
+      if (!speaking) {
+        while (blocks.length > 1 && ms(blocks.slice(1)) >= BEFORE_MS) blocks.shift();
+        return { level, said: null };
+      }
+      if (quiet < pause() && ms(blocks) < longest) return { level, said: null };
+      const said = blocks;
+      reset();
+      return { level, said };
     },
   };
 }
@@ -63,24 +96,28 @@ export function meansStop(text: string): boolean {
  * Listens to the person with the speech recognition of the app. By default that is a model on this computer: then nothing
  * said leaves it. Nothing is kept: a recording is gone as soon as it was written down.
  */
-export function createHearing(heard: (text: string) => void, quiet: () => void, sofar: (text: string) => void) {
+export function createHearing(heard: (text: string) => void) {
   const [phase, setPhase] = createSignal<HearingPhase>("off");
   const [level, setLevel] = createSignal(0);
   const [words, setWords] = createSignal("");
   const [progress, setProgress] = createSignal(0);
   const [problem, setProblem] = createSignal("");
+  const [waiting, setWaiting] = createSignal(0);
   let turn = 0;
   let release: (() => void) | undefined;
-  let finish: (() => void) | undefined;
+  /** an answer is read aloud: that is not the person */
+  let deaf = false;
   const voice = () => window.openbot.voice;
 
   function off(): void {
     turn += 1;
     release?.();
-    release = finish = undefined;
+    release = undefined;
+    deaf = false;
     setPhase("off");
     setLevel(0);
     setWords("");
+    setWaiting(0);
   }
   function fail(text: string): void {
     off();
@@ -128,102 +165,97 @@ export function createHearing(heard: (text: string) => void, quiet: () => void, 
   }
   async function listen(own: number, preview: boolean): Promise<void> {
     const current = () => own === turn;
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
-    if (!current()) {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    const shut = () => {
       for (const track of stream.getTracks()) track.stop();
-      return;
-    }
+    };
+    if (!current()) return shut();
     // from here on the microphone is open: whatever goes wrong, it is closed again
+    release = shut;
+    const context = new AudioContext({ sampleRate: RATE });
+    const source = context.createMediaStreamSource(stream);
+    const tap = context.createScriptProcessor(BLOCK, 1, 1);
     release = () => {
-      for (const track of stream.getTracks()) track.stop();
+      tap.onaudioprocess = null;
+      source.disconnect();
+      tap.disconnect();
+      void context.close();
+      shut();
     };
-    const recorder = new MediaRecorder(stream);
-    const chunks: Blob[] = [];
+    if (context.state === "suspended") await context.resume();
+    if (!current()) return;
     const ear = createEar(() => pauseAfter(words()));
-    /** the newest preview and up to when it heard */
-    let known = { text: "", until: 0 };
-    const written = async () => {
-      const wav = samplesToWav(await recordingToSamples(new Blob(chunks, { type: recorder.mimeType })));
-      return (await voice().transcribe({ audio: wav })).text.trim();
-    };
-    const began = performance.now();
-    let sound = false;
-    let looked = began;
-    let previewing: Promise<void> | undefined;
-    const meter = startVoiceMeter(stream, (levels) => {
-      if (!current() || phase() !== "listening") return;
-      const now = performance.now();
-      const value = levels.at(-1) ?? 0;
-      if (value > 0) sound = true;
-      setLevel(value);
-      const says = ear.hear(value, now);
-      const late = now - began > LONGEST_MS;
-      if (says === "done" || (ear.spoke && late)) finish?.();
-      else if (says === "nothing" || late) {
-        if (!sound) fail(silentMicrophoneText(microphoneName(stream)));
-        else {
-          off();
-          quiet();
-        }
+    const written = async (blocks: readonly Float32Array[]) => {
+      const all = new Float32Array(blocks.reduce((sum, block) => sum + block.length, 0));
+      let at = 0;
+      for (const block of blocks) {
+        all.set(block, at);
+        at += block.length;
       }
-    });
-    release = () => {
-      meter?.();
-      if (recorder.state !== "inactive") recorder.stop();
-      for (const track of stream.getTracks()) track.stop();
+      return (await voice().transcribe({ audio: samplesToWav(all) })).text.trim();
     };
-    if (!meter) return fail("The microphone could not be measured. Try again.");
-    recorder.addEventListener("dataavailable", (event) => {
-      if (event.data.size > 0) chunks.push(event.data);
+    const opened = performance.now();
+    let sound = false;
+    let looked = 0;
+    let sentence = 0;
+    let previewing = false;
+    /** sentences are handed on in the order in which they were said */
+    let line: Promise<void> = Promise.resolve();
+    tap.onaudioprocess = (event) => {
+      if (!current()) return;
+      const block = new Float32Array(event.inputBuffer.getChannelData(0));
+      if (!sound) {
+        sound = block.some((sample) => sample !== 0);
+        if (!sound && performance.now() - opened > 6_000) return fail(silentMicrophoneText(microphoneName(stream)));
+      }
+      if (deaf) {
+        ear.reset();
+        setLevel(0);
+        return;
+      }
+      const { level: loudness, said } = ear.hear(block);
+      setLevel(loudness);
+      if (said) {
+        const over = performance.now();
+        sentence += 1;
+        setWords("");
+        setWaiting((count) => count + 1);
+        line = line
+          .then(() => written(said))
+          .then(
+            (text) => {
+              if (!current()) return;
+              document.documentElement.dataset.heardMs = String(Math.round(performance.now() - over)); // for scripts/dive-check.mjs
+              if (WORD.test(text)) heard(text);
+            },
+            (error) => {
+              if (current()) setProblem(voiceTranscriptionError(error)); // it goes on listening: the next sentence may work
+            },
+          )
+          .finally(() => setWaiting((count) => Math.max(0, count - 1)));
+        return;
+      }
       const now = performance.now();
-      if (!preview || !ear.spoke || previewing || phase() !== "listening" || now - looked < PREVIEW_MS) return;
+      if (!preview || !ear.speaking || previewing || waiting() > 0 || now - looked < PREVIEW_MS) return;
       looked = now;
-      previewing = written()
+      previewing = true;
+      const mine = sentence;
+      void written(ear.blocks.slice())
         .then((text) => {
-          known = { text, until: now };
-          if (!current() || phase() !== "listening") return;
-          setWords(text);
-          sofar(text);
+          if (current() && mine === sentence) setWords(text);
         })
         .catch(() => undefined)
         .finally(() => {
-          previewing = undefined;
+          previewing = false;
         });
-    });
-    // a headset that was switched off, or another program that took the microphone
-    stream.getAudioTracks()[0]?.addEventListener("ended", () => {
-      if (current() && phase() === "listening") {
-        if (ear.spoke) finish?.();
-        else fail("The microphone stopped. Try again.");
-      }
-    });
-    finish = () => {
-      if (!current() || phase() !== "listening") return;
-      finish = undefined;
-      setPhase("understanding");
-      setLevel(0);
-      const lastSound = ear.last;
-      const last = new Promise<void>((done) => recorder.addEventListener("stop", () => done(), { once: true }));
-      release?.();
-      release = undefined;
-      void last
-        .then(() => previewing)
-        .then(() => (known.text && known.until > lastSound + 150 ? known.text : written())) // nothing was said after it
-        .then(
-          (text) => {
-            if (!current()) return;
-            off();
-            document.documentElement.dataset.heardMs = String(Math.round(performance.now() - lastSound)); // for scripts/dive-check.mjs
-            if (WORD.test(text)) heard(text);
-            else quiet();
-          },
-          (error) => {
-            if (current()) fail(voiceTranscriptionError(error));
-          },
-        );
     };
+    source.connect(tap);
+    tap.connect(context.destination); // it stays silent: nothing is written to its output
+    // a headset that was switched off, or another program that took the microphone: the usual one is opened instead
+    stream.getAudioTracks()[0]?.addEventListener("ended", () => {
+      if (current()) void start();
+    });
     setPhase("listening");
-    recorder.start(SLICE_MS);
   }
   return {
     phase,
@@ -233,8 +265,12 @@ export function createHearing(heard: (text: string) => void, quiet: () => void, 
     problem,
     start,
     off,
-    /** Takes what was said so far, without waiting for the pause. */
-    done: () => finish?.(),
+    /** While an answer is read aloud, nothing is heard. The microphone stays open. */
+    cover: (on: boolean) => {
+      deaf = on;
+    },
+    /** something was said and is being written down */
+    understanding: () => waiting() > 0,
     /** whether the microphone is open or about to be */
     active: () => phase() !== "off" && phase() !== "asks",
   };

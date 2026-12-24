@@ -7,13 +7,16 @@ import type { Builder } from "@xray/engine";
 /** One conversation with an AI app that uses the computer through DeskDive's tools. It stays open: what the person says while
  *  it works reaches it between two steps, and the next request goes on from the last one. */
 export type DriverNews = { is: "step"; text: string } | { is: "stepped"; ok: boolean; /** why not, for tests */ why?: string } | { is: "text"; text: string } | { is: "done"; ok: boolean; note: string } | { is: "gone"; note: string };
-export interface Driver { say(text: string): void; /** ends the turn, not the conversation */ interrupt(): void; stop(): void; readonly busy: boolean }
+/** A JPEG in base64, and the number under which DeskDive knows it. */
+export interface Picture { data: string; id: number }
+const about = (text: string, picture?: Picture) => picture ? `${text}\n(Picture ${picture.id} shows the screen now. Give "seen":${picture.id} with your first action.)` : text;
+export interface Driver { /** `picture`: the screen right now, so that the first round of the model can act already */ say(text: string, picture?: Picture): void; /** ends the turn, not the conversation */ interrupt(): void; stop(): void; readonly busy: boolean }
 export interface DriverSetup { app: Builder; program: { file: string; before: string[] }; model: string; effort: string; dir: string; tools: { command: string; args: string[]; env: Record<string, string> }; tell: (n: DriverNews) => void; launch?: typeof spawn }
 const SERVER = "deskdive";
 
 export const RULES = `You are OpenDive. You use the person's Windows computer for them, live, through the ${SERVER} tools, while they watch and talk to you.
 How to work:
-- desktop_observe {} shows the screen. Do that first. Then act with desktop_act, one action per call. Points are fractions from 0 to 1 of the full picture:
+- A new request comes with a picture of the whole screen as it is now: act on it at once, and give its number as "seen" with that first action only. desktop_observe {} shows the screen when there is none. Act with desktop_act, one action per call. Points are fractions from 0 to 1 of the full picture:
   {"action":{"click":{"target":{"point":{"x":0.5,"y":0.3}},"button":"left","count":1}}}
   {"action":{"scroll":{"target":{"point":{"x":0.5,"y":0.5}},"delta":-3}}}
   {"action":{"text":"hello"}}   {"action":{"key":{"chord":["ctrl","s"]}}}
@@ -71,9 +74,9 @@ export function claudeArgs(d: DriverSetup): string[] {
 function claude(d: DriverSetup): Driver {
   let busy = false, ask = 0, over = false, child: ChildProcess;
   /** a turn that was stopped and has not said so yet: nothing it still tells counts, and nothing new is sent before its end */
-  let ending: ReturnType<typeof setTimeout> | undefined; const later: string[] = [];
-  const put = (text: string) => send(child, { type: "user", message: { role: "user", content: [{ type: "text", text }] } });
-  const ended = () => { clearTimeout(ending); ending = undefined; for (const text of later.splice(0)) put(text); };
+  let ending: ReturnType<typeof setTimeout> | undefined; const later: [string, Picture?][] = [];
+  const put = (text: string, picture?: Picture) => send(child, { type: "user", message: { role: "user", content: [...(picture ? [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: picture.data } }] : []), { type: "text", text: about(text, picture) }] } });
+  const ended = () => { clearTimeout(ending); ending = undefined; for (const x of later.splice(0)) put(...x); };
   function open() {
     const c = child = (d.launch ?? spawn)(d.program.file, [...d.program.before, ...claudeArgs(d)], { cwd: d.dir, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
     lines(c, (m) => {
@@ -90,7 +93,7 @@ function claude(d: DriverSetup): Driver {
   open();
   return {
     get busy() { return busy; },
-    say(text) { busy = true; if (ending) later.push(text); else put(text); },
+    say(text, picture) { busy = true; if (ending) later.push([text, picture]); else put(text, picture); },
     interrupt() {
       later.length = 0;
       if (!busy) return;
@@ -118,11 +121,11 @@ function codex(d: DriverSetup): Driver {
   const waiting = new Map<number, (m: Json) => void>(), before: string[] = [];
   const child = (d.launch ?? spawn)(d.program.file, [...d.program.before, "app-server"], { cwd: d.dir, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
   const ask = (method: string, params: object) => new Promise<Json>((r) => { waiting.set(++id, r); send(child, { id, method, params }); });
-  const input = (text: string) => [{ type: "text", text, text_elements: [] }];
+  const input = (text: string, picture?: Picture) => [...(picture ? [{ type: "image", url: `data:image/jpeg;base64,${picture.data}` }] : []), { type: "text", text: about(text, picture), text_elements: [] }];
   const fail = (note: string) => { busy = starting = false; turn = ""; d.tell({ is: "done", ok: false, note }); };
-  const begin = async (text: string) => {
+  const begin = async (text: string, picture?: Picture) => {
     busy = starting = true; said = "";
-    const mine = stops, r = await ask("turn/start", { threadId: thread, input: input(text) });
+    const mine = stops, r = await ask("turn/start", { threadId: thread, input: input(text, picture) });
     if (mine !== stops) { if (r.result?.turn?.id) void ask("turn/interrupt", { threadId: thread, turnId: r.result.turn.id }); return; } // stopped before it had begun
     starting = false;
     if (r.error) return fail(String(r.error.message ?? "Codex did not answer."));
@@ -158,7 +161,7 @@ function codex(d: DriverSetup): Driver {
   child.once("error", gone).once("exit", gone);
   return {
     get busy() { return busy; },
-    say(text) { if (busy) { if (turn) void steer(text); else before.push(text); } else { busy = true; const mine = stops; void ready.then(() => { if (mine === stops) void begin([text, ...before.splice(0)].join("\n")); }, () => {}); } },
+    say(text, picture) { if (busy) { if (turn) void steer(text); else before.push(text); } else { busy = true; const mine = stops; void ready.then(() => { if (mine === stops) void begin([text, ...before.splice(0)].join("\n"), picture); }, () => {}); } },
     interrupt() { if (!busy) return; stops++; busy = starting = false; before.length = 0; if (turn) void ask("turn/interrupt", { threadId: thread, turnId: turn }); turn = ""; },
     stop() { over = true; end(child); },
   };
@@ -187,6 +190,25 @@ function opencode(d: DriverSetup): Driver {
     stop() { over = true; drop(); },
   };
 }
+
+/** Eyes of our own, beside those of the app: a picture of the screen in a tenth of a second. DeskDive leaves out what it must. */
+export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spawn): { look(ms?: number): Promise<Picture | undefined>; stop(): void } {
+  const child = launch(tools.command, tools.args, { windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, ...tools.env } }), waiting = new Map<number, (m: Json) => void>();
+  let id = 0;
+  child.once("error", () => {});
+  lines(child, (m) => { waiting.get(m.id)?.(m); waiting.delete(m.id); });
+  send(child, { jsonrpc: "2.0", id: ++id, method: "initialize", params: {} });
+  return {
+    look: (ms = 900) => new Promise((done) => {
+      const mine = ++id, timer = setTimeout(() => { waiting.delete(mine); done(undefined); }, ms);
+      waiting.set(mine, (m) => { clearTimeout(timer); const of = (t: string) => m.result?.content?.find((c: Json) => c.type === t); let number: unknown; try { number = JSON.parse(of("text")?.text).envelope?.observation_id; } catch { /* no picture then */ } done(m.result && !m.result.isError && of("image") && typeof number === "number" ? { data: of("image").data, id: number } : undefined); });
+      send(child, { jsonrpc: "2.0", id: mine, method: "tools/call", params: { name: "desktop_observe", arguments: { max_size: PICTURE } } });
+    }),
+    stop() { child.stdin?.end(); setTimeout(() => child.kill(), 1500).unref(); },
+  };
+}
+/** Models make larger pictures smaller anyway. */
+export const PICTURE = [1568, 1568];
 
 /** The apps that can use the computer for a whole conversation. */
 export const DRIVERS: Partial<Record<Builder, (d: DriverSetup) => Driver>> = { "claude-code": claude, codex, opencode };

@@ -4,10 +4,10 @@ import { execFileSync, spawn } from "node:child_process"; import { mkdtempSync, 
 const root = resolve(import.meta.dirname, ".."), [exe, app = "claude-code", model = "", effort = "low"] = process.argv.slice(2);
 const { chromium } = createRequire(join(root, "apps/extension/package.json"))("playwright-core");
 const dir = mkdtempSync(join(tmpdir(), "dive-live-"));
-await createRequire(join(root, "apps/desktop/package.json"))("esbuild").build({ stdin: { contents: 'export { openDriver } from "./electron/diveDriver.ts"; export { findProgram } from "./electron/terminals.ts";', resolveDir: join(root, "apps/desktop") }, bundle: true, platform: "node", format: "cjs", external: ["node-pty", "electron"], outfile: join(dir, "driver.cjs"), logLevel: "error" });
-const { openDriver, findProgram } = createRequire(import.meta.url)(join(dir, "driver.cjs"));
+await createRequire(join(root, "apps/desktop/package.json"))("esbuild").build({ stdin: { contents: 'export { openDriver, openEyes } from "./electron/diveDriver.ts"; export { findProgram } from "./electron/terminals.ts";', resolveDir: join(root, "apps/desktop") }, bundle: true, platform: "node", format: "cjs", external: ["node-pty", "electron"], outfile: join(dir, "driver.cjs"), logLevel: "error" });
+const { openDriver, openEyes, findProgram } = createRequire(import.meta.url)(join(dir, "driver.cjs"));
 const cfg = join(dir, "deskdive.toml"), wait = (ms) => new Promise((r) => setTimeout(r, ms)), t0 = performance.now(), log = (...a) => console.log(`${((performance.now() - t0) / 1000).toFixed(1)}s`, ...a);
-writeFileSync(cfg, 'version = 1\n[ui]\nhud_style = "tray-only"\nlocale = "en"\n[control]\npacing = "fast"\n'); let failed = "", engine, driver;
+writeFileSync(cfg, 'version = 1\n[ui]\nhud_style = "tray-only"\nlocale = "en"\n[control]\npacing = "fast"\n'); let failed = "", engine, driver, eyes_;
 const ps = (...a) => { try { return execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(root, "scripts/window-front.ps1"), ...a], { windowsHide: true }).toString().trim(); } catch { return "busy"; } };
 if (ps() !== "idle") { console.error("Somebody is using the computer. Try again later."); process.exit(2); }
 const browser = await chromium.launch({ channel: "chrome", headless: false, args: ["--start-fullscreen", "--kiosk", "--no-first-run"], ignoreDefaultArgs: ["--enable-automation"] });
@@ -34,12 +34,13 @@ try {
     console.log("page:", await page.evaluate(() => window.did.join())); c.kill(); engine.stdin.end(); await wait(1500); const { readdirSync, readFileSync } = await import("node:fs"); for (const f of readdirSync(join(dir, "run"))) if (/log/.test(f)) console.log(readFileSync(join(dir, "run", f), "utf8").split("\n").filter((l) => !/capture_|hud/i.test(l)).slice(-60).join("\n").slice(0, 9000));
     throw new Error("only tools");
   }
+  const eyes = eyes_ = openEyes({ command: exe, args: ["--config", cfg, "mcp"], env: { OPENDIVE_HOME: dir } });
   let over; const turns = []; driver = openDriver({ app, program: findProgram({ "claude-code": "claude", codex: "codex", opencode: "opencode" }[app]), model, effort, dir: join(dir, "work"), tools: { command: exe, args: ["--config", cfg, "mcp"], env: { OPENDIVE_HOME: dir } }, launch: process.env.DIVE_TRACE ? (...a) => { const c = spawn(...a); createInterface({ input: c.stdout }).on("line", (l) => { try { const m = JSON.parse(l); for (const x of m.message?.content ?? []) if (x.type === "tool_use") log("   call", JSON.stringify(x.input).slice(0, 420)); else if (x.type === "tool_result") log("   back", JSON.stringify((Array.isArray(x.content) ? x.content : [x]).filter((y) => y.type !== "image").map((y) => y.text ?? y.content)).slice(0, 700)); } catch { /* not a message */ } }); return c; } : undefined, tell: (n) => { if (n.is !== "text") log(n.is, n.text ?? n.note ?? n.why ?? n.ok); if (n.is === "done" || n.is === "gone") { turns.push(n); over?.(n); } } });
   const turn = (ms) => Promise.race([new Promise((r) => { over = r; }), wait(ms).then(() => null)]), did = () => page.evaluate(() => window.did.join());
-  log("say 1"); let t = performance.now(); driver.say("Click the red button on this page."); while (!(await did()).includes("red") && performance.now() - t < 45000 && !turns.length) await wait(100);
+  log("say 1"); let t = performance.now(); driver.say("Click the red button on this page.", await eyes.look()); while (!(await did()).includes("red") && performance.now() - t < 45000 && !turns.length) await wait(100);
   log("red after", Math.round(performance.now() - t), "ms; now a change while it works"); driver.say("Also type hello into the name field."); await turn(45000); if (!(await did()).includes("name:hello")) await turn(20000);
-  log("page:", await did()); t = performance.now(); log("say 3 (same conversation)"); driver.say("Now the other button."); await turn(40000); log("page:", await did(), "after", Math.round(performance.now() - t), "ms");
+  log("page:", await did()); t = performance.now(); log("say 3 (same conversation)"); driver.say("Now the other button.", await eyes.look()); await turn(40000); log("page:", await did(), "after", Math.round(performance.now() - t), "ms");
   if (!/red.*name:hello.*blue/.test(await did())) failed = "It did not do all three";
 } catch (e) { failed = e.message.split("\n")[0]; }
-driver?.stop(); engine?.stdin.end(); await wait(700); await browser.close().catch(() => {}); try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* the temp folder */ }
+eyes_?.stop(); driver?.stop(); engine?.stdin.end(); await wait(700); await browser.close().catch(() => {}); try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* the temp folder */ }
 if (failed) { console.error("Failed: " + failed); process.exit(1); } console.log("The conversation worked."); process.exit(0);

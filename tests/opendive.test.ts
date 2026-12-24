@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { claudeArgs, codexThread, openDriver, stepText, type DriverNews } from "../apps/desktop/electron/diveDriver";
+import { claudeArgs, codexThread, openDriver, stepText, type DriverNews, type Picture } from "../apps/desktop/electron/diveDriver";
 import { diveModel, engineConfig, openDive } from "../apps/desktop/electron/opendive";
 
 const windows = it.runIf(process.platform === "win32");
@@ -16,13 +16,13 @@ const process_ = (sent: Record<string, any>[]) => { const c: any = Object.assign
 
 function fake(before?: object, apps = ["claude"]) {
   const sent: Record<string, any>[] = [], told: Record<string, any>[] = [], states: any[] = [], needs = vi.fn(), said: string[] = [];
-  let child: any, tell!: (n: DriverNews) => void, busy = false; const interrupt = vi.fn(() => { busy = false; }), end = vi.fn();
+  let child: any, tell!: (n: DriverNews) => void, busy = false; let look = async (): Promise<Picture | undefined> => ({ data: "x", id: 7 }); const pictures: unknown[] = []; const interrupt = vi.fn(() => { busy = false; }), end = vi.fn();
   const launch = vi.fn((..._a: any[]) => child = process_(sent)), exe = join(dir, "deskdive.exe");
   writeFileSync(exe, "");
   if (before) { mkdirSync(join(dir, "opendive"), { recursive: true }); writeFileSync(join(dir, "opendive", "settings.json"), JSON.stringify(before)); }
-  const driver = vi.fn((d: any) => { tell = d.tell; return { get busy() { return busy; }, say: (t: string) => { busy = true; said.push(t); }, interrupt, stop: end }; });
-  const dive = openDive({ dir, exe, lock: (s) => "locked:" + Buffer.from(s).toString("base64"), unlock: (s) => Buffer.from(s.slice(7), "base64").toString(), tell: (e) => told.push(e as object), change: (s) => { states.push(s); }, needsPerson: needs, launch: launch as never, driver: driver as never, find: ((p: string) => apps.includes(p) ? { file: p, before: [] } : null) as never });
-  return { dive, states, sent, told, needs, launch, said, driver, interrupt, end, engine: async (e: object) => { child.stdout.write(JSON.stringify(e) + "\n"); await soon(); }, app: (n: DriverNews) => { if (n.is === "done") busy = false; tell(n); } };
+  const driver = vi.fn((d: any) => { tell = d.tell; return { get busy() { return busy; }, say: (t: string, p?: Picture) => { busy = true; said.push(t); pictures.push(p); }, interrupt, stop: end }; });
+  const dive = openDive({ dir, exe, lock: (s) => "locked:" + Buffer.from(s).toString("base64"), unlock: (s) => Buffer.from(s.slice(7), "base64").toString(), tell: (e) => told.push(e as object), change: (s) => { states.push(s); }, needsPerson: needs, launch: launch as never, driver: driver as never, eyes: (() => ({ look: () => look(), stop: () => {} })) as never, find: ((p: string) => apps.includes(p) ? { file: p, before: [] } : null) as never });
+  return { slow: (f: typeof look) => { look = f; }, pictures, dive, states, sent, told, needs, launch, said, driver, interrupt, end, engine: async (e: object) => { child.stdout.write(JSON.stringify(e) + "\n"); await soon(); }, app: (n: DriverNews) => { if (n.is === "done") busy = false; tell(n); } };
 }
 
 windows("starts by itself the next time and tells its state before it has returned", () => {
@@ -51,6 +51,15 @@ windows("is one conversation: changes reach the work that runs, and the next req
   expect(f.driver).toHaveBeenCalledOnce();
   expect(f.told.map((e) => e.ev)).toEqual(["task_started", "acting", "acted", "added", "task_done", "task_started"]);
   f.dive.stop(); expect(f.end).toHaveBeenCalled();
+});
+windows("sends the screen along with a new request, and nothing after a stop", async () => {
+  const f = fake({ accepted: 2, model: { kind: "app", app: "claude-code", appModel: "", effort: "low" } });
+  await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "one" }); await f.dive.handle("run", { goal: "two" });
+  expect(f.pictures).toEqual([{ data: "x", id: 7 }, undefined]); // a change goes to work that has seen the screen
+  f.app({ is: "done", ok: true, note: "" });
+  let show!: (p: Picture) => void; f.slow(() => new Promise((r) => { show = r; }));
+  const run = f.dive.handle("run", { goal: "three" }); await soon(); await f.dive.handle("stop", null); show({ data: "y", id: 8 }); await run;
+  expect(f.said).toEqual(["one", "two"]); f.dive.stop();
 });
 windows("stops at once, waits when the person takes over, and goes on when asked", async () => {
   const f = fake({ accepted: 2, model: { kind: "app", app: "claude-code", appModel: "", effort: "low" } });
@@ -146,6 +155,10 @@ describe("the apps that think", () => {
     expect(sent.filter((m) => m.method === "turn/start")).toHaveLength(1);
     await hear({ method: "item/started", params: { threadId: "t", item: { type: "mcpToolCall", tool: "desktop_act", arguments: { action: { text: "x" } } } } });
     expect(news).toEqual([]); d.stop();
+  });
+  it("tell the model the number of the picture it gets", async () => {
+    const sent: any[] = [], { d } = setup("claude-code", sent, []); d.say("one", { data: "abc", id: 12 }); await soon();
+    expect(sent[0].message.content[0].source.data).toBe("abc"); expect(sent[0].message.content[1].text).toContain('"seen":12'); d.stop();
   });
   it("say what they do without repeating what is typed", () => {
     expect(stepText("mcp__deskdive__desktop_act", { action: { text: "my secret" } })).toBe("Typing");
