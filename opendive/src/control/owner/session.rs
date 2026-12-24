@@ -209,6 +209,19 @@ impl Owner {
         self.interrupt(Editing).await
     }
 
+    /// Asked and done in one go: a stop that came first stays a stop.
+    pub(super) async fn resume_after_hands(&mut self) -> Result<(), ControlError> {
+        use super::super::PauseCause::{ExternalInput, PhysicalTakeover};
+        let hands = matches!(
+            self.status.pause_cause,
+            Some(PhysicalTakeover | ExternalInput)
+        );
+        if self.status.state == Paused && hands {
+            self.resume().await?;
+        }
+        Ok(())
+    }
+
     pub(super) async fn resume(&mut self) -> Result<(), ControlError> {
         self.require_monitor()?;
         if self.status.state == Reviewing {

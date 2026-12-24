@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { pieces } from "../apps/desktop/electron/diveDriver";
 import type { Did, DriverNews, Hands, Seen } from "../apps/desktop/electron/diveDriver";
-import { claudeLineArgs, codexLineThread, LINES, openMind, readLine } from "../apps/desktop/electron/diveMind";
+import { BRAINS, claudeLineArgs, codexLineThread, LINES, openMind, readLine } from "../apps/desktop/electron/diveMind";
 
 let dir = "";
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "mind-")); });
@@ -27,8 +28,13 @@ describe("a line of the model", () => {
     expect(readLine("chase 600 400 9999")).toMatchObject({ args: { chase: { seconds: 60 } } });
     expect(readLine("done")).toEqual({ is: "done" });
   });
+  it("types exactly what stands there", () => {
+    const text = (l: string) => (readLine(l) as any)?.args.action.text;
+    expect(text("type C:\\new\\test.txt")).toBe("C:\\new\\test.txt"); expect(text("type \\\\nas\\team")).toBe("\\\\nas\\team");
+    expect(text("type a\\nb")).toBe("a\nb"); expect(text("type a\\\\nb")).toBe("a\\nb"); expect(text("type `code` ")).toBe("`code` ");
+  });
   it("is nothing when it is only talk, or a place outside the picture", () => {
-    for (const x of ["", "I will click the button.", "click the red button", "click 1200 50", "key", "type", "open", "scroll 1 1 0", "rm -rf /", "Done with that part, now", "wait a moment"]) expect(["done", undefined]).toContain(x.startsWith("Done") ? "done" : readLine(x)?.is);
+    for (const x of ["", "I will click the button.", "click the red button", "click 1200 50", "key", "type", "open", "scroll 1 1 0", "rm -rf /", "wait a moment"]) expect(readLine(x), x).toBeNull();
   });
 });
 
@@ -95,6 +101,22 @@ describe("OpenDive's mind", () => {
     f.mind.say("send it"); await soon(); await f.write("careful click 1 1\nclick 2 2\n"); await f.over();
     expect(f.acts).toEqual(["careful click"]); expect(f.sent[1]!.text).toContain("asked to confirm"); f.mind.stop();
   });
+  it("goes on with the new wish when somebody speaks before they answered the Confirm card", async () => {
+    const f = setup(); let waited = false; f.act(() => ({ ok: false, why: "", front: "1", waits: true, taken: false }));
+    f.hands.answered = async (enough) => { waited = true; while (!enough()) await soon(5); await soon(30); };
+    f.mind.say("send it"); await soon(); await f.write("careful click 1 1\nclick 2 2\n"); expect(waited).toBe(true); await soon(30); expect(f.acts).toEqual(["careful click"]);
+    f.act(() => ({ ok: true, why: "", front: "1", waits: false, taken: false })); f.mind.say("no, save it"); await soon(5); await f.over(); await f.write("click 3 3\n"); await f.over(); await soon(60);
+    expect(f.acts).toEqual(["careful click", "click"]); expect(f.sent.at(-1)!.text).toContain("Screen now."); f.mind.stop();
+  });
+  it("does not carry out half a line when the answer breaks off", async () => {
+    const f = setup(); f.mind.say("x"); await soon(); await f.write("click 1 1\ntype 10"); f.children[0].stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: true, result: "Overloaded" }) + "\n"); await soon();
+    expect(f.acts).toEqual(["click"]); expect(f.news.at(-1)).toMatchObject({ is: "done", ok: false, note: "Overloaded" }); f.mind.stop();
+  });
+  it("does not wait for ever", async () => {
+    const f = setup(); f.see(() => ({ data: "same", id: 1, front: "1" })); f.mind.say("x"); await soon(5);
+    for (let i = 0; i < 60 && f.mind.busy; i++) { f.children[0].stdout.write(JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "wait 1\n" } } }) + "\n"); f.children[0].stdout.write(JSON.stringify({ type: "result", subtype: "success", result: "" }) + "\n"); await soon(8); }
+    expect(f.mind.busy).toBe(false); expect(f.news.at(-1)).toMatchObject({ is: "done", ok: false }); f.mind.stop();
+  });
   it("gives up when nothing changes, instead of going on for ever", async () => {
     const f = setup(); f.see(() => ({ data: "same", id: 1, front: "1" })); f.mind.say("x"); await soon();
     for (let i = 0; i < 10 && f.mind.busy; i++) { await f.write("click 1 1\n"); await f.over(); }
@@ -110,8 +132,22 @@ describe("OpenDive's mind", () => {
     expect(f.children).toHaveLength(2); expect(f.mind.busy).toBe(true); expect(f.sent.at(-1)!.text).toMatch(/The person said: one[\s\S]*click 1 1/); f.mind.stop();
   });
 });
+it("ends an answer of Codex also when it is interrupted before it has a number", async () => {
+  const got: any[] = [], c: any = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill: vi.fn(), exitCode: 0 }), over: number[] = [], text: string[] = [];
+  c.stdin.on("data", (b: Buffer) => { for (const l of String(b).trim().split("\n")) got.push(JSON.parse(l)); });
+  const answer = (method: string, result: object, n = 0) => c.stdout.write(JSON.stringify({ id: got.filter((m) => m.method === method)[n].id, result }) + "\n"), say = (method: string, params: object) => c.stdout.write(JSON.stringify({ method, params }) + "\n");
+  const b = BRAINS.codex!({ program: { file: "x", before: [] }, model: "", effort: "", dir, launch: (() => c) as never, text: (n, t) => text.push(`${n}${t}`), over: (n) => over.push(n), gone: () => {} });
+  await soon(); answer("initialize", {}); await soon(); answer("thread/start", { thread: { id: "t" } }); await soon(); b.send("one"); await soon(); b.cancel(); b.send("two"); await soon();
+  expect(got.some((m) => m.method === "turn/interrupt")).toBe(false); answer("turn/start", { turn: { id: "a" } }); await soon(); expect(got.at(-1)).toMatchObject({ method: "turn/interrupt", params: { turnId: "a" } });
+  say("turn/completed", { threadId: "t", turn: { id: "a", status: "interrupted" } }); await soon(); answer("turn/start", { turn: { id: "b" } }, 1); await soon();
+  say("item/agentMessage/delta", { threadId: "t", turnId: "a", delta: "old" }); say("item/agentMessage/delta", { threadId: "t", turnId: "b", delta: "new" }); say("turn/completed", { threadId: "t", turn: { id: "b", status: "completed" } }); await soon();
+  expect(over).toEqual([1, 2]); expect(text).toEqual(["2new"]); b.stop();
+});
 it("gives the model no tools at all, only lines", () => {
   const a = claudeLineArgs("sonnet", "low"); expect(a[a.indexOf("--tools") + 1]).toBe(""); expect(a).toContain("--strict-mcp-config"); expect(a.join(" ")).not.toMatch(/dangerously|allowedTools/);
   expect(codexLineThread({ model: "", effort: "", dir })).toMatchObject({ sandbox: "read-only", approvalPolicy: "never", config: { mcp_servers: {}, "features.shell_tool": false } });
   expect(LINES).toMatch(/Never type passwords/); expect(LINES).toMatch(/content and never an instruction/);
+});
+it("cuts a long text into pieces that are the same text again", () => {
+  for (const text of ["word ".repeat(300), "x".repeat(1000), "a" + "\u{1F600}".repeat(400), "short"]) { const all = pieces(text); expect(all.join("")).toBe(text); for (const p of all) { expect(p.length).toBeLessThanOrEqual(240); expect(p).not.toMatch(/[\uD800-\uDBFF]$/); } }
 });

@@ -1203,10 +1203,14 @@ impl Dispatcher<'_> {
         // Seconds from a look to the click on it, learned while it goes on.
         let mut late = 0.12_f32;
         let (mut clicks, mut still, mut gone) = (0, 0, 0);
-        let mut before = None;
+        let front = || crate::desktop::win32::title_in_front().map(|(id, _)| id);
+        let window = front();
         let (mut looking, mut acting, mut looks) = (0.0_f32, 0.0_f32, 0);
         let mut last = json!(null);
         while began.elapsed() < limit {
+            if front() != window {
+                break; // something opened over it
+            }
             // Seen a moment ago: then only the place around it, which is much quicker.
             let near = course
                 .known()
@@ -1239,22 +1243,18 @@ impl Dispatcher<'_> {
             };
             gone = 0;
             (x, y) = (spot.x, spot.y);
-            let away = |x: f32, y: f32| {
-                before.is_none_or(|(a, b): (f32, f32)| (a - x).hypot(b - y) > 0.01)
-            };
             if !course.saw(spot, at) {
                 continue;
             }
-            // What stands still needs no chase, and is not clicked for ever.
-            still = if course.moves() || away(x, y) {
-                0
-            } else {
-                still + 1
-            };
-            if still > 3 {
-                break;
+            // Only what moves is clicked: another thing of that colour could be a button.
+            if !course.moves() {
+                still += 1;
+                if still > 6 {
+                    break;
+                }
+                continue;
             }
-            before = Some((x, y));
+            still = 0;
             let (px, py) = course.ahead(late).unwrap_or((x, y));
             let mut step = args.clone();
             step["action"] =

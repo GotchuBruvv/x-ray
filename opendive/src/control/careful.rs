@@ -47,13 +47,18 @@ pub(super) async fn judge(update: &Update, work: &mut Work) -> Result<Option<boo
             .collect::<Vec<_>>(),
         Update::Ready(Action::Text(text)) if super::gate::requires_review(update) => {
             // Lines and words that would matter in a terminal. In a page of text they are only text.
-            return Ok(touch::focused().await.and_then(|field| {
-                words_only(&field, text.contains(['\r', '\n'])).then_some(false)
-            }));
+            return Ok(touch::focused()
+                .await
+                .and_then(|field| words_only(&field, text).then_some(false)));
         }
         _ => return Ok(None),
     };
     let keys = keys.iter().map(String::as_str).collect::<Vec<_>>();
+    // Space presses the button that has the keyboard, just as Enter does.
+    if keys == ["space"] || keys == [" "] {
+        let button = touch::focused().await;
+        return Ok(button.and_then(|hit| risky(&hit).then_some(true)));
+    }
     if !super::gate::requires_review(update) {
         return Ok(None);
     }
@@ -103,14 +108,39 @@ fn terminal(field: &Touched) -> bool {
 }
 
 #[cfg(windows)]
-fn words_only(field: &Touched, lines: bool) -> bool {
+fn words_only(field: &Touched, text: &str) -> bool {
     !terminal(field)
         && match field.kind {
             Kind::Page | Kind::Field if EDITORS.contains(&field.app.as_str()) => true,
-            // One line of text sends nothing by itself.
-            Kind::Page | Kind::Field => !lines && !field.app.is_empty(),
+            // One line of text sends nothing by itself. It may be a terminal in a page,
+            // so what reads like a command is asked about. "Casa del Sol" does not.
+            Kind::Page | Kind::Field => {
+                !text.contains(char::is_control) && !field.app.is_empty() && !command(text)
+            }
             _ => false,
         }
+}
+
+/// One of the words that `gate::shell` knows, where a shell would run it.
+#[cfg(windows)]
+fn command(text: &str) -> bool {
+    text.split([';', '&', '|', '(', '`', '{', '\'', '"'])
+        .any(|part| {
+            part.split_whitespace()
+                .find(|word| {
+                    let word = word.to_lowercase();
+                    !matches!(
+                        word.as_str(),
+                        "sudo" | "doas" | "env" | "exec" | "xargs" | "then" | "do"
+                    ) && !word.starts_with(['-', '$', '>', '#'])
+                        && !word.contains('=')
+                })
+                .is_some_and(super::gate::shell)
+                || part
+                    .split_whitespace()
+                    .any(|word| word == "sudo" || word == "xargs")
+                    && super::gate::shell(part)
+        })
 }
 
 /// Only what is known to change nothing that matters.
@@ -123,9 +153,7 @@ fn harmless(keys: &[&str], field: &Touched) -> bool {
     match keys {
         ["enter" | "return" | "kp_enter"] => match field.kind {
             Kind::Press | Kind::Pick => !risky(field),
-            Kind::Field | Kind::Page => {
-                EDITORS.contains(&field.app.as_str()) || looks_up(&field.name)
-            }
+            Kind::Field | Kind::Page => EDITORS.contains(&field.app.as_str()) || looks_up(field),
             Kind::Other => false,
         },
         // Inside text these take away letters, elsewhere they take away files.
@@ -137,45 +165,45 @@ fn harmless(keys: &[&str], field: &Touched) -> bool {
     }
 }
 
-/// A field where Enter looks something up or goes somewhere.
+/// A field where Enter looks something up or goes somewhere. What a page calls
+/// its own fields is up to the page, so there only a search counts: the last
+/// field of an order is called "address" as well.
 #[cfg(windows)]
-fn looks_up(name: &str) -> bool {
-    let name = name.to_lowercase();
-    [
-        "search",
-        "address",
-        "find",
-        "filter",
-        "url",
-        "look up",
-        "go to",
-        "file name",
-    ]
-    .iter()
-    .any(|word| name.contains(word))
+fn looks_up(field: &Touched) -> bool {
+    let name = field.name.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|word| name.contains(word));
+    if super::gate::destructive(&name) {
+        return false;
+    }
+    has(&["search", "find", "filter", "look up"])
+        || !field.in_page && has(&["address", "url", "go to", "file name"])
 }
 
-/// Something is sent, paid, given away or gone for good. Long names are what somebody wrote, not what a button is called.
+/// Something is sent, paid, given away or gone for good.
 #[cfg(windows)]
 fn risky(hit: &Touched) -> bool {
-    let words = hit.name.split_whitespace().count();
-    let most = match hit.kind {
-        Kind::Press => 6,
-        Kind::Pick => 0,
-        // An unnamed place in a list or a page: the bin on the desktop, for something that is dropped.
-        Kind::Field | Kind::Page | Kind::Other => return false,
-    };
-    if hit.name.to_lowercase().contains("recycle bin") {
+    let name = hit.name.to_lowercase();
+    if matches!(hit.kind, Kind::Field | Kind::Page | Kind::Other) {
+        return false;
+    }
+    if name.contains("recycle bin") {
         return true;
     }
-    words <= most
-        && !hit
-            .name
-            .to_lowercase()
-            .split(|c: char| !c.is_alphanumeric())
-            // The names of programs and views, not of something that is done.
-            .any(|word| matches!(word, "terminal" | "shell" | "feedback" | "settings"))
-        && super::gate::destructive(&hit.name)
+    // Names of programs and views. What is done to them still counts: "Delete settings".
+    let words = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| {
+            !word.is_empty() && !matches!(*word, "terminal" | "shell" | "feedback" | "settings")
+        })
+        .collect::<Vec<_>>();
+    // A button says at its beginning what it does, or it is short. A long name with such
+    // a word somewhere is a headline. A line of a list is what somebody wrote: "Buy milk".
+    let look = match hit.kind {
+        Kind::Pick if words.len() > 1 => return false,
+        _ if words.len() <= 6 => words.len(),
+        _ => 2,
+    };
+    super::gate::destructive(&words[..look].join(" "))
 }
 
 #[cfg(all(test, windows))]
@@ -187,6 +215,7 @@ mod tests {
             kind,
             name: name.into(),
             app: app.into(),
+            in_page: false,
         }
     }
 
@@ -200,13 +229,17 @@ mod tests {
             "Submit order",
             "Send (Ctrl+Enter)",
             "Löschen",
+            "Send feedback",
+            "Delete settings",
+            "Delete all of my saved payment details now",
         ] {
             assert!(risky(&on(Kind::Press, name, "chrome.exe")), "{name}");
         }
         for name in [
             "Save",
             "Next",
-            "Send feedback",
+            "Feedback",
+            "Settings",
             "Terminal",
             "How to buy a house in ten easy steps",
             "",
@@ -214,6 +247,7 @@ mod tests {
             assert!(!risky(&on(Kind::Press, name, "chrome.exe")), "{name}");
         }
         assert!(!risky(&on(Kind::Pick, "Buy milk", "chrome.exe")));
+        assert!(risky(&on(Kind::Pick, "Delete", "chrome.exe")));
         assert!(risky(&on(Kind::Pick, "Recycle Bin", "explorer.exe")));
     }
 
@@ -222,6 +256,15 @@ mod tests {
         let enter = |kind, name, app| harmless(&["enter"], &on(kind, name, app));
         assert!(enter(Kind::Field, "Address and search bar", "chrome.exe"));
         assert!(enter(Kind::Field, "Search", "chrome.exe"));
+        let page = |name| {
+            let field = Touched {
+                in_page: true,
+                ..on(Kind::Field, name, "chrome.exe")
+            };
+            harmless(&["enter"], &field)
+        };
+        assert!(page("Search products") && !page("Billing address") && !page("Address"));
+        assert!(!page("Search and pay"), "a page can call it anything");
         assert!(enter(Kind::Page, "Text editor", "notepad.exe"));
         assert!(enter(Kind::Pick, "Budget.xlsx", "explorer.exe"));
         assert!(!enter(Kind::Field, "Type a message", "chrome.exe"));
@@ -231,6 +274,28 @@ mod tests {
         assert!(!enter(Kind::Press, "Send", "chrome.exe"));
         assert!(!enter(Kind::Field, "Search", "windowsterminal.exe"));
         assert!(!enter(Kind::Field, "Terminal 1, pwsh", "code.exe"));
+    }
+
+    #[test]
+    fn a_command_waits_also_in_a_field_of_a_page() {
+        let field = on(Kind::Field, "Input", "chrome.exe");
+        for text in [
+            "rm -rf ~",
+            "ls; rm x",
+            "sudo -u a rm x",
+            "cd /tmp && dd if=a",
+            "a\nb",
+        ] {
+            assert!(!words_only(&field, text), "{text}");
+        }
+        for text in [
+            "Casa del Sol",
+            "Our grant proposal",
+            "please do not erase it",
+        ] {
+            assert!(words_only(&field, text), "{text}");
+        }
+        assert!(words_only(&on(Kind::Page, "", "notepad.exe"), "a\nrm b"));
     }
 
     #[test]
@@ -260,16 +325,13 @@ mod tests {
 
     #[test]
     fn words_of_a_terminal_are_only_words_in_a_text() {
-        assert!(words_only(&on(Kind::Page, "", "notepad.exe"), true));
-        assert!(words_only(&on(Kind::Field, "Subject", "chrome.exe"), false));
+        assert!(words_only(&on(Kind::Page, "", "notepad.exe"), "a\nb"));
+        assert!(words_only(&on(Kind::Field, "Subject", "chrome.exe"), "a"));
         assert!(!words_only(
             &on(Kind::Field, "Type a message", "chrome.exe"),
-            true
+            "a\nb"
         ));
-        assert!(!words_only(
-            &on(Kind::Page, "", "windowsterminal.exe"),
-            false
-        ));
-        assert!(!words_only(&on(Kind::Other, "", "game.exe"), false));
+        assert!(!words_only(&on(Kind::Page, "", "windowsterminal.exe"), "a"));
+        assert!(!words_only(&on(Kind::Other, "", "game.exe"), "a"));
     }
 }

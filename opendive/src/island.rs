@@ -314,7 +314,7 @@ fn wait_for_hands(server: &DaemonServer) {
                 break;
             }
             if idle_ms() >= HANDS_OFF {
-                let _ = server.control().resume().await;
+                let _ = server.control().resume_after_hands().await;
                 break;
             }
         }

@@ -477,19 +477,42 @@ impl Driver for Win32Desktop {
 
     async fn type_text(&self, text: &str) -> Result<(), DesktopError> {
         if crate::island::enabled() {
-            let letters = text.chars().collect::<Vec<_>>();
-            let mut done = 0;
-            for part in letters.chunks(8) {
-                if !input::type_plain(&part.iter().collect::<String>())? {
-                    break;
-                }
-                done += part.len();
-                // The program gets its turn, and a stop its chance.
-                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            // Notepad and others lose letters that come this quickly. These take them all.
+            const QUICK: [&str; 7] = [
+                "chrome.exe",
+                "msedge.exe",
+                "brave.exe",
+                "vivaldi.exe",
+                "opera.exe",
+                "code.exe",
+                "slack.exe",
+            ];
+            let quick = focus::program_in_front()
+                .is_some_and(|name| QUICK.contains(&name.to_lowercase().as_str()));
+            if text.len() > 12 && focus::insert_at_caret(text) {
+                return Ok(());
             }
-            for ch in &letters[done..] {
-                input::type_char(*ch)?;
-                tokio::time::sleep(TEXT_CHAR_GAP).await;
+            let letters = text.chars().collect::<Vec<_>>();
+            let mut looked = std::time::Instant::now();
+            for part in letters.chunks(8) {
+                // A page can move the keyboard to another field meanwhile.
+                if looked.elapsed().as_millis() > 60 {
+                    if semantic::touch::protected().await {
+                        return Err(DesktopError::Unavailable(
+                            "The keyboard is in a field for a password now".into(),
+                        ));
+                    }
+                    looked = std::time::Instant::now();
+                }
+                if quick && input::type_plain(&part.iter().collect::<String>())? {
+                    // The program gets its turn, and a stop its chance.
+                    tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+                    continue;
+                }
+                for ch in part {
+                    input::type_char(*ch)?;
+                    tokio::time::sleep(TEXT_CHAR_GAP).await;
+                }
             }
             return Ok(());
         }

@@ -143,7 +143,8 @@ pub fn find(
         (area.x - whole.x) as f32 / width,
         (area.y - whole.y) as f32 / height,
     );
-    patches(frame, mark.color, if area == whole { GRID } else { 1 })
+    let coarse = area == whole && whole.width > 400;
+    let found = patches(frame, mark.color, if coarse { GRID } else { 1 })
         .into_iter()
         .map(|spot| Spot {
             x: corner.0 + spot.x * part.0,
@@ -151,7 +152,15 @@ pub fn find(
             share: spot.share * part.0 * part.1,
         })
         .filter(|spot| (0.4..=2.2).contains(&(spot.share / mark.share)))
-        .min_by(|a, b| away(a, x, y).total_cmp(&away(b, x, y)))
+        .min_by(|a, b| away(a, x, y).total_cmp(&away(b, x, y)))?;
+    if !coarse {
+        return Some(found);
+    }
+    // Exactly where, or what stands still would seem to move by a few pixels.
+    let near = around(whole, mark, found.x, found.y);
+    let (left, top) = ((near.x - whole.x) as u32, (near.y - whole.y) as u32);
+    let part = image::imageops::crop_imm(frame, left, top, near.width, near.height).to_image();
+    find(&part, near, whole, mark, found.x, found.y).or(Some(found))
 }
 
 /// Where it goes, from the places where it was seen.
@@ -180,7 +189,7 @@ impl Course {
     }
 
     pub fn moves(&self) -> bool {
-        self.speed.is_some_and(|(x, y)| x.hypot(y) > 0.004)
+        self.speed.is_some_and(|(x, y)| x.hypot(y) > 0.02)
     }
 
     /// Its place so many seconds after it was seen last.

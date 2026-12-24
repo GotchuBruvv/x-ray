@@ -51,6 +51,9 @@ pub struct Touched {
     pub name: String,
     /// File name of the program, in lower case.
     pub app: String,
+    /// Inside a web page or a document, which names its own fields. Only found
+    /// out for what has the keyboard.
+    pub in_page: bool,
 }
 
 enum Ask {
@@ -79,6 +82,17 @@ pub async fn focused() -> Option<Touched> {
 
 pub(super) async fn entry() -> Option<super::uia::Reply> {
     ask(Ask::Entry).await
+}
+
+/// Whether the keyboard writes into a field for a password now.
+pub async fn protected() -> bool {
+    matches!(
+        entry().await,
+        Some(super::uia::Reply::Entry {
+            protected: true,
+            ..
+        })
+    )
 }
 
 async fn ask<T>(make: impl FnOnce(oneshot::Sender<Option<T>>) -> Ask) -> Option<T> {
@@ -136,10 +150,35 @@ fn work(todo: &Receiver<Ask>) {
             }
             Ask::Focus(back) => {
                 let found = unsafe { uia.GetFocusedElement() }.ok();
-                let _ = back.send(found.and_then(|e| touched(&e)));
+                let _ = back.send(found.and_then(|e| {
+                    let mut hit = touched(&e)?;
+                    hit.in_page = hit.kind == Kind::Page || in_page(&uia, e);
+                    Some(hit)
+                }));
             }
         }
     }
+    // Given up on earlier, and the program has answered after all.
+    let mut worker = WORKER.lock().unwrap();
+    worker.lost = worker.lost.saturating_sub(1);
+}
+
+/// When that cannot be found out, it counts as one.
+fn in_page(uia: &IUIAutomation, mut element: IUIAutomationElement) -> bool {
+    let Ok(walker) = (unsafe { uia.ControlViewWalker() }) else {
+        return true;
+    };
+    for _ in 0..60 {
+        let Ok(parent) = (unsafe { walker.GetParentElement(&element) }) else {
+            return false; // the top
+        };
+        match unsafe { parent.CurrentControlType() } {
+            Ok(id) if id == UIA_DocumentControlTypeId => return true,
+            Ok(_) => element = parent,
+            Err(_) => return true,
+        }
+    }
+    true
 }
 
 /// The picture in a button is hit before the button: look a little further up.
@@ -197,5 +236,10 @@ fn touched(element: &IUIAutomationElement) -> Option<Touched> {
         .and_then(|id| crate::desktop::win32::process_name(id as u32))
         .unwrap_or_default()
         .to_lowercase();
-    Some(Touched { kind, name, app })
+    Some(Touched {
+        kind,
+        name,
+        app,
+        in_page: false,
+    })
 }

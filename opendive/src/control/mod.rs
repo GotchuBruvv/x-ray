@@ -986,6 +986,8 @@ enum Control {
     Cancel(u64, Reply<()>),
     BeginEdit(Reply<()>),
     Resume(Reply<()>),
+    /// X-RAY: only while the person had the mouse, and nothing else happened since.
+    ResumeAfterHands(Reply<()>),
     ReconnectMonitor(Reply<()>),
     AcquireGrant(
         GrantOwner,
@@ -1316,6 +1318,10 @@ impl ControlHandle {
 
     pub async fn resume(&self) -> Result<(), ControlError> {
         ask(&self.controls, Control::Resume).await
+    }
+
+    pub(crate) async fn resume_after_hands(&self) -> Result<(), ControlError> {
+        ask(&self.controls, Control::ResumeAfterHands).await
     }
 
     pub async fn pause(&self) -> Result<(), ControlError> {

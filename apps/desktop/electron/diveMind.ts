@@ -15,7 +15,7 @@ click x y | double x y | right x y | middle x y | move x y
 drag x y x y
 chase x y seconds   clicks a thing that moves, again and again, wherever it goes: x y is where the picture shows it
 scroll x y n        n turns of the wheel with the mouse at x y, negative goes down: scroll 500 500 -5
-type text           into the field that has the caret, all on one line, \\n for a new line
+type text           into the field that has the caret, all on one line, \\n for a new line, \\\\ for a backslash
 key ctrl+s          one key or keys held together: enter, tab, esc, f5, ctrl+shift+t, win+r
 open name or url    a program, or a website in the browser: open notepad, open https://example.com
 front title         brings an open window to the front
@@ -53,10 +53,14 @@ export type Line =
 
 const NUMBER = "(-?\\d+(?:\\.\\d+)?)", places = (n: number) => new RegExp(`^${Array(n).fill(NUMBER).join("[\\s,]+")}(?:\\s+([\\s\\S]+))?$`);
 const KEYS: Record<string, string> = { esc: "escape", return: "enter", del: "delete", control: "ctrl", windows: "win", super: "win", cmd: "win", spacebar: "space", pgdn: "pagedown", pgup: "pageup", page_down: "pagedown", page_up: "pageup", arrowup: "up", arrowdown: "down", arrowleft: "left", arrowright: "right" };
-const unfold = (s: string) => s.replace(/\\n/g, "\n").replace(/\\t/g, "\t");
+const unfold = (s: string) => s.replace(/\\([nt\\])/g, (_, c: string) => c === "n" ? "\n" : c === "t" ? "\t" : "\\");
+/** What is typed. The backslashes of a path are only that: C:\new\test.txt, or \\server\name. */
+const typed = (s: string) => /(?:^|[\s"'(=])(?:[a-z]:\\(?!\\)|\\\\[\w.-]+\\\w)/i.test(s) ? s : unfold(s);
 
 /** One line of the model. Anything else than the lines it knows is nothing. */
 export function readLine(raw: string): Line | null {
+  // What is typed is taken as it is, with the space at its end.
+  const text = /^\s*(?:careful\s+)?type[ \t:]+([^\r\n]*)/i.exec(raw);
   let line = raw.trim().replace(/^[-*`\s]+(?=[a-z])/i, "").replace(/`+$/, "");
   const careful = /^careful\s+/i.test(line); if (careful) line = line.replace(/^careful\s+/i, "");
   const m = /^([a-z]+)(?:[\s:]+([\s\S]*))?$/i.exec(line); if (!m) return null;
@@ -73,7 +77,7 @@ export function readLine(raw: string): Line | null {
     case "drag": { const p = nums(4); return p && p.v.every(on) ? act("Dragging", { action: { drag: { from: point(p.v[0]!, p.v[1]!), to: point(p.v[2]!, p.v[3]!) } } }, true) : null; }
     case "chase": { const p = nums(2); if (!p || !p.v.every(on)) return null; const s = parseFloat(p.text); return act("Following it", { chase: { x: p.v[0]! / 1000, y: p.v[1]! / 1000, seconds: Math.max(1, Math.min(60, s > 0 ? s : 5)) } }, true); }
     case "scroll": { const p = nums(3); return p && p.v.slice(0, 2).every(on) && p.v[2] ? act("Scrolling", { action: { scroll: { target: point(p.v[0]!, p.v[1]!), delta: Math.max(-40, Math.min(40, Math.round(p.v[2]!))) } } }, true) : null; }
-    case "type": { const text = unfold(m[2] ?? ""); return text ? act("Typing", { action: { text: text.slice(0, 4000) } }) : null; }
+    case "type": { const words = typed(text?.[1] ?? m[2] ?? ""); return words ? act("Typing", { action: { text: words.slice(0, 4000) } }) : null; }
     case "key": case "press": {
       const chord = rest.toLowerCase().split(rest === "+" ? /$^/ : /\s*\+\s*/).filter(Boolean).map((k) => KEYS[k] ?? k);
       return chord.length && chord.length <= 5 && chord.every((k) => /^\S{1,12}$/.test(k)) ? act(`Pressing ${chord.join(" + ")}`, { action: { key: { chord } } }) : null;
@@ -137,25 +141,27 @@ export function codexLineThread(b: Pick<BrainSetup, "model" | "effort" | "dir">)
     config: { mcp_servers: {}, web_search: "disabled", ...(b.effort ? { model_reasoning_effort: b.effort } : {}), ...Object.fromEntries(["shell_tool", "unified_exec", "apps", "plugins", "browser_use", "computer_use", "in_app_browser", "image_generation"].map((f) => [`features.${f}`, false])) } };
 }
 function codexBrain(b: BrainSetup): Brain {
-  let id = 0, thread = "", turn = "", over = false, answered = 0, busy = false; const waiting = new Map<number, (m: Json) => void>(), later: object[][] = [];
+  let id = 0, thread = "", turn = "", over = false, answered = 0, busy = false, dropped = false, slow: ReturnType<typeof setTimeout> | undefined; const waiting = new Map<number, (m: Json) => void>(), later: object[][] = [];
   const c = (b.launch ?? spawn)(b.program.file, [...b.program.before, "app-server"], { cwd: b.dir, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
   const ask = (method: string, params: object) => new Promise<Json>((r) => { waiting.set(++id, r); put(c, { id, method, params }); });
   const next = () => {
     if (busy || !thread || over) return; const input = later.shift(); if (!input) return;
-    busy = true; turn = "";
-    void ask("turn/start", { threadId: thread, input }).then((r) => { if (r.error) finish(String(r.error.message ?? "Codex did not answer.")); else turn ||= r.result?.turn?.id ?? ""; });
+    busy = true; dropped = false; turn = ""; const mine = answered;
+    void ask("turn/start", { threadId: thread, input }).then((r) => { if (mine !== answered) return; if (r.error) finish(String(r.error.message ?? "Codex did not answer.")); else { turn = r.result?.turn?.id ?? ""; if (dropped) interrupt(); } });
   };
-  const finish = (problem: string) => { if (!busy) return; busy = false; b.over(++answered, problem); next(); };
+  const interrupt = () => { if (turn) void ask("turn/interrupt", { threadId: thread, turnId: turn }); };
+  const finish = (problem: string) => { if (!busy) return; busy = false; clearTimeout(slow); b.over(++answered, problem); next(); };
   listen(c, (m) => {
     if (over) return;
     if (m.method && m.id !== undefined) return put(c, { id: m.id, error: { code: -32601, message: "Not available" } }); // it has no tools, so it may do nothing
     if (m.id !== undefined) { waiting.get(m.id)?.(m); waiting.delete(m.id); return; }
     const p = m.params ?? {}; if (p.threadId && p.threadId !== thread) return;
+    const whose = p.turnId ?? p.turn?.id; if (turn && whose && whose !== turn) return; // of an answer before this one
     if (m.method === "item/agentMessage/delta" && busy) b.text(answered + 1, p.delta);
     else if (m.method === "item/completed" && p.item?.type === "agentMessage" && busy) b.text(answered + 1, "\n");
     else if (m.method === "turn/completed") finish(p.turn?.status === "failed" ? String(p.turn?.error?.message ?? "Codex did not answer.") : "");
   });
-  const gone = (note = "Codex ended. Check that it is signed in.") => { if (over) return; over = true; b.gone(note); };
+  const gone = (note = "Codex ended. Check that it is signed in.") => { if (over) return; over = true; clearTimeout(slow); b.gone(note); };
   c.once("error", () => gone()).once("exit", () => gone());
   void (async () => {
     await ask("initialize", { clientInfo: { name: "x-ray", title: "X-RAY", version: "1" }, capabilities: null }); put(c, { method: "initialized" });
@@ -164,8 +170,8 @@ function codexBrain(b: BrainSetup): Brain {
   })();
   return {
     send(text, picture) { later.push([...(picture ? [{ type: "image", url: `data:image/jpeg;base64,${picture}` }] : []), { type: "text", text, text_elements: [] }]); next(); },
-    cancel() { while (later.length) { later.pop(); answered++; } if (busy && turn) void ask("turn/interrupt", { threadId: thread, turnId: turn }); },
-    stop() { over = true; end(c); },
+    cancel() { while (later.length) { later.pop(); answered++; } if (!busy) return; dropped = true; interrupt(); clearTimeout(slow); slow = setTimeout(() => { gone(); end(c); }, 4000); },
+    stop() { over = true; clearTimeout(slow); end(c); },
   };
 }
 export const BRAINS: Partial<Record<DriverSetup["app"], (b: BrainSetup) => Brain>> = { "claude-code": claudeBrain, codex: codexBrain };
@@ -185,7 +191,7 @@ export function openMind(d: MindSetup): Mind {
   /** `work` goes up whenever what was planned does not count any more: new words, a stop, the person at the mouse */
   let brain!: Brain, spare: Brain | undefined, over = false, busy = false, work = 0, pictures = 0, free = true, running = false;
   /** answers that were asked for, by number; only the last one counts */
-  let asked = 0, sentTo = 0, open = 0, partial = "", acted = false, did = false, finished = false, said = "", talked = false, born = Date.now(), stuck = 0, lastSight = "";
+  let asked = 0, sentTo = 0, open = 0, partial = "", acted = false, did = false, finished = false, said = "", talked = false, born = Date.now(), stuck = 0, idle = 0, lastSight = "";
   type Todo = Extract<Line, { is: "act" | "wait" }>;
   let queue: Todo[] = [], news: string[] = [], waiting: string[] = [], front = "", planned = "";
   const story: string[] = [], tell = (n: DriverNews) => { if (!over) d.tell(n); };
@@ -241,11 +247,12 @@ export function openMind(d: MindSetup): Mind {
         tell({ is: "stepped", ok: r.ok, ...(r.ok ? {} : { why: r.why }) });
         remember(`${l.line}${r.ok ? "" : ` (refused: ${r.why})`}`);
         if (r.front) { if (!planned) planned = r.front; front = r.front; }
-        if (r.waits) { await d.hands.answered(); if (mine === work) drop(undefined, `The person was asked to confirm: ${l.line}. See in the picture whether it was done.`); break; }
+        if (r.waits) { await d.hands.answered(() => mine !== work); if (mine !== work) continue; drop(undefined, `The person was asked to confirm: ${l.line}. See in the picture whether it was done.`); break; }
         if (r.taken) { drop(l, "the person had the mouse"); break; } // `free` comes with the news of the engine
         if (!r.ok) { drop(l, r.why); break; }
       }
     } finally { running = false; }
+    if (queue.length && free && !over) return void carry(); // a new plan came while the old one was being put away
     settle();
   }
   function drop(first: Todo | undefined, why: string) {
@@ -254,9 +261,9 @@ export function openMind(d: MindSetup): Mind {
     if (open) { asked = -1; brain.cancel(); open = 0; } // what it still writes belongs to a plan that is over
   }
   function ended(problem: string) {
-    if (partial) { const l = partial; partial = ""; take(l); }
-    open = 0;
-    if (problem) { busy = false; queue = []; return tell({ is: "done", ok: false, note: problem }); }
+    const last = partial; partial = ""; open = 0;
+    if (problem) { /* the last line may be half a line */ work++; busy = false; queue = []; return tell({ is: "done", ok: false, note: problem }); }
+    if (last) take(last);
     settle();
   }
   /** After the answer and its steps: the next picture, or the end. */
@@ -270,7 +277,7 @@ export function openMind(d: MindSetup): Mind {
 
   let looking = 0;
   async function round(text: string, first?: Picture) {
-    const mine = ++looking, plan = work, moved = did;
+    const mine = ++looking, plan = work, moved = did, waited = acted;
     const began = Date.now(); let seen: Seen | undefined = first ? { ...first, front: "" } : await d.hands.settled(moved);
     if (over || mine !== looking || plan !== work || !busy) return;
     if (!seen) { // the engine is busy with the person, or the screen is locked
@@ -278,6 +285,7 @@ export function openMind(d: MindSetup): Mind {
       seen = await d.hands.settled(false); if (over || mine !== looking || plan !== work || !busy) return;
       if (!seen) return finish(false, "I cannot see the screen. Is it locked?");
     }
+    if (!moved && waited && lastSight === seen.data) { if (++idle > 40) return finish(false, "I waited, and nothing changes any more. Tell me how to go on."); } else idle = 0;
     if (moved && lastSight && seen.data === lastSight) { if (++stuck >= STUCK) return finish(false, "I tried it in several ways and nothing changes. Tell me how to go on."); news.push("The screen is the same as before."); } else if (moved) stuck = 0;
     d.trace?.(`picture after ${since(began)}, ${Math.round(seen.data.length / 1366)} kB`); lastSight = seen.data; planned = seen.front; front = seen.front;
     ask([...news.splice(0), ...waiting.splice(0), text, clock()].join("\n"), seen.data);
@@ -294,7 +302,7 @@ export function openMind(d: MindSetup): Mind {
   return {
     get busy() { return busy; },
     say(text, picture) {
-      remember(`The person said: ${text}`); stuck = 0;
+      remember(`The person said: ${text}`); stuck = idle = 0;
       if (!busy) { said = ""; busy = true; acted = did = false; work++; waiting.push(`The person says: ${text}`); if (free) void round("Screen now.", picture); return; }
       const rest = halt();
       waiting.push(`${rest.length ? `Not carried out yet: ${rest.join("; ")}\n` : ""}While you work, the person says: ${text}`);

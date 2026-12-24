@@ -129,6 +129,60 @@ pub(crate) fn title_in_front() -> Option<(String, String)> {
     (!hwnd.is_null()).then(|| (format!("{hwnd:p}"), window_title(hwnd)))
 }
 
+/// X-RAY: the text fields of Windows itself take a text at the caret in one go.
+/// Letter by letter Notepad loses some of them, or needs half a minute for a page.
+/// False: this is not such a field, and nothing was written.
+pub(super) fn insert_at_caret(text: &str) -> bool {
+    const EM_REPLACESEL: u32 = 0x00c2;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        ES_PASSWORD, ES_READONLY, GUITHREADINFO, GWL_STYLE, GetClassNameW, GetGUIThreadInfo,
+        GetWindowLongPtrW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
+    };
+    let mut info = GUITHREADINFO {
+        cbSize: size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    let thread = unsafe { GetWindowThreadProcessId(GetForegroundWindow(), std::ptr::null_mut()) };
+    if thread == 0
+        || unsafe { GetGUIThreadInfo(thread, &mut info) } == 0
+        || info.hwndFocus.is_null()
+    {
+        return false;
+    }
+    let field = info.hwndFocus;
+    let mut class = [0u16; 64];
+    let len = unsafe { GetClassNameW(field, class.as_mut_ptr(), class.len() as i32) };
+    let class = String::from_utf16_lossy(&class[..len.max(0) as usize]).to_lowercase();
+    let style = unsafe { GetWindowLongPtrW(field, GWL_STYLE) } as i32;
+    if !(class == "edit" || class.starts_with("richedit"))
+        || style & (ES_PASSWORD | ES_READONLY) != 0
+    {
+        return false;
+    }
+    let lines = text.replace("\r\n", "\n").replace('\n', "\r\n");
+    let wide = lines.encode_utf16().chain([0]).collect::<Vec<_>>();
+    let mut answer = 0;
+    // 1: it can be undone. When it does not answer in time it may still arrive, so that counts as written.
+    let sent = unsafe {
+        SendMessageTimeoutW(
+            field,
+            EM_REPLACESEL,
+            1,
+            wide.as_ptr() as isize,
+            SMTO_ABORTIFHUNG,
+            4000,
+            &mut answer,
+        )
+    };
+    sent != 0 || unsafe { windows_sys::Win32::Foundation::GetLastError() } == 1460
+}
+
+pub(super) fn program_in_front() -> Option<String> {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut pid) };
+    process_name(pid)
+}
+
 pub(super) fn window_title(hwnd: HWND) -> String {
     let len = unsafe { GetWindowTextLengthW(hwnd) };
     let mut buf = vec![0; len as usize + 1];

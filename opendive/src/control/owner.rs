@@ -826,6 +826,9 @@ impl Owner {
             Control::Resume(reply) => {
                 let _ = reply.send(self.resume().await);
             }
+            Control::ResumeAfterHands(reply) => {
+                let _ = reply.send(self.resume_after_hands().await);
+            }
             Control::Interrupt(envelope, update, reply) => {
                 let destination = Destination {
                     caller: Some(reply),

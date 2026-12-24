@@ -21,7 +21,10 @@ export class DiveCanvas {
 
   /** `island`: how far down the island reaches on that screen, so that an answer stands under it. Null: the answer is shown there. */
   tell(event: DiveEvent, island: (display: number) => number | null): void {
-    if (event.ev === "task_started") this.#working = true;
+    if (event.ev === "task_started") {
+      this.#working = true;
+      this.#letThrough();
+    }
     if (event.ev === "task_done") {
       this.#working = false;
       if (event.verdict === "cancelled") return void this.#clear(true);
@@ -55,8 +58,13 @@ export class DiveCanvas {
     this.#run({ draw: shape });
   }
 
+  #letThrough(): void {
+    if (this.#window && !this.#window.isDestroyed()) this.#window.setIgnoreMouseEvents(true);
+  }
+
   #clear(all: boolean): void {
     this.#cards = false;
+    this.#letThrough();
     if (this.#window?.isVisible()) this.#run(all ? { erase: true, hush: true } : { erase: true });
     this.#rest();
   }
@@ -111,7 +119,7 @@ export class DiveCanvas {
       const mouse = screen.getCursorScreenPoint();
       const at = window.getBounds();
       const over: unknown = await window.webContents.executeJavaScript(`dive.over(${mouse.x - at.x},${mouse.y - at.y})`).catch(() => false);
-      if (window.isDestroyed() || over === open) return;
+      if (window.isDestroyed() || over === open || this.#working || !this.#cards || window !== this.#window) return;
       open = over === true;
       window.setIgnoreMouseEvents(!open);
       if (!open) this.#rest();

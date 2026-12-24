@@ -128,7 +128,9 @@ try {
     // closed: the microphone is shut and nothing more is heard
     await island.evaluate(() => { window.open_ = 0; const m = navigator.mediaDevices, g = m.getUserMedia.bind(m); m.getUserMedia = (o) => { window.open_++; return g(o); }; });
     await x.evaluate(() => window.xrayHost.dive("stop")); await wait(500); if (!(await island.locator(".dive-island").count())) { await island.locator(".dynamic-island-toggle").first().click(); await wait(700); }
-    await island.screenshot({ path: join(pictures, "island-open.png") }); await island.getByRole("button", { name: "Close", exact: true }).click(); await wait(300); const n = await ends(); await wait(5000);
+    await island.screenshot({ path: join(pictures, "island-open.png") }); const shut = island.getByRole("button", { name: "Close", exact: true }); // the microphone is open, so the next request may have begun
+    for (let i = 0; i < 12 && await island.locator(".dive-island, .dive-ear").count(); i++) { await x.evaluate(() => window.xrayHost.dive("stop")); await wait(150); if (!(await island.locator(".dive-island").count())) await island.locator(".dynamic-island-toggle").first().click({ timeout: 2000 }).catch(() => {}); await shut.click({ timeout: 800 }).catch(() => {}); await wait(500); }
+    await wait(300); const n = await ends(); await wait(5000);
     if (await island.evaluate(() => window.open_) > 1 || await ends() > n) failed ||= "It went on listening after it was closed"; else console.log("closed: it does not listen any more");
   }
   if (problems.length) console.log("console:", [...new Set(problems)].slice(0, 10).join("\n  "));

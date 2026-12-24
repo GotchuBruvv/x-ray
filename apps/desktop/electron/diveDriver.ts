@@ -14,7 +14,7 @@ export interface Seen extends Picture { front: string }
 /** What a step came to. `waits`: the person was asked to confirm it. `taken`: the person has the mouse. */
 export interface Did { ok: boolean; why: string; front: string; waits: boolean; taken: boolean }
 /** The eyes and hands of the mind in diveMind.ts. */
-export interface Hands { /** `enough`: ends a step that goes on for a while */ act(args: Record<string, unknown>, enough?: () => boolean): Promise<Did>; /** the screen once it stands still */ settled(moved: boolean): Promise<Seen | undefined>; /** waits, but not longer than until `enough` */ rest(ms: number, enough: () => boolean): Promise<void>; /** until the person has answered the Confirm card */ answered(): Promise<void> }
+export interface Hands { /** `enough`: ends a step that goes on for a while */ act(args: Record<string, unknown>, enough?: () => boolean): Promise<Did>; /** the screen once it stands still */ settled(moved: boolean): Promise<Seen | undefined>; /** waits, but not longer than until `enough` */ rest(ms: number, enough: () => boolean): Promise<void>; /** until the person has answered the Confirm card */ answered(enough: () => boolean): Promise<void> }
 const about = (text: string, picture?: Picture) => picture ? `${text}\n(Picture ${picture.id} shows the screen now. Give "seen":${picture.id} with your first action.)` : text;
 export interface Driver { /** `picture`: the screen right now, so that the first round of the model can act already */ say(text: string, picture?: Picture): void; /** ends the turn, not the conversation */ interrupt(): void; stop(): void; readonly busy: boolean }
 export interface DriverSetup { app: Builder; program: { file: string; before: string[] }; model: string; effort: string; dir: string; tools: { command: string; args: string[]; env: Record<string, string> }; hands?: Hands; trace?: ((text: string) => void) | undefined; tell: (n: DriverNews) => void; launch?: typeof spawn }
@@ -197,6 +197,14 @@ function opencode(d: DriverSetup): Driver {
   };
 }
 
+const PIECE = 240;
+/** Cut after a space where there is one, and never within a character. */
+export function pieces(text: string): string[] {
+  const out: string[] = []; let rest = text;
+  while (rest.length > PIECE) { let at = rest.lastIndexOf(" ", PIECE - 1) + 1; if (at < PIECE / 2) at = /[\uD800-\uDBFF]/.test(rest[PIECE - 1]!) ? PIECE - 1 : PIECE; out.push(rest.slice(0, at)); rest = rest.slice(at); }
+  return [...out, rest];
+}
+
 /** Eyes and hands of our own, without an app between: a picture of the screen in a tenth of a second, and one step after the
  *  other without a new picture. Every step goes through DeskDive, which refuses or asks the person as always. */
 export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spawn): Hands & { look(ms?: number): Promise<Picture | undefined>; stop(): void } {
@@ -247,10 +255,16 @@ export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spa
         } while (r.ok && Date.now() < until - 200 && !enough?.());
         return r;
       }
+      // A long text goes in pieces: some programs take it slowly, and a word of the person counts between two of them.
+      const text = (args.action as { text?: string } | undefined)?.text;
+      if (text && text.length > PIECE) {
+        let r: Did | undefined; for (const piece of pieces(text)) { r = await one({ ...args, action: { text: piece } }); if (!r.ok || enough?.()) break; }
+        return r!;
+      }
       return one(args);
     },
     async rest(ms, enough) { const until = Date.now() + ms; while (Date.now() < until && !enough()) await pause(Math.min(100, until - Date.now())); },
-    async answered() { const until = Date.now() + 90_000; await pause(400); while (Date.now() < until && !await see(1500)) await pause(300); },
+    async answered(enough) { const until = Date.now() + 90_000; await pause(400); while (Date.now() < until && !enough() && !await see(1500)) await pause(300); },
     stop() { child.stdin?.end(); setTimeout(() => child.kill(), 1500).unref(); },
   };
 }
