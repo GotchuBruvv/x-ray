@@ -547,7 +547,7 @@ fn tools() -> Value {
             }}},
         {"name":"desktop_act","description":"Submit one action or update with the observed envelope. Guide blocks desktop input. DryRun returns a plan. StepConfirm and destructive actions require local confirmation.","inputSchema":{
             "type":"object","properties":{
-                "seen":{"type":"integer","minimum":0,"description":"Number of the picture that came with the request, for the first action on it."},
+                "seen":{"type":"integer","minimum":0,"description":"Number of the picture that came with the request, for the first action on it. Not together with request_id."},
                 "envelope":envelope,"action":action,"update":update,"coordinates":coordinates,
                 "request_id":{"type":"string","pattern":"^[0-9]+$","description":"Increasing ID for correlated actions, required for turn and hold controls."},
                 "post_action":{"type":"string","enum":["automatic","client_managed"],"default":"automatic","description":"For point moves, clicks and scrolls, client_managed skips optional verification. Local review and progress checks still apply."},

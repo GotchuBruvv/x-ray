@@ -21,6 +21,7 @@ export function pauseAfter(words: string): number {
 }
 
 const BLOCK = 1024;
+const QUEUE = 6;
 export const RATE = 16_000;
 /** Kept from before somebody is loud enough, so that the first sound of a word is not cut off. */
 const BEFORE_MS = 450;
@@ -113,7 +114,7 @@ export function createHearing(heard: (text: string) => void) {
     turn += 1;
     release?.();
     release = undefined;
-    deaf = false;
+    deaf = talks = false;
     setPhase("off");
     setLevel(0);
     setWords("");
@@ -163,6 +164,9 @@ export function createHearing(heard: (text: string) => void) {
       if (current()) fail(error instanceof DOMException ? voiceCaptureError(error) : voiceTranscriptionError(error));
     }
   }
+  /** sentences are handed on in the order in which they were said */
+  let line: Promise<void> = Promise.resolve();
+  let talks = false;
   async function listen(own: number, preview: boolean): Promise<void> {
     const current = () => own === turn;
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
@@ -199,8 +203,6 @@ export function createHearing(heard: (text: string) => void) {
     let looked = 0;
     let sentence = 0;
     let previewing = false;
-    /** sentences are handed on in the order in which they were said */
-    let line: Promise<void> = Promise.resolve();
     tap.onaudioprocess = (event) => {
       if (!current()) return;
       const block = new Float32Array(event.inputBuffer.getChannelData(0));
@@ -215,13 +217,16 @@ export function createHearing(heard: (text: string) => void) {
       }
       const { level: loudness, said } = ear.hear(block);
       setLevel(loudness);
+      talks = ear.speaking;
       if (said) {
         const over = performance.now();
         sentence += 1;
         setWords("");
+        // a computer that cannot keep up: better to miss one sentence than to answer minutes late
+        if (waiting() >= QUEUE) return setProblem("Too much at once. Please say the last one again.");
         setWaiting((count) => count + 1);
         line = line
-          .then(() => written(said))
+          .then(() => (current() ? written(said) : ""))
           .then(
             (text) => {
               if (!current()) return;
@@ -232,7 +237,9 @@ export function createHearing(heard: (text: string) => void) {
               if (current()) setProblem(voiceTranscriptionError(error)); // it goes on listening: the next sentence may work
             },
           )
-          .finally(() => setWaiting((count) => Math.max(0, count - 1)));
+          .finally(() => {
+            if (current()) setWaiting((count) => Math.max(0, count - 1));
+          });
         return;
       }
       const now = performance.now();
@@ -253,7 +260,12 @@ export function createHearing(heard: (text: string) => void) {
     tap.connect(context.destination); // it stays silent: nothing is written to its output
     // a headset that was switched off, or another program that took the microphone: the usual one is opened instead
     stream.getAudioTracks()[0]?.addEventListener("ended", () => {
-      if (current()) void start();
+      if (!current()) return;
+      release?.();
+      release = undefined;
+      setTimeout(() => {
+        if (current()) void listen(own, preview).catch((error: unknown) => current() && fail(error instanceof DOMException ? voiceCaptureError(error) : voiceTranscriptionError(error)));
+      }, 400);
     });
     setPhase("listening");
   }
@@ -269,6 +281,8 @@ export function createHearing(heard: (text: string) => void) {
     cover: (on: boolean) => {
       deaf = on;
     },
+    /** somebody is in the middle of a sentence, or it is being written down */
+    amid: () => talks || waiting() > 0,
     /** something was said and is being written down */
     understanding: () => waiting() > 0,
     /** whether the microphone is open or about to be */

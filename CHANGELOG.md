@@ -4,6 +4,13 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.20] - 2026-12-24
+### Changed
+- **OpenDive's microphone stays open for the whole conversation.** Before, it closed after each sentence, and what was said in between was lost. It learns how loud the room is, so a quiet microphone is heard too, and keeps the first sound of each sentence.
+- **OpenDive starts sooner:** a request goes to the AI together with a picture of the screen. In our trial Claude's first click came 2 to 3.5 seconds after the request.
+### Fixed
+- Two sentences said quickly could arrive in the wrong order, and one that began together with an answer was lost.
+
 ## [0.1.0-alpha.19] - 2026-12-24
 ### Added
 - **OpenDive is one continuous conversation.** It stays open, listens while it works, takes changes between two steps, reads its answers aloud and goes on with the next request. Move the mouse to take over, press Go on to continue.

@@ -152,3 +152,9 @@ Tried for real: a conversation of three parts with Claude and with Codex on a pa
 The first runs with a model used a test page that did not cover the whole screen, so pictures of what was beside it went to the owner's own Claude and Codex accounts. The script now measures the page and refuses otherwise.
 
 Not tried: a complete sign-in with a real account, a mailed code from a real mailbox, a live voice model (no key here), OpenCode in OpenDive, the Confirm card with a real mouse, a build that goes on by itself with a new account, a real microphone, and the update from alpha.18 inside the app.
+
+## 2026-12-24: v0.1.0-alpha.20 (prepared)
+
+The owner said that the last version could not hear them, and asked for more speed and one that runs continuously. Windows had no record of alpha.18 ever opening the microphone; the packed alpha.19 does open it (`scripts/mic-check.mjs`, which measures loudness only). New: one microphone for the whole conversation, an ear that learns the room, and a numbered picture with each request. Claude's first click came 2.1 and 3.5 seconds after the request in two runs. Codex found 6 bugs in it, all fixed.
+
+Not tried: a sentence really spoken by a person, and the update inside the app.

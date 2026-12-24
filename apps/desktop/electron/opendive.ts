@@ -101,6 +101,8 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
   const save = () => { mkdirSync(dir, { recursive: true }); writeFileSync(file, JSON.stringify(saved), { mode: 0o600 }); };
   let child: ChildProcess | undefined, driver: Driver | undefined, eyes: ReturnType<typeof openEyes> | undefined, stops = 0, running: DiveState["running"] = "off", note = "", failures = 0, old = size(oldModels);
   let tired: ReturnType<typeof setTimeout> | undefined;
+  /** two sentences said quickly reach the app in their order, also while the first waits for its picture */
+  let order: Promise<unknown> = Promise.resolve();
   /** what the engine says it is doing, and what the island was told */
   let engine = "ready", working = false, goal = "", began = 0, said = "", lastSay = 0, stepOpen = false, muted = true;
   const available = process.platform === "win32" && existsSync(o.exe), agreed = () => saved.accepted >= AGREED;
@@ -207,12 +209,16 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
     if (saved.model.kind === "app") {
       if (!driver) throw new Error(note || "The app did not start.");
       if (engine === "paused" || engine === "terminated") send({ cmd: "resume" }); // the person asks for more, so it may go on
-      if (working && driver.busy) { goal = `${goal}\n${text}`.slice(-4000); o.tell({ ev: "added", text }); } else begin(text);
-      const before = stops, whom = driver;
+      if (working) { goal = `${goal}\n${text}`.slice(-4000); o.tell({ ev: "added", text }); } else begin(text);
+      const before = stops, whom = driver, mine = order.then(async () => {
+      if (driver !== whom || stops !== before) return;
       if (whom.busy) return whom.say(wish);
       const picture = await eyes?.look();
       if (driver !== whom || stops !== before) return; // stopped while the picture was taken
-      whom.say(wish, whom.busy ? undefined : picture); // what was said meanwhile is on its way already
+      whom.say(wish, picture);
+      });
+      order = mine.catch(() => {});
+      await mine;
     } else {
       if (working) o.tell({ ev: "added", text }); else begin(text);
       send({ cmd: "say", id: ++lastSay, text: wish });

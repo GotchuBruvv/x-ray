@@ -61,6 +61,12 @@ windows("sends the screen along with a new request, and nothing after a stop", a
   const run = f.dive.handle("run", { goal: "three" }); await soon(); await f.dive.handle("stop", null); show({ data: "y", id: 8 }); await run;
   expect(f.said).toEqual(["one", "two"]); f.dive.stop();
 });
+windows("keeps two quick sentences in their order while the first waits for its picture", async () => {
+  const f = fake({ accepted: 2, model: { kind: "app", app: "claude-code", appModel: "", effort: "low" } });
+  await f.engine({ ev: "ready" }); let n = 0; f.slow(() => new Promise((r) => setTimeout(() => r(undefined), n++ ? 0 : 60)));
+  await Promise.all([f.dive.handle("run", { goal: "one" }), f.dive.handle("run", { goal: "two" })]);
+  expect(f.said).toEqual(["one", "two"]); expect(f.told.map((e) => e.ev)).toEqual(["task_started", "added"]); f.dive.stop();
+});
 windows("stops at once, waits when the person takes over, and goes on when asked", async () => {
   const f = fake({ accepted: 2, model: { kind: "app", app: "claude-code", appModel: "", effort: "low" } });
   await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "g" });

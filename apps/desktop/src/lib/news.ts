@@ -1,5 +1,9 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.20", items: [
+    "OpenDive's microphone stays open for the whole conversation and hears quiet voices too.",
+    "It starts sooner: the AI gets a picture of the screen with your words.",
+  ] },
   { version: "0.1.0-alpha.19", items: [
     "OpenDive goes on listening while it works. Change your mind, or say the next thing.",
     "Accounts connect by themselves: X-RAY gets the code and presses Allow in the browser profile you choose.",

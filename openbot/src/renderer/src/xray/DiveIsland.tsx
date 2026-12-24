@@ -98,7 +98,8 @@ export function createDive(island: { open: () => void; small: () => void; expand
   /** Reads an answer aloud with a voice of the system. Nothing leaves the computer for it. */
   function aloud(text: string): void {
     quiet();
-    if (!talking() || ownEars() || !state()?.speak || !text || !window.speechSynthesis) return;
+    // the person speaks already: then the answer is only shown
+    if (!talking() || ownEars() || !state()?.speak || !text || !window.speechSynthesis || hearing.amid()) return;
     const words = new SpeechSynthesisUtterance(text.slice(0, 600));
     words.voice = window.speechSynthesis.getVoices().find((voice) => voice.localService && voice.default) ?? null;
     words.rate = 1.1;
@@ -106,6 +107,7 @@ export function createDive(island: { open: () => void; small: () => void; expand
       if (speaking !== words) return; // of an answer before this one
       speaking = null;
       clearTimeout(tooLong);
+      window.speechSynthesis.cancel(); // a slow voice that was still at it
       lastWord = Date.now();
       setTimeout(() => {
         if (!speaking) hearing.cover(false);
