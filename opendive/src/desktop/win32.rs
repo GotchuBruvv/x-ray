@@ -489,20 +489,30 @@ impl Driver for Win32Desktop {
             ];
             let quick = focus::program_in_front()
                 .is_some_and(|name| QUICK.contains(&name.to_lowercase().as_str()));
-            if text.len() > 12 && focus::insert_at_caret(text) {
-                return Ok(());
+            if text.len() > 12
+                && let Some(done) = focus::insert_at_caret(text)
+            {
+                return done;
             }
             let letters = text.chars().collect::<Vec<_>>();
-            let mut looked = std::time::Instant::now();
-            for part in letters.chunks(8) {
+            let size = if quick { 16 } else { 8 };
+            for (index, part) in letters.chunks(size).enumerate() {
                 // A page can move the keyboard to another field meanwhile.
-                if looked.elapsed().as_millis() > 60 {
-                    if semantic::touch::protected().await {
-                        return Err(DesktopError::Unavailable(
-                            "The keyboard is in a field for a password now".into(),
-                        ));
+                if index > 0 {
+                    match semantic::touch::protected().await {
+                        Some(false) => {}
+                        None if !quick => {} // it was asked before the first letter
+                        answer => {
+                            return Err(DesktopError::Unavailable(
+                                if answer.is_some() {
+                                    "The keyboard is in a field for a password now"
+                                } else {
+                                    "It cannot be told any more what has the keyboard"
+                                }
+                                .into(),
+                            ));
+                        }
                     }
-                    looked = std::time::Instant::now();
                 }
                 if quick && input::type_plain(&part.iter().collect::<String>())? {
                     // The program gets its turn, and a stop its chance.

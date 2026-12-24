@@ -108,6 +108,11 @@ describe("OpenDive's mind", () => {
     f.act(() => ({ ok: true, why: "", front: "1", waits: false, taken: false })); f.mind.say("no, save it"); await soon(5); await f.over(); await f.write("click 3 3\n"); await f.over(); await soon(60);
     expect(f.acts).toEqual(["careful click", "click"]); expect(f.sent.at(-1)!.text).toContain("Screen now."); f.mind.stop();
   });
+  it("presses Enter as a step of its own", async () => {
+    const f = setup(), seen: any[] = []; f.act((a) => { seen.push(a); return { ok: true, why: "", front: "1", waits: false, taken: false }; });
+    f.mind.say("x"); await soon(); await f.write("type Mont Blanc\\n\ncareful type hi\\n\ntype a\\nb\\n\n");
+    expect(seen.map((a) => a.action.text ?? a.action.key.chord.join() + (a.careful ? "!" : ""))).toEqual(["Mont Blanc", "enter", "hi", "enter!", "a\nb\n"]); f.mind.stop();
+  });
   it("does not carry out half a line when the answer breaks off", async () => {
     const f = setup(); f.mind.say("x"); await soon(); await f.write("click 1 1\ntype 10"); f.children[0].stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: true, result: "Overloaded" }) + "\n"); await soon();
     expect(f.acts).toEqual(["click"]); expect(f.news.at(-1)).toMatchObject({ is: "done", ok: false, note: "Overloaded" }); f.mind.stop();

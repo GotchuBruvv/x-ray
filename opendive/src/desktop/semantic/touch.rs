@@ -33,9 +33,13 @@ const SPARE: u8 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// A button, a link or a line of a menu: pressing it does something.
+    /// A button or a line of a menu: pressing it does something.
     Press,
-    /// A line of a list, a tab, a box to tick: it is chosen or opened.
+    /// A link: it does something, or leads to an article with a long name.
+    Link,
+    /// A box to tick.
+    Tick,
+    /// A line of a list or a tab: it is chosen or opened.
     Pick,
     /// One field for text.
     Field,
@@ -84,15 +88,12 @@ pub(super) async fn entry() -> Option<super::uia::Reply> {
     ask(Ask::Entry).await
 }
 
-/// Whether the keyboard writes into a field for a password now.
-pub async fn protected() -> bool {
-    matches!(
-        entry().await,
-        Some(super::uia::Reply::Entry {
-            protected: true,
-            ..
-        })
-    )
+/// Whether the keyboard writes into a field for a password now. None: nobody knows.
+pub async fn protected() -> Option<bool> {
+    match entry().await? {
+        super::uia::Reply::Entry { protected, .. } => Some(protected),
+        _ => None,
+    }
 }
 
 async fn ask<T>(make: impl FnOnce(oneshot::Sender<Option<T>>) -> Ask) -> Option<T> {
@@ -169,8 +170,10 @@ fn in_page(uia: &IUIAutomation, mut element: IUIAutomationElement) -> bool {
         return true;
     };
     for _ in 0..60 {
-        let Ok(parent) = (unsafe { walker.GetParentElement(&element) }) else {
-            return false; // the top
+        let parent = match unsafe { walker.GetParentElement(&element) } {
+            Ok(parent) => parent,
+            // Without an error there is simply nothing above: the top. Otherwise nobody knows.
+            Err(error) => return error.code().is_err(),
         };
         match unsafe { parent.CurrentControlType() } {
             Ok(id) if id == UIA_DocumentControlTypeId => return true,
@@ -194,7 +197,10 @@ fn pressed(uia: &IUIAutomation, hit: IUIAutomationElement) -> Option<Touched> {
             break;
         };
         if let Some(found) = touched(&parent)
-            && matches!(found.kind, Kind::Press | Kind::Pick)
+            && matches!(
+                found.kind,
+                Kind::Press | Kind::Link | Kind::Tick | Kind::Pick
+            )
         {
             return Some(found);
         }
@@ -206,16 +212,15 @@ fn pressed(uia: &IUIAutomation, hit: IUIAutomationElement) -> Option<Touched> {
 #[allow(non_upper_case_globals)] // the names that Windows gives them
 fn kind(id: UIA_CONTROLTYPE_ID) -> Kind {
     match id {
-        UIA_ButtonControlTypeId
-        | UIA_SplitButtonControlTypeId
-        | UIA_HyperlinkControlTypeId
-        | UIA_MenuItemControlTypeId => Kind::Press,
+        UIA_ButtonControlTypeId | UIA_SplitButtonControlTypeId | UIA_MenuItemControlTypeId => {
+            Kind::Press
+        }
+        UIA_HyperlinkControlTypeId => Kind::Link,
+        UIA_CheckBoxControlTypeId | UIA_RadioButtonControlTypeId => Kind::Tick,
         UIA_ListItemControlTypeId
         | UIA_TreeItemControlTypeId
         | UIA_DataItemControlTypeId
-        | UIA_TabItemControlTypeId
-        | UIA_CheckBoxControlTypeId
-        | UIA_RadioButtonControlTypeId => Kind::Pick,
+        | UIA_TabItemControlTypeId => Kind::Pick,
         UIA_EditControlTypeId | UIA_ComboBoxControlTypeId => Kind::Field,
         UIA_DocumentControlTypeId => Kind::Page,
         _ => Kind::Other,

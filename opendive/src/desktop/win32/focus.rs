@@ -131,8 +131,8 @@ pub(crate) fn title_in_front() -> Option<(String, String)> {
 
 /// X-RAY: the text fields of Windows itself take a text at the caret in one go.
 /// Letter by letter Notepad loses some of them, or needs half a minute for a page.
-/// False: this is not such a field, and nothing was written.
-pub(super) fn insert_at_caret(text: &str) -> bool {
+/// None: this is not such a field, and nothing was written.
+pub(super) fn insert_at_caret(text: &str) -> Option<Result<(), DesktopError>> {
     const EM_REPLACESEL: u32 = 0x00c2;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         ES_PASSWORD, ES_READONLY, GUITHREADINFO, GWL_STYLE, GetClassNameW, GetGUIThreadInfo,
@@ -147,7 +147,7 @@ pub(super) fn insert_at_caret(text: &str) -> bool {
         || unsafe { GetGUIThreadInfo(thread, &mut info) } == 0
         || info.hwndFocus.is_null()
     {
-        return false;
+        return None;
     }
     let field = info.hwndFocus;
     let mut class = [0u16; 64];
@@ -157,12 +157,12 @@ pub(super) fn insert_at_caret(text: &str) -> bool {
     if !(class == "edit" || class.starts_with("richedit"))
         || style & (ES_PASSWORD | ES_READONLY) != 0
     {
-        return false;
+        return None;
     }
     let lines = text.replace("\r\n", "\n").replace('\n', "\r\n");
     let wide = lines.encode_utf16().chain([0]).collect::<Vec<_>>();
     let mut answer = 0;
-    // 1: it can be undone. When it does not answer in time it may still arrive, so that counts as written.
+    // 1: it can be undone.
     let sent = unsafe {
         SendMessageTimeoutW(
             field,
@@ -174,7 +174,14 @@ pub(super) fn insert_at_caret(text: &str) -> bool {
             &mut answer,
         )
     };
-    sent != 0 || unsafe { windows_sys::Win32::Foundation::GetLastError() } == 1460
+    Some(if sent != 0 {
+        Ok(())
+    } else {
+        // It may still arrive, so it is not typed a second time.
+        Err(DesktopError::Unavailable(
+            "The program does not answer. Look whether the text is there".into(),
+        ))
+    })
 }
 
 pub(super) fn program_in_front() -> Option<String> {

@@ -844,6 +844,10 @@ impl Owner {
                 let result = if self.status.state == Terminated {
                     Err(ControlError::Blocked(Terminated))
                 } else if self.status.state == Paused {
+                    // Asked for while the person has the mouse: it stays paused after that.
+                    if cause == PauseCause::Operator {
+                        self.status.pause_cause = Some(cause);
+                    }
                     Ok(())
                 } else {
                     self.pause_for(cause).await

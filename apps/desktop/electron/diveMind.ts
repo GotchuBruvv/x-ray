@@ -120,7 +120,7 @@ function claudeBrain(b: BrainSetup): Brain {
   listen(c, (m) => {
     if (over) return;
     if (m.type === "stream_event" && m.event?.delta?.type === "text_delta") b.text(answered + 1, m.event.delta.text);
-    else if (m.type === "result") { if (!busy) return; busy = false; clearTimeout(slow); b.over(++answered, m.subtype === "success" && !m.is_error ? "" : String(m.result ?? "") || (m.subtype === "error_during_execution" ? "" : "Claude did not answer.")); if (!busy) next(); }
+    else if (m.type === "result") { if (!busy) return; busy = false; clearTimeout(slow); b.over(++answered, m.subtype === "success" && !m.is_error ? "" : String(m.result ?? "") || "Claude did not answer."); if (!busy) next(); }
   });
   const gone = () => { if (over) return; over = true; clearTimeout(slow); b.gone("Claude ended. Check that it is signed in."); };
   c.once("error", gone).once("exit", gone);
@@ -220,6 +220,8 @@ export function openMind(d: MindSetup): Mind {
     while ((at = partial.indexOf("\n")) >= 0) { const l = partial.slice(0, at); partial = partial.slice(at + 1); take(l); }
   }
   function take(raw: string) {
+    // Enter after one line of text is a step of its own, and is judged as one.
+    const enter = /^(\s*(?:careful\s+)?)(type[ \t]+(?:(?!\\n).)+)\\n\s*$/i.exec(raw); if (enter) { take(enter[2]!); take(`${enter[1]}key enter`); return; }
     d.trace?.(`> ${raw}`); const l = readLine(raw); if (!l || !busy) return;
     if (l.is === "status") tell({ is: "status", text: l.text });
     else if (l.is === "say") { talked = true; said = l.text; remember(`You said: ${l.text}`); tell({ is: "said", text: l.text }); }
@@ -247,7 +249,7 @@ export function openMind(d: MindSetup): Mind {
         tell({ is: "stepped", ok: r.ok, ...(r.ok ? {} : { why: r.why }) });
         remember(`${l.line}${r.ok ? "" : ` (refused: ${r.why})`}`);
         if (r.front) { if (!planned) planned = r.front; front = r.front; }
-        if (r.waits) { await d.hands.answered(() => mine !== work); if (mine !== work) continue; drop(undefined, `The person was asked to confirm: ${l.line}. See in the picture whether it was done.`); break; }
+        if (r.waits) { await d.hands.answered(() => mine !== work); if (mine !== work) continue; drop(undefined, `The person was asked to confirm: ${l.line}.${r.why ? ` ${r.why}.` : ""} See in the picture whether it was done.`); break; }
         if (r.taken) { drop(l, "the person had the mouse"); break; } // `free` comes with the news of the engine
         if (!r.ok) { drop(l, r.why); break; }
       }

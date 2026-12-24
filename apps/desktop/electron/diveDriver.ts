@@ -12,7 +12,7 @@ export type DriverNews = { is: "step"; text: string; at?: { x: number; y: number
 export interface Picture { data: string; id: number; /** the window in front of everything */ front?: string; /** where the picture is on the desktop, in pixels */ bounds?: { x: number; y: number; width: number; height: number } }
 export interface Seen extends Picture { front: string }
 /** What a step came to. `waits`: the person was asked to confirm it. `taken`: the person has the mouse. */
-export interface Did { ok: boolean; why: string; front: string; waits: boolean; taken: boolean }
+export interface Did { ok: boolean; why: string; front: string; waits: boolean; taken: boolean; /** nothing is left to follow */ over?: boolean }
 /** The eyes and hands of the mind in diveMind.ts. */
 export interface Hands { /** `enough`: ends a step that goes on for a while */ act(args: Record<string, unknown>, enough?: () => boolean): Promise<Did>; /** the screen once it stands still */ settled(moved: boolean): Promise<Seen | undefined>; /** waits, but not longer than until `enough` */ rest(ms: number, enough: () => boolean): Promise<void>; /** until the person has answered the Confirm card */ answered(enough: () => boolean): Promise<void> }
 const about = (text: string, picture?: Picture) => picture ? `${text}\n(Picture ${picture.id} shows the screen now. Give "seen":${picture.id} with your first action.)` : text;
@@ -228,10 +228,9 @@ export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spa
   }
   async function one(args: Record<string, unknown>): Promise<Did> {
     const m = await call("desktop_act", { ...args, look: false }, 45_000), [first, after] = parts(m), status = String(first?.status ?? "");
-    if (process.env.DIVE_TRACE && args.chase) console.log("chase", JSON.stringify(parts(m).at(-1)));
     if ((args.update as Json | undefined)?.semantic_action) opened = true;
     const said = String(m?.error?.message ?? first?.reason ?? first?.said ?? status), ok = !!m?.result && !m.result.isError && status !== "reviewing";
-    return { ok, why: ok ? "" : m ? said.slice(0, 200) : "no answer", front: String(after?.front ?? ""), waits: status === "reviewing", taken: m?.error?.code === -32001 };
+    return { ok, why: ok ? "" : m ? said.slice(0, 200) : "no answer", front: String(after?.front ?? ""), waits: status === "reviewing", taken: m?.error?.code === -32001, ...(parts(m).some((x) => x.over === true) ? { over: true } : {}) };
   }
   const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   return {
@@ -249,17 +248,18 @@ export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spa
         const from = shown, until = Date.now() + chase.seconds * 1000; if (!from?.bounds) return { ok: false, why: "there is no picture yet", front: "", waits: false, taken: false };
         let r: Did, first = true;
         do {
-          r = await one({ ...args, chase: { x: chase.x, y: chase.y, ms: Math.max(300, Math.min(1000, until - Date.now())), picture: from.data, bounds: from.bounds } });
+          r = await one({ ...args, chase: { x: chase.x, y: chase.y, ms: Math.max(300, Math.min(1000, until - Date.now())), picture: from.data, bounds: from.bounds, window: from.front } });
           if (!r.ok && !first && !r.waits && !r.taken) return { ...r, ok: true }; // it was clicked, and is gone now
           first = false;
-        } while (r.ok && Date.now() < until - 200 && !enough?.());
+        } while (r.ok && !r.over && Date.now() < until - 200 && !enough?.());
         return r;
       }
       // A long text goes in pieces: some programs take it slowly, and a word of the person counts between two of them.
       const text = (args.action as { text?: string } | undefined)?.text;
-      if (text && text.length > PIECE) {
-        let r: Did | undefined; for (const piece of pieces(text)) { r = await one({ ...args, action: { text: piece } }); if (!r.ok || enough?.()) break; }
-        return r!;
+      if (text && text.length > PIECE && !args.careful) {
+        let r: Did | undefined, done = 0;
+        for (const piece of pieces(text)) { r = await one({ ...args, action: { text: piece } }); if (!r.ok || enough?.()) break; done += piece.length; }
+        return r!.ok || !done && !r!.waits ? r! : { ...r!, why: `${r!.why ? `${r!.why}; ` : ""}${done} of ${text.length} characters were typed before that, and the rest was not` };
       }
       return one(args);
     },

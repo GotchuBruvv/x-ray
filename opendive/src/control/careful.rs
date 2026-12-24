@@ -152,7 +152,7 @@ fn harmless(keys: &[&str], field: &Touched) -> bool {
     let text = matches!(field.kind, Kind::Field | Kind::Page);
     match keys {
         ["enter" | "return" | "kp_enter"] => match field.kind {
-            Kind::Press | Kind::Pick => !risky(field),
+            Kind::Press | Kind::Link | Kind::Tick | Kind::Pick => !risky(field),
             Kind::Field | Kind::Page => EDITORS.contains(&field.app.as_str()) || looks_up(field),
             Kind::Other => false,
         },
@@ -196,12 +196,11 @@ fn risky(hit: &Touched) -> bool {
             !word.is_empty() && !matches!(*word, "terminal" | "shell" | "feedback" | "settings")
         })
         .collect::<Vec<_>>();
-    // A button says at its beginning what it does, or it is short. A long name with such
-    // a word somewhere is a headline. A line of a list is what somebody wrote: "Buy milk".
+    // A long link is mostly a headline, and a line of a list is what somebody wrote: "Buy milk".
     let look = match hit.kind {
         Kind::Pick if words.len() > 1 => return false,
-        _ if words.len() <= 6 => words.len(),
-        _ => 2,
+        Kind::Link if words.len() > 8 => 2,
+        _ => words.len(),
     };
     super::gate::destructive(&words[..look].join(" "))
 }
@@ -235,18 +234,20 @@ mod tests {
         ] {
             assert!(risky(&on(Kind::Press, name, "chrome.exe")), "{name}");
         }
-        for name in [
-            "Save",
-            "Next",
-            "Feedback",
-            "Settings",
-            "Terminal",
-            "How to buy a house in ten easy steps",
-            "",
-        ] {
+        for name in ["Save", "Next", "Feedback", "Settings", "Terminal", ""] {
             assert!(!risky(&on(Kind::Press, name, "chrome.exe")), "{name}");
         }
         assert!(!risky(&on(Kind::Pick, "Buy milk", "chrome.exe")));
+        let delete = "Click here to permanently delete your account";
+        assert!(risky(&on(Kind::Press, delete, "chrome.exe")));
+        assert!(risky(&on(Kind::Link, delete, "chrome.exe")));
+        assert!(risky(&on(
+            Kind::Tick,
+            "Delete original files",
+            "chrome.exe"
+        )));
+        let headline = "How to buy a house in ten easy steps";
+        assert!(!risky(&on(Kind::Link, headline, "chrome.exe")));
         assert!(risky(&on(Kind::Pick, "Delete", "chrome.exe")));
         assert!(risky(&on(Kind::Pick, "Recycle Bin", "explorer.exe")));
     }

@@ -552,7 +552,7 @@ fn tools() -> Value {
                 "request_id":{"type":"string","pattern":"^[0-9]+$","description":"Increasing ID for correlated actions, required for turn and hold controls."},
                 "post_action":{"type":"string","enum":["automatic","client_managed"],"default":"automatic","description":"For point moves, clicks and scrolls, client_managed skips optional verification. Local review and progress checks still apply."},
                 "look":{"type":"boolean","default":true,"description":"false: do not answer with the screen, because another step follows at once."},
-                "chase":{"type":"object","description":"Instead of an action: click a thing of one colour that moves, again and again for up to 5000 ms. x and y from 0 to 1 on the JPEG in picture (base64), bounds of that monitor."},
+                "chase":{"type":"object","description":"Instead of an action: click a thing of one colour that moves, again and again for up to 5000 ms. x and y from 0 to 1 on the JPEG in picture (base64), bounds of that monitor, window in front on it."},
                 "careful":{"type":"boolean","default":false,"description":"true: the person has to press Confirm for this step."},
                 "return_observation":{"type":"boolean","default":false,"description":"Return a fresh JPEG after applying a point move, click or scroll. A missing image does not undo the action."}
             },"additionalProperties":false}},
@@ -1078,6 +1078,8 @@ struct Chase {
     ms: u64,
     picture: String,
     bounds: crate::desktop::Rect,
+    /// The window in front on that picture. In another one nothing is clicked.
+    window: String,
 }
 
 fn looks_after(args: &Value) -> bool {
@@ -1204,12 +1206,13 @@ impl Dispatcher<'_> {
         let mut late = 0.12_f32;
         let (mut clicks, mut still, mut gone) = (0, 0, 0);
         let front = || crate::desktop::win32::title_in_front().map(|(id, _)| id);
-        let window = front();
+        let mut over = false;
         let (mut looking, mut acting, mut looks) = (0.0_f32, 0.0_f32, 0);
         let mut last = json!(null);
         while began.elapsed() < limit {
-            if front() != window {
-                break; // something opened over it
+            if front().as_ref() != Some(&chase.window) {
+                over = true; // something opened over it
+                break;
             }
             // Seen a moment ago: then only the place around it, which is much quicker.
             let near = course
@@ -1259,6 +1262,10 @@ impl Dispatcher<'_> {
             let mut step = args.clone();
             step["action"] =
                 json!({"click":{"target":{"point":{"x":px,"y":py}},"button":"left","count":1}});
+            if front().as_ref() != Some(&chase.window) {
+                over = true;
+                break;
+            }
             let pressed = Instant::now();
             last = self.act_blind(step).await?;
             acting += pressed.elapsed().as_secs_f32();
@@ -1282,7 +1289,7 @@ impl Dispatcher<'_> {
         }
         tracing::debug!(clicks, looks, looking, acting, late, "chase");
         if let Some(content) = last["content"].as_array_mut() {
-            content.push(json!({"type":"text","text":json!({"clicks":clicks,"looks":looks,"looking":looking,"acting":acting,"late":late}).to_string()}));
+            content.push(json!({"type":"text","text":json!({"over":over,"clicks":clicks,"looks":looks,"looking":looking,"acting":acting,"late":late}).to_string()}));
         }
         Ok(last)
     }
