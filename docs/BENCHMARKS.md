@@ -110,3 +110,47 @@ Measured in the real desktop window (1560×960, about 165 Hz display) over 3 sec
 | Network & tools, while replaying | 17 / 23 ms | 6 / 6 ms |
 
 The app no longer rescans every event or redraws the whole timeline on each frame. This recording repeats the same 47 graph nodes, so it tests event volume, not a graph with many different nodes. To repeat: `XRAY_AUTO="...;play:20;perf:label"` in a development build.
+
+## OpenDive and the tasks of the Skydive videos, 2026-12-26
+
+Skydive is OpenAI's voice control for the computer. We cannot run it here, so nobody has measured both on the same page. What follows is OpenDive alone, on test pages of our own that copy what people do in the videos about Skydive, next to what OpenAI and others published.
+
+Claude Sonnet at low effort, one laptop with Windows 11, 1 to 6 runs per task. To repeat: `node scripts/dive-bench.mjs <deskdive.exe> claude-code sonnet low <task>`. The time runs from the end of the request until the page has what was asked for.
+
+| Task | alpha.23 | Before |
+|---|---|---|
+| First step after the request | 1.1 to 1.8 s, up to 3.4 s for a drawing | 1.1 to 1.9 s |
+| First step after the last word, when it already thinks while you speak | 1.0 to 1.1 s (1.8 to 2.6 s without) | not there |
+| A form on two pages, 14 steps | 3.6 to 5.2 s | 4.0 s |
+| Edit a video: set the time, cut, set a value, export | 2.1 to 3.9 s | not measured |
+| Eight people get a job; "and switch on dark mode" in the middle | 4.1 to 5.3 s; dark mode about 2 to 3 s after the words | not measured |
+| A flight, no, a bus, no, pay with points | 5.8 to 5.9 s | not measured |
+| Six files dragged into three folders | 3.4 s | 11.1 to 12.1 s |
+| A mail with a haiku, underlined, another font, sent | 12.6 to 14.7 s | not measured |
+| Draw a clock that shows three | 10 to 12 s, with circle, numbers and hands | after 70 s only a part of it |
+| "Press the button whenever the lamp is green", six times | 1.1 to 1.5 s after each change, none missed, none wrong | 2.3 to 5.0 s, some missed |
+| The game 2048 with one word per move | 0.18 to 0.23 s per word | not measured |
+| 2048 on its own | 33 to 41 moves in 20 s | not measured |
+| Clicking a moving target | 225 hits a minute | 207 to 219 |
+
+What went wrong in these runs: once in nine the video was not finished, for a reason we did not find. Another time it took 19 s, because the AI pressed Enter in a field that OpenDive does not know, and that waits for Confirm. Since then it is told to leave such a field with Tab. When two of our tests ran at the same time, they disturbed each other; those runs do not count.
+
+**What is known of Skydive.** OpenAI names 17 and 26 times the speed of its earlier computer use, about 200 clicks a minute at its default speed and more than 300 at its fastest, and about 2 instead of 11 minutes for a task of OSWorld 2.1. Others measured 12, 210 and 322 clicks a minute. OpenDive has not run OSWorld, and its clicks on the moving target follow a colour on this computer without asking the AI. **So: at single steps OpenDive is in the same range. For long tasks nobody knows, and Skydive hears your voice directly, which saves the step of writing it down.**
+
+Other models with OpenDive: `claude-haiku` was not faster and did not finish the form. Codex with its usual model took 6.0 s for the form.
+
+## Speech to text, 2026-12-26
+
+Words that were wrong, in percent, on the same recordings (75 for the first two rows of the new model, otherwise 40). On this computer, without a graphics card. To repeat: `scripts/speech-bench.mjs`.
+
+| Recordings | Cohere Transcribe 2.0 Nano (new, English) | Parakeet v3 (before) |
+|---|---|---|
+| English with an Indian accent | 14.6 (18.8 with 40) | 20.8 with 40 |
+| Commands to a computer | 5.1 (7.0 with 40) | 8.5 with 40 |
+| Read books (LibriSpeech) | 4.2 | 4.7 |
+| Read news (FLEURS, English) | 3.6 | 5.0 |
+| Time for a command of 2 seconds | about 100 ms | about 135 ms |
+
+A larger multilingual model that writes while you speak (Nemotron) was right more often in Hindi, but got 38 % of the words wrong with an Indian accent in English, and took 0.5 s. So English has the new model, and other languages keep theirs.
+
+**Compared with Skydive:** OpenAI published neither a word error rate nor a time for Skydive's hearing. GPT-6.1 Terra hears the sound itself and writes nothing down first. That comparison cannot be made honestly from here.

@@ -196,7 +196,7 @@ export function App() {
         <Section id="dive" n={6} tag="OpenDive" title={<>It uses your <span className="outline">computer</span><span className="exp">Experimental</span></>} lead="Talk to the island at the top of your screen. OpenDive sees the screen, clicks and types for you, and listens the whole time.">
           <DiveDemo />
           <Four points={DIVE} />
-          <p className="fine">Experimental: it can click the wrong thing, so stay at the computer. While it works, pictures of your screen go to the AI you chose. In our own trials with Claude Sonnet the first step came 1.2 to 2.8 seconds after the request, and a form of 14 steps took 4 to 5 seconds. The hands and eyes are <a href="https://github.com/lymvista/DeskDive">DeskDive</a>, open source. <a href={`${REPO}/blob/main/opendive/README.md`}>How it works</a></p>
+          <p className="fine">Experimental: it can click the wrong thing, so stay at the computer. While it works, pictures of your screen go to the AI you chose. In our own trials with Claude Sonnet the first step came 1.1 to 1.8 seconds after the request, and a form of 14 steps took 4 to 5 seconds. The hands and eyes are <a href="https://github.com/lymvista/DeskDive">DeskDive</a>, open source. <a href={`${REPO}/blob/main/opendive/README.md`}>How it works</a></p>
         </Section>
 
         <Section id="harness" n={7} tag="Harness" title={<>One harness, <span className="outline">all your AIs</span></>} lead="Made to be the best multimodal, multi-agent, multi-bot tool for efficient coding and automation.">

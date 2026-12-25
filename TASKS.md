@@ -79,3 +79,7 @@ U2 and U3 implemented on build/guided-setup. A real paired device is needed for 
 | T65 | The look from before the glass; the island unchanged | claude, reviewed by agy and codex | done | alpha.22 |
 | T66 | Short commands without a model; speech written down in the pause; answers at their places | claude, reviewed by agy and codex | done | diveInstant.ts, hearing.ts |
 | T67 | Less work while idle | claude, reviewed by agy and codex | done | scripts/idle-check.mjs |
+| T68 | OpenDive: every request stays open, early start, watch, draw, a mode without Confirm | claude, reviewed by codex | done | diveMind.ts, docs/BENCHMARKS.md |
+| T69 | Speech models compared; Cohere Transcribe 2.0 Nano for English | claude, reviewed by codex | done | scripts/speech-bench.mjs |
+| T70 | Goals and tasks first in Build; names in the menu; a project's accounts and answers remembered | claude, reviewed by codex | done | buildChoices.ts, connectors.ts |
+| T71 | The Mac app is today's X-RAY | claude, reviewed by agy | done | .github/workflows/mac.yml, scripts/release-mac.mjs |

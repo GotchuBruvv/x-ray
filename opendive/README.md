@@ -14,7 +14,8 @@ The part of X-RAY that uses the computer. It is [DeskDive](https://github.com/ly
 - `src/chase.rs` (new): `desktop_act` can follow something that moves by its colour and size and click it. It ends when another window comes to the front.
 - `src/control/owner/session.rs`: after the person used the mouse, X-RAY goes on when nothing was touched for 0.9 seconds. It does not after Pause, Stop or Esc.
 - `src/desktop/win32.rs`, `win32/focus.rs`: long texts go in at once in the text fields of Windows, and quickly in Chromium programs. Between two pieces it asks whether the keyboard is in a field for a password.
-- `src/desktop/driver.rs`: the pointer glides for a shorter time.
+- `src/desktop/driver.rs`: the pointer glides for a shorter time, and a drag can go through up to 200 places (`stroke` of `desktop_act`), to draw.
+- `src/control/owner/admission.rs`: with `OPENDIVE_FREE=1`, which only X-RAY's switch sets, steps are not shown for Confirm. A password field, or a focus that Windows cannot name, still is.
 
 Kept as they are: the mouse and keyboard of the person win, Esc twice stops it, its own windows are not in the pictures, and what waits for Confirm needs a real click on DeskDive's card.
 

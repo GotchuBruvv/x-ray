@@ -100,7 +100,7 @@ export function Hero() {
       <Wordmark scanRef={mark} />
       <dl className="strip">
         <div><dt>Works with</dt><dd>Claude Code · Codex · Antigravity</dd></div>
-        <div><dt>Runs on</dt><dd>Windows · Mac (earlier version)</dd></div>
+        <div><dt>Runs on</dt><dd>Windows · Mac</dd></div>
         <div><dt>Price</dt><dd>Free for noncommercial use</dd></div>
       </dl>
     </section>

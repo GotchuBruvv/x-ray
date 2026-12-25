@@ -1,5 +1,11 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.23", items: [
+    "OpenDive keeps old and new requests in mind together, and does the newest first.",
+    "New switch under OpenDive: Do everything without asking. It is off until you switch it on.",
+    "It understands English better, also with an accent. The new speech model downloads by itself.",
+    "Goals and tasks are first in Build again. A project's accounts and answers are remembered.",
+  ] },
   { version: "0.1.0-alpha.22", items: [
     "The square look is back. The island and the bots stay as they were.",
     "Say \"scroll down\", \"next tab\" or \"open Notepad\": OpenDive does it at once, without asking an AI.",

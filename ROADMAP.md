@@ -3,7 +3,7 @@
 What's next, with the exact blocker or open question for each. Finished work is in the [changelog](CHANGELOG.md).
 
 ## Waiting on something outside the code
-1. **Keep CI green.** CI runs on Linux and Windows for every push. The Mac app is tested and built by a separate job that is started by hand. The extension is only tested on Windows.
+1. **Keep CI green.** CI runs on Linux and Windows for every push. The Mac app is tested and built by a separate job, on branches named mac/. GitHub often has no free Mac with an Apple chip, so that version is built with Intel. The extension is only tested on Windows.
 2. **Check byte totals in administrator mode.** Whole PC works with administrator rights; its byte counts still need comparing with a download of known size. Then use the same feed to record file reads by agents.
 3. **Signed installers.** The Windows installer and the Mac app are unsigned, so both systems warn about them, and the Mac app cannot update itself. Needs a code-signing certificate and an Apple developer account. An iPhone app needs the Apple account too; until then the phone page does that job.
 4. **Real phones.** The phone page and the Android APK need trying on real devices.

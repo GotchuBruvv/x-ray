@@ -4,6 +4,25 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.23] - 2026-12-26
+### Added
+- **A Mac version of today's X-RAY,** for Apple silicon and Intel, with the bots. The last one was alpha.9. OpenDive is Windows only. A new version is announced, and you download it from the release page.
+- **OpenDive keeps everything you asked for in mind.** Old and new requests stay open together, and the newest comes first: "dark mode" said in the middle of a form was done 2 to 3 seconds later, and the form was finished.
+- **Do everything without asking:** a switch on OpenDive's page and in the island. Then no step waits for Confirm, also not sending, closing or deleting. It is off at first, only you can switch it on, passwords stay with you, and "stop" and Esc twice always work.
+- **OpenDive starts to think while you still speak,** and carries nothing out before you have finished.
+- **It watches for you:** "press the button whenever the lamp is green" goes on until you stop it.
+- **It draws:** a clock with circle, numbers and hands in about 12 seconds.
+- **Better speech to text for English:** Cohere Transcribe 2.0 Nano, 512 MB, runs on your computer. It got fewer words wrong than the model before in all our tests, with an Indian accent 18.8 instead of 20.8 %, and is faster. It downloads by itself while the earlier one goes on working.
+### Changed
+- **A project is asked about once.** X-RAY keeps the accounts, the settings of the last build and what you agreed to, for the project and all its Git worktrees. It asks again only when a build wants more than that, or when an account does not work any more.
+- **Goals and tasks come first** in a running build again. Who is working stands below them.
+- Dragging is about three times as fast.
+### Fixed
+- The name of the open page vanished in the wide menu.
+- "Overlay hidden" and other notes of OpenDive's engine do not appear any more.
+- The way "right" was not heard while OpenDive worked.
+- An account that a service had refused could count as signed in again when the network was gone.
+
 ## [0.1.0-alpha.22] - 2026-12-26
 ### Added
 - **OpenDive carries out short commands at once,** without asking an AI: "scroll down", "next tab", "go back", "zoom in", "undo", "press Enter", "open Notepad", "open github.com", "again". On our test page the page began to move 0.4 seconds after the request arrived. What it cannot do that way goes to the AI as before.

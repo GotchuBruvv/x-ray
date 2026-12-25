@@ -84,3 +84,10 @@ Multiple candidates remain ambiguous. Neither inference establishes process iden
 - DeskDive 0.5.1 was not taken over. It changes 200 files, and its two repairs for Windows are for a way to take pictures that X-RAY's copy does not have.
 - `claude-haiku` failed two of three tasks again, so Sonnet with low effort stays the usual choice.
 - An animation without an end makes Chromium draw the window on every frame of the screen, also in steps and also when it is covered. Covered pages are paused, and live dots follow one clock.
+
+## 2026-12-26: OpenDive after the Skydive videos, a mode without Confirm, and one memory for a project
+- What Skydive can do and we cannot is hear and see in one model. With the AIs people have here, the speed comes from around the model: it is asked while the person still speaks, `watch` waits without it, and a drawing is written once and drawn as one stroke per line.
+- "Do everything without asking" is a setting of the person. It cannot be switched on while OpenDive works, so that no click of its own can do it. New words stop Enter and the last click of the plan, because nothing else would. Passwords stay out in both modes.
+- Speech: chosen by our own test and not by published tables. English gets Cohere Transcribe 2.0 Nano. The streaming model with many languages lost clearly with Indian English. Who chose a model keeps it.
+- What a person agreed to is kept as single agreements and never added up: full rights for one AI and plain rights for another do not make full rights for both.
+- The Mac app for Apple chips is built on Intel, because GitHub had no free Mac with an Apple chip for hours. A job that nothing waits for opens it when there is one.

@@ -178,3 +178,15 @@ Measured (Claude Sonnet, low effort, two runs each): first step 1.1 to 1.9 s, fo
 Reviewed read-only by Antigravity (twice) and Codex (three times), both on the same changes. The last three fixes (a failed request is forgotten, a limit for writing speech down, words said before a headset disconnects) were tested, not reviewed again.
 
 Not tried: a sentence spoken by a person, a live voice model, the Confirm card with a real mouse, OpenDive on several screens, and the update inside the app.
+
+## 2026-12-26: v0.1.0-alpha.23
+
+Asked for: OpenDive like Skydive (follows the whole conversation, a mode without questions, no "overlay hidden"), better speech to text, the name of the open page, goals and tasks in Build, no repeated questions about accounts, a new Mac version, and everything pushed.
+
+Results and what went wrong in the runs: [docs/BENCHMARKS.md](docs/BENCHMARKS.md). Tried in the real app with made-up speech: every page, a running build, the download of the new speech model, and speaking with the earlier and the new one.
+
+Reviewed read-only by Codex (twice) and Antigravity (the Mac part). Left as it is, with the reason: OpenDive goes on after the person used the mouse, because they asked for that; the talk goes on when another AI is chosen, because it is one conversation; a field that Windows cannot describe may be typed into, as before. The fixes of the reviews were tested, not reviewed again.
+
+Limits: Antigravity did not read files without a settings file with rules. GitHub had no free Mac several times.
+
+Not tried: a sentence spoken by a person, a live voice model, the Confirm card with a real mouse, several screens, the update inside the app, and the Mac app by hand.

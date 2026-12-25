@@ -31,3 +31,11 @@ X-RAY connects paired phones through `src/main/xray/phone-screen.ts` and the exi
 ## Social and mail
 
 The embedded Accounts page uses the guarded social bridge in xray-host. Main is the shared browser; every other account profile is one of the named browser profiles. BrowserHost.profileSession uses the same partition and proxy as a bot tab. The tool `use_account_profile` sets the profile for the tabs that a chat opens next; bots with a browser of their own cannot use it. main/xray/social.ts handles personal sign-in windows, name-only session checks and local permission settings. backend/xray-accounts.ts supplies the site rules for requests, existing tool tabs and list_accounts. The account tool excludes external chats. No browser session is copied between profiles.
+
+## Speech to text
+
+`cohere-transcribe-2.0-nano` is new in the list of models and the usual one for English. Who has the earlier model and never chose one goes on with it until the new one is there (`voice-transcription-service.ts`).
+
+## Mac
+
+Sealed on the build machine, not by Apple. An update is announced and opens its page (`openReleasePage`, `onlyAnnounces`); nothing is installed by itself.
