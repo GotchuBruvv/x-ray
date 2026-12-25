@@ -1,0 +1,41 @@
+import type { GEdge, GNode, GraphState } from "@xray/graph";
+import type { Builder, BuildPlan, Item } from "@xray/engine";
+import { NAME } from "../../../../packages/engine/src/team";
+
+export interface Change { path: string; name: string; at: number; added?: number; removed?: number }
+export interface Working { agent: Builder; lead: boolean; models: string[]; doing: Item[]; done: number; total: number; /** the tool it uses right now */ tool: string; changes: Change[]; files: number; at: number }
+
+/** "Codex", "Codex (gpt-6.1)" and "Claude Code + Codex" all name Codex; "Codexter" does not. */
+const names = (who: string, agent: Builder) => new RegExp(`(^|[^a-z0-9])${NAME[agent]}([^a-z0-9]|$)`, "i").test(who);
+const plain = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+
+/** Who works on a build, on what, and what they changed last. The tasks come from the lead's own list, the changes from what X-RAY saw live.
+ *  An AI can work in several projects at once, so only sessions that touched a file of this folder since the build began count for it. */
+export function whoWorks(plan: BuildPlan, tasks: Item[], state: Pick<GraphState, "nodes" | "edges"> | null, folder: string, since: number): Working[] {
+  const root = plain(folder) + "/", touched = new Set<string>(), wrote = new Map<string, { edge: GEdge; file: GNode }[]>();
+  const agents = new Map([...(state?.nodes.values() ?? [])].filter((n) => n.type === "agent" && n.provider && !n.sessionId?.startsWith("bot:")).map((n) => [n.id, n]));
+  if (agents.size) for (const edge of state!.edges.values()) {
+    if (edge.lastAt < since || !edge.to.startsWith("file:") || !agents.has(edge.from)) continue;
+    const file = state!.nodes.get(edge.to);
+    if (!file) continue;
+    if (plain(edge.to.slice(5)).startsWith(root)) touched.add(edge.from);
+    if (edge.verb === "WRITES" || edge.verb === "MODIFIES") wrote.set(edge.from, [...(wrote.get(edge.from) ?? []), { edge, file }]);
+  }
+  const team = new Map<Builder, { lead: boolean; models: string[] }>();
+  for (const [i, w] of [plan.lead, ...plan.workers].entries()) {
+    const row = team.get(w.agent) ?? { lead: i === 0, models: [] };
+    if (w.model && !row.models.includes(w.model)) row.models.push(w.model);
+    team.set(w.agent, row);
+  }
+  return [...team].map(([agent, row]) => {
+    const mine = tasks.filter((t) => names(t.who, agent)), sessions = [...agents.values()].filter((n) => n.provider === agent && touched.has(n.id));
+    const files = new Map<string, Change>();
+    for (const { edge, file } of sessions.flatMap((n) => wrote.get(n.id) ?? [])) {
+      const old = files.get(file.id), sum = (a?: number, b?: number) => a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+      files.set(file.id, { path: file.id.slice(5), name: file.label, at: Math.max(old?.at ?? 0, edge.lastAt), added: sum(old?.added, edge.linesAdded), removed: sum(old?.removed, edge.linesRemoved) });
+    }
+    const running = sessions.filter((n) => n.status !== "ended").sort((a, b) => b.lastAt - a.lastAt);
+    return { agent, ...row, doing: mine.filter((t) => t.state === "doing"), done: mine.filter((t) => t.state === "done").length, total: mine.length,
+      tool: String(running.find((n) => n.meta.current_tool)?.meta.current_tool ?? ""), changes: [...files.values()].sort((a, b) => b.at - a.at).slice(0, 3), files: files.size, at: Math.max(0, ...sessions.map((n) => n.lastAt)) };
+  });
+}

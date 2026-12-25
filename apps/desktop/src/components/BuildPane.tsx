@@ -15,6 +15,7 @@ import { ProjectBrowser } from "./ProjectBrowser";
 import { AddAi } from "./AddAi";
 import { ModelSelect } from "./ModelSelect";
 import { TaskOwners, TeamPanel } from "./TeamPanel";
+import { WhoWorks, type Live } from "./WhoWorks";
 
 const AGENTS = Object.entries(NAME) as [Builder, string][];
 const KEY = "build.plan";
@@ -74,10 +75,10 @@ const plain = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error
 const CYCLE_STATE: Record<ItemState, ItemState> = { todo: "doing", doing: "done", blocked: "doing", done: "todo" };
 
 /** The right-hand pane for building: choose who does what, start, then follow and steer it in the terminal. */
-export function BuildPane({ app, terms, say, onStarted, folder, openTermId, planHeightPct = 48, onResizePlan }: {
+export function BuildPane({ live, beat, app, terms, say, onStarted, folder, openTermId, planHeightPct = 48, onResizePlan }: {
   folder?: string; openTermId?: string | null; app: AppState | null; terms: TermInfo[]; say: (m: string) => void; onStarted: () => void;
   planHeightPct?: number; onResizePlan?: (pct: number) => void;
-}) {
+} & Live) {
   const [open, setOpen] = useState<string>(() => openTermId && terms.some((t) => t.id === openTermId) ? openTermId : folder ? "new" : terms.at(-1)?.id ?? "new");
   useEffect(() => {
     if (openTermId && terms.some((t) => t.id === openTermId)) setOpen(openTermId);
@@ -94,7 +95,7 @@ export function BuildPane({ app, terms, say, onStarted, folder, openTermId, plan
       </div>
       {shown === "new"
         ? <Plan key={folder} chosen={folder} busyIn={terms.filter((t) => t.exit === null || t.waitUntil !== null).map((t) => t.folder).join("|")} app={app} say={say} onOpen={(id, build) => { setOpen(id); if (build) onStarted(); }} />
-        : <Term key={shown} info={terms.find((t) => t.id === shown)!} say={say} onOpen={setOpen} onClose={() => setOpen("new")} planHeightPct={planHeightPct} onResizePlan={onResizePlan} />}
+        : <Term key={shown} info={terms.find((t) => t.id === shown)!} live={live} beat={beat} say={say} onOpen={setOpen} onClose={() => setOpen("new")} planHeightPct={planHeightPct} onResizePlan={onResizePlan} />}
     </div>
   );
 }
@@ -217,15 +218,14 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
   );
 }
 
-function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
+function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
   onOpen: (id: string) => void; info: TermInfo; say: (m: string) => void; onClose: () => void;
   planHeightPct: number; onResizePlan?: (pct: number) => void;
-}) {
+} & Live) {
   const box = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
-  const [list, setList] = useState<"goals" | "tasks">("goals");
   const [filter, setFilter] = useState<FilterMode>("all");
   const [prefs, setPrefs] = useState<{ basis: BasisMode; sort: SortMode }>(loadProgressPrefs);
   const [models, setModels] = useState<Models>({});
@@ -325,10 +325,8 @@ function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
   const pct = (n: number) => (total ? `${(n / total) * 100}%` : "0%");
 
   const doneCount = (l: Item[]) => l.filter((x) => x.state === "done").length;
-  const activeList = (list === "goals" ? goals : tasks).filter((x) =>
-    filter === "all" ? true : filter === "active" ? x.state === "doing" : x.state === filter
-  );
-  const askedHere = info.asked.filter((a) => a.note === (list === "goals" ? "goal" : "task"));
+  const shown = (l: Item[]) => l.filter((x) => filter === "all" ? true : filter === "active" ? x.state === "doing" : x.state === filter);
+  const lists = ([["goal", goals], ["task", tasks]] as const).filter(([kind]) => prefs.basis === "all" || prefs.basis === `${kind}s`);
 
   const mapPlanDelta = (startVal: number, deltaPx: number) => {
     const h = wrapRef.current?.clientHeight || 600;
@@ -361,24 +359,13 @@ function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
             <p aria-live="polite">{!on ? (share === 100 && total > 0 ? "Finished" : "It ended before everything was done") : p?.now === "Starting" ? "Starting. If it asks something below, such as whether you trust this folder, answer it there." : p?.now || "Reading the project"}</p>
           </div>
         </div>
-        <div className="plan-controls">
-          <div className="seg" role="group" aria-label="Progress counts">
-            {(["all", "goals", "tasks"] as BasisMode[]).map((b) => (
-              <button key={b} type="button" aria-pressed={prefs.basis === b} onClick={() => setPrefs((x) => ({ ...x, basis: b }))}>{b === "all" ? "All" : b === "goals" ? "Goals" : "Tasks"}</button>
-            ))}
-          </div>
-          <select className="btn small" aria-label="Sort order" value={prefs.sort} onChange={(e) => setPrefs((x) => ({ ...x, sort: e.target.value as SortMode }))}>
-            <option value="status">Sort: active first</option>
-            <option value="todo-first">Sort: to do first</option>
-            <option value="original">Sort: original order</option>
-          </select>
-        </div>
         {on && info.plan && (
           <div className="build-switches">
             <div className="auto-row small"><button type="button" className="switch" role="switch" aria-checked={auto} aria-label="Work on its own" disabled={moving} onClick={() => void setAuto()}><i /></button><span>{auto ? "Working on its own" : "Work on its own"}</span></div>
             <div className="auto-row small"><button type="button" className="switch" role="switch" aria-checked={yesMode} aria-label="Yes mode" disabled={moving || typeof api.buildYesMode !== "function"} onClick={() => void toggleYes()}><i /></button><span>{yesMode ? "Yes mode on" : "Yes mode"}</span></div>
           </div>
         )}
+        {info.plan && <WhoWorks info={info} live={live} beat={beat} />}
         {info.plan?.shareEqually && <div className="model-counts" aria-label="Tasks done out of total">
           <span className="muted">Done / total</span>
           {taskCounts(info.plan, p?.tasks ?? []).map(row => <span key={row.name}>{row.name} <b>{row.done}/{row.total}</b></span>)}
@@ -390,27 +377,34 @@ function Term({ info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
         {on && info.asking && !waits && <div className="callout answer"><b>{info.title} is asking you something.</b><p>Answer it in the terminal below.{yesMode ? " Yes mode handles ordinary prompts automatically, never passwords or codes." : ""}</p></div>}
         {waits && <Answer id={info.id} say={say} typed={() => { say("It is typed in the terminal below. Press Enter there to send it."); term.current?.focus(); }} />}
         <div className="plan-list-bar">
-          <div className="seg" role="tablist" aria-label="Plan">
-            {([["goals", `Goals ${doneCount(rawGoals)}/${rawGoals.length}`], ["tasks", `Tasks ${doneCount(rawTasks)}/${rawTasks.length}`]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={list === k} aria-pressed={list === k} onClick={() => setList(k)}>{l}</button>)}
+          <div className="seg" role="group" aria-label="Show goals or tasks">
+            {([["all", "All"], ["goals", `Goals ${doneCount(rawGoals)}/${rawGoals.length}`], ["tasks", `Tasks ${doneCount(rawTasks)}/${rawTasks.length}`]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={prefs.basis === k} onClick={() => setPrefs((x) => ({ ...x, basis: k }))}>{l}</button>)}
           </div>
+          <select className="btn small" aria-label="Sort order" value={prefs.sort} onChange={(e) => setPrefs((x) => ({ ...x, sort: e.target.value as SortMode }))}>
+            <option value="status">Sort: active first</option>
+            <option value="todo-first">Sort: to do first</option>
+            <option value="original">Sort: original order</option>
+          </select>
           <div className="hub-chips" role="group" aria-label="Filter items">
             {(["all", "active", "todo", "blocked", "done"] as FilterMode[]).map((f) => (
               <button key={f} type="button" className="btn small" aria-pressed={filter === f} onClick={() => setFilter(f)}>{f}</button>
             ))}
           </div>
         </div>
-        <Items
-          key={list}
-          kind={list === "goals" ? "goal" : "task"}
-          items={activeList}
-          asked={filter === "all" || filter === "todo" ? askedHere : []}
-          on={on}
-          id={info.id}
-          say={say}
-          onOptimisticAdd={(text) => setPendingAdds((prev) => [...prev, { id: `tmp-${Date.now()}`, kind: list === "goals" ? "goal" : "task", text }])}
-          onRevertAdd={(text) => setPendingAdds((prev) => prev.filter((a) => a.text !== text))}
-          typed={() => { term.current?.focus(); }}
-        />
+        {lists.map(([kind, all]) => <section key={kind} className="plan-items" aria-label={kind === "goal" ? "Goals" : "Tasks"}>
+          {lists.length > 1 && <h4>{kind === "goal" ? "Goals" : "Tasks"}</h4>}
+          <Items
+            kind={kind}
+            items={shown(all)}
+            asked={filter === "all" || filter === "todo" ? info.asked.filter((a) => a.note === kind) : []}
+            on={on}
+            id={info.id}
+            say={say}
+            onOptimisticAdd={(text) => setPendingAdds((prev) => [...prev, { id: `tmp-${Date.now()}`, kind, text }])}
+            onRevertAdd={(text) => setPendingAdds((prev) => prev.filter((a) => a.text !== text))}
+            typed={() => { term.current?.focus(); }}
+          />
+        </section>)}
         {(info.spent || !on) && (info.waitUntil ?? -1) < 0 && share < 100 && <div className="callout">{info.spent ? <><b>{info.title} seems to have used up its limit.</b> </> : null}Another AI or model can carry on with what is left.</div>}
         {info.plan && (
           <div className="actions">
