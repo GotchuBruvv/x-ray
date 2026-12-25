@@ -185,7 +185,9 @@ Asked for: OpenDive like Skydive (follows the whole conversation, a mode without
 
 Results and what went wrong in the runs: [docs/BENCHMARKS.md](docs/BENCHMARKS.md). Tried in the real app with made-up speech: every page, a running build, the download of the new speech model, and speaking with the earlier and the new one.
 
-Reviewed read-only by Codex (twice) and Antigravity (the Mac part). Left as it is, with the reason: OpenDive goes on after the person used the mouse, because they asked for that; the talk goes on when another AI is chosen, because it is one conversation; a field that Windows cannot describe may be typed into, as before. The fixes of the reviews were tested, not reviewed again.
+Reviewed read-only by Codex (three times) and Antigravity (the Mac part, and the fixes of the last review). Left as it is, with the reason: OpenDive goes on after the person used the mouse, because they asked for that; the talk goes on when another AI is chosen, because it is one conversation; a field that Windows cannot describe may be typed into, as before. The very last fix (choices of a worktree while its project's drive is away, folders compared by their real names) was tested, not reviewed again.
+
+This build had no Vercel account and used none. The website publishes itself: Vercel follows `main` on GitHub.
 
 Limits: Antigravity did not read files without a settings file with rules. GitHub had no free Mac several times.
 
