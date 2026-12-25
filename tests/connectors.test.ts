@@ -1,6 +1,6 @@
 import { Connectors, NO_ONE, restartForAccounts } from "../apps/desktop/electron/connectors";
 import { hider } from "../apps/desktop/electron/terminals";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe as suite, afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -248,7 +248,7 @@ suite("in the app", () => {
     const c = new Connectors(base, safe), id = c.addToken("github", "Work", "token-git", "chrome-work"), tree = join(base, "tree"), fake = join(base, "fake"), git = join(folder, ".git", "worktrees", "tree");
     wide(c).accounts[id] = { signedIn: true, who: "alice", owns: ["o"], problem: "" }; c.useBrowser(folder, "chrome-work");
     for (const d of [tree, fake, git]) mkdirSync(d, { recursive: true });
-    writeFileSync(join(git, "commondir"), "../.."); writeFileSync(join(git, "gitdir"), join(tree, ".git")); for (const d of [tree, fake]) writeFileSync(join(d, ".git"), `gitdir: ${git}`);
+    writeFileSync(join(git, "commondir"), "../.."); writeFileSync(join(git, "gitdir"), join(tree, ".git")); for (const d of [tree, fake]) writeFileSync(join(d, ".git"), `gitdir: ${realpathSync.native(git)}`); // as Git does
     expect(c.browserOf(tree)).toBe("chrome-work"); expect(c.selection(tree).active.map((p) => p.id)).toEqual([id]);
     expect(c.browserOf(fake)).toBeNull(); expect(c.selection(fake).active.filter((p) => p.browser)).toEqual([]);
     c.pick(tree, "vercel", NO_ONE); expect(c.browserOf(tree)).toBe("chrome-work"); expect(c.picked(folder, "vercel")).toBeUndefined();
