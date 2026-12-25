@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -39,6 +39,10 @@ it("keeps the choices of a worktree with its project", () => {
   writeFileSync(join(git, "commondir"), "../.."); writeFileSync(join(git, "gitdir"), join(tree, ".git")); writeFileSync(join(tree, ".git"), `gitdir: ${git}`);
   c.keep(plan({ folder: tree, freedom: "edits" }), true); expect(c.allows(plan({ freedom: "edits" }))).toBe(true); expect(c.allows(plan({ folder: tree, freedom: "edits" }))).toBe(true);
   rmSync(join(tree, ".git")); expect(c.allows(plan({ folder: tree, freedom: "edits" }))).toBe(false);
+});
+it("knows a project that was opened by a link", () => {
+  const c = new BuildChoices(dir), link = join(dir, "link"); symlinkSync(project, link, "junction");
+  c.keep(plan({ folder: link, freedom: "edits" }), true); expect(c.allows(plan({ freedom: "edits" }))).toBe(true); expect(c.get(link).agreed).toBe(true);
 });
 it("does not take answers from a file that is broken or from the project", () => {
   mkdirSync(join(project, ".xray")); writeFileSync(join(project, ".xray", "build-choices.json"), "{}"); writeFileSync(join(dir, "build-choices.json"), JSON.stringify({ [project]: { plan: 5, agreed: { edits: "yes", apps: "all" } } }));

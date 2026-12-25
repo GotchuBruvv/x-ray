@@ -1,5 +1,5 @@
 import { sameKey } from "./manager.ts";
-import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { delimiter, join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -98,8 +98,9 @@ export class Connectors {
   /** Where the choices of a folder are kept: under its own name, or for a worktree without any under that of its project. */
   private keyOf(folder: string): string {
     const has = (k: string) => !!this.saved.browser[k] || Object.keys(this.saved.picked[k] ?? {}).length > 0, own = key(folder);
-    const main = mainFolder(folder), was = this.saved.of[own];
-    if (was && was !== (main && key(main))) { delete this.saved.picked[own]; delete this.saved.browser[own]; delete this.saved.of[own]; } // another folder lies there now
+    const main = mainFolder(folder);
+    // Choices that a worktree made are gone when it is no worktree of that project any more: another folder lies there now.
+    for (const k of Object.keys(this.saved.of)) { if (!existsSync(k)) continue; /* a drive that is not there now */ const now = k === own ? main : mainFolder(k); if (this.saved.of[k] !== (now && key(now))) { delete this.saved.picked[k]; delete this.saved.browser[k]; delete this.saved.of[k]; } }
     if (has(own)) return own;
     if (!main) return own;
     if (has(key(main))) return key(main);

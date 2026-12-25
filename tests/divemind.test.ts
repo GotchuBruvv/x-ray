@@ -143,6 +143,18 @@ describe("OpenDive's mind", () => {
     go[0]!(fine); await soon(); go[1]!(fine); await soon(); await f.over(); expect(f.acts).toEqual(["click", "text"]); expect(f.sent).toHaveLength(2);
     expect(f.sent[1]!.text).toMatch(/the town is Rome[\s\S]*save it/); expect(f.sent[1]!.text).not.toContain("Not carried out"); f.mind.stop();
   });
+  it("holds back what may send it all when nothing is confirmed and somebody goes on speaking", async () => {
+    for (const last of ["click 8 8\nwait 500\n", "key ctrl+enter\n", "press enter\nclick 8 8\n"]) {
+      const f = setup({ trusted: true }); let go!: () => void; f.act((a) => new Promise((r) => { go = () => r({ ok: true, why: "", front: "1", waits: false, taken: false }); if (!a.action.text || a.action.text !== "a") go(); }));
+      f.mind.say("write a mail and send it"); await soon(); await f.write(`type a\ntype b\n${last}`); f.mind.say("also attach the invoice"); await soon(); go(); await soon(); await f.over(); await soon();
+      expect(f.acts, last).toEqual(["text", "text"]); expect(f.sent.at(-1)!.text).toContain("Not carried out yet"); f.mind.stop();
+    }
+  });
+  it("answers what was asked early although a picture from before the stop comes late", async () => {
+    const f = setup(); let late!: () => void; const usual = f.hands.settled; f.hands.settled = () => new Promise((r) => { late = () => r({ data: "old", id: 1, front: "1" }); });
+    f.mind.say("one"); await soon(); f.mind.interrupt(); f.hands.settled = usual;
+    f.mind.ahead("what is this", true); await soon(); await f.write("say A menu.\ndone"); await f.over(); f.mind.say("what is this"); await soon(); expect(f.mind.busy).toBe(false); late(); await soon(); expect(f.news.at(-1)).toMatchObject({ is: "done", note: "A menu." }); f.mind.stop();
+  });
   it("does not let old steps hold up new words for long", async () => {
     const f = setup(); let go!: (d: Did) => void; f.act(() => new Promise((r) => { go = r; })); f.mind.say("fill it in"); await soon(); await f.write("click 1 1\ntype Ann\nkey tab\n"); f.mind.say("and open the menu"); await soon(800);
     go({ ok: true, why: "", front: "1", waits: false, taken: false }); await soon(); await f.over(); expect(f.acts).toEqual(["click"]); expect(f.sent[1]!.text).toMatch(/Not carried out yet: type Ann; key tab[\s\S]*open the menu/); f.mind.stop();

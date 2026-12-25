@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { checkPlan, mainFolder, type BuildPlan } from "@xray/engine";
@@ -36,7 +36,10 @@ export class BuildChoices {
     writeFileSync(next, JSON.stringify(this.kept, null, 2), { mode: 0o600 }); renameSync(next, this.file());
   }
   /** A worktree is a part of its project: both have the same choices. Nothing stays under the worktree's own name, where another folder may lie later. */
-  private name(folder: string): string { return sameKey(mainFolder(folder) ?? folder); }
+  private name(folder: string): string {
+    const main = mainFolder(folder); if (main) return sameKey(main);
+    try { return sameKey(realpathSync(folder)); } catch { return sameKey(folder); } // Git only knows the real place, also when the project was opened by a link
+  }
   private of(folder: string): Kept | undefined { return this.kept[this.name(folder)]; }
   get(folder: string): { plan: Choices | null; agreed: boolean } { const k = this.of(folder); return { plan: k?.plan ?? null, agreed: !!k?.agreed?.length }; }
   allows(plan: BuildPlan, earlier?: boolean): boolean { const want = rightsOf(plan, earlier); return !!this.of(plan.folder)?.agreed?.some((a) => within(want, a)); }

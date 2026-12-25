@@ -17,7 +17,11 @@ try {
   }
   const merged = join(dir, "latest-mac.yml"), alpha = join(dir, "alpha-mac.yml"), entries = (t) => t.match(/^files:\n((?:[ -].*\n)+)/m)[1], arm = yml("arm64");
   for (const p of [merged, alpha]) writeFileSync(p, arm.replace(entries(arm), entries(arm) + entries(yml("x64"))));
-  const have = JSON.parse(gh("release", "view", tag, "--json", "assets,body")), upload = [...files.map((f) => f.path), merged, alpha, ...["arm64", "x64"].flatMap((a) => readdirSync(join(dir, a)).filter((n) => n.endsWith(".blockmap")).map((n) => join(dir, a, n)))].filter((p) => !have.assets.some((a) => a.name === p.split(/[\\/]/).pop()));
+  const have = JSON.parse(gh("release", "view", tag, "--json", "assets,body")), upload = [...files.map((f) => f.path), merged, alpha, ...["arm64", "x64"].flatMap((a) => readdirSync(join(dir, a)).filter((n) => n.endsWith(".blockmap")).map((n) => join(dir, a, n)))].filter((p) => {
+    const there = have.assets.find((a) => a.name === p.split(/[\\/]/).pop()); if (!there) return true;
+    if (there.digest !== `sha256:${createHash("sha256").update(readFileSync(p)).digest("hex")}`) throw new Error(`${there.name} is on ${tag} already, from another build. Use the run that it came from.`);
+    return false;
+  });
   const mb = `${Math.round(statSync(files[0].path).size / 1048576)} MB`, line = `- **Mac:** \`X-RAY-${version}-mac-arm64.dmg\` for Apple chips, \`X-RAY-${version}-mac-x64.dmg\` for Intel (${mb}). It is not signed by Apple: the first time, open it in System Settings, Privacy & Security, with **Open Anyway**.`;
   console.log(upload.map((p) => p.split(/[\\/]/).pop()).join("\n")); console.log(readFileSync(merged, "utf8"));
   if (!dry) {

@@ -54,7 +54,8 @@ pub fn stroke(points: Vec<NormPoint>) {
 
 pub fn between(from: NormPoint, to: NormPoint) -> Vec<NormPoint> {
     let points = std::mem::take(&mut *STROKE.lock().unwrap_or_else(|e| e.into_inner()));
-    let near = |a: &NormPoint, b: NormPoint| (a.x - b.x).abs() < 1e-6 && (a.y - b.y).abs() < 1e-6;
+    // After Confirm the ends were turned into pixels and back, which moves them by up to one.
+    let near = |a: &NormPoint, b: NormPoint| (a.x - b.x).abs() < 2e-3 && (a.y - b.y).abs() < 2e-3;
     match points.as_slice() {
         [first, middle @ .., last] if near(first, from) && near(last, to) => middle.to_vec(),
         _ => Vec::new(),
