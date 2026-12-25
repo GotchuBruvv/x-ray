@@ -119,3 +119,44 @@ it("keeps the update ready and prepares nothing while a build runs", async () =>
   expect(updater.installs).toBe(0);
   expect(service.getStatus().phase).toBe("ready");
 });
+
+it("only shows the page of an update where X-RAY cannot replace itself", async () => {
+  const updater = new FakeUpdater("2.0.0");
+  const download = vi.spyOn(updater, "downloadUpdate");
+  const opened: string[] = [];
+  const service = new UpdateService(updater, {
+    currentVersion: "1.0.0",
+    enabled: true,
+    autoDownload: true,
+    platform: "darwin",
+    beforeInstall: async () => undefined,
+    openReleasePage: (version) => Effect.sync(() => void opened.push(version)),
+  });
+  service.start(false);
+  await Effect.runPromise(service.checkForUpdates());
+  await Effect.runPromise(service.setAutoDownload(true));
+  expect(service.getStatus()).toMatchObject({ phase: "available", availableVersion: "2.0.0" });
+  expect(opened).toEqual([]); // nothing opens by itself
+  await Effect.runPromise(service.downloadUpdate());
+  expect(opened).toEqual(["2.0.0"]);
+  expect(download).not.toHaveBeenCalled();
+  expect(service.getStatus().phase).toBe("available");
+});
+
+it("says nothing about a release that has no version for the Mac", async () => {
+  const updater = new FakeUpdater("2.0.0");
+  updater.checkForUpdates = async () => {
+    throw Object.assign(new Error("Cannot find latest-mac.yml"), { code: "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND" });
+  };
+  const service = new UpdateService(updater, {
+    currentVersion: "1.0.0",
+    enabled: true,
+    autoDownload: true,
+    platform: "darwin",
+    beforeInstall: async () => undefined,
+    openReleasePage: () => Effect.void,
+  });
+  service.start(false);
+  await Effect.runPromise(service.checkForUpdates());
+  expect(service.getStatus()).toMatchObject({ phase: "up-to-date", errorCode: null });
+});

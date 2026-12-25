@@ -180,6 +180,8 @@ interface UpdateServiceOptions {
   installRecordPath?: string | undefined;
   notInstalledUpdate?: NotInstalledUpdate | null | undefined;
   openDownloadPage?: (() => Effect.Effect<void, UpdateOperationFailure>) | undefined;
+  /** Set where X-RAY cannot replace itself: an update is only announced, and "Download" opens its page. */
+  openReleasePage?: ((version: string) => Effect.Effect<void, UpdateOperationFailure>) | undefined;
   updaterCacheDirectory?: string | undefined;
   initialCheckDelayMs?: number;
   checkIntervalMs?: number;
@@ -277,7 +279,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   constructor(updater: UpdateAdapter, options: UpdateServiceOptions) {
     super();
     this.#updater = updater;
-    this.#autoDownload = options.autoDownload;
+    this.#autoDownload = options.autoDownload && !options.openReleasePage;
     this.#earlyAccess = options.earlyAccess ?? false;
     this.#options = {
       ...options,
@@ -454,8 +456,8 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     this: UpdateService,
     enabled: boolean,
   ) {
-    this.#autoDownload = enabled;
-    if (enabled && this.#options.enabled && this.#status.phase === "available") {
+    this.#autoDownload = enabled && !this.#options.openReleasePage;
+    if (this.#autoDownload && this.#options.enabled && this.#status.phase === "available") {
       yield* Effect.forkIn(this.downloadUpdate(), this.#workScope, { startImmediately: true });
     }
   });
@@ -533,7 +535,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       const generation = ++this.#checkGeneration;
       this.#operation = "check";
       this.#setStatus({ phase: "checking", progress: null, message: null, errorCode: null });
-      const checked = yield* this.#issueRequestedCheck(joinOutstandingRequest, generation).pipe(
+      const requested = yield* this.#issueRequestedCheck(joinOutstandingRequest, generation).pipe(
         Effect.ensuring(
           Effect.sync(() => {
             if (this.#checkGeneration === generation) this.#scheduleCheck(this.#options.checkIntervalMs);
@@ -542,6 +544,9 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       );
       if (this.#checkGeneration !== generation) return this.getStatus();
       this.#stagedVersion = null;
+      // Mac versions come later than those for Windows, or not at all: a release without one is no update and no error
+      const none = this.#options.openReleasePage && Result.isFailure(requested) && hasNoFileForThisSystem(requested.failure.cause);
+      const checked = none ? Result.succeed(null) : requested;
       if (Result.isFailure(checked)) this.#setError("check_failed", describeCheckFailure(checked.failure.cause));
       else {
         const result = checked.success;
@@ -607,6 +612,11 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       if (this.#managedByHost) return this.getStatus();
       if (!this.#options.enabled || this.#teardownCommitted || !this.#canDownload()) return this.getStatus();
       if (this.#downloadInFlight) return this.getStatus();
+      const { openReleasePage } = this.#options;
+      if (openReleasePage) {
+        if (this.#status.availableVersion) yield* openReleasePage(this.#status.availableVersion);
+        return this.getStatus();
+      }
       this.#downloadInFlight = true;
       const generation = ++this.#downloadGeneration;
       this.#activeDownload = generation;
@@ -1243,6 +1253,10 @@ const NO_RELEASE_ERROR_CODES = [
   "ERR_UPDATER_NO_PUBLISHED_VERSIONS",
   "ERR_UPDATER_INVALID_RELEASE_FEED",
 ];
+
+function hasNoFileForThisSystem(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND";
+}
 
 function describeCheckFailure(error: unknown) {
   const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";

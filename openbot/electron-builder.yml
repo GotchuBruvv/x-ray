@@ -52,7 +52,7 @@ extraResources:
     filter: ["embed.cjs", "sessions.cjs", "preload.cjs"]
   - from: ../apps/desktop/node_modules/node-pty
     to: xray/node_modules/node-pty
-    filter: ["package.json", "LICENSE", "lib/**/*", "prebuilds/win32-x64/**/*", "!**/*.pdb", "!**/*.map"]
+    filter: ["package.json", "LICENSE", "lib/**/*", "prebuilds/${platform}-${arch}/**/*", "!**/*.pdb", "!**/*.map"]
   - from: ../apps/desktop/dist-adapters/codex
     to: xray/adapters/codex
   - from: ../adapters/claude-code/xray-hook.mjs
@@ -114,8 +114,13 @@ toolsets:
 mac:
   category: public.app-category.productivity
   minimumSystemVersion: "13.0"
-  notarize: true
-  hardenedRuntime: true
+  artifactName: X-RAY-${version}-mac-${arch}.${ext}
+  # Sealed on the build machine, not verified by Apple: X-RAY has no Apple developer account. The hardened runtime only
+  # loads parts of the same Apple team, and entitlements with a team would make macOS stop the app when it opens.
+  identity: "-"
+  notarize: false
+  hardenedRuntime: false
+  gatekeeperAssess: false
   icon: build/icon-production.icns
   extraResources:
     - from: build/macos/Assets.car
@@ -134,8 +139,6 @@ mac:
       to: voice/runtime
     - from: build/remote-desktop-runtime
       to: remote-desktop-runtime
-  signIgnore:
-    - Contents/Resources/cua-driver/
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.inherit.plist
   darkModeSupport: true
@@ -144,8 +147,8 @@ mac:
     NSMicrophoneUsageDescription: X-RAY uses the microphone to transcribe voice prompts locally on this Mac.
     NSLocationUsageDescription: X-RAY shares the location of this Mac with a page in the X-RAY browser only when you allow it.
     NSLocationWhenInUseUsageDescription: X-RAY shares the location of this Mac with a page in the X-RAY browser only when you allow it.
-    NSScreenCaptureUsageDescription: X-RAY captures the screen so an agent can see the app windows you ask it to control.
-    NSAppleEventsUsageDescription: X-RAY sends Automation events so an agent can control the apps you ask it to control.
+    NSScreenCaptureUsageDescription: X-RAY shows the screen of this Mac on a phone that you connected, when you open the remote desktop there.
+    NSAppleEventsUsageDescription: X-RAY lets the commands that an agent runs control other apps, only when you allow it.
     NSCalendarsFullAccessUsageDescription: X-RAY lets the commands that an agent runs read and change your calendar events.
     NSCalendarsWriteOnlyAccessUsageDescription: X-RAY lets the commands that an agent runs add events to your calendars.
     NSCalendarsUsageDescription: X-RAY lets the commands that an agent runs use your calendars.

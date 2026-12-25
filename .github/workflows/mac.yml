@@ -1,5 +1,6 @@
 name: Mac app
-# Tests X-RAY on a real Mac, builds the app for both kinds of Mac, opens it and takes pictures.
+# Tests X-RAY on real Macs, builds the app for each kind of Mac, opens it, uses it with the mouse and takes pictures.
+# scripts/release-mac.mjs puts the files of a finished run on the release of the same version.
 on:
   workflow_dispatch:
   push:
@@ -12,44 +13,73 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15, app: mac-arm64 }
-          - { os: macos-15-intel, app: mac }
+          - { os: macos-15, arch: arm64, app: mac-arm64 }
+          - { os: macos-15-intel, arch: x64, app: mac }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
       - run: pnpm install --frozen-lockfile
       # npm leaves this program without the right to run, and every terminal needs it
       - run: chmod +x node_modules/.pnpm/node-pty@*/node_modules/node-pty/prebuilds/darwin-*/spawn-helper
       - run: pnpm test
+      # X-RAY's own pages, which run inside the app
       - run: node apps/mobile/build-web.mjs
       - run: pnpm --filter @xray/extension build && pnpm --filter @xray/desktop build
-      - run: npx electron-builder --mac --publish never --config electron-builder.yml
-        working-directory: apps/desktop
+      # the app: the fork in openbot/
+      - run: bun install --frozen-lockfile
+        working-directory: openbot
+      - run: bunx vitest run src/main/xray src/backend/xray
+        working-directory: openbot
+      - run: bun run voice:prepare-runtime
+        working-directory: openbot
+      - run: bun run prepare:remote-desktop-runtime && bun run verify:remote-desktop-runtime
+        working-directory: openbot
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # only to look up a public release, which GitHub limits for anonymous requests
+      - run: bun run build
+        working-directory: openbot
+      - run: bunx electron-builder --mac --${{ matrix.arch }} --publish never
+        working-directory: openbot
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-      - name: Open the finished app
+      - name: Check the finished app
+        working-directory: openbot/dist
         run: |
-          codesign --verify --deep --strict apps/desktop/release/${{ matrix.app }}/X-RAY.app && echo "seal is intact"
-          size=$(du -m apps/desktop/release/${{ matrix.app }}/X-RAY.app/Contents/Resources/app.asar | cut -f1); echo "app.asar: $size MB"; [ "$size" -lt 80 ]
-          mkdir -p shots
-          node apps/desktop/scripts/check-packed.mjs apps/desktop/release/${{ matrix.app }}/X-RAY.app/Contents/MacOS/X-RAY shots
+          app="${{ matrix.app }}/X-RAY.app"; res="$app/Contents/Resources"
+          codesign --verify --deep --strict "$app" && echo "seal is intact"
+          test -x "$res/xray/node_modules/node-pty/prebuilds/darwin-${{ matrix.arch }}/spawn-helper"
+          test -f "$res/xray/dist-electron/embed.cjs"
+          test -d "$res/remote-desktop-runtime/darwin/${{ matrix.arch }}/Sunshine.app"
+          test ! -e "$res/xray/opendive"
+          lipo -archs "$app/Contents/MacOS/X-RAY"
+          du -sm "$app" "$res"/* | sort -rn | head -15
+          size=$(du -m *.dmg | cut -f1); echo "dmg: $size MB"; [ "$size" -lt 450 ]
+      - name: Open the finished app and use it
+        run: node scripts/smoke-app.mjs "openbot/dist/${{ matrix.app }}/X-RAY.app/Contents/MacOS/X-RAY"
+        env:
+          XRAY_SHOTS: ${{ github.workspace }}/shots
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shots-${{ matrix.app }}
+          name: shots-${{ matrix.arch }}
           path: shots
-      - run: cd apps/desktop/release && ls -la && shasum -a 256 *.dmg *.zip
+      - run: ls -la && shasum -a 256 *.dmg *.zip && cat *-mac.yml
+        working-directory: openbot/dist
       - uses: actions/upload-artifact@v4
         with:
-          name: X-RAY-${{ matrix.app }}
+          name: X-RAY-mac-${{ matrix.arch }}
+          compression-level: 0
           path: |
-            apps/desktop/release/*.dmg
-            apps/desktop/release/*.zip
-            apps/desktop/release/*.blockmap
-            apps/desktop/release/latest-mac.yml
+            openbot/dist/*.dmg
+            openbot/dist/*.zip
+            openbot/dist/*.blockmap
+            openbot/dist/*-mac.yml
           if-no-files-found: error

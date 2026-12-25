@@ -321,7 +321,7 @@ import {
   readDevelopmentHostEmail,
   startDevelopmentRemoteRole,
 } from "./development-remote-bootstrap";
-import { DOWNLOAD_URL } from "./download-url";
+import { DOWNLOAD_URL, RELEASES_URL } from "./download-url";
 import { performDynamicIslandCriticalAction } from "./dynamic-island-actions";
 import { DynamicIslandFailed, DynamicIslandWindowController, toDynamicIslandFailed } from "./dynamic-island-window";
 import type { EmailError, EmailService } from "./email/email-operations";
@@ -5709,6 +5709,11 @@ export async function createApplicationServices({
           handoverPath: join(app.getPath("userData"), UPDATE_HANDOVER_FILE),
           appBundlePath: join(app.getPath("exe"), "..", "..", ".."),
           restartFromInstalledCopy: (bundlePath: string) => restartFromInstalledCopy(app, bundlePath, currentVersion),
+          // macOS lets an app replace itself only when Apple has verified its developer, so the person downloads it
+          openReleasePage: (version: string) =>
+            externalLinks
+              .open(`${RELEASES_URL}/tag/v${version}`)
+              .pipe(Effect.mapError((cause) => new UpdateOperationFailure({ cause }))),
         }
       : {}),
     ...(installRecordPath

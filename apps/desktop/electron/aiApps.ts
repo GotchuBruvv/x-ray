@@ -81,7 +81,7 @@ export function installAiApps(ids: unknown, change: () => void): Installing[] {
     set("working");
     if (!findProgram("npm")) return set("failed", "This needs Node.js. Install it from nodejs.org, then try again.");
     const r = await run("npm", ["install", "--global", `${a.pack}@latest`], 10 * 60_000);
-    if (findProgram(a.program)) set("done"); else set("failed", /EACCES|EPERM/.test(r.out) ? "Windows did not allow it. Try again, or install it from its own site." : "It could not be installed. Check the internet connection and try again.");
+    if (findProgram(a.program)) set("done"); else set("failed", /EACCES|EPERM/.test(r.out) ? `${process.platform === "darwin" ? "macOS" : "Windows"} did not allow it. Try again, or install it from its own site.` : "It could not be installed. Check the internet connection and try again.");
   }).catch(() => {});
   return installs();
 }

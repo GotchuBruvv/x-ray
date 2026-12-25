@@ -1,6 +1,7 @@
 // Opens a built X-RAY with an empty profile and uses it with the mouse, as a person would. A click only counts when the page
 // under it gets it: alpha.12 was published with pages that looked right and did not react.
 // Run: node scripts/smoke-app.mjs <X-RAY.exe>, or <electron.exe> <openbot folder> for a copy that is not packed
+// On a Mac: <X-RAY.app>/Contents/MacOS/X-RAY. With XRAY_SHOTS=<folder> it takes a picture of every page.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -13,8 +14,11 @@ const [exe, source] = process.argv.slice(2), port = 9666, dir = mkdtempSync(join
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(join(dir, "data"), { recursive: true }); mkdirSync(project);
 writeFileSync(join(dir, "data", "settings.json"), JSON.stringify({ firstRunDone: true, roots: [project], retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false, browserEnabled: false, autoUpdate: false }));
-const app = spawn(exe, [...(source ? [source] : []), `--user-data-dir=${dir}`, `--remote-debugging-port=${port}`], { stdio: "ignore" }), problems = [];
-const stop = async () => { spawn("taskkill", ["/PID", String(app.pid), "/T", "/F"], { stdio: "ignore" }); await wait(2000); try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* the temp folder is cleaned by Windows */ } };
+const app = spawn(exe, [...(source ? [source] : []), `--user-data-dir=${dir}`, `--remote-debugging-port=${port}`], { stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" }), problems = [];
+let said = "", ended = ""; // told when the app does not open
+for (const s of [app.stdout, app.stderr]) s.on("data", (d) => { said = (said + d).slice(-4000); });
+app.on("error", (e) => { ended = e.message; }); app.on("exit", (code, signal) => { ended = `it ended with ${signal ?? code}`; });
+const stop = async () => { if (process.platform === "win32") spawn("taskkill", ["/PID", String(app.pid), "/T", "/F"], { stdio: "ignore" }); else try { process.kill(-app.pid, "SIGKILL"); } catch { /* it has ended */ } await wait(2000); try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* the temp folder is cleaned by Windows */ } };
 try {
   let browser, x;
   for (let i = 0; i < 60 && !x; i++) {
@@ -23,10 +27,12 @@ try {
     x = browser?.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes("app/index.html") && !p.url().includes("surface="));
     if (!x) await browser?.close().catch(() => {});
   }
-  if (!x) throw new Error("The window did not open.");
+  if (!x) throw new Error(`The window did not open. ${ended} ${said}`.replace(/\s*\n\s*/g, " | "));
+  const shots = process.env.XRAY_SHOTS; if (shots) mkdirSync(shots, { recursive: true });
+  const shot = async (name) => { if (shots) await x.screenshot({ path: join(shots, `${name.toLowerCase().replaceAll(" ", "-")}.png`) }).catch((e) => console.warn(`no picture of ${name}: ${e.message.split("\n")[0]}`)); };
   x.setDefaultTimeout(15000); x.on("pageerror", (e) => { if (!/Transition was skipped/.test(e.message)) problems.push(e.message); });
   const press = async (name) => { await x.getByRole("button", { name }).first().click(); await wait(1500); };
-  await wait(4000);
+  await wait(4000); await shot("first start");
   await press(/start with free models/i);
   for (let i = 0; i < 5 && !(await x.getByRole("button", { name: /open x-ray/i }).isVisible().catch(() => false)); i++) await press(/^next$/i);
   await x.getByRole("button", { name: /open x-ray/i }).click();
@@ -55,8 +61,12 @@ try {
     for (const line of said.split(/\r?\n/)) if (line && !line.endsWith("| 1")) problems.push(`${page}: Windows keeps the click on ${line}`);
   };
   const more = async (name) => { await x.locator('.window-rail-button[aria-label="More"], .window-rail-button[aria-haspopup]').first().click(); await wait(600); await x.getByRole("menuitem", { name }).first().click(); await wait(1500); };
-  for (const page of ["Home", "OpenDive", "Build", "Accounts", "Usage", "Phone"]) { await open(page); await check(page); await reach(page); }
-  await more("Agents map"); await check("Agents map");
+  for (const page of ["Home", "OpenDive", "Build", "Accounts", "Usage", "Phone"]) {
+    await open(page); await shot(page);
+    if (page === "OpenDive" && process.platform !== "win32") { if (!/works in the X-RAY app on Windows/.test(await inside("document.body.innerText"))) problems.push("OpenDive: does not say that it is for Windows"); continue; }
+    await check(page); await reach(page);
+  }
+  await more("Agents map"); await shot("agents map"); await check("Agents map");
   await more("Schedule"); await x.getByRole("button", { name: "Schedule a build" }).click(); await wait(1500); await check("Schedule a build");
 } catch (e) { problems.push(e.message.split("\n")[0]); }
 await stop();
