@@ -16,11 +16,11 @@ const NAV = [['bots', 'Bots'], ['agents', 'Agents'], ['graph', 'Graph'], ['dive'
 type Points = [string, string][];
 
 const NEW: [SceneId, string, string][] = [
-  ['modal', 'OpenDive goes on listening', 'One long conversation: change your mind while it works, or just say the next thing. Experimental.'],
-  ['account', 'Accounts connect by themselves', 'X-RAY gets the code, presses Allow and takes the mailed code. Each browser profile keeps its own.'],
-  ['project', 'A build always starts', 'Which Vercel account? It asks beside the terminal, while the work goes on.'],
-  ['agent', 'A map and nothing else', 'The timeline and filters are gone. X-RAY opens with half the code.'],
-  ['bot', 'Square and clear', 'Flat pages, square corners, one line around each part. The bots are made of blocks.'],
+  ['modal', 'OpenDive keeps up with you', 'Old and new requests stay open together, and the newest comes first. It starts to think while you still speak. Experimental.'],
+  ['account', 'Asked once per project', 'X-RAY remembers the accounts and what you agreed to, for the project and its worktrees.'],
+  ['project', 'Goals and tasks first', 'A running build shows its goals and tasks at the top again, and below them who is working.'],
+  ['agent', 'Hears English better', 'A new speech model on your own computer. In our tests it got fewer words wrong, also with an accent.'],
+  ['bot', 'A new Mac version', 'Today’s X-RAY with the bots, for Apple silicon and Intel. OpenDive is only for Windows.'],
 ];
 
 const BOTS: Points = [
@@ -41,7 +41,7 @@ const DIVE: Points = [
   ['It goes on', 'It acts while it is still thinking, listens the whole time, and changes its plan when you say so.'],
   ['You are in charge', 'Use the mouse and it waits, then goes on by itself. Say “stop”, press the square or press Esc twice to stop it.'],
   ['Your plan, or a live model', 'Use your Claude, Codex or OpenCode plan. Or a live voice model with your key, which hears and sees all the time. Or a server of your own.'],
-  ['It asks first', 'Risky steps, such as sending or deleting, wait for a real click on a card on your screen. No AI can press it. It knows them by their names, so it can miss one.'],
+  ['It asks first', 'Risky steps, such as sending or deleting, wait for a real click on a card on your screen. No AI can press it. It knows them by their names, so it can miss one. Or switch the questions off.'],
 ];
 
 const HARNESS: { id: SceneId; title: string; text: string }[] = [
@@ -157,7 +157,7 @@ export function App() {
       <main>
         <Hero />
 
-        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="It uses your computer for you, connects your phone by itself, and got much simpler.">
+        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="It keeps all your requests in mind, asks less, and is on the Mac again.">
           <ul className="news">{NEW.map(([id, t, d]) => <li key={t}><Scene id={id} /><strong>{t}</strong><p>{d}</p></li>)}</ul>
           <p className="fine"><a href={`${REPO}/blob/main/CHANGELOG.md`}>Everything that changed</a></p>
         </Section>
