@@ -1,0 +1,22 @@
+name: Mac probe
+on:
+  push:
+    branches: ["probe/**"]
+permissions: { contents: read, actions: read }
+jobs:
+  probe:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: pnpm install --frozen-lockfile
+      - run: gh run download 51861749160 -n X-RAY-mac-x64 -D got && cd got && ditto -xk *mac-x64.zip app
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - run: node scripts/smoke-app.mjs "got/app/X-RAY.app/Contents/MacOS/X-RAY"
+        env: { XRAY_SHOTS: "${{ github.workspace }}/shots" }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: probe, path: shots }

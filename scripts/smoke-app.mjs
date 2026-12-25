@@ -61,6 +61,9 @@ try {
     for (const line of said.split(/\r?\n/)) if (line && !line.endsWith("| 1")) problems.push(`${page}: Windows keeps the click on ${line}`);
   };
   const more = async (name) => { await x.locator('.window-rail-button[aria-label="More"], .window-rail-button[aria-haspopup]').first().click(); await wait(600); await x.getByRole("menuitem", { name }).first().click(); await wait(1500); };
+  const size = async (when) => console.log(when, JSON.stringify({ host: await x.evaluate(() => { const w = document.querySelector("webview"), up = []; for (let e = w; e; e = e.parentElement) { const r = e.getBoundingClientRect(); up.push([e.tagName + "." + String(e.className).slice(0, 40), Math.round(r.x), Math.round(r.width), Math.round(r.height)]); } return { iw: innerWidth, ih: innerHeight, ow: outerWidth, sw: screen.width, sh: screen.height, dpr: devicePixelRatio, up }; }), guest: await inside("JSON.stringify([innerWidth, innerHeight, document.documentElement.clientWidth, document.documentElement.scrollWidth, devicePixelRatio, visualViewport.scale])") }));
+  const real = (n) => { try { execFileSync("screencapture", ["-x", join(shots, n + ".png")]); } catch (e) { console.log(e.message); } };
+  await size("at first"); real("real-first"); await shot("home first"); await open("Build"); await size("build"); real("real-build"); await open("Home"); await wait(3000); await size("home again"); real("real-home");
   for (const page of ["Home", "OpenDive", "Build", "Accounts", "Usage", "Phone"]) {
     await open(page); await shot(page);
     if (page === "OpenDive" && process.platform !== "win32") { if (!/works in the X-RAY app on Windows/.test(await inside("document.body.innerText"))) problems.push("OpenDive: does not say that it is for Windows"); continue; }
