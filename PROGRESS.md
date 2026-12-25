@@ -173,6 +173,8 @@ Not comparable: Skydive's own numbers come from other tests, and OpenDive has no
 
 Asked for: the switch between goals and tasks repaired, a panel of who is working, the look from before the glass without any change to the island, no bugs, a light app, and a faster OpenDive that speaks at places on the screen.
 
-Measured (Claude Sonnet, low effort, one run each): first step 1.1 to 1.4 s, form of 14 steps 4.0 s, cart 3.2 s, correction in the middle 5.8 s, a question answered with notes at two places 1.5 s, "Scroll down" without a model 0.4 s. Load while nothing happens, in percent of one core (`scripts/idle-check.mjs`): Usage 9 before, 3 after; Build 10 to 20 before, 4 after; the numbers move by a few points from run to run.
+Measured (Claude Sonnet, low effort, two runs each): first step 1.1 to 1.9 s, form of 14 steps 4.0 and 4.4 s, cart 3.2 and 3.4 s, correction in the middle 5.6 and 5.8 s, a question answered with notes at two places 1.4 and 1.5 s, "Scroll down" without a model 0.3 and 0.4 s. alpha.21 on the same day: form 3.9 s, cart 3.6 s. So longer tasks are as fast as before; short commands are what became faster. Load while nothing happens, in percent of one core (`scripts/idle-check.mjs`): Home 10 before, 3 after; Usage 9 before, 3 to 4 after; Build 20 before, 4 to 12 after; Agents map 14 before, 8 after.
+
+Reviewed read-only by Antigravity (twice) and Codex (three times), both on the same changes. The last three fixes (a failed request is forgotten, a limit for writing speech down, words said before a headset disconnects) were tested, not reviewed again.
 
 Not tried: a sentence spoken by a person, a live voice model, the Confirm card with a real mouse, OpenDive on several screens, and the update inside the app.
