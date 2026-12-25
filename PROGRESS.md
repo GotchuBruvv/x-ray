@@ -169,7 +169,7 @@ Codex reviewed it three times, read-only. The first found 14 defects, the second
 
 Not comparable: Skydive's own numbers come from other tests, and OpenDive has not run OSWorld. Not tried: a sentence spoken by a person, a live voice model, the Confirm card with a real mouse, two screens, and the update inside the app.
 
-## 2026-12-26: v0.1.0-alpha.22 (prepared, on the branch task/finish)
+## 2026-12-26: v0.1.0-alpha.22 (published from the branch task/finish; main and the website still name alpha.21, Vercel has no account here)
 
 Asked for: the switch between goals and tasks repaired, a panel of who is working, the look from before the glass without any change to the island, no bugs, a light app, and a faster OpenDive that speaks at places on the screen.
 

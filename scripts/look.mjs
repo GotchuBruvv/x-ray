@@ -22,7 +22,7 @@ try {
   const shot = async (name) => { try { execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(root, "scripts/window-picture.ps1"), "-Id", String(app.pid), "-Out", join(pictures, name + ".png")], { windowsHide: true }); } catch (e) { console.log("no picture of", name, e.message.split("\n")[0]); } };
   await wait(6500); await shot("start-1");
   await x.getByRole("button", { name: /start with free models/i }).first().click(); await wait(3500); await shot("start-2");
-  for (const step of [3, 4, 5]) { await x.getByRole("button", { name: /^next$/i }).first().click(); await wait(3500); await shot("start-" + step); }
+  for (const step of [3, 4, 5, 6]) { await x.getByRole("button", { name: /^next$/i }).first().click(); await wait(3500); await shot("start-" + step); }
   await x.getByRole("button", { name: /open x-ray/i }).click();
   await x.locator(".window-rail-button").first().waitFor({ timeout: 90000 }); await wait(2000); await shot("bots");
   if (process.env.LOOK_FAST) pictures && console.log("quick"); for (const page of process.env.LOOK_FAST ? [] : ["Home", "OpenDive", "Accounts", "Usage", "Phone", "Build"]) { await x.locator(`.window-rail-button[aria-label="${page}"]`).first().click(); await wait(page === "Home" ? 3500 : 1800); await shot(page.toLowerCase()); }
