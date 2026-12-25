@@ -221,7 +221,7 @@ suite("in the app", () => {
     c.pick(project, "supabase", NO_ONE); expect(await c.envFor(project)).toMatchObject({ env: {}, missing: [], clear: expect.arrayContaining(["SUPABASE_ACCESS_TOKEN"]) });
     rmSync(dir, { recursive: true, force: true });
   });
-  const wide = (c: Connectors) => c as unknown as { accounts: Record<string, any>; saved: { known: Record<string, any> }; people: Profile[]; all: () => Profile[] };
+  const wide = (c: Connectors) => c as unknown as { accounts: Record<string, any>; saved: { known: Record<string, any>; tokens: Record<string, string> }; people: Profile[]; all: () => Profile[] };
   it("keeps an account that was confirmed when the service cannot be reached, also after a new start", async () => {
     let up = true; vi.stubGlobal("fetch", async () => { if (!up) throw Error("offline"); return Response.json({ user: { username: "alice", id: "u1" }, teams: [] }); });
     try {
