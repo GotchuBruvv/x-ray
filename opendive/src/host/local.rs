@@ -261,7 +261,7 @@ impl Host for LocalHost {
                     Some(owner.unwrap_or(GrantOwner::Cli)),
                     envelope,
                     update,
-                    options,
+                    options.clone(),
                 )
                 .await;
             let frame = res.as_mut().ok().and_then(|(_, frame)| frame.take());

@@ -177,14 +177,26 @@ pub enum PostAction {
 
 impl SubmitOptions {
     pub(crate) fn validate(
-        self,
+        &self,
         owner: Option<GrantOwner>,
         update: &Update,
     ) -> Result<(), HostError> {
         use crate::{control::Action, models::Target};
+        let inside = |v: f64| (0.0..=1.0).contains(&v);
+        if !self.stroke.is_empty()
+            && (owner != Some(GrantOwner::Mcp)
+                || self.stroke.len() > crate::island::STROKE_MOST
+                || !self.stroke.iter().all(|p| inside(p.x) && inside(p.y))
+                || !matches!(update, Update::Ready(Action::Drag { .. })))
+        {
+            return Err(HostError::Invalid(
+                "A stroke is an MCP drag through at most 200 places from 0 to 1".into(),
+            ));
+        }
         if (Self {
             careful: false,
-            ..self
+            stroke: Vec::new(),
+            ..self.clone()
         }) == Self::default()
             || owner == Some(GrantOwner::Mcp)
                 && matches!(
@@ -219,7 +231,7 @@ impl PostAction {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SubmitOptions {
     #[serde(skip_serializing_if = "PostAction::is_automatic")]
@@ -229,6 +241,9 @@ pub struct SubmitOptions {
     /// X-RAY: whoever plans the step says that the person has to confirm it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub careful: bool,
+    /// X-RAY: the places a drag goes by, both ends included, to draw a line by hand.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stroke: Vec<crate::desktop::NormPoint>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

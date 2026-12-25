@@ -60,7 +60,8 @@ const runtimeRoot = join(buildRoot, "runtime");
 const modelRoot = join(buildRoot, "model");
 const runtimeMarker = join(buildRoot, "runtime-package.txt");
 const runtimeOnly = process.argv.includes("--runtime-only");
-const target = `${process.platform}-${process.arch}`;
+// XRAY_ARCH: the Mac app for Apple chips is built on a Mac with Intel
+const target = `${process.platform}-${process.env.XRAY_ARCH ?? process.arch}`;
 const runtimePackage = RUNTIME_PACKAGES[target];
 
 if (!runtimePackage) {

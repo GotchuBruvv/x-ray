@@ -1,5 +1,6 @@
 name: Mac app
-# Tests X-RAY on real Macs, builds the app for each kind of Mac, opens it, uses it with the mouse and takes pictures.
+# Tests X-RAY on a real Mac, builds the app for each kind of Mac, opens it, uses it with the mouse and takes pictures.
+# Both are built with Intel, because GitHub often has no free Mac with an Apple chip. That one is opened too as soon as there is one.
 # scripts/release-mac.mjs puts the files of a finished run on the release of the same version.
 on:
   workflow_dispatch:
@@ -13,10 +14,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-26, arch: arm64, app: mac-arm64 }
-          - { os: macos-15-intel, arch: x64, app: mac }
-    runs-on: ${{ matrix.os }}
+          - { arch: arm64, app: mac-arm64, other: x64 }
+          - { arch: x64, app: mac, other: arm64 }
+    runs-on: macos-15-intel
     timeout-minutes: 90
+    env:
+      XRAY_ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,22 +32,27 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # npm leaves this program without the right to run, and every terminal needs it
       - run: chmod +x node_modules/.pnpm/node-pty@*/node_modules/node-pty/prebuilds/darwin-*/spawn-helper
-      - run: pnpm test
+      - run: pnpm vitest run --testTimeout=30000 # these machines are slow
+        if: matrix.arch == 'x64'
       # X-RAY's own pages, which run inside the app
       - run: node apps/mobile/build-web.mjs
       - run: pnpm --filter @xray/extension build && pnpm --filter @xray/desktop build
       # the app: the fork in openbot/
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --os darwin --cpu x64 --cpu arm64
         working-directory: openbot
       - run: bunx vitest run src/main/xray src/backend/xray
+        if: matrix.arch == 'x64'
         working-directory: openbot
       - run: bun run voice:prepare-runtime
         working-directory: openbot
-      - run: bun run prepare:remote-desktop-runtime && bun run verify:remote-desktop-runtime
+      - run: bun run prepare:remote-desktop-runtime darwin ${{ matrix.arch }} && bun run verify:remote-desktop-runtime
         working-directory: openbot
         env:
           GITHUB_TOKEN: ${{ github.token }} # only to look up a public release, which GitHub limits for anonymous requests
       - run: bun run build
+        working-directory: openbot
+      # only the parts for this chip belong into the app
+      - run: rm -rf node_modules/@lydell/node-pty-darwin-${{ matrix.other }} node_modules/@koromix/koffi-darwin-${{ matrix.other }} node_modules/@node-datachannel/darwin-${{ matrix.other }} node_modules/@img/sharp-*darwin-${{ matrix.other }} && ls node_modules/@lydell node_modules/@koromix node_modules/@node-datachannel
         working-directory: openbot
       - run: bunx electron-builder --mac --${{ matrix.arch }} --publish never
         working-directory: openbot
@@ -59,14 +67,16 @@ jobs:
           test -f "$res/xray/dist-electron/embed.cjs"
           test -d "$res/remote-desktop-runtime/darwin/${{ matrix.arch }}/Sunshine.app"
           test ! -e "$res/xray/opendive"
-          lipo -archs "$app/Contents/MacOS/X-RAY"
+          want=${{ matrix.arch == 'arm64' && 'arm64' || 'x86_64' }}; [ "$(lipo -archs "$app/Contents/MacOS/X-RAY")" = "$want" ]
+          find "$res" -name "*.node" -path "*darwin*" -o -path "*voice/runtime*" -name "*.dylib" | while read f; do lipo -archs "$f" | grep -qw "$want" || { echo "wrong chip: $f"; exit 1; }; done
           du -sm "$app" "$res"/* | sort -rn | head -15
           size=$(du -m *.dmg | cut -f1); echo "dmg: $size MB"; [ "$size" -lt 450 ]
       - name: Open the finished app and use it
+        if: matrix.arch == 'x64'
         run: node scripts/smoke-app.mjs "openbot/dist/${{ matrix.app }}/X-RAY.app/Contents/MacOS/X-RAY"
         env:
           XRAY_SHOTS: ${{ github.workspace }}/shots
-      - if: always()
+      - if: always() && matrix.arch == 'x64'
         uses: actions/upload-artifact@v4
         with:
           name: shots-${{ matrix.arch }}
@@ -83,3 +93,29 @@ jobs:
             openbot/dist/*.blockmap
             openbot/dist/*-mac.yml
           if-no-files-found: error
+  # Nothing waits for this: when no such Mac is free, the app for Apple chips counts as built but not opened.
+  open-arm64:
+    needs: mac
+    runs-on: macos-15
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: X-RAY-mac-arm64
+          path: built
+      - run: ditto -x -k built/*-mac-arm64.zip app && codesign --verify --deep --strict app/X-RAY.app && lipo -archs app/X-RAY.app/Contents/MacOS/X-RAY
+      - run: node scripts/smoke-app.mjs app/X-RAY.app/Contents/MacOS/X-RAY
+        env:
+          XRAY_SHOTS: ${{ github.workspace }}/shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-arm64
+          path: shots

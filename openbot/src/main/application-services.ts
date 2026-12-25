@@ -608,7 +608,6 @@ import {
 import { THEME_PALETTE_DIRECTORY } from "./theme-palette-files";
 import { TraceFile } from "./trace-file";
 import {
-  macShipItDirectory,
   readNotInstalledUpdate,
   UPDATE_HANDOVER_FILE,
   UPDATE_INSTALL_RECORD_FILE,
@@ -679,8 +678,8 @@ const SETUP_FILE = "openbot-setup-v2.json";
 const SHARED_COMPUTER_USE_HIGHLIGHT_ID = "shared";
 const ANALYTICS_PREFERENCE_FILE = "openbot-analytics-preference-v1.json";
 const ANALYTICS_INVENTORY_FILE = "openbot-analytics-inventory-v1.json";
-/** Only the Windows version installs updates by itself: macOS allows that to apps that Apple verified. */
-const FORK_UPDATES: boolean = process.platform === "win32";
+/** Windows installs updates by itself. macOS allows that only to apps that Apple verified, so there it says that one is out and opens its page. */
+const FORK_UPDATES: boolean = process.platform === "win32" || process.platform === "darwin";
 const APPROVAL_AUTOMATION_FILE = "openbot-approval-automation-v3.json";
 const V2_APPROVAL_AUTOMATION_FILE = "openbot-approval-automation-v2.json";
 const ROUTINE_FEED_FILE = "openbot-routine-feed-v1.json";
@@ -5708,7 +5707,6 @@ export async function createApplicationServices({
     logDirectory: join(app.getPath("userData"), "logs", "update"),
     ...(process.platform === "darwin"
       ? {
-          shipItDirectory: macShipItDirectory(),
           stageInstall: stageMacInstall,
           handoverPath: join(app.getPath("userData"), UPDATE_HANDOVER_FILE),
           appBundlePath: join(app.getPath("exe"), "..", "..", ".."),
@@ -5716,7 +5714,7 @@ export async function createApplicationServices({
           // macOS lets an app replace itself only when Apple has verified its developer, so the person downloads it
           openReleasePage: (version: string) =>
             externalLinks
-              .open(`${RELEASES_URL}/tag/v${version}`)
+              .open(`${RELEASES_URL}/tag/v${encodeURIComponent(version.replace(/^v/i, ""))}`)
               .pipe(Effect.mapError((cause) => new UpdateOperationFailure({ cause }))),
         }
       : {}),
@@ -5793,6 +5791,7 @@ export async function createApplicationServices({
   const clientInUseSinceStart = () =>
     clientInUse() || (host.connectedClientCount() > 0 && Date.now() - startedAt < CLIENT_USE_WINDOW_MS);
   requestedUpdate = new RequestedUpdate({
+    onlyAnnounces: process.platform === "darwin",
     updater,
     describeReadiness: describeRestartReadiness,
     preference: updatePreference,

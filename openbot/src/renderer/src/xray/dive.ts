@@ -57,6 +57,7 @@ export function wantsToLearn(text: string): boolean {
 
 /** Said beside the work and not meant for it: a sound, a thank you, or talk about how it goes. */
 export function meansNothing(text: string): boolean {
+  if (/^right[.!]?$/iu.test(text.trim())) return false; // the way, in a game or a menu
   return /^(?:(?:u[hm]+|h[mu]+m*|m+h*m*|oh|ah+|wow|okay|ok|yeah|yep|yes|right|alright|all right|good|great|nice|cool|perfect|awesome|super|very good|so|well|and|but|the|a|thanks?|thank you|let'?s see|there (?:it is|we go|you go))[\s,.!?-]*)+$/iu.test(text.trim());
 }
 

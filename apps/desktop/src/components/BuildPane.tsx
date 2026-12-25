@@ -133,7 +133,8 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
   const [kept, setKept] = useState<{ agreed: boolean } | null>(null);
   useEffect(() => {
     let on = true; setKept(null);
-    if (folder && typeof api.buildChoices === "function") void api.buildChoices(folder).then((c) => { if (!on || !c?.plan) return; setKept({ agreed: c.agreed }); setP((x) => x.resume ? x : { ...x, ...c.plan }); }).catch(() => {});
+    if (folder && typeof api.buildChoices === "function") void api.buildChoices(folder).then((c) => { if (!on) return; if (c?.plan) setKept({ agreed: c.agreed }); // a project without choices of its own does not get the right to deploy from the one before
+      setP((x) => x.resume ? x : { ...x, ...(c?.plan ?? { outside: false }), fullPermissions: false }); }).catch(() => {});
     return () => { on = false; };
   }, [folder]);
   const [earlier, setEarlier] = useState<EarlierSession[]>([]);

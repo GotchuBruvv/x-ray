@@ -1873,6 +1873,8 @@ impl Owner {
         // The next review capture can also measure a local key/text action.
         // Always refresh immediately when this input could trigger the halt.
         work.post_action = reply.options.post_action;
+        // Always set, so that a drag never takes the places of one that was refused.
+        crate::island::stroke(reply.options.stroke.clone());
         work.entry = entry;
         let managed = work.post_action == PostAction::ClientManaged;
         let defer = self.progress.can_defer()

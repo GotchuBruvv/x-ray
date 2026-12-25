@@ -6,13 +6,13 @@ import { sameKey } from "./manager.ts";
 
 /** What the person chose the last time they started a build in a project, and what they agreed to for good. It lies in X-RAY's own
  *  folder and never in the project: a file somebody else wrote there must not decide how freely an AI may work. */
-export interface Rights { edits: boolean; auto: boolean; outside: boolean; full: boolean; earlier: boolean; apps: string[] }
+export interface Rights { edits: boolean; auto: boolean; outside: boolean; full: boolean; earlier: boolean; /** ordinary questions are answered with yes */ yes: boolean; browser: boolean; apps: string[] }
 export type Choices = Omit<BuildPlan, "folder" | "goal" | "goals" | "tasks" | "owners" | "sessions" | "resume" | "fullPermissions">;
-interface Kept { plan?: Choices; agreed?: Rights }
+interface Kept { plan?: Choices; /** each as it was agreed to: two of them never add up to something that nobody saw */ agreed?: Rights[] }
 
-export const rightsOf = (p: BuildPlan, earlier = p.sessions.length > 0): Rights => ({ edits: p.freedom === "edits", auto: !!p.auto, outside: !!p.outside, full: !!p.fullPermissions, earlier, apps: [...new Set([p.lead.agent, ...p.workers.map((w) => w.agent)])] });
+export const rightsOf = (p: BuildPlan, earlier = p.sessions.length > 0): Rights => ({ edits: p.freedom === "edits", auto: !!p.auto, outside: !!p.outside, full: !!p.fullPermissions, earlier, yes: !!p.yesMode, browser: !!p.browser, apps: [...new Set([p.lead.agent, ...p.workers.map((w) => w.agent)])] });
 /** Nothing is asked for that was not allowed before. */
-export const within = (want: Rights, agreed: Rights | undefined): boolean => !!agreed && (["edits", "auto", "outside", "full", "earlier"] as const).every((k) => !want[k] || agreed[k]) && want.apps.every((a) => agreed.apps.includes(a));
+export const within = (want: Rights, agreed: Rights | undefined): boolean => !!agreed && (["edits", "auto", "outside", "full", "earlier", "yes", "browser"] as const).every((k) => !want[k] || agreed[k]) && want.apps.every((a) => agreed.apps.includes(a));
 
 export class BuildChoices {
   private kept: Record<string, Kept> = {};
@@ -22,7 +22,8 @@ export class BuildChoices {
       for (const [k, x] of Object.entries(o)) {
         const one: Kept = {};
         try { one.plan = this.only(checkPlan({ ...x.plan, folder: k, goal: "x", goals: [], tasks: [], sessions: [], owners: undefined })); } catch { /* from another version */ }
-        if (x?.agreed && Array.isArray(x.agreed.apps)) one.agreed = { edits: flag(x.agreed.edits), auto: flag(x.agreed.auto), outside: flag(x.agreed.outside), full: flag(x.agreed.full), earlier: flag(x.agreed.earlier), apps: x.agreed.apps.filter((a: unknown) => typeof a === "string") };
+        const agreed = (Array.isArray(x?.agreed) ? x.agreed : []).filter((a: any) => Array.isArray(a?.apps)).map((a: any): Rights => ({ edits: flag(a.edits), auto: flag(a.auto), outside: flag(a.outside), full: flag(a.full), earlier: flag(a.earlier), yes: flag(a.yes), browser: flag(a.browser), apps: a.apps.filter((b: unknown) => typeof b === "string") }));
+        if (agreed.length) one.agreed = agreed;
         this.kept[k] = one;
       }
     } catch { /* nothing kept yet */ }
@@ -34,17 +35,18 @@ export class BuildChoices {
     const next = join(this.dir, `.${randomBytes(6).toString("hex")}`);
     writeFileSync(next, JSON.stringify(this.kept, null, 2), { mode: 0o600 }); renameSync(next, this.file());
   }
-  /** A worktree of a project goes by what was chosen for the project, until it has choices of its own. */
-  private of(folder: string): Kept | undefined { const main = mainFolder(folder); return this.kept[sameKey(folder)] ?? (main ? this.kept[sameKey(main)] : undefined); }
-  get(folder: string): { plan: Choices | null; agreed: boolean } { const k = this.of(folder); return { plan: k?.plan ?? null, agreed: !!k?.agreed }; }
-  allows(plan: BuildPlan, earlier?: boolean): boolean { return within(rightsOf(plan, earlier), this.of(plan.folder)?.agreed); }
+  /** A worktree is a part of its project: both have the same choices. Nothing stays under the worktree's own name, where another folder may lie later. */
+  private name(folder: string): string { return sameKey(mainFolder(folder) ?? folder); }
+  private of(folder: string): Kept | undefined { return this.kept[this.name(folder)]; }
+  get(folder: string): { plan: Choices | null; agreed: boolean } { const k = this.of(folder); return { plan: k?.plan ?? null, agreed: !!k?.agreed?.length }; }
+  allows(plan: BuildPlan, earlier?: boolean): boolean { const want = rightsOf(plan, earlier); return !!this.of(plan.folder)?.agreed?.some((a) => within(want, a)); }
   /** `always`: the person ticked that it need not ask again. What was agreed before stays. */
   keep(plan: BuildPlan, always: boolean, earlier?: boolean) {
-    const old = this.of(plan.folder)?.agreed, now = rightsOf(plan, earlier);
-    const agreed = !always ? old : !old ? now : { edits: old.edits || now.edits, auto: old.auto || now.auto, outside: old.outside || now.outside, full: old.full || now.full, earlier: old.earlier || now.earlier, apps: [...new Set([...old.apps, ...now.apps])] };
-    this.kept[sameKey(plan.folder)] = { plan: this.only(plan), ...(agreed ? { agreed } : {}) };
+    const old = this.of(plan.folder)?.agreed ?? [], now = rightsOf(plan, earlier);
+    const agreed = !always || old.some((a) => within(now, a)) ? old : [...old.filter((a) => !within(a, now)), now].slice(-12);
+    this.kept[this.name(plan.folder)] = { plan: this.only(plan), ...(agreed.length ? { agreed } : {}) };
     try { this.save(); } catch { /* it asks again next time */ }
   }
   /** From now on it asks again. */
-  askAgain(folder: string) { const plan = this.of(folder)?.plan; this.kept[sameKey(folder)] = plan ? { plan } : {}; this.save(); }
+  askAgain(folder: string) { const plan = this.of(folder)?.plan; this.kept[this.name(folder)] = plan ? { plan } : {}; this.save(); }
 }

@@ -212,7 +212,7 @@ impl Owner {
             external: reply.external,
             exchange: reply.exchange,
             grant: reply.grant.take(),
-            options: reply.options,
+            options: reply.options.clone(),
             withdrawn: false,
             rechecking: false,
         });

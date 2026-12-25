@@ -14,7 +14,7 @@ export interface ConnectorView {
   projects: { folder: string; /** the browser profile whose accounts it uses */ browser: string | null; uses: { service: Service; found: string; from: string; profile: string | null; why: string }[] }[];
   tools: Record<"gh" | "vercel", boolean>; safe: boolean; at: number;
 }
-interface Saved { profiles: Profile[]; tokens: Record<string, string>; picked: Record<string, Partial<Record<Service, string>>>; /** the browser profile whose accounts a project uses */ browser: Record<string, string>; /** whose each sign-in was when the service last said so */ known: Record<string, { who: string; owns: string[]; at: number }> }
+interface Saved { profiles: Profile[]; tokens: Record<string, string>; picked: Record<string, Partial<Record<Service, string>>>; /** the browser profile whose accounts a project uses */ browser: Record<string, string>; /** choices of a worktree: they count only as long as it belongs to this project */ of: Record<string, string>; /** whose each sign-in was when the service last said so */ known: Record<string, { who: string; owns: string[]; at: number; /** the service refused it since */ no?: boolean }> }
 
 const TOOL: Partial<Record<Service, string>> = { github: "gh", vercel: "vercel", cloudflare: "wrangler", supabase: "supabase" };
 /** The person decided that a project uses no account of a service. */
@@ -25,7 +25,7 @@ const key = sameKey;
 /** The accounts a person uses for their projects. Signing in happens in each service's own program; pasted tokens are kept encrypted by the system. */
 export class Connectors {
   changed = () => {};
-  private saved: Saved = { profiles: [], tokens: {}, picked: {}, browser: {}, known: {} };
+  private saved: Saved = { profiles: [], tokens: {}, picked: {}, browser: {}, of: {}, known: {} };
   private accounts: Record<string, ConnectorAccount> = {};
   private people: Profile[] = []; // GitHub accounts that gh knows: read each time and never switched
   private at = 0;
@@ -37,7 +37,8 @@ export class Connectors {
       this.saved.profiles = cleanProfiles(o.profiles).filter((p) => p.kind !== "own" && !/^(gh|own)-/.test(p.id)); // those names stand for what is found on the computer
       for (const p of this.saved.profiles) if (text(o.tokens?.[p.id])) this.saved.tokens[p.id] = o.tokens[p.id];
       for (const [f, x] of Object.entries(o.picked ?? {})) this.saved.picked[f] = Object.fromEntries(Object.entries(x as object).filter(([s, id]) => SERVICES.includes(s as Service) && text(id)));
-      for (const [id, k] of Object.entries((o.known ?? {}) as Record<string, any>)) if (text(k?.who) && Array.isArray(k.owns)) this.saved.known[id] = { who: k.who, owns: k.owns.filter(text), at: Number(k.at) || 0 };
+      for (const [k, v] of Object.entries((o.of ?? {}) as Record<string, unknown>)) if (text(v)) this.saved.of[k] = v;
+      for (const [id, k] of Object.entries((o.known ?? {}) as Record<string, any>)) if (text(k?.who) && Array.isArray(k.owns)) this.saved.known[id] = { who: k.who, owns: k.owns.filter(text), at: Number(k.at) || 0, ...(k.no === true ? { no: true } : {}) };
       for (const [f, id] of Object.entries(o.browser ?? {})) if (text(id) && /^[a-z0-9-]{1,60}$/.test(id)) this.saved.browser[f] = id;
     } catch { /* nothing saved yet */ }
   }
@@ -75,7 +76,7 @@ export class Connectors {
       this.accounts = { ...Object.fromEntries(this.saved.profiles.filter((p) => this.accounts[p.id] && !all.some((x) => x.id === p.id)).map((p) => [p.id, this.accounts[p.id]])), ...Object.fromEntries(got) }; // one that was added meanwhile stays
       this.at = Date.now();
       const known = JSON.stringify(this.saved.known);
-      for (const [id, a] of got) if (a.signedIn === true && !a.problem) this.note(id, a);
+      for (const [id, a] of got) { if (a.signedIn === true && !a.problem) this.note(id, a); else if (a.signedIn === false && this.saved.known[id]) this.saved.known[id].no = true; }
       if (JSON.stringify(this.saved.known) !== known) try { this.save(); } catch { /* it is asked again next time */ }
       this.changed();
     })().finally(() => { this.busy = null; });
@@ -84,20 +85,22 @@ export class Connectors {
   /** What a service said about an account stays true until it says otherwise: when it cannot be reached now, the last answer counts. */
   private sure(id: string, a: ConnectorAccount): ConnectorAccount {
     const k = this.saved.known[id];
-    return a.signedIn === null && k ? { signedIn: true, who: k.who, owns: k.owns, problem: a.problem } : a;
+    return a.signedIn !== null || !k ? a : k.no ? { ...a, signedIn: false } : { signedIn: true, who: k.who, owns: k.owns, problem: a.problem };
   }
-  private note(id: string, a: ConnectorAccount) { const k = this.saved.known[id], owns = a.owns.slice(0, 400); if (k?.who !== a.who || k.owns.join() !== owns.join()) this.saved.known[id] = { who: a.who, owns, at: Date.now() }; }
-  /** Another sign-in of the same person, for one that the service refuses now. GitHub and Vercel names belong to one person only. */
+  private note(id: string, a: ConnectorAccount) { const k = this.saved.known[id], owns = a.owns.slice(0, 400); if (k?.who !== a.who || k.no || k.owns.join() !== owns.join()) this.saved.known[id] = { who: a.who, owns, at: Date.now() }; }
+  /** Another sign-in of the same person, for one that the service refuses now. GitHub and Vercel names belong to one person only.
+   *  A key that was given to X-RAY may be allowed less than the sign-in of this computer, so only another key takes its place. */
   private twin(p: Profile): Profile | undefined {
     const who = this.saved.known[p.id]?.who;
     if (!who || p.service !== "github" && p.service !== "vercel" || this.accounts[p.id]?.signedIn !== false) return;
-    return this.all().find((x) => x.id !== p.id && x.service === p.service && this.accounts[x.id]?.signedIn === true && this.accounts[x.id].who === who);
+    return this.all().find((x) => x.id !== p.id && x.service === p.service && this.accounts[x.id]?.signedIn === true && this.accounts[x.id].who === who && (!this.saved.tokens[p.id] || !!this.saved.tokens[x.id]));
   }
   /** Where the choices of a folder are kept: under its own name, or for a worktree without any under that of its project. */
   private keyOf(folder: string): string {
     const has = (k: string) => !!this.saved.browser[k] || Object.keys(this.saved.picked[k] ?? {}).length > 0, own = key(folder);
+    const main = mainFolder(folder), was = this.saved.of[own];
+    if (was && was !== (main && key(main))) { delete this.saved.picked[own]; delete this.saved.browser[own]; delete this.saved.of[own]; } // another folder lies there now
     if (has(own)) return own;
-    const main = mainFolder(folder);
     if (!main) return own;
     if (has(key(main))) return key(main);
     // The project may have been chosen by another way to the same place, such as a link; Git only knows the real one.
@@ -201,14 +204,16 @@ export class Connectors {
   }
   /** From now on a project uses the accounts of one browser profile, for every service. */
   useBrowser(folder: string, browser: string | null) {
+    this.keyOf(folder); this.belongs(folder);
     if (browser === null) delete this.saved.browser[key(folder)];
     else { this.saved.browser[key(folder)] = browser; const x = this.saved.picked[key(folder)]; if (x) for (const s of SERVICES) if (x[s] !== NO_ONE) delete x[s]; }
     this.save();
   }
+  private belongs(folder: string) { const main = mainFolder(folder); if (main) this.saved.of[key(folder)] = key(main); }
   browserOf(folder: string): string | null { return this.saved.browser[this.keyOf(folder)] ?? null; }
   picked(folder: string, service: Service) { return this.saved.picked[this.keyOf(folder)]?.[service]; }
   pick(folder: string, service: Service, id: string | null) {
-    const from = this.keyOf(folder), own = key(folder);
+    const from = this.keyOf(folder), own = key(folder); this.belongs(folder);
     if (from !== own) { this.saved.picked[own] = { ...this.saved.picked[from] }; if (this.saved.browser[from]) this.saved.browser[own] = this.saved.browser[from]; } // a worktree that gets a choice of its own keeps the others
     const x = this.saved.picked[own] ??= {}, before = x[service];
     if (id === null) delete x[service]; else if (id === NO_ONE) x[service] = id; else { if (this.get(id)?.service !== service) throw new Error("That account is not there any more."); x[service] = id; }

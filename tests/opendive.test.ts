@@ -119,7 +119,8 @@ windows("does everything without asking only after the person switched that on, 
   const f = fake({ accepted: 2, model: { kind: "app", app: "claude-code", appModel: "", effort: "low" }, free: "yes" });
   expect((await f.dive.handle("state", null)).free).toBe(false); expect(f.launch.mock.calls[0]![2].env.OPENDIVE_FREE).toBe("");
   await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "one" }); expect(f.driver.mock.calls[0]![0].trusted).toBe(false);
-  await expect(f.dive.handle("free", "true")).rejects.toThrow("Invalid"); expect((await f.dive.handle("free", true)).free).toBe(true);
+  await expect(f.dive.handle("free", "true")).rejects.toThrow("Invalid"); await expect(f.dive.handle("free", true)).rejects.toThrow("Press Stop first"); // while it works, its own click could have done that
+  await f.dive.handle("stop", null); expect((await f.dive.handle("free", true)).free).toBe(true);
   expect(f.interrupt).toHaveBeenCalled(); expect(f.launch).toHaveBeenCalledTimes(2); expect(f.launch.mock.calls[1]![2].env.OPENDIVE_FREE).toBe("1");
   f.driver.mock.calls[0]![0].past.push("The person said: one"); await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "two" }); expect(f.driver.mock.calls[1]![0]).toMatchObject({ trusted: true, past: ["The person said: one"] });
   await f.dive.handle("fresh", null); expect(f.driver.mock.calls[2]![0].past).toEqual([]);

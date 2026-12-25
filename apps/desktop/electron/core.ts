@@ -817,7 +817,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
           jobs = settle(pickAnswer(reply, request, all, !!room), room, (f) => fresh.add(f));
         }
       }
-        const plans = plansFor(jobs, [...ready], (f) => !!connectors.browserOf(f), lead, helpers).map(planIn), leader = (p: BuildPlan) => NAMES[p.lead.agent];
+        const plans = plansFor(jobs, [...ready], (f) => choices.get(f).plan?.outside ?? !!connectors.browserOf(f), lead, helpers).map(planIn), leader = (p: BuildPlan) => NAMES[p.lead.agent];
         const push = plans.filter((p) => p.outside);
         if (!phone && !plans.every((p) => choices.allows(p))) { const { response, checkboxChecked } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", checkboxLabel: plans.length === 1 ? "Do not ask again for this project" : "Do not ask again for these projects", checkboxChecked: true, buttons: [plans.length === 1 ? "Start building" : `Start ${plans.length} builds`, "Cancel"], defaultId: 0, cancelId: 1, noLink: true,
           message: plans.length === 1 ? `Let ${leader(plans[0])} build this in ${basename(plans[0].folder)} on its own?` : `Let the Build Manager start ${plans.length} builds?`,

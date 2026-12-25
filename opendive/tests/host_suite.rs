@@ -736,6 +736,7 @@ async fn timeout_leaves_execution_uncertain_without_retrying_or_starting_an_owne
         SubmitOptions {
             post_action: PostAction::ClientManaged,
             return_observation: true,
+            ..Default::default()
         },
     ]
     .into_iter()
@@ -931,6 +932,7 @@ async fn lost_correlated_ipc_reply_is_recovered_by_get_result_without_recapture_
             options: SubmitOptions {
                 post_action: PostAction::Automatic,
                 return_observation: true,
+                ..Default::default()
             },
         },
     };
@@ -1691,6 +1693,7 @@ async fn derived_view_preserves_prescaled_geometry_and_rejects_foreign_or_stale_
                 options: SubmitOptions {
                     post_action: PostAction::ClientManaged,
                     return_observation,
+                    ..Default::default()
                 },
             },
         };
@@ -1753,6 +1756,7 @@ async fn point_options_preserve_assessment_and_return_only_requested_fresh_image
                     .submit_scroll(SubmitOptions {
                         post_action,
                         return_observation,
+                        ..Default::default()
                     })
                     .await;
                 let SubmissionOutcome::Applied { verification, .. } = reply.outcome else {
@@ -1810,6 +1814,7 @@ async fn client_managed_review_preserves_the_pin_and_original_deadline() {
                     SubmitOptions {
                         post_action,
                         return_observation: true,
+                        ..Default::default()
                     },
                 )
                 .await
@@ -1874,6 +1879,7 @@ async fn check_deferred_scrolls(observe_between: bool) {
             .submit_scroll(SubmitOptions {
                 post_action: PostAction::ClientManaged,
                 return_observation: false,
+                ..Default::default()
             })
             .await;
         assert!(matches!(reply.outcome, SubmissionOutcome::Applied { .. }));
@@ -1900,10 +1906,11 @@ async fn client_managed_still_stops_at_three_and_cannot_waive_review() {
         let options = SubmitOptions {
             post_action: PostAction::ClientManaged,
             return_observation,
+            ..Default::default()
         };
         let f = Fixture::start(remote, mode).await;
         for count in 1..=3 {
-            let reply = f.submit_scroll(options).await;
+            let reply = f.submit_scroll(options.clone()).await;
             assert_eq!(reply.observation.is_some(), return_observation);
             if mode == ExecutionMode::StepConfirm {
                 let SubmissionOutcome::Reviewing(review) = reply.outcome else {
@@ -1943,7 +1950,7 @@ async fn client_managed_still_stops_at_three_and_cannot_waive_review() {
         assert_eq!(status.state, SessionState::Paused);
         assert_eq!(status.grant_owner, None);
         assert!(matches!(
-            f.submit_scroll(options).await.outcome,
+            f.submit_scroll(options.clone()).await.outcome,
             SubmissionOutcome::Rejected(Rejection::Blocked(SessionState::Paused))
         ));
         assert!(f.io.checks.lock().unwrap().is_empty());
@@ -1957,18 +1964,19 @@ async fn failed_compulsory_capture_does_not_allow_a_fourth_action() {
     let options = SubmitOptions {
         post_action: PostAction::ClientManaged,
         return_observation: false,
+        ..Default::default()
     };
     for remote in [false, true] {
         let f = Fixture::start(remote, ExecutionMode::Standard).await;
         for _ in 0..2 {
             assert!(matches!(
-                f.submit_scroll(options).await.outcome,
+                f.submit_scroll(options.clone()).await.outcome,
                 SubmissionOutcome::Applied { .. }
             ));
         }
         let before = f.host.observe(Default::default(), None).await.unwrap();
         f.io.fail_capture.store(true, Ordering::Relaxed);
-        let reply = f.submit_scroll(options).await;
+        let reply = f.submit_scroll(options.clone()).await;
         assert!(reply.observation.is_none());
         assert!(
             matches!(&reply.outcome, SubmissionOutcome::Applied {
@@ -1983,7 +1991,7 @@ async fn failed_compulsory_capture_does_not_allow_a_fourth_action() {
             Some(deskdive::control::PauseCause::NoProgress)
         );
         assert!(matches!(
-            f.submit_scroll(options).await.outcome,
+            f.submit_scroll(options.clone()).await.outcome,
             SubmissionOutcome::Rejected(Rejection::Blocked(SessionState::Paused))
         ));
         assert_eq!(f.io.applied.lock().unwrap().len(), 3);
@@ -2048,6 +2056,7 @@ async fn submit_requires_positive_negotiation_and_never_replays_timeout() {
                 SubmitOptions {
                     post_action: PostAction::ClientManaged,
                     return_observation: true,
+                    ..Default::default()
                 },
             )
             .await
@@ -2112,6 +2121,7 @@ async fn options_are_negotiated_once_per_daemon_even_when_an_endpoint_is_reused(
             SubmitOptions {
                 post_action: PostAction::ClientManaged,
                 return_observation: false,
+                ..Default::default()
             },
         )
         .await
@@ -2134,6 +2144,7 @@ async fn stop_during_requested_post_capture_keeps_the_applied_receipt() {
     let submit = f.submit_scroll(SubmitOptions {
         post_action: PostAction::ClientManaged,
         return_observation: true,
+        ..Default::default()
     });
     let stop = async {
         while !f.io.trace.lock().unwrap().contains(&"capturing") {
@@ -2169,6 +2180,7 @@ async fn stop_during_successful_post_capture_restore_keeps_the_applied_receipt()
     let submit = f.submit_scroll(SubmitOptions {
         post_action: PostAction::ClientManaged,
         return_observation: true,
+        ..Default::default()
     });
     let stop = async {
         while !f.io.trace.lock().unwrap().contains(&"restore") {
@@ -2214,6 +2226,7 @@ async fn missing_requested_image_preserves_the_applied_receipt_without_replay() 
             .submit_scroll(SubmitOptions {
                 post_action,
                 return_observation: true,
+                ..Default::default()
             })
             .await;
         assert!(reply.observation.is_none());

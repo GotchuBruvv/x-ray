@@ -58,6 +58,8 @@ export interface RequestedUpdateOptions {
   preference: UpdatePreference;
   savePreference: (change: UpdatePreferenceChange) => Effect.Effect<UpdatePreference, PreferenceFileFailure>;
   log: (message: string) => void;
+  /** X-RAY on macOS: an update is only announced. Nothing downloads, restarts or opens a page unless the person asks for it there. */
+  onlyAnnounces?: boolean;
   announce?: (state: HostRestartState, version: string | null) => void;
   notInstalledVersion?: string | null;
   pollMs?: number;
@@ -93,6 +95,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   readonly #describeReadiness: () => RestartReadiness;
   readonly #savePreference: (change: UpdatePreferenceChange) => Effect.Effect<UpdatePreference, PreferenceFileFailure>;
   readonly #log: (message: string) => void;
+  readonly #onlyAnnounces: boolean;
   readonly #announce: (state: HostRestartState, version: string | null) => void;
   #announced: { state: HostRestartState; version: string | null } = { state: "none", version: null };
   readonly #pollMs: number;
@@ -123,6 +126,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#updater = options.updater;
     this.#describeReadiness = options.describeReadiness;
     this.#log = options.log;
+    this.#onlyAnnounces = options.onlyAnnounces ?? false;
     this.#announce = options.announce ?? (() => undefined);
     this.#savePreference = options.savePreference;
     this.#allowed = options.preference.allowRemoteUpdates;
@@ -274,7 +278,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     const status = this.#updater.getStatus();
     if (status.managedByHost) throw new RequestedUpdateRefusal("managed");
     if (!this.#allowed) throw new RequestedUpdateRefusal("disabled");
-    if (status.phase === "unsupported") throw new RequestedUpdateRefusal("unsupported");
+    if (status.phase === "unsupported" || this.#onlyAnnounces) throw new RequestedUpdateRefusal("unsupported");
   }
 
   readonly #advance = Effect.fn("RequestedUpdate.advance")(function* (this: RequestedUpdate, status: UpdateStatus) {
@@ -296,7 +300,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this: RequestedUpdate,
     status: UpdateStatus,
   ) {
-    if (!this.#installsByItself() || status.managedByHost || !status.availableVersion) return;
+    if (this.#onlyAnnounces || !this.#installsByItself() || status.managedByHost || !status.availableVersion) return;
     if (status.availableVersion === this.#declinedVersion) return;
     if (status.availableVersion === this.#notInstalledVersion) return;
     if (status.phase === "available")

@@ -575,6 +575,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   }).bind(this);
 
   #fetchBetterModel(): Effect.Effect<void> {
+    // Once each time X-RAY runs: a download that failed or was stopped must not begin again with every recording.
     if (this.#fetching || this.#runtimeMissing(ENGLISH_VOICE_MODEL_ID)) return Effect.void;
     this.#fetching = true;
     return this.#models[ENGLISH_VOICE_MODEL_ID].prepare().pipe(
@@ -582,11 +583,6 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
         status.phase === "ready" ? this.#loadInAdvance(ENGLISH_VOICE_MODEL_ID) : Effect.void,
       ),
       Effect.ignore,
-      Effect.ensuring(
-        Effect.sync(() => {
-          this.#fetching = false;
-        }),
-      ),
       Effect.forkIn(this.#scope, { startImmediately: true }),
       Effect.asVoid,
     );

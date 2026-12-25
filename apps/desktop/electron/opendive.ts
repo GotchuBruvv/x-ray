@@ -258,7 +258,7 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
       else if (action === "off") { saved.accepted = 0; saved.free = false; past.length = 0; save(); stop(); }
       else if (action === "listen" || action === "speak") { if (typeof input !== "boolean") throw new Error("Invalid setting"); saved[action] = input; save(); }
       else if (action === "stop") { stops++; driver?.interrupt(); send({ cmd: "stop" }); finish("cancelled", "Stopped."); }
-      else if (action === "free") { if (typeof input !== "boolean") throw new Error("Invalid setting"); if (input !== saved.free) { saved.free = input; save(); if (agreed()) { if (working) { stops++; driver?.interrupt(); finish("cancelled", "Stopped."); } restart(); } } }
+      else if (action === "free") { if (typeof input !== "boolean") throw new Error("Invalid setting"); if (input && working) throw new Error("Press Stop first, then switch this on. OpenDive must not do it itself."); if (input !== saved.free) { saved.free = input; save(); if (agreed()) { if (working) { stops++; driver?.interrupt(); finish("cancelled", "Stopped."); } restart(); } } }
       else if (action === "ahead") { // words that are still being said; nothing is carried out for them
         const { text, rests } = (input ?? {}) as { text?: unknown; rests?: unknown };
         if (typeof text === "string" && text.length <= 4000 && agreed() && running === "ready" && !working && engine !== "paused" && engine !== "terminated" && saved.model.kind === "app") { wake(); mind()?.ahead(text, rests === true); }

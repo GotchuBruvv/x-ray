@@ -477,3 +477,21 @@ mod tests {
         assert!(cue(&HudCueKind::Pointer { at: (1, 2) }).is_none());
     }
 }
+
+#[cfg(test)]
+mod stroke_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_drag_with_the_same_ends_takes_the_places() {
+        let p = |x, y| NormPoint { x, y };
+        let line = || vec![p(0.1, 0.1), p(0.5, 0.2), p(0.9, 0.9)];
+        stroke(line());
+        assert!(between(p(0.2, 0.1), p(0.9, 0.9)).is_empty());
+        assert!(between(p(0.1, 0.1), p(0.9, 0.9)).is_empty(), "gone after the first drag");
+        stroke(line());
+        let middle = between(p(0.1, 0.1), p(0.9, 0.9));
+        assert_eq!(middle.len(), 1);
+        assert!(between(p(0.1, 0.1), p(0.9, 0.9)).is_empty(), "never twice");
+    }
+}

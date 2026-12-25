@@ -863,7 +863,7 @@ impl Owner {
             }
             Act(_) | Annotate(_) if self.turn.is_none() || self.remote.active() => {
                 let (observation, options, action) = match mutation {
-                    Act(req) => (req.observation, req.options, self.resolve_act(client, req)),
+                    Act(req) => (req.observation, req.options.clone(), self.resolve_act(client, req)),
                     Annotate(a) => (
                         a.observation,
                         SubmitOptions::default(),

@@ -232,6 +232,8 @@ suite("in the app", () => {
       expect(second.selection(folder)).toMatchObject({ missing: [], active: [{ id }] }); expect(second.view([]).profiles[0]).toMatchObject({ signedIn: true, who: "alice" });
       vi.stubGlobal("fetch", async () => new Response("", { status: 403 })); await second.check();
       expect(second.selection(folder).active).toEqual([]);
+      vi.stubGlobal("fetch", async () => new Response("", { status: 401 })); await second.check(); vi.stubGlobal("fetch", async () => { throw Error("offline"); });
+      const third = make(); await third.check(); expect(third.selection(folder).active).toEqual([]); // what was refused is not signed in because nobody answers
     } finally { vi.unstubAllGlobals(); }
   });
   it("takes another sign-in of the same person for one that is refused, and never somebody else's", () => {
@@ -240,6 +242,7 @@ suite("in the app", () => {
     c.useBrowser(folder, "chrome-work"); x.saved.known[one] = { who: "alice", owns: [], at: 1 }; x.accounts[one] = { signedIn: false, who: "", owns: [], problem: "" };
     x.accounts[two] = { signedIn: true, who: "bob", owns: ["team_x"], problem: "" }; expect(c.selection(folder)).toEqual({ missing: ["vercel"], active: [] });
     x.accounts[two].who = "alice"; expect(c.selection(folder)).toMatchObject({ missing: [], active: [{ id: two }] });
+    delete x.saved.tokens[two]; expect(c.selection(folder).active).toEqual([]); // the sign-in of the computer may be allowed more than the key was
   });
   it("gives a worktree the accounts of its project, but not a folder that only claims to be one", () => {
     const c = new Connectors(base, safe), id = c.addToken("github", "Work", "token-git", "chrome-work"), tree = join(base, "tree"), fake = join(base, "fake"), git = join(folder, ".git", "worktrees", "tree");
@@ -249,6 +252,8 @@ suite("in the app", () => {
     expect(c.browserOf(tree)).toBe("chrome-work"); expect(c.selection(tree).active.map((p) => p.id)).toEqual([id]);
     expect(c.browserOf(fake)).toBeNull(); expect(c.selection(fake).active.filter((p) => p.browser)).toEqual([]);
     c.pick(tree, "vercel", NO_ONE); expect(c.browserOf(tree)).toBe("chrome-work"); expect(c.picked(folder, "vercel")).toBeUndefined();
+    // another folder at the place of a worktree that is gone gets nothing of it, also after a new start
+    rmSync(git, { recursive: true, force: true }); const later = new Connectors(base, safe); expect(later.browserOf(tree)).toBeNull(); expect(later.picked(tree, "vercel")).toBeUndefined(); mkdirSync(git, { recursive: true });
     // chosen by a link to the same place
     const other = new Connectors(join(base, "other"), safe), link = join(base, "link"), again = join(base, "again"), notes = join(folder, ".git", "worktrees", "again"); symlinkSync(folder, link, "junction");
     for (const d of [again, notes]) mkdirSync(d, { recursive: true }); writeFileSync(join(notes, "commondir"), "../.."); writeFileSync(join(notes, "gitdir"), join(again, ".git")); writeFileSync(join(again, ".git"), `gitdir: ${notes}`);

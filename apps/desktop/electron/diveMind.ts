@@ -201,8 +201,11 @@ const AGAINST = /^(?:(?:please|okay|ok|hey|oh|um|uh|and|but|so|well)[\s,.]+)*(?:
 /** Whether what was planned before may be wrong now. */
 export const against = (text: string) => AGAINST.test(text.trim().replace(/[\u2019]/g, "'"));
 const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-/** So long at most `watch` waits before the model looks anyway, and so long between two changes that meant nothing. */
-const WATCH_FOR = 20 * 60_000, WATCH_MOST = 5000;
+/** Whether an answer to `a` is one to `b` too: all the same but the end of the sentence. "A-B" is not "A B". */
+const alike = (text: string) => text.trim().replace(/\s+/g, " ").replace(/[\s.,!?]+$/, "");
+/** So long at most `watch` waits before the model looks anyway, and so long between two changes that meant nothing.
+ *  Something that always moves is looked at less often after a while, and not for ever. */
+const WATCH_FOR = 20 * 60_000, WATCH_MOST = 5000, WATCH_CALM = 30_000, WATCH_END = 100;
 const clock = () => new Date().toTimeString().slice(0, 8);
 
 export interface MindSetup extends DriverSetup { hands: Hands; /** what took how long, for scripts/dive-bench.mjs */ trace?: ((text: string) => void) | undefined }
@@ -288,7 +291,7 @@ export function openMind(d: MindSetup): Mind {
         if (l.is === "wait") { acted = true; const after = did; // at the end of an answer that did something, the next picture waits for a still screen anyway
           await d.hands.rest(l.ms, () => mine !== work || !free || after && !open && !queue.length); continue; }
         if (l.is === "watch") { acted = watched = true; const enough = () => mine !== work || !free || over; // something that always moves must not ask the model all the time
-          if (!did) { await d.hands.rest(Math.min(WATCH_MOST, vain * 500), enough); vain++; } await d.hands.changed(WATCH_FOR, enough); continue; }
+          if (!did) { if (vain >= WATCH_END) return finish(false, "Something moves on the screen all the time, and nothing of it was for me. Tell me when to go on."); await d.hands.rest(vain > 20 ? WATCH_CALM : Math.min(WATCH_MOST, vain * 500), enough); vain++; } await d.hands.changed(WATCH_FOR, enough); continue; }
         // a click was planned for what the picture showed: with another window in front it would hit something else
         if (l.place && front && planned && front !== planned) { drop(l, "another window came to the front"); break; }
         const words = (l.args.action as { text?: string } | undefined)?.text; // the engine takes no more at once, and only what is confirmed may be typed
@@ -323,7 +326,7 @@ export function openMind(d: MindSetup): Mind {
   /** After the answer and its steps: the next picture, or the end. */
   function settle() {
     if (hold && !running && !queue.length && !flight) return hold();
-    if (over || !busy || open || running || flight || short === work || queue.length || !free) return;
+    if (taking || over || !busy || open || running || flight || short === work || queue.length || !free) return;
     // It has seen the result, or there was nothing to do. After steps it always looks once more: so it finds its own mistakes.
     if (!acted && !news.length) { if (finished || talked) return finish(true, said); if (++stuck > 2) return finish(false, "I do not know how to go on. Say it in another way."); news.push("You wrote no line that can be carried out. Go on, or write done."); }
     void round("Screen now.");
@@ -332,8 +335,14 @@ export function openMind(d: MindSetup): Mind {
 
   /** `watched`: it waited for a change; `vain`: so many times in a row there was nothing to do then */
   let watched = false, vain = 0, looking = 0, cut = 0, asking = false, flight: Promise<void> | undefined;
+  /** the round that is taking its picture: until it has asked, nothing else decides how it goes on */
+  let taking = 0;
   async function round(text: string, first?: Picture) {
-    const mine = ++looking, plan = work, moved = did, waited = acted;
+    const mine = taking = ++looking;
+    try { await look(text, mine, first); } finally { if (taking === mine) taking = 0; }
+  }
+  async function look(text: string, mine: number, first?: Picture) {
+    const plan = work, moved = did, waited = acted;
     await flight; if (over || mine !== looking || plan !== work || !busy) return;
     const began = Date.now(); let seen: Seen | undefined = first ? { front: "", ...first } : await d.hands.settled(moved);
     if (over || mine !== looking || plan !== work || !busy) return;
@@ -392,12 +401,12 @@ export function openMind(d: MindSetup): Mind {
     say(text, picture) {
       remember(`The person said: ${text}`); stuck = idle = 0;
       const early = guess; guess = undefined;
-      if (!busy && early?.sent && early.words === plain(text) && free) { // the answer is on its way already, or here
+      if (!busy && early?.sent && early.words === alike(text) && free) { // the answer is on its way already, or here
         said = ""; busy = true; work++; read(early.held); if (early.over !== undefined) ended(early.over); return;
       }
       if (!busy && early?.sent) withdraw();
       if (!busy) {
-        said = ""; busy = true; acted = did = false; work++; waiting.push(`The person says: ${text}`);
+        said = ""; busy = true; acted = did = finished = talked = false; work++; waiting.push(`The person says: ${text}`);
         const brief = instant(text, "chrome", last, Date.now(), arrows); if (!brief) last = undefined;
         if (free) void (brief ? atOnce(text) : round("Screen now.", picture)); // "chrome": whether it can be one at all
         return;
@@ -406,6 +415,8 @@ export function openMind(d: MindSetup): Mind {
       if (asking) tell({ is: "status", text: "Press Confirm or Cancel first, then I go on." }); // the engine shows nobody the screen until then
       const turn = () => { const rest = halt(); if (rest.length) news.push(`Not carried out yet: ${rest.join("; ")}`); if (free) void round("Screen now. First what was said last, then everything else that is still to be done."); };
       if (against(text) || asking || !free || !queue.length) return turn();
+      // Without a Confirm, what may send or save it all waits for the new words: Enter, and the last click of the plan.
+      if (d.trusted) { const at = queue.findIndex((x, i) => x.is === "act" && (/^key (?:\S+\+)?(?:enter|return|delete)$/i.test(x.line) || i === queue.length - 1 && x.place)); if (at >= 0) news.push(`Not carried out yet: ${queue.splice(at).map((x) => x.line).join("; ")}`); if (!queue.length) return turn(); }
       // The words only add to it: what is written already is right, and quicker done than written again.
       if (open) { asked = -1; brain.cancel(); open = 0; partial = ""; }
       if (hold) return; // the ones before wait for the same steps
@@ -413,7 +424,7 @@ export function openMind(d: MindSetup): Mind {
     },
     ahead(text, rests) {
       if (over || busy || !free) return;
-      const words = plain(text); if (!words || guess?.words === words) return;
+      const words = alike(text); if (!plain(text) || guess?.words === words) return;
       if (!rests) { // so that a picture is there when they are done
         if (peeking || sight && Date.now() - sight.at < FRESH_MS / 2) return;
         peeking = true; void d.hands.settled(false).then((seen) => { sight = seen && { seen, at: Date.now() }; }, () => {}).finally(() => { peeking = false; }); return;

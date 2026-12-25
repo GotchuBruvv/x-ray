@@ -25,6 +25,20 @@ it("asks again for more than was agreed to", () => {
   expect(c.allows(plan({ freedom: "edits" }), true)).toBe(false);
   c.keep(plan({ auto: true, fullPermissions: true }), false); expect(c.allows(plan({ auto: true }))).toBe(false); expect(c.get(project).plan).not.toHaveProperty("fullPermissions");
   expect(within(rightsOf(plan()), undefined)).toBe(false);
+  c.askAgain(project); c.keep(plan({ freedom: "edits", browser: false }), true); expect(c.allows(plan({ freedom: "edits", browser: false }))).toBe(true);
+  for (const more of [{ freedom: "edits", yesMode: true, browser: false }, { freedom: "edits", browser: true }]) expect(c.allows(plan(more))).toBe(false);
+});
+it("never adds two agreements up to something that nobody agreed to", () => {
+  const c = new BuildChoices(dir), one = { workers: [] }, codex = { ...one, lead: { agent: "codex", model: "", effort: "" } };
+  c.keep(plan({ ...one, freedom: "edits", fullPermissions: true }), true); c.keep(plan({ ...codex, freedom: "edits" }), true);
+  expect(c.allows(plan({ ...one, freedom: "edits", fullPermissions: true }))).toBe(true); expect(c.allows(plan({ ...codex, freedom: "edits" }))).toBe(true);
+  expect(c.allows(plan({ ...codex, freedom: "edits", fullPermissions: true }))).toBe(false);
+});
+it("keeps the choices of a worktree with its project", () => {
+  const tree = join(dir, "tree"), git = join(project, ".git", "worktrees", "tree"), c = new BuildChoices(dir); for (const d of [tree, git]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(git, "commondir"), "../.."); writeFileSync(join(git, "gitdir"), join(tree, ".git")); writeFileSync(join(tree, ".git"), `gitdir: ${git}`);
+  c.keep(plan({ folder: tree, freedom: "edits" }), true); expect(c.allows(plan({ freedom: "edits" }))).toBe(true); expect(c.allows(plan({ folder: tree, freedom: "edits" }))).toBe(true);
+  rmSync(join(tree, ".git")); expect(c.allows(plan({ folder: tree, freedom: "edits" }))).toBe(false);
 });
 it("does not take answers from a file that is broken or from the project", () => {
   mkdirSync(join(project, ".xray")); writeFileSync(join(project, ".xray", "build-choices.json"), "{}"); writeFileSync(join(dir, "build-choices.json"), JSON.stringify({ [project]: { plan: 5, agreed: { edits: "yes", apps: "all" } } }));

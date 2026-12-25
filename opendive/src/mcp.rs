@@ -580,6 +580,8 @@ struct Act {
     #[serde(default)]
     coordinates: CoordinateSpace,
     #[serde(default)]
+    stroke: Vec<crate::desktop::NormPoint>,
+    #[serde(default)]
     post_action: PostAction,
     #[serde(default)]
     return_observation: bool,
@@ -1197,14 +1199,8 @@ impl Dispatcher<'_> {
         }
         let place = |(x, y): (f64, f64)| json!({"point":{"x":x,"y":y}});
         args["action"] = json!({"drag":{"from":place(path[0]),"to":place(path[path.len() - 1])}});
-        crate::island::stroke(
-            path.iter()
-                .map(|(x, y)| crate::desktop::NormPoint { x: *x, y: *y })
-                .collect(),
-        );
-        let done = self.act_blind(args).await;
-        crate::island::stroke(Vec::new()); // refused: the next drag must not take them
-        done
+        args["stroke"] = path.iter().map(|(x, y)| json!({"x":x,"y":y})).collect();
+        self.act_blind(args).await
     }
 
     /// Clicks a thing that moves, again and again, see chase.rs. `args` holds
@@ -1333,6 +1329,7 @@ impl Dispatcher<'_> {
             post_action: act.post_action,
             return_observation: act.return_observation,
             careful: act.careful,
+            stroke: act.stroke,
         };
         let action = match (act.action, act.update) {
             (Some(McpAction::Legacy(action)), None) => {
@@ -1407,7 +1404,7 @@ impl Dispatcher<'_> {
                 observation,
                 coordinates: act.coordinates,
                 action,
-                options,
+                options: options.clone(),
             };
             return session
                 .result(
@@ -1430,7 +1427,7 @@ impl Dispatcher<'_> {
         let header = act.envelope.unwrap_or_else(|| session.implicit(&status));
         let reply = self
             .host
-            .submit_with_options(Some(GrantOwner::Mcp), header, update, options)
+            .submit_with_options(Some(GrantOwner::Mcp), header, update, options.clone())
             .await
             .map_err(host_error)?;
         submission_result(reply, options.return_observation, &session.views).await
