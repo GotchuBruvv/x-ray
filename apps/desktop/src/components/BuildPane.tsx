@@ -326,7 +326,6 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
 
   const doneCount = (l: Item[]) => l.filter((x) => x.state === "done").length;
   const shown = (l: Item[]) => l.filter((x) => filter === "all" ? true : filter === "active" ? x.state === "doing" : x.state === filter);
-  const lists = ([["goal", goals], ["task", tasks]] as const).filter(([kind]) => prefs.basis === "all" || prefs.basis === `${kind}s`);
 
   const mapPlanDelta = (startVal: number, deltaPx: number) => {
     const h = wrapRef.current?.clientHeight || 600;
@@ -365,7 +364,7 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
             <div className="auto-row small"><button type="button" className="switch" role="switch" aria-checked={yesMode} aria-label="Yes mode" disabled={moving || typeof api.buildYesMode !== "function"} onClick={() => void toggleYes()}><i /></button><span>{yesMode ? "Yes mode on" : "Yes mode"}</span></div>
           </div>
         )}
-        {info.plan && <WhoWorks info={info} live={live} beat={beat} />}
+        {info.plan && <WhoWorks info={info} paused={paused} live={live} beat={beat} />}
         {info.plan?.shareEqually && <div className="model-counts" aria-label="Tasks done out of total">
           <span className="muted">Done / total</span>
           {taskCounts(info.plan, p?.tasks ?? []).map(row => <span key={row.name}>{row.name} <b>{row.done}/{row.total}</b></span>)}
@@ -391,8 +390,8 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
             ))}
           </div>
         </div>
-        {lists.map(([kind, all]) => <section key={kind} className="plan-items" aria-label={kind === "goal" ? "Goals" : "Tasks"}>
-          {lists.length > 1 && <h4>{kind === "goal" ? "Goals" : "Tasks"}</h4>}
+        {([["goal", goals], ["task", tasks]] as const).map(([kind, all]) => <section key={kind} hidden={prefs.basis !== "all" && prefs.basis !== `${kind}s`} /* kept, with what is being typed in it */ className="plan-items" aria-label={kind === "goal" ? "Goals" : "Tasks"}>
+          {prefs.basis === "all" && <h4>{kind === "goal" ? "Goals" : "Tasks"}</h4>}
           <Items
             kind={kind}
             items={shown(all)}

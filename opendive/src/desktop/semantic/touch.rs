@@ -230,7 +230,7 @@ fn kind(id: UIA_CONTROLTYPE_ID) -> Kind {
 fn touched(element: &IUIAutomationElement) -> Option<Touched> {
     let kind = kind(unsafe { element.CurrentControlType() }.ok()?);
     let mut name = unsafe { element.CurrentName() }
-        .map(|s| String::from_utf16_lossy(&s[..s.len().min(160)]))
+        .map(|s| String::from_utf16_lossy(&s[..s.len().min(4000)]))
         .unwrap_or_default();
     // Some fields have their text as their name.
     if matches!(kind, Kind::Field | Kind::Page) && name.contains('\n') {

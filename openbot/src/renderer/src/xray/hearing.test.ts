@@ -42,3 +42,18 @@ it("waits longer when a sentence is not finished", () => {
   expect(pauseAfter("Open Calculator and then")).toBeGreaterThan(1200);
   expect(pauseAfter("")).toBeGreaterThan(pauseAfter("Open Calculator"));
 });
+
+it("carries out a short command sooner, but only when those are all the words", () => {
+  expect(pauseAfter("Scroll down.", true)).toBeLessThan(pauseAfter("Scroll down."));
+  expect(pauseAfter("Scroll down to the comments", true)).toBe(pauseAfter("Scroll down to the comments"));
+  expect(pauseAfter("Open", true)).toBeGreaterThan(1200);
+});
+
+it("tells how much voice was in a sentence, so that a text of all of it can be used", () => {
+  const ear = createEar(() => 500);
+  play(ear, [...sound(-60, 1000), ...sound(-20, 900), ...sound(-60, 200)]);
+  const { loud } = ear;
+  expect(ear.quiet).toBeGreaterThan(150);
+  const end = sound(-60, 600).map((block) => ear.hear(block)).find((heard) => heard.said);
+  expect(end?.loud).toBe(loud);
+});

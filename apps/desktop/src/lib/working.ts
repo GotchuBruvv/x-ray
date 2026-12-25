@@ -7,6 +7,8 @@ export interface Working { agent: Builder; lead: boolean; models: string[]; doin
 
 /** "Codex", "Codex (gpt-6.1)" and "Claude Code + Codex" all name Codex; "Codexter" does not. */
 const names = (who: string, agent: Builder) => new RegExp(`(^|[^a-z0-9])${NAME[agent]}([^a-z0-9]|$)`, "i").test(who);
+/** What an AI app keeps for itself, such as its plans in ~/.claude, and temporary files are no change of the project. */
+const own = (path: string, root: string) => path.startsWith(root) ? path.startsWith(root + ".xray/") : /\/(\.[^/]+|temp|tmp)\//.test(path);
 const plain = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 
 /** Who works on a build, on what, and what they changed last. The tasks come from the lead's own list, the changes from what X-RAY saw live.
@@ -18,8 +20,9 @@ export function whoWorks(plan: BuildPlan, tasks: Item[], state: Pick<GraphState,
     if (edge.lastAt < since || !edge.to.startsWith("file:") || !agents.has(edge.from)) continue;
     const file = state!.nodes.get(edge.to);
     if (!file) continue;
-    if (plain(edge.to.slice(5)).startsWith(root)) touched.add(edge.from);
-    if (edge.verb === "WRITES" || edge.verb === "MODIFIES") wrote.set(edge.from, [...(wrote.get(edge.from) ?? []), { edge, file }]);
+    const path = plain(edge.to.slice(5));
+    if (path.startsWith(root)) touched.add(edge.from);
+    if ((edge.verb === "WRITES" || edge.verb === "MODIFIES") && !own(path, root)) wrote.set(edge.from, [...(wrote.get(edge.from) ?? []), { edge, file }]);
   }
   const team = new Map<Builder, { lead: boolean; models: string[] }>();
   for (const [i, w] of [plan.lead, ...plan.workers].entries()) {
@@ -31,11 +34,12 @@ export function whoWorks(plan: BuildPlan, tasks: Item[], state: Pick<GraphState,
     const mine = tasks.filter((t) => names(t.who, agent)), sessions = [...agents.values()].filter((n) => n.provider === agent && touched.has(n.id));
     const files = new Map<string, Change>();
     for (const { edge, file } of sessions.flatMap((n) => wrote.get(n.id) ?? [])) {
-      const old = files.get(file.id), sum = (a?: number, b?: number) => a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
-      files.set(file.id, { path: file.id.slice(5), name: file.label, at: Math.max(old?.at ?? 0, edge.lastAt), added: sum(old?.added, edge.linesAdded), removed: sum(old?.removed, edge.linesRemoved) });
+      const old = files.get(file.id), counted = edge.firstAt >= since, sum = (a?: number, b?: number) => a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+      files.set(file.id, { path: file.id.slice(5), name: file.label, at: Math.max(old?.at ?? 0, edge.lastAt), added: sum(old?.added, counted ? edge.linesAdded : undefined), removed: sum(old?.removed, counted ? edge.linesRemoved : undefined) });
     }
-    const running = sessions.filter((n) => n.status !== "ended").sort((a, b) => b.lastAt - a.lastAt);
+    // Only the newest session: an older one that broke off never said that its tool ended.
+    const newest = sessions.filter((n) => n.status !== "ended").sort((a, b) => b.lastAt - a.lastAt)[0];
     return { agent, ...row, doing: mine.filter((t) => t.state === "doing"), done: mine.filter((t) => t.state === "done").length, total: mine.length,
-      tool: String(running.find((n) => n.meta.current_tool)?.meta.current_tool ?? ""), changes: [...files.values()].sort((a, b) => b.at - a.at).slice(0, 3), files: files.size, at: Math.max(0, ...sessions.map((n) => n.lastAt)) };
+      tool: String(newest?.meta.current_tool ?? ""), changes: [...files.values()].sort((a, b) => b.at - a.at).slice(0, 3), files: files.size, at: Math.max(0, ...sessions.map((n) => n.lastAt)) };
   });
 }

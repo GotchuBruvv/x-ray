@@ -5,18 +5,23 @@ import { microphoneName, silentMicrophoneText, voiceCaptureError, voiceTranscrip
 
 const PREVIEW_MS = 350;
 /** This much quiet after speech ends a request. */
-const PAUSE_MS = { whole: 480, unknown: 800, open: 1_500 } as const;
+const PAUSE_MS = { short: 300, whole: 480, unknown: 800, open: 1_500 } as const;
 const UNFINISHED = /(?:,|\b(?:and|then|to|the|a|an|in|into|on|for|with|of|open|type|write|click|press|go|search|my|or|called|named|um|uh))$/iu;
+/** Commands that are complete as they stand. They run without a model (diveInstant.ts), so they need not wait for more words either. */
+const SHORT = /^(?:please )?(?:(?:scroll|page) (?:up|down)|scroll (?:up|down) (?:a (?:little|bit|lot)|more)|again|more|a (?:little|bit) more|keep (?:going|scrolling)|next tab|previous tab|new tab|close (?:this |the )?tab|go back|go forward|reload|refresh|undo|zoom (?:in|out)|stop|press (?:enter|escape|tab|space))$/iu;
+/** After so much quiet the words are written down already, while it waits whether more comes. */
+const AHEAD_MS = 160;
 const LONGEST_MS = Math.min(60, VOICE_AUDIO_LIMITS.maximumSeconds - 1) * 1_000;
 const WORD = /[\p{L}\p{N}]/u;
 
 /** off, asks: the speech files are missing and the person decides, loading, listening */
 export type HearingPhase = "off" | "asks" | "loading" | "listening";
 
-/** Who stops after "and then" goes on in a moment; a whole sentence is carried out at once. */
-export function pauseAfter(words: string): number {
-  const text = words.trim().replace(/[.…]+$/u, "");
+/** Who stops after "and then" goes on in a moment; a whole sentence is carried out at once. `all`: these are all words that were said. */
+export function pauseAfter(words: string, all = false): number {
+  const text = words.trim().replace(/[.…!]+$/u, "");
   if (!text) return PAUSE_MS.unknown;
+  if (all && SHORT.test(text)) return PAUSE_MS.short;
   return UNFINISHED.test(text) ? PAUSE_MS.open : PAUSE_MS.whole;
 }
 
@@ -53,13 +58,20 @@ export function createEar(pause: () => number, longest = LONGEST_MS) {
     get speaking() {
       return speaking;
     },
+    /** milliseconds of voice in this sentence, and of quiet since */
+    get loud() {
+      return loud;
+    },
+    get quiet() {
+      return quiet;
+    },
     /** what was said since the last sentence */
     get blocks(): readonly Float32Array[] {
       return blocks;
     },
     reset,
     /** Gives the sentence when it is over. */
-    hear(block: Float32Array): { level: number; said: Float32Array[] | null } {
+    hear(block: Float32Array): { level: number; said: Float32Array[] | null; loud?: number } {
       const now = decibels(block);
       const length = ms([block]);
       // quieter counts at once, louder slowly; a voice does not become the room within a sentence
@@ -82,8 +94,9 @@ export function createEar(pause: () => number, longest = LONGEST_MS) {
       }
       if (quiet < pause() && ms(blocks) < longest) return { level, said: null };
       const said = blocks;
+      const all = loud;
       reset();
-      return { level, said };
+      return { level, said, loud: all };
     },
   };
 }
@@ -188,7 +201,11 @@ export function createHearing(heard: (text: string) => void) {
     };
     if (context.state === "suspended") await context.resume();
     if (!current()) return;
-    const ear = createEar(() => pauseAfter(words()));
+    /** what was written down last, and how much voice was in it: when no more came, it is the whole sentence */
+    let latest: { sentence: number; loud: number; text: Promise<string>; ready: boolean } | null = null;
+    let sentence = 0;
+    const whole = (loud: number) => latest !== null && latest.sentence === sentence && latest.loud === loud;
+    const ear = createEar(() => pauseAfter(words(), whole(ear.loud) && latest?.ready === true));
     const written = async (blocks: readonly Float32Array[]) => {
       const all = new Float32Array(blocks.reduce((sum, block) => sum + block.length, 0));
       let at = 0;
@@ -201,7 +218,6 @@ export function createHearing(heard: (text: string) => void) {
     const opened = performance.now();
     let sound = false;
     let looked = 0;
-    let sentence = 0;
     let previewing = false;
     tap.onaudioprocess = (event) => {
       if (!current()) return;
@@ -215,18 +231,19 @@ export function createHearing(heard: (text: string) => void) {
         setLevel(0);
         return;
       }
-      const { level: loudness, said } = ear.hear(block);
+      const { level: loudness, said, loud = 0 } = ear.hear(block);
       setLevel(loudness);
       talks = ear.speaking;
       if (said) {
         const over = performance.now();
+        const early = whole(loud) ? latest?.text : undefined;
         sentence += 1;
         setWords("");
         // a computer that cannot keep up: better to miss one sentence than to answer minutes late
         if (waiting() >= QUEUE) return setProblem("Too much at once. Please say the last one again.");
         setWaiting((count) => count + 1);
         line = line
-          .then(() => (current() ? written(said) : ""))
+          .then(async () => (current() ? (await early?.catch(() => "")) || written(said) : ""))
           .then(
             (text) => {
               if (!current()) return;
@@ -243,13 +260,19 @@ export function createHearing(heard: (text: string) => void) {
         return;
       }
       const now = performance.now();
-      if (!preview || !ear.speaking || previewing || waiting() > 0 || now - looked < PREVIEW_MS) return;
+      if (!preview || !ear.speaking || previewing || waiting() > 0) return;
+      const resting = ear.quiet >= AHEAD_MS;
+      if (whole(ear.loud) ? latest?.ready || resting : now - looked < PREVIEW_MS && !resting) return;
       looked = now;
       previewing = true;
       const mine = sentence;
-      void written(ear.blocks.slice())
+      const next = { sentence, loud: ear.loud, text: written(ear.blocks.slice()), ready: false };
+      latest = next;
+      void next.text
         .then((text) => {
-          if (current() && mine === sentence) setWords(text);
+          if (!current() || mine !== sentence) return;
+          next.ready = WORD.test(text);
+          setWords(text);
         })
         .catch(() => undefined)
         .finally(() => {

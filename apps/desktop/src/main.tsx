@@ -20,3 +20,6 @@ if (embedded) {
 // the graph and timeline are drawn on canvas, which does not wait for fonts by itself
 for (const f of ["Geist Variable", "Geist Mono Variable"]) void document.fonts.load(`12px "${f}"`);
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+// the clock of everything that blinks, see data-beat in app.css
+const root = document.documentElement, still = matchMedia("(prefers-reduced-motion: reduce)");
+setInterval(() => root.toggleAttribute("data-beat", !root.hasAttribute("data-beat") && !document.hidden && !still.matches && root.dataset.motion !== "reduced" && !!document.querySelector(".live, .seg-doing")), 700);

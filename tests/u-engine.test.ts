@@ -81,3 +81,14 @@ it("answers the folder question on the right line, and nothing else", () => {
   expect([claude, agy, codex].map(trustKeys)).toEqual([["\x1b[B", "\r"], ["\r"], ["\r"]]);
   for (const other of ["Trust this folder?", "Yes, I trust this folder", claude.replace("\u276f", " "), "Trust this folder?\n> Yes, delete it\n  No, exit", "Trust this folder?\n> No, I don't trust this folder\n  Yes, I trust this folder", "Trust this folder?\n> No, exit\n  Yes, for all folders\n  Yes, I trust this folder"]) expect(trustKeys(other)).toBeNull();
 });
+
+it("asks less often for a build that nobody watches, until a limit is close", async () => {
+  vi.useFakeTimers();
+  const usage = (n: number) => `Current session: ${n}% used`, ask = vi.mocked(askClaude); ask.mockReset(); ask.mockResolvedValue(usage(10));
+  const watch = new LimitWatch(() => {}, () => true);
+  await vi.advanceTimersByTimeAsync(5000); expect(ask).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(15000); expect(ask).toHaveBeenCalledTimes(1);
+  ask.mockResolvedValue(usage(85)); await vi.advanceTimersByTimeAsync(5000); expect(ask).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(10000); expect(ask).toHaveBeenCalledTimes(4);
+  watch.stop();
+});

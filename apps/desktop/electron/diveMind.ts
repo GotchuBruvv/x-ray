@@ -1,8 +1,9 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createInterface } from "node:readline";
-import type { Driver, DriverNews, DriverSetup, Hands, Picture, Seen } from "./diveDriver.ts";
+import type { Did, Driver, DriverNews, DriverSetup, Hands, Picture, Seen } from "./diveDriver.ts";
 import { end } from "./diveDriver.ts";
+import { instant, type Last } from "./diveInstant.ts";
 
 /** OpenDive thinks and acts at the same time. The model gets a picture and writes one short line for each step, and every line is
  *  carried out as soon as it is there, while the next one is still being written. Then it gets the next picture. It has no tools of
@@ -37,7 +38,8 @@ How to work:
 - Prefer the shortest way: open with a full address, also of a search (open https://www.google.com/search?q=...), shortcuts, tab between fields. A field that has text in it: click it, key ctrl+a, then type.
 - It is one long conversation, and the person can speak at any time, also while you work. New words change or add to the task: go on with what is wanted now. What was not carried out of your last answer is told to you, write again what is still needed. Words that are plainly not meant for you, like talk with somebody else or a video: go on as if nothing was said, or write only done if there is no task.
 - When the person uses the mouse or the keyboard, you wait, and then go on from what the screen shows. Never undo what they did.
-- A question about the screen: answer with say, or with a note beside the place. "Where", "show me", "how do I": mark the place with a circle or box and a note, and leave the click to them. "Do it", "can you": do it.
+- Speak at the place you speak about. What an answer says about a thing on the screen stands in a note right beside that thing, with a box or circle around it when it is small; several things get a note each. say is for what has no place on the screen, and it comes to one sentence when there are notes too. Never the same words in both.
+- "Where", "show me", "how do I": mark the place and write the note, and leave the click to them. Several steps: number the notes 1, 2, 3 at their places. "Do it", "can you": do it.
 - For steps, comparisons or lists that help while you work, put a note where there is room, beside the thing and not on it. Erase notes that are over.
 - Unclear and it matters: ask one short question with say, then done.
 - say is for answers, results that the picture does not show, and questions. Not for what you are doing.
@@ -60,7 +62,7 @@ const typed = (s: string) => /(?:^|[\s"'(=])(?:[a-z]:\\(?!\\)|\\\\[\w.-]+\\\w)/i
 /** One line of the model. Anything else than the lines it knows is nothing. */
 export function readLine(raw: string): Line | null {
   // What is typed is taken as it is, with the space at its end.
-  const text = /^\s*(?:careful\s+)?type[ \t:]+([^\r\n]*)/i.exec(raw);
+  const text = /^\s*(?:careful\s+)?type(?::[ \t]?|[ \t])([^\r\n]*)/i.exec(raw);
   let line = raw.trim().replace(/^[-*`\s]+(?=[a-z])/i, "").replace(/`+$/, "");
   const careful = /^careful\s+/i.test(line); if (careful) line = line.replace(/^careful\s+/i, "");
   const m = /^([a-z]+)(?:[\s:]+([\s\S]*))?$/i.exec(line); if (!m) return null;
@@ -193,7 +195,8 @@ export function openMind(d: MindSetup): Mind {
   /** answers that were asked for, by number; only the last one counts */
   let asked = 0, sentTo = 0, open = 0, partial = "", acted = false, did = false, finished = false, said = "", talked = false, born = Date.now(), stuck = 0, idle = 0, lastSight = "";
   type Todo = Extract<Line, { is: "act" | "wait" }>;
-  let queue: Todo[] = [], news: string[] = [], waiting: string[] = [], front = "", planned = "";
+  /** short commands that the model has not heard of yet */
+  const quick: string[] = []; let queue: Todo[] = [], news: string[] = [], waiting: string[] = [], front = "", planned = "";
   const story: string[] = [], tell = (n: DriverNews) => { if (!over) d.tell(n); };
   const open_ = BRAINS[d.app]; if (!open_) throw new Error("That app cannot use the computer yet.");
   const wake = (): Brain => {
@@ -221,7 +224,7 @@ export function openMind(d: MindSetup): Mind {
   }
   function take(raw: string) {
     // Enter after one line of text is a step of its own, and is judged as one. What the person has to confirm stays whole.
-    const enter = /^\s*(type[ \t]+(?:(?!\\n).)+)\\n\s*$/i.exec(raw); if (enter) { take(enter[1]!); take("key enter"); return; }
+    const enter = /^\s*(type[ \t]+(?:[^\\]|\\[^n])+)\\n\s*$/i.exec(raw); if (enter) { take(enter[1]!); take("key enter"); return; }
     d.trace?.(`> ${raw}`); const l = readLine(raw); if (!l || !busy) return;
     if (l.is === "status") tell({ is: "status", text: l.text });
     else if (l.is === "say") { talked = true; said = l.text; remember(`You said: ${l.text}`); tell({ is: "said", text: l.text }); }
@@ -262,7 +265,7 @@ export function openMind(d: MindSetup): Mind {
   function drop(first: Todo | undefined, why: string) {
     const rest = queue.map((x) => x.line); queue = [];
     news.push(first ? `Not done: ${first.line} (${why}).${rest.length ? ` The steps after it were left out too: ${rest.join("; ")}.` : ""}` : why);
-    if (open) { asked = -1; brain.cancel(); open = 0; } // what it still writes belongs to a plan that is over
+    if (open) { asked = -1; brain.cancel(); open = 0; partial = ""; } // what it still writes belongs to a plan that is over
   }
   function ended(problem: string) {
     const last = partial; partial = ""; open = 0;
@@ -292,7 +295,7 @@ export function openMind(d: MindSetup): Mind {
     if (!moved && waited && lastSight === seen.data) { if (++idle > 40) return finish(false, "I waited, and nothing changes any more. Tell me how to go on."); } else idle = 0;
     if (moved && lastSight && seen.data === lastSight) { if (++stuck >= STUCK) return finish(false, "I tried it in several ways and nothing changes. Tell me how to go on."); news.push("The screen is the same as before."); } else if (moved) stuck = 0;
     d.trace?.(`picture after ${since(began)}, ${Math.round(seen.data.length / 1366)} kB`); lastSight = seen.data; planned = seen.front; front = seen.front;
-    ask([...news.splice(0), ...waiting.splice(0), text, clock()].join("\n"), seen.data);
+    ask([...(quick.length ? [`Already done since your last answer, without you: ${quick.splice(0).join("; ")}`] : []), ...news.splice(0), ...waiting.splice(0), text, clock()].join("\n"), seen.data);
   }
   function ask(text: string, picture?: string) {
     if (pictures >= LONG && spare) { const old = brain; brain = spare; spare = undefined; fresh(); old.stop(); }
@@ -303,11 +306,35 @@ export function openMind(d: MindSetup): Mind {
   /** What was planned does not count any more. Returns what was not done of it. */
   function halt(): string[] { work++; looking++; const rest = queue.map((x) => x.line); queue = []; if (open) { asked = -1; brain.cancel(); open = 0; } return rest; }
 
+  /** A short command, without asking the model. When it cannot be carried out like that, the model does it. */
+  let last: Last | undefined;
+  async function atOnce(text: string): Promise<void> {
+    const mine = work, began = Date.now(), given = () => over || mine !== work || !busy || !free;
+    const seen = await d.hands.settled(false); if (given()) return;
+    const line = seen ? instant(text, seen.app ?? "", last) : null, l = line ? readLine(line) : null; if (!line || l?.is !== "act") return round("Screen now.", seen);
+    let r: Did; running = true; tell({ is: "step", text: l.text });
+    try { r = await d.hands.act(l.args, () => mine !== work || !free); } finally { running = false; }
+    if (over) return;
+    if (mine !== work) { news.push(`${line}: ${r.ok ? "done" : "not done"}`); if (busy) void carry(); return; } // new words, or the person at the mouse
+    tell({ is: "stepped", ok: r.ok, ...(r.ok ? {} : { why: r.why }) }); d.trace?.(`at once: ${line} after ${since(began)}`);
+    if (!r.ok) {
+      news.push(`Not done: ${line} (${r.why || "the person was asked to confirm it, see in the picture whether it was done"}).`); acted = did = true;
+      if (r.waits) await d.hands.answered(() => mine !== work);
+      if (!given()) void round("Screen now."); return;
+    }
+    last = { line, at: Date.now() }; remember(`Done at once, without you: ${line}`); quick.push(`"${text}" (${line})`); if (quick.length > 12) quick.shift();
+    waiting = []; finish(true, "");
+  }
+
   return {
     get busy() { return busy; },
     say(text, picture) {
       remember(`The person said: ${text}`); stuck = idle = 0;
-      if (!busy) { said = ""; busy = true; acted = did = false; work++; waiting.push(`The person says: ${text}`); if (free) void round("Screen now.", picture); return; }
+      if (!busy) {
+        said = ""; busy = true; acted = did = false; work++; waiting.push(`The person says: ${text}`);
+        if (free) void (instant(text, "chrome", last) ? atOnce(text) : round("Screen now.", picture)); // "chrome": whether it can be one at all
+        return;
+      }
       const rest = halt();
       waiting.push(`${rest.length ? `Not carried out yet: ${rest.join("; ")}\n` : ""}While you work, the person says: ${text}`);
       if (free) void round("Screen now. Write everything that is still to be done.");

@@ -1,4 +1,4 @@
-/* X-RAY look: ink and bone, soft corners, light glass, condensed display type. Loaded last, so that it only changes tokens
+/* X-RAY look: ink and bone, square corners, condensed display type. Loaded last, so that it only changes tokens
    and shared controls and leaves every OpenBot feature and layout as it is. */
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
@@ -13,19 +13,19 @@
     "Geist Variable", "Segoe UI Variable Text", "Segoe UI", "Noto Sans Arabic", system-ui, sans-serif;
   --openbot-font-mono-default: "Geist Mono Variable", "Cascadia Code", Consolas, ui-monospace, monospace;
 
-  --openbot-radius-xs: 6px;
-  --openbot-radius-sm: 8px;
-  --openbot-radius-md: 10px;
-  --openbot-radius-lg: 12px;
-  --openbot-radius-card: 16px;
-  --openbot-radius-xl: 18px;
-  --openbot-radius-bubble: 18px;
-  --openbot-radius-bubble-inset: 14px;
-  --openbot-radius-modal: 22px;
-  --openbot-radius-media-preview: 14px;
-  --openbot-radius-grouped: 16px;
-  --openbot-radius-pill: 999px;
-  --openbot-radius-logo: 24%;
+  --openbot-radius-xs: 0px;
+  --openbot-radius-sm: 0px;
+  --openbot-radius-md: 0px;
+  --openbot-radius-lg: 0px;
+  --openbot-radius-card: 0px;
+  --openbot-radius-xl: 0px;
+  --openbot-radius-bubble: 0px;
+  --openbot-radius-bubble-inset: 0px;
+  --openbot-radius-modal: 0px;
+  --openbot-radius-media-preview: 0px;
+  --openbot-radius-grouped: 0px;
+  --openbot-radius-pill: 0px;
+  --openbot-radius-logo: 0%;
 
   --openbot-bg-native-canvas: #050505;
   --openbot-bg-native-sidebar: #050505;
@@ -46,13 +46,13 @@
   --openbot-bg-overlay: rgba(5, 5, 5, 0.92);
   --openbot-dialog-overlay: rgba(5, 5, 5, 0.6);
   --openbot-dialog-ring: rgba(242, 242, 238, 0.26);
-  --openbot-bg-glass: rgba(22, 22, 25, 0.72);
-  --openbot-bg-chrome-glass: rgba(20, 20, 23, 0.78);
+  --openbot-bg-glass: rgba(11, 11, 11, 0.94);
+  --openbot-bg-chrome-glass: rgba(11, 11, 11, 0.97);
   --openbot-border-chrome-glass: rgba(242, 242, 238, 0.13);
   --openbot-glass-surface: rgba(242, 242, 238, 0.06);
   --openbot-glass-surface-hover: rgba(242, 242, 238, 0.1);
   --openbot-glass-border: rgba(242, 242, 238, 0.2);
-  --openbot-glass-highlight: rgba(255, 255, 255, 0.16);
+  --openbot-glass-highlight: transparent;
   --openbot-marketplace-detail-bg: #0b0b0b;
   --openbot-border: rgba(242, 242, 238, 0.13);
   --openbot-border-strong: rgba(242, 242, 238, 0.26);
@@ -116,8 +116,8 @@
   --openbot-bg-overlay: rgba(242, 242, 238, 0.92);
   --openbot-dialog-overlay: rgba(5, 5, 5, 0.2);
   --openbot-dialog-ring: rgba(5, 5, 5, 0.3);
-  --openbot-bg-glass: rgba(250, 250, 247, 0.72);
-  --openbot-bg-chrome-glass: rgba(250, 250, 247, 0.8);
+  --openbot-bg-glass: rgba(234, 234, 229, 0.94);
+  --openbot-bg-chrome-glass: rgba(234, 234, 229, 0.97);
   --openbot-border-chrome-glass: rgba(5, 5, 5, 0.14);
   --openbot-glass-surface: rgba(5, 5, 5, 0.04);
   --openbot-glass-surface-hover: rgba(5, 5, 5, 0.08);
@@ -432,7 +432,7 @@
 
 .composer,
 [class*="composer"] {
-  --composer-pill-radius: 22px;
+  --composer-pill-radius: 0px;
 }
 
 /* X-RAY's own steps of the first start fill the space beside the list. */
@@ -1097,58 +1097,61 @@ body {
   -webkit-app-region: no-drag !important;
 }
 
-/* ---- Light glass. A soft glow far behind gives it something to show. */
-.app-frame {
-  background:
-    radial-gradient(60% 55% at 100% 100%, rgba(94, 160, 255, 0.11), transparent 70%),
-    radial-gradient(45% 45% at 0% 100%, rgba(255, 184, 77, 0.08), transparent 70%),
-    var(--openbot-bg-canvas);
+/* What one of X-RAY's pages covers need not move: a single bot that blinks there makes the whole window draw itself again
+   more than a hundred times a second. */
+.app-frame:has(> .xray-frame[data-shown]) > :not(.window-rail):not(.xray-frame) *,
+.app-frame:has(> .xray-frame[data-shown]) > :not(.window-rail):not(.xray-frame) *::before,
+.app-frame:has(> .xray-frame[data-shown]) > :not(.window-rail):not(.xray-frame) *::after,
+.app-frame-page-open .app-frame-panes .block-bot * {
+  animation-play-state: paused !important;
 }
 
-.window-rail {
-  margin: 0 8px 8px;
-  border: 1px solid var(--openbot-border);
-  border-radius: 20px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.02));
-}
-
-:root[data-openbot-color-scheme="light"] .window-rail {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.4));
-}
-
-.window-rail-button {
-  border-radius: 12px;
-}
-
-.window-rail-button[aria-current="page"] {
-  background: rgba(255, 255, 255, 0.11);
-}
-
-:root[data-openbot-color-scheme="light"] .window-rail-button[aria-current="page"] {
-  background: rgba(5, 5, 5, 0.08);
+/* The app does not render a covered page any more (content-visibility in usage.css), and from then on no style reaches it either:
+   a bot in there would blink on for nobody. A moment later, and it has stopped before. */
+.app-frame-page-open .app-frame-panes:not(:has(.message-preview-body[data-preview-kind="chart"])) {
+  transition: content-visibility 0.1s allow-discrete;
 }
 
 /* One outline around each page: the app draws it, and X-RAY's pages fill it from edge to edge. */
-.app-window > .app-frame-edge-layout::before {
-  border-radius: 20px;
-}
-
 .app-window > .app-frame-edge-layout:has(> .xray-frame[data-shown])::before {
   inset-block-start: 0;
 }
 
 .app-frame > .xray-frame[data-shown] {
   margin: 1px 0 0 1px;
-  border-radius: 19px;
 }
 
-.agent-context-menu,
-.ui-popover-menu-surface {
+/* The island and the bots' dock are windows of their own, and keep their soft, dark glass. */
+:root:is([data-surface="dynamic-island"], [data-surface="agent-dock"]) {
+  --openbot-radius-xs: 6px;
+  --openbot-radius-sm: 8px;
+  --openbot-radius-md: 10px;
+  --openbot-radius-lg: 12px;
+  --openbot-radius-card: 16px;
+  --openbot-radius-xl: 18px;
+  --openbot-radius-bubble: 18px;
+  --openbot-radius-bubble-inset: 14px;
+  --openbot-radius-modal: 22px;
+  --openbot-radius-media-preview: 14px;
+  --openbot-radius-grouped: 16px;
+  --openbot-radius-pill: 999px;
+  --openbot-radius-logo: 24%;
+  --openbot-bg-glass: rgba(22, 22, 25, 0.72);
+  --openbot-bg-chrome-glass: rgba(20, 20, 23, 0.78);
+  --openbot-glass-highlight: rgba(255, 255, 255, 0.16);
+}
+
+:root[data-openbot-color-scheme="light"]:is([data-surface="dynamic-island"], [data-surface="agent-dock"]) {
+  --openbot-bg-glass: rgba(250, 250, 247, 0.72);
+  --openbot-bg-chrome-glass: rgba(250, 250, 247, 0.8);
+}
+
+:root:is([data-surface="dynamic-island"], [data-surface="agent-dock"]) :is(.composer, [class*="composer"]) {
+  --composer-pill-radius: 22px;
+}
+
+:root:is([data-surface="dynamic-island"], [data-surface="agent-dock"]) :is(.agent-context-menu, .ui-popover-menu-surface) {
   backdrop-filter: blur(22px) saturate(1.4);
-}
-
-.xray-welcome-choice button {
-  border-radius: 20px;
 }
 
 /* A small island: OpenDive's needs no empty row for a notch above its question. */

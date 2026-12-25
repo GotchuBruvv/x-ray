@@ -198,8 +198,28 @@ fn risky(hit: &Touched) -> bool {
         .collect::<Vec<_>>();
     // A line of a list is what somebody wrote: "Buy milk". A long link may be only
     // a headline, but it may close an account too, so it asks once too often.
-    if hit.kind == Kind::Pick && words.len() > 1 {
+    if hit.kind == Kind::Pick
+        && words.len() > 1
+        && !words
+            .iter()
+            .any(|word| matches!(*word, "account" | "permanently" | "everything" | "all"))
+    {
         return false;
+    }
+    // Agreeing to something in the name of the person. Cookies are not that.
+    if matches!(hit.kind, Kind::Press | Kind::Tick)
+        && words
+            .iter()
+            .any(|word| matches!(*word, "agree" | "accept" | "consent"))
+        && (words.len() < 3 && words.contains(&"agree")
+            || words.iter().any(|word| {
+                matches!(
+                    *word,
+                    "terms" | "conditions" | "agreement" | "license" | "licence" | "contract"
+                )
+            }))
+    {
+        return true;
     }
     super::gate::destructive(&words.join(" "))
 }
@@ -248,6 +268,14 @@ mod tests {
         let long = "Click here to permanently delete your account and all associated data";
         assert!(risky(&on(Kind::Link, long, "chrome.exe")));
         assert!(risky(&on(Kind::Pick, "Delete", "chrome.exe")));
+        assert!(risky(&on(Kind::Pick, "Delete account", "chrome.exe")));
+        for name in ["I agree", "Agree to the terms", "I accept the License Agreement"] {
+            assert!(risky(&on(Kind::Press, name, "chrome.exe")), "{name}");
+            assert!(risky(&on(Kind::Tick, name, "chrome.exe")), "{name}");
+        }
+        for name in ["Accept all cookies", "Terms and conditions", "Accept"] {
+            assert!(!risky(&on(Kind::Press, name, "chrome.exe")), "{name}");
+        }
         assert!(risky(&on(Kind::Pick, "Recycle Bin", "explorer.exe")));
     }
 

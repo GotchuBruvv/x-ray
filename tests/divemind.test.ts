@@ -19,7 +19,7 @@ describe("a line of the model", () => {
     expect(readLine("double 1 2")).toMatchObject({ args: { action: { click: { count: 2 } } } });
     expect(readLine("careful click 500, 250")).toMatchObject({ is: "act", careful: true });
     expect(readLine("scroll 500 500 -5")).toMatchObject({ args: { action: { scroll: { delta: -5 } } } });
-    expect(readLine("type  two spaces\\nand a line")).toMatchObject({ text: "Typing", args: { action: { text: "two spaces\nand a line" } } });
+    expect(readLine("type two spaces\\nand a line")).toMatchObject({ text: "Typing", args: { action: { text: "two spaces\nand a line" } } });
     expect(readLine("key Ctrl+Shift+Esc")).toMatchObject({ args: { action: { key: { chord: ["ctrl", "shift", "escape"] } } } });
     expect(readLine("open github.com/a")).toMatchObject({ opens: true, args: { update: { semantic_action: { intent: "open_url", target: "https://github.com/a" } } } });
     expect(readLine("open notepad")).toMatchObject({ args: { update: { semantic_action: { intent: "launch_app", target: "notepad" } } } });
@@ -57,6 +57,22 @@ describe("OpenDive's mind", () => {
     expect(f.sent).toHaveLength(2); expect(f.mind.busy).toBe(true); // "done" beside steps was a guess
     await f.write("say Saved.\ndone\n"); await f.over();
     expect(f.mind.busy).toBe(false); expect(f.news.at(-1)).toEqual({ is: "done", ok: true, note: "Saved." }); f.mind.stop();
+  });
+  it("carries out a short command at once, and tells the model with the next request", async () => {
+    const f = setup(); f.mind.say("scroll down"); await soon();
+    expect(f.acts).toEqual(["scroll"]); expect(f.sent).toHaveLength(0); expect(f.mind.busy).toBe(false); expect(f.news.map((n) => n.is)).toEqual(["step", "stepped", "done"]);
+    f.mind.say("click the first link"); await soon(); expect(f.sent[0]!.text).toMatch(/Already done since your last answer.*"scroll down"/); expect(f.sent[0]!.text).not.toContain("The person says: scroll down"); f.mind.stop();
+  });
+  it("gives a short command to the model when it did not work or the person took the mouse", async () => {
+    const f = setup(); f.act(() => ({ ok: false, why: "Cannot resolve application", front: "1", waits: false, taken: false }));
+    f.mind.say("open gmail"); await soon(); expect(f.sent[0]!.text).toMatch(/Not done: open gmail[\s\S]*The person says: open gmail/); f.mind.stop();
+    const g = setup(); let go!: (d: Did) => void; g.act(() => new Promise((r) => { go = r; })); g.mind.say("open gmail"); await soon(); g.mind.free(false);
+    go({ ok: false, why: "", front: "1", waits: false, taken: true }); await soon(); expect(g.sent).toHaveLength(0); g.mind.free(true); await soon(); expect(g.sent[0]!.text).toContain("The person says: open gmail"); g.mind.stop();
+  });
+  it("hears new words while a short command runs", async () => {
+    const f = setup(); let go!: (d: Did) => void; f.act(() => new Promise((r) => { go = r; })); f.mind.say("open notepad"); await soon(); f.mind.say("and write hello"); await soon();
+    f.act(() => ({ ok: true, why: "", front: "1", waits: false, taken: false })); go({ ok: true, why: "", front: "1", waits: false, taken: false }); await soon();
+    expect(f.sent.at(-1)!.text).toContain("and write hello"); await f.write("type hello\n"); expect(f.acts).toEqual(["update", "text"].map((x) => x === "update" ? f.acts[0] : x)); expect(f.mind.busy).toBe(true); f.mind.stop();
   });
   it("leaves out what was planned after a refused step, and tells the model", async () => {
     const f = setup(); f.act(() => ({ ok: false, why: "stale_target", front: "1", waits: false, taken: false }));
@@ -118,6 +134,15 @@ describe("OpenDive's mind", () => {
     f.mind.say("x"); await soon(); await f.write(`careful type ${"a".repeat(4500)}\n`); expect(seen).toEqual([]); f.mind.stop();
     const g = setup(), all: any[] = []; g.act((a) => { all.push(a); return { ok: true, why: "", front: "1", waits: false, taken: false }; });
     g.mind.say("x"); await soon(); await g.write(`type ${"b".repeat(4500)}\n`); expect(all.map((a) => a.action.text.length)).toEqual([4500]); g.mind.stop();
+  });
+  it("does nothing that was written behind a step it refused", async () => {
+    const f = setup(), seen: any[] = []; f.act((a) => { seen.push(a); return { ok: true, why: "", front: "1", waits: false, taken: false }; });
+    f.mind.say("x"); await soon(); await f.write(`careful type ${"a".repeat(4500)}\nkey ctrl+s\nclick 1 1\n`); await soon(); expect(seen).toEqual([]); f.mind.stop();
+  });
+  it("types exactly what was written", async () => {
+    const f = setup(), seen: any[] = []; f.act((a) => { seen.push(a); return { ok: true, why: "", front: "1", waits: false, taken: false }; });
+    f.mind.say("x"); await soon(); await f.write("type hello\\\\n\ntype :important\ntype     return x\ntype: plain\ntype C:\\Users\\n\n");
+    expect(seen.map((a) => a.action.text ?? a.action.key.chord.join())).toEqual(["hello\\n", ":important", "    return x", "plain", "C:\\Users", "enter"]); f.mind.stop();
   });
   it("does not carry out half a line when the answer breaks off", async () => {
     const f = setup(); f.mind.say("x"); await soon(); await f.write("click 1 1\ntype 10"); f.children[0].stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: true, result: "Overloaded" }) + "\n"); await soon();

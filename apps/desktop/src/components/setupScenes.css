@@ -1,6 +1,6 @@
 /* The small examples in the first start. They only show; nothing in them can be pressed. */
 .scene { margin: 0; display: grid; gap: 14px; }
-.scene-stage { position: relative; min-height: 212px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--glass); box-shadow: var(--glass-edge); overflow: hidden; }
+.scene-stage { position: relative; min-height: 212px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
 .scene small { color: var(--muted); font-size: 12px; }
 .scene ul { list-style: none; margin: 0; padding: 0; }
 .scene-says { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px 18px; }

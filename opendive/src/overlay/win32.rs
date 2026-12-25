@@ -1014,7 +1014,7 @@ mod tests {
                 target: None,
                 application: None,
                 display: None,
-                effect: Some("long detail ".repeat(900), // more than a tall screen holds),
+                effect: Some("long detail ".repeat(900)),
             }),
             deadline: Instant::now() + Duration::from_secs(30),
         };

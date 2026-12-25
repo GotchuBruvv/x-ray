@@ -45,8 +45,9 @@ if (!/^\d+\.\d+\.\d+(-[a-zA-Z0-9.-]+)?$/.test(newVer)) {
   throw new Error(`Invalid version: ${newVer}`);
 }
 const tag = `v${newVer}`;
-const branch = execSync("git rev-parse --abbrev-ref HEAD", { cwd: root }).toString().trim(); // the release is made from the branch it is run on
-if (branch === "HEAD") throw new Error("Switch to a branch first.");
+const git = (...a) => execFileSync("git", a, { cwd: root }).toString().trim();
+const branch = git("rev-parse", "--abbrev-ref", "HEAD");
+if (branch === "HEAD" || branch !== "main" && !args.includes("--from-branch")) throw new Error(`This is ${branch}. Releases are made from main, or from another branch with --from-branch.`);
 const run = (cmd, cwd = root) => execSync(cmd, { cwd, stdio: "inherit" });
 
 console.log(`Releasing ${oldVer} -> ${newVer} (${tag})`);
@@ -127,7 +128,7 @@ try {
   // 7. Commit and push main
   run("git add apps/desktop/package.json openbot/package.json apps/web/src/release.ts README.md");
   run(`git commit -m "chore(release): ${tag}"`);
-  run(`git push origin HEAD:refs/heads/${branch}`);
+  execFileSync("git", ["push", "origin", `HEAD:refs/heads/${branch}`], { cwd: root, stdio: "inherit" });
 
   // 8. Publish GitHub Release (creates tag on GitHub pointing at main after signed assets are ready)
   const assetNames = [
@@ -162,7 +163,7 @@ try {
   const notesFile = join(outDir, "notes.md");
   writeFileSync(notesFile, notes);
 
-  const ghArgs = ["release", "create", tag, ...assetNames, "--target", branch, "--title", `X-RAY ${newVer}`, "--notes-file", notesFile];
+  const ghArgs = ["release", "create", tag, ...assetNames, "--target", git("rev-parse", "HEAD"), "--title", `X-RAY ${newVer}`, "--notes-file", notesFile];
   if (newVer.includes("-")) ghArgs.push("--prerelease");
   execFileSync("gh", ghArgs, { cwd: root, stdio: "inherit" });
   run("git fetch origin --tags");

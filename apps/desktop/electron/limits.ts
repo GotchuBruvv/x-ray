@@ -64,16 +64,20 @@ export function freeAgain(l: Limits, all: Who[], now = Date.now()): number {
   return at.length ? Math.min(...at) : 0;
 }
 
-/** Asks each app what is left: about every 5 seconds, and only while somebody looks at it or a build needs it. */
+/** Asking Claude Code starts it each time, which takes about two seconds of the processor. */
+const CLOSE = 80, FAR_MS = 20_000;
+/** Asks each app what is left, and only while somebody looks at it or a build needs it: about every 5 seconds, and for a build that
+ *  nobody watches every 20 seconds as long as no limit is close. */
 export class LimitWatch {
   now: Limits = { list: [], at: 0, checking: false, silent: [] };
   private wantedUntil = 0;
   private timer: ReturnType<typeof setInterval>;
 
   constructor(private changed: (l: Limits) => void, private needed: () => boolean, private fake?: () => Limit[]) {
-    this.timer = setInterval(() => { if (Date.now() < this.wantedUntil || this.needed()) void this.look(); }, 5_000);
+    this.timer = setInterval(() => { if (Date.now() < this.wantedUntil || this.needed() && (this.close() || Date.now() - this.now.at >= FAR_MS)) void this.look(); }, 5_000);
   }
   stop() { clearInterval(this.timer); }
+  private close() { return !this.now.list.length || this.now.list.some((l) => l.used >= CLOSE && (!l.resetsAt || l.resetsAt > Date.now())); }
   /** Called by a page that shows limits, again and again while it is open. */
   want() { this.wantedUntil = Date.now() + 90_000; void this.look(); return this.now; }
 

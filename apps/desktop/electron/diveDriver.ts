@@ -10,7 +10,7 @@ import { BRAINS, openMind, type Shape } from "./diveMind.ts";
 export type DriverNews = { is: "step"; text: string; at?: { x: number; y: number } } | { is: "stepped"; ok: boolean; /** why not, for tests */ why?: string } | { is: "text"; text: string } | { is: "status" | "said"; text: string } | { is: "draw"; shape: Shape } | { is: "erase" } | { is: "done"; ok: boolean; note: string } | { is: "gone"; note: string };
 /** A JPEG in base64, and the number under which DeskDive knows it. */
 export interface Picture { data: string; id: number; /** the window in front of everything */ front?: string; /** where the picture is on the desktop, in pixels */ bounds?: { x: number; y: number; width: number; height: number } }
-export interface Seen extends Picture { front: string }
+export interface Seen extends Picture { front: string; /** the program in front */ app?: string }
 /** What a step came to. `waits`: the person was asked to confirm it. `taken`: the person has the mouse. */
 export interface Did { ok: boolean; why: string; front: string; waits: boolean; taken: boolean; /** nothing is left to follow */ over?: boolean }
 /** The eyes and hands of the mind in diveMind.ts. */
@@ -224,7 +224,7 @@ export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spa
     if (!m?.result || m.result.isError || !meta) return undefined;
     if (meta.status === "unchanged") return "same";
     const number = meta.envelope?.observation_id;
-    return image && typeof number === "number" ? { data: image.data, id: number, front: String(meta.active_window?.id ?? ""), ...(meta.bounds ? { bounds: meta.bounds } : {}) } : undefined;
+    return image && typeof number === "number" ? { data: image.data, id: number, front: String(meta.active_window?.id ?? ""), app: String(meta.active_window?.app ?? ""), ...(meta.bounds ? { bounds: meta.bounds } : {}) } : undefined;
   }
   async function one(args: Record<string, unknown>): Promise<Did> {
     const m = await call("desktop_act", { ...args, look: false }, 45_000), [first, after] = parts(m), status = String(first?.status ?? "");
