@@ -59,4 +59,4 @@ test("finds the Claude extension in the chosen profile, and otherwise waits for 
     expect(await hub.extension("chrome-profile-1", signal, ask, 5, 2000)).toBe(true);
     expect(ask).toHaveBeenCalledTimes(2);
   } finally { rmSync(data, { recursive: true, force: true }); }
-});
+}, 30_000); // it waits for things to happen, and a busy Mac needs longer

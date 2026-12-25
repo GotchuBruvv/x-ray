@@ -33,7 +33,8 @@ function small(path: string): string | undefined {
     let part = parse(path).root;
     for (const name of path.slice(part.length).split(sep)) {
       part = join(part, name);
-      if (lstatSync(part).isSymbolicLink()) return;
+      // /var, /tmp and /etc of macOS are links that only the system can change.
+      if (lstatSync(part).isSymbolicLink() && !(process.platform === "darwin" && /^\/(?:var|tmp|etc)$/.test(part))) return;
     }
     const limit = 256 * 1024, stat = lstatSync(path);
     if (!stat.isFile() || stat.size > limit) return;
