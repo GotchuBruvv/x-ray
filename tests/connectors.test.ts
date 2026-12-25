@@ -249,6 +249,10 @@ suite("in the app", () => {
     expect(c.browserOf(tree)).toBe("chrome-work"); expect(c.selection(tree).active.map((p) => p.id)).toEqual([id]);
     expect(c.browserOf(fake)).toBeNull(); expect(c.selection(fake).active.filter((p) => p.browser)).toEqual([]);
     c.pick(tree, "vercel", NO_ONE); expect(c.browserOf(tree)).toBe("chrome-work"); expect(c.picked(folder, "vercel")).toBeUndefined();
+    // chosen by a link to the same place
+    const other = new Connectors(join(base, "other"), safe), link = join(base, "link"), again = join(base, "again"), notes = join(folder, ".git", "worktrees", "again"); symlinkSync(folder, link, "junction");
+    for (const d of [again, notes]) mkdirSync(d, { recursive: true }); writeFileSync(join(notes, "commondir"), "../.."); writeFileSync(join(notes, "gitdir"), join(again, ".git")); writeFileSync(join(again, ".git"), `gitdir: ${notes}`);
+    other.useBrowser(link, "chrome-work"); expect(other.browserOf(again)).toBe("chrome-work");
   });
 });
 

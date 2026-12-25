@@ -691,12 +691,21 @@ impl<D: Driver> Action<'_, D> {
                 self.driver.click_count(0);
             }
             Primitive::Drag { from, to, button } => {
+                let between = crate::island::between(*from, *to)
+                    .into_iter()
+                    .map(target_pixel)
+                    .collect::<Result<Vec<_>, _>>()?;
                 let from = target_pixel(*from)?;
                 let to = target_pixel(*to)?;
                 self.glide_to(id, from, &monitors).await?;
                 self.preflight().await?;
                 self.set_at(Held::Button(*button), true, Some(from))?;
-                self.travel(id, from, to, &monitors).await?;
+                let mut at = from;
+                for next in between {
+                    self.travel(id, at, next, &monitors).await?;
+                    at = next;
+                }
+                self.travel(id, at, to, &monitors).await?;
                 self.set_at(Held::Button(*button), false, Some(to))?;
             }
             Primitive::Scroll { target, delta } => {

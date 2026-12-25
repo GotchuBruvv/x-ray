@@ -256,6 +256,13 @@ export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spa
         } while (r.ok && !r.over && Date.now() < until - 200 && !enough?.());
         return r;
       }
+      // A circle: only here it is known how wide and high the screen is.
+      const ring = args.ring as { x: number; y: number; r: number } | undefined;
+      if (ring) {
+        const b = shown?.bounds; if (!b) return { ok: false, why: "there is no picture yet", front: "", waits: false, taken: false };
+        const { ring: _, ...rest } = args, up = ring.r * b.width / b.height, at = (v: number) => Math.max(0, Math.min(1, v));
+        return one({ ...rest, path: Array.from({ length: 49 }, (_, i) => { const a = i / 48 * 2 * Math.PI; return [at(ring.x + ring.r * Math.sin(a)), at(ring.y - up * Math.cos(a))]; }) });
+      }
       // A long text goes in pieces: some programs take it slowly, and a word of the person counts between two of them.
       const text = (args.action as { text?: string } | undefined)?.text;
       if (text && text.length > PIECE && !args.careful) {

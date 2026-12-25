@@ -14,6 +14,8 @@ export const LINES = `You are OpenDive. You use the person's Windows computer fo
 Places are x y on the picture, both from 0 to 1000: 0 0 is the top left corner, 1000 1000 the bottom right one. Aim at the middle of a thing.
 click x y | double x y | right x y | middle x y | move x y
 drag x y x y
+stroke x y x y x y …  draws one line with the mouse button held, through all these places (up to 60): to draw, sign or write by hand
+ring x y r          draws a round circle by hand, r in thousandths of the width of the picture
 chase x y seconds   clicks a thing that moves, again and again, wherever it goes: x y is where the picture shows it
 scroll x y n        n turns of the wheel with the mouse at x y, negative goes down: scroll 500 500 -5
 type text           into the field that has the caret, all on one line, \\n for a new line, \\\\ for a backslash
@@ -41,6 +43,7 @@ How to work:
 - When the person uses the mouse or the keyboard, you wait, and then go on from what the screen shows. Never undo what they did.
 - Speak at the place you speak about. What an answer says about a thing on the screen stands in a note right beside that thing, with a box or circle around it when it is small; several things get a note each. say is for what has no place on the screen, and it comes to one sentence when there are notes too. Never the same words in both.
 - "Where", "show me", "how do I": mark the place and write the note, and leave the click to them. Several steps: number the notes 1, 2, 3 at their places. "Do it", "can you": do it.
+- To draw something, plan it whole and write all strokes in one answer: big shapes first, then the small ones, letters and digits as one stroke each where that is possible. Few places are enough for straight lines, a bend takes about six. Only when all are drawn, look and correct.
 - For steps, comparisons or lists that help while you work, put a note where there is room, beside the thing and not on it. Erase notes that are over.
 - Unclear and it matters: ask one short question with say, then done.
 - say is for answers, results that the picture does not show, and questions. Not for what you are doing.
@@ -82,6 +85,8 @@ export function readLine(raw: string): Line | null {
     }
     case "move": { const p = nums(2); return p && p.v.every(on) ? act("Pointing", { action: { move: { target: point(p.v[0]!, p.v[1]!) } } }, true) : null; }
     case "drag": { const p = nums(4); return p && p.v.every(on) ? act("Dragging", { action: { drag: { from: point(p.v[0]!, p.v[1]!), to: point(p.v[2]!, p.v[3]!) } } }, true) : null; }
+    case "stroke": { const v = rest.split(/[\s,]+/).map(Number); return v.length >= 4 && v.length <= 200 && v.length % 2 === 0 && v.every((n) => Number.isFinite(n) && on(n)) ? act("Drawing", { path: Array.from({ length: v.length / 2 }, (_, i) => [v[i * 2]! / 1000, v[i * 2 + 1]! / 1000]) }, true) : null; }
+    case "ring": { const p = nums(3); return p && p.v.slice(0, 2).every(on) && p.v[2]! >= 2 && p.v[2]! <= 500 ? act("Drawing", { ring: { x: p.v[0]! / 1000, y: p.v[1]! / 1000, r: p.v[2]! / 1000 } }, true) : null; }
     case "chase": { const p = nums(2); if (!p || !p.v.every(on)) return null; const s = parseFloat(p.text); return act("Following it", { chase: { x: p.v[0]! / 1000, y: p.v[1]! / 1000, seconds: Math.max(1, Math.min(60, s > 0 ? s : 5)) } }, true); }
     case "scroll": { const p = nums(3); return p && p.v.slice(0, 2).every(on) && p.v[2] ? act("Scrolling", { action: { scroll: { target: point(p.v[0]!, p.v[1]!), delta: Math.max(-40, Math.min(40, Math.round(p.v[2]!))) } } }, true) : null; }
     case "type": { const words = typed(text?.[1] ?? m[2] ?? ""); return words ? act("Typing", { action: { text: words } }) : null; }

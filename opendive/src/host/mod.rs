@@ -198,6 +198,9 @@ impl SubmitOptions {
                         } | Action::Scroll {
                             target: Target::Point(_),
                             ..
+                        } | Action::Drag {
+                            from: Target::Point(_),
+                            to: Target::Point(_),
                         }
                     )
                 )
@@ -205,7 +208,7 @@ impl SubmitOptions {
             return Ok(());
         }
         Err(HostError::Invalid(
-            "Submission options require an MCP point move, click or scroll".into(),
+            "Submission options require an MCP point move, click, drag or scroll".into(),
         ))
     }
 }

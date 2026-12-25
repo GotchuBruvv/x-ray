@@ -20,6 +20,7 @@ use tokio::{
 use crate::{
     control::{CommandOrigin, ControlError, SessionEvent, SessionState},
     daemon::DaemonServer,
+    desktop::NormPoint,
     overlay::{
         CaptureStrategy, ConfirmPreview, FrameTapState, HudContext, HudCue, HudCueKind, HudPhase,
         Overlay, OverlayError, OverlayEvent, PresentationSlot, PresentationTicket, Scene,
@@ -39,6 +40,25 @@ pub fn enabled() -> bool {
 /// Passwords stay with the person, and every way to stop stays too.
 pub fn free() -> bool {
     enabled() && std::env::var_os("OPENDIVE_FREE").is_some_and(|v| v == "1")
+}
+
+/// The places between the two ends of the next drag, for a line that is drawn
+/// by hand. The drag itself goes the usual way through every check; only one
+/// with exactly these ends takes them, and never more than once.
+static STROKE: std::sync::Mutex<Vec<NormPoint>> = std::sync::Mutex::new(Vec::new());
+pub const STROKE_MOST: usize = 200;
+
+pub fn stroke(points: Vec<NormPoint>) {
+    *STROKE.lock().unwrap_or_else(|e| e.into_inner()) = points;
+}
+
+pub fn between(from: NormPoint, to: NormPoint) -> Vec<NormPoint> {
+    let points = std::mem::take(&mut *STROKE.lock().unwrap_or_else(|e| e.into_inner()));
+    let near = |a: &NormPoint, b: NormPoint| (a.x - b.x).abs() < 1e-6 && (a.y - b.y).abs() < 1e-6;
+    match points.as_slice() {
+        [first, middle @ .., last] if near(first, from) && near(last, to) => middle.to_vec(),
+        _ => Vec::new(),
+    }
 }
 
 /// A copy with its own folder never shares a pipe or settings with a DeskDive

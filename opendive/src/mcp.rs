@@ -552,6 +552,7 @@ fn tools() -> Value {
                 "request_id":{"type":"string","pattern":"^[0-9]+$","description":"Increasing ID for correlated actions, required for turn and hold controls."},
                 "post_action":{"type":"string","enum":["automatic","client_managed"],"default":"automatic","description":"For point moves, clicks and scrolls, client_managed skips optional verification. Local review and progress checks still apply."},
                 "look":{"type":"boolean","default":true,"description":"false: do not answer with the screen, because another step follows at once."},
+                "path":{"type":"array","items":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2},"minItems":2,"maxItems":200,"description":"Instead of an action: draw one line with the left button held through these places, x and y from 0 to 1."},
                 "chase":{"type":"object","description":"Instead of an action: click a thing of one colour that moves, again and again for up to 5000 ms. x and y from 0 to 1 on the JPEG in picture (base64), bounds of that monitor, window in front on it."},
                 "careful":{"type":"boolean","default":false,"description":"true: the person has to press Confirm for this step."},
                 "return_observation":{"type":"boolean","default":false,"description":"Return a fresh JPEG after applying a point move, click or scroll. A missing image does not undo the action."}
@@ -1117,6 +1118,9 @@ impl Dispatcher<'_> {
         if let Some(chase) = args.as_object_mut().and_then(|f| f.remove("chase")) {
             return self.chase(params(chase)?, args).await;
         }
+        if let Some(path) = args.as_object_mut().and_then(|f| f.remove("path")) {
+            return self.stroke(params(path)?, args).await;
+        }
         if !look {
             return self.act_blind(args).await;
         }
@@ -1155,7 +1159,10 @@ impl Dispatcher<'_> {
     async fn act_blind(&self, mut args: Value) -> Result<Value, Value> {
         let point = ["click", "move", "scroll"]
             .iter()
-            .any(|kind| args["action"][kind]["target"].get("point").is_some());
+            .any(|kind| args["action"][kind]["target"].get("point").is_some())
+            || ["from", "to"]
+                .iter()
+                .all(|end| args["action"]["drag"][end].get("point").is_some());
         if point && let Some(fields) = args.as_object_mut() {
             fields.insert("post_action".into(), json!("client_managed"));
         }
@@ -1176,6 +1183,28 @@ impl Dispatcher<'_> {
         }
         done["isError"] = json!(done["isError"] == true);
         Ok(done)
+    }
+
+    /// Draws one line through several places with the button held: a drag from
+    /// the first to the last one, judged as such, that goes by the others.
+    async fn stroke(&self, path: Vec<(f64, f64)>, mut args: Value) -> Result<Value, Value> {
+        let inside = |v: f64| (0.0..=1.0).contains(&v);
+        if path.len() < 2
+            || path.len() > crate::island::STROKE_MOST
+            || !path.iter().all(|(x, y)| inside(*x) && inside(*y))
+        {
+            return Err(error(-32602, "path is 2 to 200 places from 0 to 1"));
+        }
+        let place = |(x, y): (f64, f64)| json!({"point":{"x":x,"y":y}});
+        args["action"] = json!({"drag":{"from":place(path[0]),"to":place(path[path.len() - 1])}});
+        crate::island::stroke(
+            path.iter()
+                .map(|(x, y)| crate::desktop::NormPoint { x: *x, y: *y })
+                .collect(),
+        );
+        let done = self.act_blind(args).await;
+        crate::island::stroke(Vec::new()); // refused: the next drag must not take them
+        done
     }
 
     /// Clicks a thing that moves, again and again, see chase.rs. `args` holds

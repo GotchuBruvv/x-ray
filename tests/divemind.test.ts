@@ -26,6 +26,9 @@ describe("a line of the model", () => {
     expect(readLine("note 100 200 One\\nTwo")).toEqual({ is: "draw", shape: { is: "note", x: 100, y: 200, text: "One\nTwo" } });
     expect(readLine("chase 600 400 20")).toMatchObject({ is: "act", place: true, args: { chase: { x: 0.6, y: 0.4, seconds: 20 } } });
     expect(readLine("chase 600 400 9999")).toMatchObject({ args: { chase: { seconds: 60 } } });
+    expect(readLine("stroke 0 0 500 1000 1000 0")).toMatchObject({ is: "act", place: true, args: { path: [[0, 0], [0.5, 1], [1, 0]] } });
+    expect(readLine("ring 500 500 200")).toMatchObject({ args: { ring: { x: 0.5, y: 0.5, r: 0.2 } } });
+    for (const x of ["stroke 1 2", "stroke 1 2 3", "stroke 0 0 1200 4", "ring 1 1", "ring 1 1 900"]) expect(readLine(x), x).toBeNull();
     expect(readLine("done")).toEqual({ is: "done" });
   });
   it("types exactly what stands there", () => {

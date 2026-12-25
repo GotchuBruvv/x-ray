@@ -1,5 +1,5 @@
 import { sameKey } from "./manager.ts";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { delimiter, join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -98,7 +98,11 @@ export class Connectors {
     const has = (k: string) => !!this.saved.browser[k] || Object.keys(this.saved.picked[k] ?? {}).length > 0, own = key(folder);
     if (has(own)) return own;
     const main = mainFolder(folder);
-    return main && has(key(main)) ? key(main) : own;
+    if (!main) return own;
+    if (has(key(main))) return key(main);
+    // The project may have been chosen by another way to the same place, such as a link; Git only knows the real one.
+    const real = (k: string) => { try { return key(realpathSync(k)); } catch { return ""; } };
+    return [...new Set([...Object.keys(this.saved.browser), ...Object.keys(this.saved.picked)])].find((k) => has(k) && real(k) === key(main)) ?? own;
   }
   private uses(folder: string) {
     const at = this.keyOf(folder), all = this.saved.picked[at] ?? {}, uses = projectUses(folder).filter((u) => all[u.service] !== NO_ONE), picked = Object.fromEntries(Object.entries(all).filter(([, id]) => id !== NO_ONE));
