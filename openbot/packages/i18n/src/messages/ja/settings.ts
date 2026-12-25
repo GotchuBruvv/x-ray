@@ -844,6 +844,8 @@ export const messages = {
     "高速です。英語のみ。句読点を付け、Parakeet TDT より誤りが少ないです。",
   "settings.voice.model.bark.description": "高速です。英語のみ。ほとんど小文字で書き、句読点はわずかです。",
   "settings.voice.model.whisper.description": "低速です。約 100 言語に対応し、話す言語を指定できます。",
+  "settings.voice.model.cohereNano.description":
+    "高速で、訛りのある英語でも誤りが少ないモデルです。14 言語に対応し、話す言語を指定します。",
   "settings.voice.model.cohere.description":
     "低速です。14 言語に対応し、話す言語を指定します。約 4 GB のメモリを使用します。",
   "settings.voice.model.size": "ダウンロードサイズ: {size}",

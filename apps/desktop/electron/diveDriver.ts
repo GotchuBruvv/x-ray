@@ -14,7 +14,7 @@ export interface Seen extends Picture { front: string; /** the program in front 
 /** What a step came to. `waits`: the person was asked to confirm it. `taken`: the person has the mouse. */
 export interface Did { ok: boolean; why: string; front: string; waits: boolean; taken: boolean; /** nothing is left to follow */ over?: boolean }
 /** The eyes and hands of the mind in diveMind.ts. */
-export interface Hands { /** `enough`: ends a step that goes on for a while */ act(args: Record<string, unknown>, enough?: () => boolean): Promise<Did>; /** the screen once it stands still */ settled(moved: boolean): Promise<Seen | undefined>; /** waits, but not longer than until `enough` */ rest(ms: number, enough: () => boolean): Promise<void>; /** until the person has answered the Confirm card */ answered(enough: () => boolean): Promise<void> }
+export interface Hands { /** `enough`: ends a step that goes on for a while */ act(args: Record<string, unknown>, enough?: () => boolean): Promise<Did>; /** the screen once it stands still */ settled(moved: boolean): Promise<Seen | undefined>; /** waits, but not longer than until `enough` */ rest(ms: number, enough: () => boolean): Promise<void>; /** until the screen is not what the last picture showed any more */ changed(ms: number, enough: () => boolean): Promise<void>; /** until the person has answered the Confirm card */ answered(enough: () => boolean): Promise<void> }
 const about = (text: string, picture?: Picture) => picture ? `${text}\n(Picture ${picture.id} shows the screen now. Give "seen":${picture.id} with your first action.)` : text;
 export interface Driver { /** `picture`: the screen right now, so that the first round of the model can act already */ say(text: string, picture?: Picture): void; /** ends the turn, not the conversation */ interrupt(): void; stop(): void; readonly busy: boolean }
 export interface DriverSetup { app: Builder; program: { file: string; before: string[] }; model: string; effort: string; dir: string; tools: { command: string; args: string[]; env: Record<string, string> }; hands?: Hands; /** the person wants everything done without a Confirm */ trusted?: boolean; /** what was said before this conversation; it is added to */ past?: string[]; trace?: ((text: string) => void) | undefined; tell: (n: DriverNews) => void; launch?: typeof spawn }
@@ -211,7 +211,7 @@ export function pieces(text: string): string[] {
  *  other without a new picture. Every step goes through DeskDive, which refuses or asks the person as always. */
 export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spawn): Hands & { look(ms?: number): Promise<Picture | undefined>; stop(): void } {
   const child = launch(tools.command, tools.args, { windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, ...tools.env } }), waiting = new Map<number, (m: Json) => void>();
-  let id = 0, opened = false, shown: Seen | undefined;
+  let id = 0, opened = false, unchanged = 0, shown: Seen | undefined;
   child.once("error", () => {});
   lines(child, (m) => { waiting.get(m.id)?.(m); waiting.delete(m.id); });
   send(child, { jsonrpc: "2.0", id: ++id, method: "initialize", params: {} });
@@ -224,7 +224,7 @@ export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spa
   async function see(ms: number, since?: number): Promise<Seen | "same" | undefined> {
     const m = await call("desktop_observe", { max_size: PICTURE, ...(since ? { since_observation_id: since } : {}) }, ms), meta = parts(m)[0], image = m?.result?.content?.find((c: Json) => c.type === "image");
     if (!m?.result || m.result.isError || !meta) return undefined;
-    if (meta.status === "unchanged") return "same";
+    if (meta.status === "unchanged") { if (typeof meta.observation_id === "number") unchanged = meta.observation_id; return "same"; } // the same picture has a new number now
     const number = meta.envelope?.observation_id;
     return image && typeof number === "number" ? { data: image.data, id: number, front: String(meta.active_window?.id ?? ""), app: String(meta.active_window?.app ?? ""), ...(meta.bounds ? { bounds: meta.bounds } : {}) } : undefined;
   }
@@ -266,6 +266,7 @@ export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spa
       return one(args);
     },
     async rest(ms, enough) { const until = Date.now() + ms; while (Date.now() < until && !enough()) await pause(Math.min(100, until - Date.now())); },
+    async changed(ms, enough) { const until = Date.now() + ms, was = shown?.data; let from = shown?.id; while (from !== undefined && Date.now() < until && !enough()) { const now = await see(1500, from); if (now === "same") from = unchanged || from; else if (now) { if (now.data !== was) return; from = now.id; } await pause(now ? 60 : 500); } },
     async answered(enough) { const until = Date.now() + 90_000; await pause(400); while (Date.now() < until && !enough() && !await see(1500)) await pause(300); },
     stop() { child.stdin?.end(); setTimeout(() => child.kill(), 1500).unref(); },
   };

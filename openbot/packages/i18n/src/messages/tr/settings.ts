@@ -849,6 +849,8 @@ export const messages = {
   "settings.voice.model.bark.description":
     "Hızlı. Yalnızca İngilizce. Çoğunlukla küçük harfle ve az noktalamayla yazar.",
   "settings.voice.model.whisper.description": "Daha yavaş. Yaklaşık 100 dil; konuşulan dili belirleyebilirsiniz.",
+  "settings.voice.model.cohereNano.description":
+    "Hızlı; aksanlı İngilizcede bile az hata yapar. 14 dil; konuşulan dili siz belirlersiniz.",
   "settings.voice.model.cohere.description":
     "Daha yavaş. 14 dil; konuşulan dili siz belirlersiniz. Yaklaşık 4 GB bellek kullanır.",
   "settings.voice.model.size": "İndirme boyutu: {size}",

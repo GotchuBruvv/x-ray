@@ -851,6 +851,8 @@ export const messages = {
   "settings.voice.model.bark.description":
     "Snel. Alleen Engels. Schrijft meestal in kleine letters, met weinig leestekens.",
   "settings.voice.model.whisper.description": "Trager. Ongeveer 100 talen, en je kunt de gesproken taal instellen.",
+  "settings.voice.model.cohereNano.description":
+    "Snel en met weinig fouten in het Engels, ook met een accent. 14 talen. Je stelt de gesproken taal zelf in.",
   "settings.voice.model.cohere.description":
     "Trager. 14 talen. Je stelt de gesproken taal zelf in. Gebruikt ongeveer 4 GB geheugen.",
   "settings.voice.model.size": "Downloadgrootte: {size}",

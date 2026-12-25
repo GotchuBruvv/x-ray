@@ -859,6 +859,8 @@ export const messages = {
     "Rápido. Só inglês. Coloca pontuação, com menos erros que o Parakeet TDT.",
   "settings.voice.model.bark.description": "Rápido. Só inglês. Escreve quase tudo em minúsculas, com pouca pontuação.",
   "settings.voice.model.whisper.description": "Mais lento. Cerca de 100 idiomas, e você pode definir o idioma falado.",
+  "settings.voice.model.cohereNano.description":
+    "Rápido e com poucos erros em inglês, também com sotaque. 14 idiomas. Você define o idioma falado.",
   "settings.voice.model.cohere.description":
     "Mais lento. 14 idiomas. Você define o idioma falado. Usa cerca de 4 GB de memória.",
   "settings.voice.model.size": "Tamanho do download: {size}",

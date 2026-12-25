@@ -8,6 +8,7 @@ import {
   type CloudVoiceModelId,
   type CloudVoiceModelInfo,
   DEFAULT_VOICE_MODEL_ID,
+  ENGLISH_VOICE_MODEL_ID,
   type DictationKeyProvider,
   ELEVENLABS_VOICE_MODEL_ID,
   type GroqVoiceModelId,
@@ -77,6 +78,7 @@ export const MODEL_ENGINES: Record<LocalVoiceModelId, VoiceTranscriptionEngine> 
   "bark-3.0-plus": "nemo-transducer",
   "whisper-turbo": "whisper",
   "cohere-transcribe-03-2026": "cohere-transcribe",
+  "cohere-transcribe-2.0-nano": "cohere-transcribe",
   "parakeet-ultra": "nemo-transducer",
   "qwen3-asr-0.6b": "qwen3-asr",
   "sense-voice-small": "sense-voice",
@@ -90,6 +92,7 @@ const LEADING_SILENCE_SAMPLES: Record<LocalVoiceModelId, number> = {
   "bark-3.0-plus": 4_000,
   "whisper-turbo": 0,
   "cohere-transcribe-03-2026": 0,
+  "cohere-transcribe-2.0-nano": 0,
   "parakeet-ultra": 0,
   "qwen3-asr-0.6b": 0,
   "sense-voice-small": 0,
@@ -171,6 +174,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   #nextRequestId = 1;
   #idleTimer: NodeJS.Timeout | null = null;
   #busy = false;
+  #fetching = false;
   readonly #queue = Semaphore.makeUnsafe(1);
 
   constructor(options: VoiceTranscriptionServiceOptions) {
@@ -198,6 +202,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       "bark-3.0-plus": model("bark-3.0-plus"),
       "whisper-turbo": model("whisper-turbo"),
       "cohere-transcribe-03-2026": model("cohere-transcribe-03-2026"),
+      "cohere-transcribe-2.0-nano": model("cohere-transcribe-2.0-nano"),
       "parakeet-ultra": model("parakeet-ultra"),
       "qwen3-asr-0.6b": model("qwen3-asr-0.6b"),
       "sense-voice-small": model("sense-voice-small"),
@@ -207,7 +212,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   }
 
   readonly getModelStatus = Effect.fn("VoiceTranscription.getModelStatus")(function* (this: VoiceTranscriptionService) {
-    return yield* this.#status(this.#preferences.get().modelId);
+    return yield* this.#status(yield* this.#modelInUse());
   }).bind(this);
 
   readonly getModelStatuses = Effect.fn("VoiceTranscription.getModelStatuses")(function* (
@@ -219,7 +224,8 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   }).bind(this);
 
   readonly prepareModel = Effect.fn("VoiceTranscription.prepareModel")(function* (this: VoiceTranscriptionService) {
-    const { modelId } = this.#preferences.get();
+    const modelId = yield* this.#modelInUse();
+    if (modelId !== this.#preferences.get().modelId) yield* this.#fetchBetterModel();
     const status = yield* this.downloadModel(modelId);
     if (status.phase === "ready" && isLocalVoiceModelId(modelId)) yield* this.#loadInAdvance(modelId);
     return status;
@@ -275,7 +281,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
             () =>
               Effect.gen({ self: this }, function* () {
                 const settings = this.#preferences.get();
-                const modelId = meetModel ?? settings.modelId;
+                const modelId = meetModel ?? (yield* this.#modelInUse());
                 const language = meetModel ? AUTOMATIC_VOICE_LANGUAGE : settings.language;
                 if (isGroqVoiceModelId(modelId)) {
                   const recording = meetModel ? encodeVoiceServerWav(audio, VOICE_AUDIO_LIMITS.sampleRate) : audio;
@@ -534,10 +540,10 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
             this.#busy = true;
           }),
           () =>
-            Effect.suspend(() => {
-              const { modelId: selected, language } = this.#preferences.get();
-              if (selected !== modelId || this.#isLoaded(modelId)) return Effect.void;
-              return this.#request(new Uint8Array(0), modelId, language).pipe(
+            Effect.gen({ self: this }, function* () {
+              const { language } = this.#preferences.get();
+              if (this.#isLoaded(modelId) || (yield* this.#modelInUse()) !== modelId) return;
+              yield* this.#request(new Uint8Array(0), modelId, language).pipe(
                 Effect.tap(() =>
                   Effect.sync(() => logger.info(`Dictation model loaded in advance in ${Date.now() - startedAt}ms.`)),
                 ),
@@ -547,7 +553,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
                   ),
                 ),
               );
-            }),
+            }).pipe(Effect.ignore),
           () =>
             Effect.sync(() => {
               this.#busy = false;
@@ -555,6 +561,35 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
         ),
       )
       .pipe(Effect.forkIn(this.#scope, { startImmediately: true }), Effect.asVoid);
+  }
+
+  /**
+   * X-RAY: who never chose a model and has the earlier one goes on with it until the better one is here,
+   * so that an update never takes speaking away for the time of a download.
+   */
+  readonly #modelInUse = Effect.fn("VoiceTranscription.modelInUse")(function* (this: VoiceTranscriptionService) {
+    const { modelId, saved } = this.#preferences.get();
+    if (saved || modelId !== ENGLISH_VOICE_MODEL_ID) return modelId;
+    if ((yield* this.#status(modelId)).phase === "ready") return modelId;
+    return (yield* this.#status(DEFAULT_VOICE_MODEL_ID)).phase === "ready" ? DEFAULT_VOICE_MODEL_ID : modelId;
+  }).bind(this);
+
+  #fetchBetterModel(): Effect.Effect<void> {
+    if (this.#fetching || this.#runtimeMissing(ENGLISH_VOICE_MODEL_ID)) return Effect.void;
+    this.#fetching = true;
+    return this.#models[ENGLISH_VOICE_MODEL_ID].prepare().pipe(
+      Effect.flatMap((status) =>
+        status.phase === "ready" ? this.#loadInAdvance(ENGLISH_VOICE_MODEL_ID) : Effect.void,
+      ),
+      Effect.ignore,
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#fetching = false;
+        }),
+      ),
+      Effect.forkIn(this.#scope, { startImmediately: true }),
+      Effect.asVoid,
+    );
   }
 
   #isLoaded(modelId: LocalVoiceModelId): boolean {

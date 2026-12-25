@@ -82,6 +82,7 @@ export async function checkMeetSpeech(root: string) {
       "bark-3.0-plus": join(root, "bark"),
       "whisper-turbo": join(root, "whisper"),
       "cohere-transcribe-03-2026": join(root, "cohere"),
+      "cohere-transcribe-2.0-nano": join(root, "cohere-nano"),
       "parakeet-ultra": join(root, "ultra"),
       "qwen3-asr-0.6b": join(root, "qwen"),
       "sense-voice-small": join(root, "sense"),

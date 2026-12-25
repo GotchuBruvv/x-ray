@@ -44,6 +44,7 @@ const EMPTY_STATUSES: SettingsVoiceState["statuses"] = {
   "bark-3.0-plus": null,
   "whisper-turbo": null,
   "cohere-transcribe-03-2026": null,
+  "cohere-transcribe-2.0-nano": null,
   "parakeet-ultra": null,
   "qwen3-asr-0.6b": null,
   "sense-voice-small": null,

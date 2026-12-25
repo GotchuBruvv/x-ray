@@ -6,6 +6,7 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import type { LocalSpeechModelId, LocalVoiceModelId, VoiceModelStatus } from "@openbot/contracts/ipc";
 import {
+  COHERE_NANO_MODEL_FILES,
   LOMASUB_OPEN_MODEL_FILES,
   PARAKEET_MODEL_FILES,
   PARAKEET_ULTRA_MODEL_FILES,
@@ -37,6 +38,7 @@ export const TRANSCRIPTION_SESSION_CONFIGS: Readonly<Record<LocalVoiceModelId, V
   "bark-3.0-plus": "no-arena.cfg",
   "whisper-turbo": "",
   "cohere-transcribe-03-2026": "",
+  "cohere-transcribe-2.0-nano": "",
   "parakeet-ultra": "no-arena.cfg",
   "qwen3-asr-0.6b": "",
   "sense-voice-small": "no-arena.cfg",
@@ -125,6 +127,7 @@ const COHERE_TRANSCRIBE_MODEL_FILES: readonly VoiceModelFile[] = [
 type DownloadedModelId = LocalVoiceModelId | LocalSpeechModelId;
 
 export {
+  COHERE_NANO_MODEL_DIRECTORY,
   LOMASUB_OPEN_MODEL_DIRECTORY,
   PARAKEET_MODEL_DIRECTORY,
   PARAKEET_MODEL_FILES,
@@ -143,6 +146,7 @@ const VOICE_MODEL_FILES: Record<DownloadedModelId, readonly VoiceModelFile[]> = 
   "bark-3.0-plus": BARK_PLUS_MODEL_FILES,
   "whisper-turbo": WHISPER_TURBO_MODEL_FILES,
   "cohere-transcribe-03-2026": COHERE_TRANSCRIBE_MODEL_FILES,
+  "cohere-transcribe-2.0-nano": COHERE_NANO_MODEL_FILES,
   "parakeet-ultra": PARAKEET_ULTRA_MODEL_FILES,
   "qwen3-asr-0.6b": QWEN3_ASR_MODEL_FILES,
   "sense-voice-small": SENSE_VOICE_MODEL_FILES,

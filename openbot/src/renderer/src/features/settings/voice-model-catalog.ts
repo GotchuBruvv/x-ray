@@ -176,9 +176,19 @@ interface ListenTraits {
 }
 
 const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
+  "cohere-transcribe-2.0-nano": {
+    description: "settings.voice.model.cohereNano.description",
+    badge: "recommended",
+    isNew: true,
+    speed: 4,
+    grade: tiers([
+      ["A", WESTERN_LANGUAGES],
+      ["A−", COHERE_LANGUAGES],
+    ]),
+  },
   "parakeet-ultra": {
     description: "settings.voice.model.parakeetUltra.description",
-    badge: "recommended",
+    badge: null,
     isNew: true,
     speed: 3,
     grade: tiers([

@@ -57,6 +57,7 @@ export const LOCAL_VOICE_MODEL_IDS = [
   "bark-3.0-plus",
   "whisper-turbo",
   "cohere-transcribe-03-2026",
+  "cohere-transcribe-2.0-nano",
   "parakeet-ultra",
   "qwen3-asr-0.6b",
   "sense-voice-small",
@@ -75,6 +76,8 @@ export type CloudVoiceModelId = typeof ELEVENLABS_VOICE_MODEL_ID | GroqVoiceMode
 export const VOICE_MODEL_IDS = [...LOCAL_VOICE_MODEL_IDS, ELEVENLABS_VOICE_MODEL_ID, ...GROQ_VOICE_MODEL_IDS] as const;
 export type VoiceModelId = (typeof VOICE_MODEL_IDS)[number];
 export const DEFAULT_VOICE_MODEL_ID: VoiceModelId = "parakeet-tdt-0.6b-v3";
+/** X-RAY: fewer wrong words in English than the default model, with an accent too, and a quicker answer (docs/BENCHMARKS.md). */
+export const ENGLISH_VOICE_MODEL_ID = "cohere-transcribe-2.0-nano" satisfies VoiceModelId;
 
 interface VoiceModelCapabilities {
   name: string;
@@ -157,6 +160,15 @@ export const VOICE_MODELS: readonly VoiceModelInfo[] = [
     supportsLanguage: true,
     languages: COHERE_TRANSCRIBE_LANGUAGES,
     livePreview: false,
+  },
+  {
+    kind: "local",
+    id: "cohere-transcribe-2.0-nano",
+    name: "Cohere Transcribe 2 Nano",
+    bytes: 511_985_158,
+    supportsLanguage: true,
+    languages: COHERE_TRANSCRIBE_LANGUAGES,
+    livePreview: true,
   },
   {
     kind: "local",
@@ -363,6 +375,7 @@ const WHISPER_LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>> = { nb
 export function defaultVoiceSettings(locale: string): VoiceSettings {
   const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
   const language = WHISPER_LANGUAGE_ALIASES[code] ?? code;
+  if (language === "en") return { modelId: ENGLISH_VOICE_MODEL_ID, language: "en", preferredLanguages: null };
   if (!isOneOf(WHISPER_LANGUAGES, language) || isOneOf(PARAKEET_TDT_LANGUAGES, language)) return DEFAULT_VOICE_SETTINGS;
   return { modelId: "whisper-turbo", language: AUTOMATIC_VOICE_LANGUAGE, preferredLanguages: null };
 }

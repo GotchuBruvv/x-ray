@@ -832,6 +832,8 @@ export const messages = {
   "settings.voice.model.parakeetUnified.description": "מהיר. אנגלית בלבד. כותב פיסוק, עם פחות שגיאות מ-Parakeet TDT.",
   "settings.voice.model.bark.description": "מהיר. אנגלית בלבד. כותב בעיקר באותיות קטנות, עם מעט פיסוק.",
   "settings.voice.model.whisper.description": "איטי יותר. כ-100 שפות, ואפשר להגדיר את השפה המדוברת.",
+  "settings.voice.model.cohereNano.description":
+    "מהיר ועם מעט טעויות באנגלית, גם עם מבטא. 14 שפות. יש להגדיר את השפה המדוברת.",
   "settings.voice.model.cohere.description": "איטי יותר. 14 שפות. יש להגדיר את השפה המדוברת. משתמש בכ-4 GB זיכרון.",
   "settings.voice.model.size": "גודל ההורדה: {size}",
   "settings.voice.model.failed": "ההורדה נעצרה. יש לבדוק את החיבור ולנסות שוב.",

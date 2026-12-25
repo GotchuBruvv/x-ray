@@ -41,11 +41,11 @@ describe("a line of the model", () => {
 function setup(more: object = {}) {
   const sent: { text: string; picture: boolean }[] = [], news: DriverNews[] = [], acts: string[] = [], children: any[] = []; let n = 0;
   const did: Did = { ok: true, why: "", front: "1", waits: false, taken: false }; let next: (a: any) => Did | Promise<Did> = () => did, look: () => Seen | undefined = () => ({ data: `p${++n}`, id: n, front: "1" });
-  const hands: Hands = { act: async (a: any) => { acts.push(a.chase ? "chase" : a.careful ? "careful " + Object.keys(a.action)[0] : Object.keys(a.action ?? a.update)[0]!); return next(a); }, settled: async () => look(), rest: async () => {}, answered: async () => {} };
+  let change: (enough: () => boolean) => Promise<void> = async () => {}; const hands: Hands = { act: async (a: any) => { acts.push(a.chase ? "chase" : a.careful ? "careful " + Object.keys(a.action)[0] : Object.keys(a.action ?? a.update)[0]!); return next(a); }, settled: async () => look(), rest: async () => {}, changed: async (_ms, enough) => { await change(enough); }, answered: async () => {} };
   const launch = () => { const c: any = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill: vi.fn(), exitCode: 0 }); children.push(c); c.controls = []; c.stdin.on("data", (b: Buffer) => { for (const l of String(b).trim().split("\n")) { const m = JSON.parse(l); if (m.type === "control_request") c.controls.push(m); else sent.push({ text: m.message.content.at(-1).text, picture: m.message.content.length > 1 }); } }); return c; };
   const mind = openMind({ app: "claude-code", program: { file: "x", before: [] }, model: "", effort: "low", dir, tools: { command: "", args: [], env: {} }, hands, tell: (x) => news.push(x), launch: launch as never, ...more });
   const out = (m: object) => children.at(-1).stdout.write(JSON.stringify(m) + "\n");
-  return { mind, sent, news, acts, children, hands, act: (f: typeof next) => { next = f; }, see: (f: typeof look) => { look = f; }, write: async (t: string) => { out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } }); await soon(); }, over: async () => { out({ type: "result", subtype: "success", result: "" }); await soon(); } };
+  return { mind, sent, news, acts, children, hands, act: (f: typeof next) => { next = f; }, see: (f: typeof look) => { look = f; }, change: (f: typeof change) => { change = f; }, write: async (t: string) => { out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } }); await soon(); }, over: async () => { out({ type: "result", subtype: "success", result: "" }); await soon(); } };
 }
 
 describe("OpenDive's mind", () => {
@@ -57,6 +57,13 @@ describe("OpenDive's mind", () => {
     expect(f.sent).toHaveLength(2); expect(f.mind.busy).toBe(true); // "done" beside steps was a guess
     await f.write("say Saved.\ndone\n"); await f.over();
     expect(f.mind.busy).toBe(false); expect(f.news.at(-1)).toEqual({ is: "done", ok: true, note: "Saved." }); f.mind.stop();
+  });
+  it("watches without the model until the screen changes, and new words end the watching", async () => {
+    const f = setup(); let changed!: () => void; f.change((enough) => new Promise((r) => { changed = r; const t = setInterval(() => { if (enough()) { clearInterval(t); r(); } }, 2); }));
+    f.mind.say("every time the lamp is green, press send"); await soon(); await f.write("say I will.\nwatch\n"); await f.over(); await soon();
+    expect(f.sent).toHaveLength(1); expect(f.mind.busy).toBe(true);
+    changed(); await soon(); await soon(); expect(f.sent).toHaveLength(2); await f.write("click 5 5\n"); await f.over(); await soon(); expect(f.acts).toEqual(["click"]);
+    await f.write("watch\n"); await f.over(); await soon(); const before = f.sent.length; f.mind.say("and scroll the list to the end"); await soon(); await soon(); expect(f.sent.length).toBeGreaterThan(before); expect(f.mind.busy).toBe(true); f.mind.stop();
   });
   it("carries out a short command at once, and tells the model with the next request", async () => {
     const f = setup(); f.mind.say("scroll down"); await soon();

@@ -885,6 +885,8 @@ export const messages = {
   "settings.voice.model.bark.description":
     "Быстрая. Только английский. Пишет в основном строчными буквами, почти без знаков препинания.",
   "settings.voice.model.whisper.description": "Медленнее. Около 100 языков, и вы можете задать язык речи.",
+  "settings.voice.model.cohereNano.description":
+    "Быстрый, мало ошибок в английском, в том числе с акцентом. 14 языков. Язык речи вы задаёте сами.",
   "settings.voice.model.cohere.description":
     "Медленнее. 14 языков. Язык речи вы задаёте сами. Использует около 4 ГБ памяти.",
   "settings.voice.model.size": "Размер загрузки: {size}",

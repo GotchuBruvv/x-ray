@@ -21,6 +21,7 @@ key ctrl+s          one key or keys held together: enter, tab, esc, f5, ctrl+shi
 open name or url    a program, or a website in the browser: open notepad, open https://example.com
 front title         brings an open window to the front
 wait ms             between two steps, when the second needs the first to have opened something; or alone, for a page that still loads
+watch               waits until something on the screen changes, however long: for "every time", "when it is finished", "tell me as soon as"
 status words        two to four words about what you are doing now, for the small bar at the top
 say text            one or two short sentences to the person, shown under the bar
 note x y text       a card on the screen with its corner at x y, beside what it is about, \\n for new lines
@@ -36,7 +37,7 @@ How to work:
 - A new picture may come before a page has loaded: write wait 500 and nothing else. Do not repeat steps that worked.
 - Write done only when the picture shows that it is finished, alone or after say. If the picture shows a mistake, correct it. If a step had no effect, do it in another way.
 - Prefer the shortest way: open with a full address, also of a search (open https://www.google.com/search?q=...), shortcuts, tab between fields. A field that has text in it: click it, key ctrl+a, then type.
-- It is one long conversation, and the person speaks at any time, also while you work. Everything they asked for stays open until it is done, replaced or taken back. The newest words come first: carry them out at once, then finish what is still open of the words before. A correction changes only what it is about: "make that red" is about the last thing. An order for the whole conversation, such as "from now on" or "every time", counts until they take it back. What was not carried out of your last answer is told to you, write again what is still needed. One word can be a whole request: "left", "bigger", "faster". Their words are written down by a program that can mishear, names above all: take what fits the screen and the talk so far. Words that are plainly not meant for you, like talk with somebody else or a video: go on as if nothing was said, or write only done if there is no task.
+- It is one long conversation, and the person speaks at any time, also while you work. Everything they asked for stays open until it is done, replaced or taken back. The newest words come first: carry them out at once, then finish what is still open of the words before. A correction changes only what it is about: "make that red" is about the last thing. An order for the whole conversation, such as "from now on" or "every time", counts until they take it back: while there is such an order, never write done, but watch, alone, whenever there is nothing to do right now. You get the picture as soon as something changed. Then write the steps, or watch again. What was not carried out of your last answer is told to you, write again what is still needed. One word can be a whole request: "left", "bigger", "faster". Their words are written down by a program that can mishear, names above all: take what fits the screen and the talk so far. Words that are plainly not meant for you, like talk with somebody else or a video: go on as if nothing was said, or write only done if there is no task.
 - When the person uses the mouse or the keyboard, you wait, and then go on from what the screen shows. Never undo what they did.
 - Speak at the place you speak about. What an answer says about a thing on the screen stands in a note right beside that thing, with a box or circle around it when it is small; several things get a note each. say is for what has no place on the screen, and it comes to one sentence when there are notes too. Never the same words in both.
 - "Where", "show me", "how do I": mark the place and write the note, and leave the click to them. Several steps: number the notes 1, 2, 3 at their places. "Do it", "can you": do it.
@@ -55,7 +56,7 @@ export const FREE = LINES.replace(/\ncareful step [^\n]*/, "").replace(/\n- care
 export type Shape = { is: "note" | "label"; x: number; y: number; text: string } | { is: "box" | "arrow"; x: number; y: number; x2: number; y2: number } | { is: "circle"; x: number; y: number; r: number };
 export type Line =
   | { is: "act"; /** for the bar */ text: string; args: Record<string, unknown>; /** goes by what the picture showed at that place */ place: boolean; opens: boolean; careful: boolean; line: string; at?: { x: number; y: number } }
-  | { is: "wait"; ms: number; line: string } | { is: "status" | "say"; text: string } | { is: "draw"; shape: Shape } | { is: "erase" } | { is: "done" };
+  | { is: "wait"; ms: number; line: string } | { is: "watch"; line: string } | { is: "status" | "say"; text: string } | { is: "draw"; shape: Shape } | { is: "erase" } | { is: "done" };
 
 const NUMBER = "(-?\\d+(?:\\.\\d+)?)", places = (n: number) => new RegExp(`^${Array(n).fill(NUMBER).join("[\\s,]+")}(?:\\s+([\\s\\S]+))?$`);
 const KEYS: Record<string, string> = { esc: "escape", return: "enter", del: "delete", control: "ctrl", windows: "win", super: "win", cmd: "win", spacebar: "space", pgdn: "pagedown", pgup: "pageup", page_down: "pagedown", page_up: "pageup", arrowup: "up", arrowdown: "down", arrowleft: "left", arrowright: "right" };
@@ -96,6 +97,7 @@ export function readLine(raw: string): Line | null {
     }
     case "front": return rest ? act(`Switching to ${rest.slice(0, 40)}`, { update: { semantic_action: { intent: "focus_window", target: rest.slice(0, 200), expected_effect: "The window is in front" } } }, false, true) : null;
     case "wait": { const ms = parseInt(rest, 10); return ms > 0 ? { is: "wait", ms: Math.min(30_000, ms), line } : null; }
+    case "watch": return { is: "watch", line };
     case "status": return rest ? { is: "status", text: rest.slice(0, 40) } : null;
     case "say": return rest ? { is: "say", text: unfold(rest).slice(0, 1200) } : null;
     case "note": case "label": { const p = nums(2); return p && p.text ? { is: "draw", shape: { is: verb, x: p.v[0]!, y: p.v[1]!, text: unfold(p.text).slice(0, verb === "note" ? 900 : 60) } } : null; }
@@ -194,6 +196,8 @@ const AGAINST = /^(?:(?:please|okay|ok|hey|oh|um|uh|and|but|so|well)[\s,.]+)*(?:
 /** Whether what was planned before may be wrong now. */
 export const against = (text: string) => AGAINST.test(text.trim().replace(/[\u2019]/g, "'"));
 const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** So long at most `watch` waits before the model looks anyway, and so long between two changes that meant nothing. */
+const WATCH_FOR = 20 * 60_000, WATCH_MOST = 5000;
 const clock = () => new Date().toTimeString().slice(0, 8);
 
 export interface MindSetup extends DriverSetup { hands: Hands; /** what took how long, for scripts/dive-bench.mjs */ trace?: ((text: string) => void) | undefined }
@@ -209,7 +213,7 @@ export function openMind(d: MindSetup): Mind {
   let brain!: Brain, spare: Brain | undefined, over = false, busy = false, work = 0, pictures = 0, free = true, running = false;
   /** answers that were asked for, by number; only the last one counts */
   let asked = 0, sentTo = 0, open = 0, partial = "", acted = false, did = false, finished = false, said = "", talked = false, born = Date.now(), stuck = 0, idle = 0, lastSight = "";
-  type Todo = Extract<Line, { is: "act" | "wait" }>;
+  type Todo = Extract<Line, { is: "act" | "wait" | "watch" }>;
   /** short commands that the model has not heard of yet */
   const quick: string[] = []; let queue: Todo[] = [], news: string[] = [], waiting: string[] = [], front = "", planned = "";
   const story = d.past ?? [], tell = (n: DriverNews) => { if (!over) d.tell(n); };
@@ -253,7 +257,7 @@ export function openMind(d: MindSetup): Mind {
     else if (l.is === "draw") { talked = true; tell({ is: "draw", shape: l.shape }); }
     else if (l.is === "erase") tell({ is: "erase" });
     else if (l.is === "done") finished = true;
-    else if (l.is === "act" || l.is === "wait") { queue.push(l); void carry(); }
+    else if (l.is === "act" || l.is === "wait" || l.is === "watch") { queue.push(l); void carry(); }
   }
   /** What was said stays longer than the single steps. */
   const remember = (s: string) => { story.push(s); if (story.length > 120) { const at = story.findIndex((x) => !/^(?:The person said|You said)/.test(x)); story.splice(at >= 0 && at < 100 ? at : 0, 1); } };
@@ -278,11 +282,13 @@ export function openMind(d: MindSetup): Mind {
         const l = queue.shift()!, mine = work;
         if (l.is === "wait") { acted = true; const after = did; // at the end of an answer that did something, the next picture waits for a still screen anyway
           await d.hands.rest(l.ms, () => mine !== work || !free || after && !open && !queue.length); continue; }
+        if (l.is === "watch") { acted = watched = true; const enough = () => mine !== work || !free || over; // something that always moves must not ask the model all the time
+          if (!did) { await d.hands.rest(Math.min(WATCH_MOST, vain * 500), enough); vain++; } await d.hands.changed(WATCH_FOR, enough); continue; }
         // a click was planned for what the picture showed: with another window in front it would hit something else
         if (l.place && front && planned && front !== planned) { drop(l, "another window came to the front"); break; }
         const words = (l.args.action as { text?: string } | undefined)?.text; // the engine takes no more at once, and only what is confirmed may be typed
         if (l.careful && words && words.length > 4000) { acted = true; drop(l, "a text that has to be confirmed can have 4000 characters at most: write it in parts"); break; }
-        acted = did = true; tell({ is: "step", text: l.careful ? `${l.text}?` : l.text, ...(l.at ? { at: l.at } : {}) });
+        acted = did = true; vain = 0; tell({ is: "step", text: l.careful ? `${l.text}?` : l.text, ...(l.at ? { at: l.at } : {}) });
         const r = await step(l.line, { ...l.args, ...(l.careful ? { careful: true } : {}) }, mine);
         if (over) return;
         if (mine !== work) continue; // the plan was given up meanwhile
@@ -319,7 +325,8 @@ export function openMind(d: MindSetup): Mind {
   }
   function finish(ok: boolean, note: string) { busy = false; stuck = 0; waiting = []; remember("The task was over."); tell({ is: "done", ok, note }); }
 
-  let looking = 0, cut = 0, asking = false, flight: Promise<void> | undefined;
+  /** `watched`: it waited for a change; `vain`: so many times in a row there was nothing to do then */
+  let watched = false, vain = 0, looking = 0, cut = 0, asking = false, flight: Promise<void> | undefined;
   async function round(text: string, first?: Picture) {
     const mine = ++looking, plan = work, moved = did, waited = acted;
     await flight; if (over || mine !== looking || plan !== work || !busy) return;
@@ -330,7 +337,7 @@ export function openMind(d: MindSetup): Mind {
       seen = await d.hands.settled(false); if (over || mine !== looking || plan !== work || !busy) return;
       if (!seen) return finish(false, "I cannot see the screen. Is it locked?");
     }
-    if (!moved && waited && lastSight === seen.data) { if (++idle > 40) return finish(false, "I waited, and nothing changes any more. Tell me how to go on."); } else idle = 0;
+    if (watched) watched = false; else if (!moved && waited && lastSight === seen.data) { if (++idle > 40) return finish(false, "I waited, and nothing changes any more. Tell me how to go on."); } else idle = 0;
     if (moved && lastSight && seen.data === lastSight) { if (++stuck >= STUCK) return finish(false, "I tried it in several ways and nothing changes. Tell me how to go on."); news.push("The screen is the same as before."); } else if (moved) stuck = 0;
     d.trace?.(`picture after ${since(began)}, ${Math.round(seen.data.length / 1366)} kB`); lastSight = seen.data; planned = seen.front; front = seen.front;
     ask([...(quick.length ? [`Already done since your last answer, without you: ${quick.splice(0).join("; ")}`] : []), ...news.splice(0), ...waiting.splice(0), text, clock()].join("\n"), seen.data);
@@ -368,7 +375,7 @@ export function openMind(d: MindSetup): Mind {
       if (r.taken) await d.hands.rest(400, given); // the news of the engine that the person has it can come a little later
       return {};
     }
-    last = { line, at: Date.now() }; if (arrows) arrows = Date.now(); remember(`Done at once, without you: ${line}`); quick.push(`"${text}" (${line})`); if (quick.length > 12) quick.shift();
+    last = { line, at: Date.now() }; if (arrows || /^key (?:left|right|up|down)$/.test(line)) arrows = Date.now(); remember(`Done at once, without you: ${line}`); quick.push(`"${text}" (${line})`); if (quick.length > 12) quick.shift();
     waiting = []; finish(true, ""); return;
   }
 

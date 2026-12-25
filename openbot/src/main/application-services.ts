@@ -640,6 +640,7 @@ import {
 import { openScribeSocket } from "./voice-cloud-stream";
 import {
   BARK_PLUS_MODEL_DIRECTORY,
+  COHERE_NANO_MODEL_DIRECTORY,
   COHERE_TRANSCRIBE_MODEL_DIRECTORY,
   LOMASUB_OPEN_MODEL_DIRECTORY,
   PARAKEET_MODEL_DIRECTORY,
@@ -5502,6 +5503,9 @@ export async function createApplicationServices({
       "cohere-transcribe-03-2026": app.isPackaged
         ? join(app.getPath("userData"), "runtimes", COHERE_TRANSCRIBE_MODEL_DIRECTORY)
         : resolve(".openbot-build/voice", COHERE_TRANSCRIBE_MODEL_DIRECTORY),
+      "cohere-transcribe-2.0-nano": app.isPackaged
+        ? join(app.getPath("userData"), "runtimes", COHERE_NANO_MODEL_DIRECTORY)
+        : resolve(".openbot-build/voice", COHERE_NANO_MODEL_DIRECTORY),
       "parakeet-ultra": app.isPackaged
         ? join(app.getPath("userData"), "runtimes", PARAKEET_ULTRA_MODEL_DIRECTORY)
         : resolve(".openbot-build/voice", PARAKEET_ULTRA_MODEL_DIRECTORY),

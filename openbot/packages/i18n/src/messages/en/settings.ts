@@ -842,6 +842,8 @@ export const messages = defineMessages("settings", {
     "Fast. English only. Writes punctuation, with fewer errors than Parakeet TDT.",
   "settings.voice.model.bark.description": "Fast. English only. Writes mostly lowercase, with little punctuation.",
   "settings.voice.model.whisper.description": "Slower. About 100 languages, and you can set the spoken language.",
+  "settings.voice.model.cohereNano.description":
+    "Fast, with few mistakes in English, accents included. 14 languages. You set the spoken language.",
   "settings.voice.model.cohere.description":
     "Slower. 14 languages. You set the spoken language. Uses about 4 GB of memory.",
   "settings.voice.model.size": "Download size: {size}",

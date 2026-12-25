@@ -798,6 +798,8 @@ export const messages = {
     "เร็ว ภาษาอังกฤษเท่านั้น ใส่เครื่องหมายวรรคตอน และผิดพลาดน้อยกว่า Parakeet TDT",
   "settings.voice.model.bark.description": "เร็ว ภาษาอังกฤษเท่านั้น เขียนเป็นตัวพิมพ์เล็กเป็นส่วนใหญ่ และมีเครื่องหมายวรรคตอนน้อย",
   "settings.voice.model.whisper.description": "ช้ากว่า ประมาณ 100 ภาษา และคุณตั้งภาษาที่พูดได้",
+  "settings.voice.model.cohereNano.description":
+    "เร็วและผิดน้อยในภาษาอังกฤษ รวมถึงเมื่อมีสำเนียง 14 ภาษา คุณต้องตั้งภาษาที่พูด",
   "settings.voice.model.cohere.description": "ช้ากว่า 14 ภาษา คุณต้องตั้งภาษาที่พูด ใช้หน่วยความจำประมาณ 4 GB",
   "settings.voice.model.size": "ขนาดดาวน์โหลด: {size}",
   "settings.voice.model.failed": "การดาวน์โหลดหยุดลง ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",

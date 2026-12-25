@@ -828,6 +828,8 @@ export const messages = {
     "빨라요. 영어만 지원해요. 문장 부호를 쓰고, Parakeet TDT보다 오류가 적어요.",
   "settings.voice.model.bark.description": "빨라요. 영어만 지원해요. 대부분 소문자로, 문장 부호가 거의 없이 써요.",
   "settings.voice.model.whisper.description": "느려요. 약 100개 언어를 지원하고 말하는 언어를 지정할 수 있어요.",
+  "settings.voice.model.cohereNano.description":
+    "빠르고, 억양이 있는 영어도 오류가 적어요. 14개 언어를 지원하고 말하는 언어를 직접 지정해요.",
   "settings.voice.model.cohere.description":
     "느려요. 14개 언어를 지원하고 말하는 언어를 직접 지정해요. 메모리를 약 4GB 사용해요.",
   "settings.voice.model.size": "다운로드 크기: {size}",

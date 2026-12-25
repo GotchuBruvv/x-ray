@@ -1,5 +1,5 @@
 // How well and how fast the speech models of the app write down what is said, on this computer.
-//   node scripts/speech-bench.mjs <folder with audio/list.json> <folder with the runtime> <name=model folder>... [--threads 6] [--most 40]
+//   node scripts/speech-bench.mjs <folder with audio/list.json> <folder with the runtime> <name=model folder>... [--threads 6] [--most 40] [--sets indian,commands]
 // list.json: [{ "set": "indian", "file": "audio/indian-0.wav", "text": "what was said" }]. Prints one line for each model and set:
 // word errors in per cent, and the time for one recording (middle and slowest twentieth) in milliseconds.
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -7,7 +7,8 @@ import { join, resolve } from "node:path";
 
 const args = process.argv.slice(2), t = args.indexOf("--threads"), numThreads = t >= 0 ? +args.splice(t, 2)[1] : 6;
 const m = args.indexOf("--most"), most = m >= 0 ? +args.splice(m, 2)[1] : 40, seen = {}; // so many recordings of each set, spread over all of it
-const [home, runtime, ...models] = args, every = JSON.parse(readFileSync(join(home, "audio/list.json"), "utf8")), size = (x) => every.filter((l) => l.set === x).length;
+const w = args.indexOf("--sets"), only = w >= 0 ? args.splice(w, 2)[1].split(",") : null;
+const [home, runtime, ...models] = args, every = JSON.parse(readFileSync(join(home, "audio/list.json"), "utf8")).filter((l) => !only || only.includes(l.set)), size = (x) => every.filter((l) => l.set === x).length;
 const list = every.filter((l) => { const i = seen[l.set] = (seen[l.set] ?? -1) + 1, n = size(l.set); return Math.floor(i * most / n) !== Math.floor((i - 1) * most / n) || n <= most; });
 const addon = { exports: {} }; process.dlopen(addon, join(resolve(runtime), "sherpa-onnx.node")); const s = addon.exports;
 const where = Object.fromEntries(models.map((m) => { const i = m.indexOf("="); return [m.slice(0, i), resolve(m.slice(i + 1))]; }));
@@ -32,16 +33,19 @@ function config(name, dir) {
   const f = (n) => join(dir, n), common = { numThreads, provider, debug: 0 };
   if (name.startsWith("qwen")) return { featConfig: { sampleRate: 16000, featureDim: 80 }, modelConfig: { qwen3Asr: { convFrontend: f("conv_frontend.onnx"), encoder: f("encoder.int8.onnx"), decoder: f("decoder.int8.onnx"), tokenizer: dir, maxTotalLen: 512, maxNewTokens: 256, temperature: 1e-6, topP: 0.8, seed: 42, hotwords: "" }, ...common, provider: "cpu" } };
   if (name.startsWith("sense")) return { featConfig: { sampleRate: 16000, featureDim: 80 }, modelConfig: { senseVoice: { model: f("model.int8.onnx"), language: "", useInverseTextNormalization: 1 }, tokens: f("tokens.txt"), ...common } };
-  if (name.startsWith("cohere")) return { featConfig: { sampleRate: 16000, featureDim: 128 }, modelConfig: { cohereTranscribe: { encoder: f("encoder.int8.onnx"), decoder: f("decoder.int8.onnx"), language: "en", usePunct: 1, useItn: 1 }, tokens: f("tokens.txt"), ...common, provider: "cpu" } };
+  if (name.startsWith("cohere")) return { featConfig: { sampleRate: 16000, featureDim: 128 }, modelConfig: { cohereTranscribe: { encoder: f(existsSync(f("encoder.onnx")) ? "encoder.onnx" : "encoder.int8.onnx"), decoder: f(existsSync(f("decoder.onnx")) ? "decoder.onnx" : "decoder.int8.onnx"), language: "en", usePunct: 1, useItn: 1 }, tokens: f("tokens.txt"), ...common, provider: "cpu" } };
   return { featConfig: { sampleRate: 16000, featureDim: 80 }, modelConfig: { transducer: { encoder: f("encoder.int8.onnx"), decoder: f("decoder.int8.onnx"), joiner: f("joiner.int8.onnx") }, tokens: f("tokens.txt"), ...common, modelType: "nemo_transducer" } };
 }
 const sound = list.map((l) => ({ ...l, x: wav(join(home, l.file)) })).filter((l) => plain(l.text).length);
 const all = {};
 for (const [name, dir] of Object.entries(where)) {
-  const began = performance.now(), r = await s.createOfflineRecognizerAsync(config(name, dir)), loaded = Math.round(performance.now() - began);
-  const hear = async (samples) => { const st = s.createOfflineStream(r); s.acceptWaveformOffline(st, { samples, sampleRate: 16000 }); await s.decodeOfflineStreamAsync(r, st); return JSON.parse(s.getOfflineStreamResultAsJson(st)).text.trim(); };
+  const live = name.startsWith("nemotron"), began = performance.now(), r = live ? s.createOnlineRecognizer({ featConfig: { sampleRate: 16000, featureDim: 80 }, modelConfig: { transducer: { encoder: join(dir, "encoder.int8.onnx"), decoder: join(dir, "decoder.int8.onnx"), joiner: join(dir, "joiner.int8.onnx") }, tokens: join(dir, "tokens.txt"), numThreads, provider, debug: 0 } }) : await s.createOfflineRecognizerAsync(config(name, dir)), loaded = Math.round(performance.now() - began);
+  // a live model hears tenths of a second as they come; here the whole recording is worked through at once
+  const hear = async (samples, language = "en") => {
+    if (live) { const st = s.createOnlineStream(r); s.acceptWaveformOnline(st, { samples, sampleRate: 16000 }); s.acceptWaveformOnline(st, { samples: new Float32Array(9600), sampleRate: 16000 }); s.inputFinished(st); while (s.isOnlineStreamReady(r, st)) s.decodeOnlineStream(r, st); return JSON.parse(s.getOnlineStreamResultAsJson(r, st)).text.trim(); }
+    const st = s.createOfflineStream(r); if (name.startsWith("cohere")) s.offlineStreamSetOption(st, "language", language); s.acceptWaveformOffline(st, { samples, sampleRate: 16000 }); await s.decodeOfflineStreamAsync(r, st); return JSON.parse(s.getOfflineStreamResultAsJson(st)).text.trim(); };
   await hear(sound[0].x); const sets = {}, out = all[name] = [];
-  for (const l of sound) { const t0 = performance.now(), text = await hear(l.x), ms = performance.now() - t0, a = plain(l.text), e = (sets[l.set] ??= { e: 0, n: 0, ms: [], sec: 0 }); e.e += wrong(a, plain(text)); e.n += a.length; e.ms.push(ms); e.sec += l.x.length / 16000; out.push({ file: l.file, want: l.text, got: text, ms: Math.round(ms) }); }
+  for (const l of sound) { const t0 = performance.now(), text = await hear(l.x, /^fleurs-(?:de|es)/.exec(l.set)?.[0].slice(7)), ms = performance.now() - t0, a = plain(l.text), e = (sets[l.set] ??= { e: 0, n: 0, ms: [], sec: 0 }); e.e += wrong(a, plain(text)); e.n += a.length; e.ms.push(ms); e.sec += l.x.length / 16000; out.push({ file: l.file, want: l.text, got: text, ms: Math.round(ms) }); }
   // what counts for a command: two seconds of speech, twenty times
   const two = sound[0].x.slice(0, 32000), short = []; for (let i = 0; i < 20; i++) { const t0 = performance.now(); await hear(two); short.push(performance.now() - t0); } short.sort((a, b) => a - b);
   console.log(`${name}: loads in ${loaded} ms, a command of 2 s in ${Math.round(short[10])} ms`);

@@ -872,6 +872,8 @@ export const messages = {
   "settings.voice.model.bark.description": "Schnell. Nur Englisch. Schreibt meist klein, mit wenigen Satzzeichen.",
   "settings.voice.model.whisper.description":
     "Langsamer. Etwa 100 Sprachen, und du kannst die gesprochene Sprache festlegen.",
+  "settings.voice.model.cohereNano.description":
+    "Schnell und mit wenigen Fehlern auf Englisch, auch mit Akzent. 14 Sprachen. Du legst die gesprochene Sprache fest.",
   "settings.voice.model.cohere.description":
     "Langsamer. 14 Sprachen. Du legst die gesprochene Sprache fest. Braucht etwa 4 GB Arbeitsspeicher.",
   "settings.voice.model.size": "Downloadgröße: {size}",

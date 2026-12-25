@@ -847,6 +847,8 @@ export const messages = {
   "settings.voice.model.bark.description":
     "Cepat. Hanya bahasa Inggris. Sebagian besar teks ditulis dengan huruf kecil dan sedikit tanda baca.",
   "settings.voice.model.whisper.description": "Lebih lambat. Sekitar 100 bahasa. Anda dapat menetapkan bahasa lisan.",
+  "settings.voice.model.cohereNano.description":
+    "Cepat dan sedikit salah dalam bahasa Inggris, termasuk dengan aksen. 14 bahasa. Anda menetapkan bahasa lisan.",
   "settings.voice.model.cohere.description":
     "Lebih lambat. 14 bahasa. Anda menetapkan bahasa lisan. Menggunakan memori sekitar 4 GB.",
   "settings.voice.model.size": "Ukuran unduhan: {size}",

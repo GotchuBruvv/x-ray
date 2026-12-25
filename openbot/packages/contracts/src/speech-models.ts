@@ -306,3 +306,54 @@ export const SUPERTONIC_MODEL_FILES: readonly SpeechModelFile[] = [
 ];
 
 export const SUPERTONIC_DENOISING_STEPS = 8;
+
+const COHERE_NANO_MODEL_REVISION = "615e19a1b560ff4da70f1afb44bf6baf183f95f2";
+const COHERE_NANO_MODEL_BASE_URL = `https://huggingface.co/sakurasui/cohere-transcribe-2.0-nano-sherpa-onnx-int8/resolve/${COHERE_NANO_MODEL_REVISION}`;
+
+export const COHERE_NANO_MODEL_DIRECTORY = "cohere-transcribe-2.0-nano-int8";
+
+/** The graphs get the names that the voice host looks for. Each graph names its own .data file, so those keep theirs. */
+export const COHERE_NANO_MODEL_FILES: readonly SpeechModelFile[] = [
+  {
+    name: "encoder.int8.onnx",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/encoder.onnx`,
+    bytes: 2_434_985,
+    sha256: "c4ef6ee9a3f15c99b3ee709de848e1336fc1cc4d64480ab2edae7abecf9bf76c",
+  },
+  {
+    name: "encoder.onnx.data",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/encoder.onnx.data`,
+    bytes: 371_791_872,
+    sha256: "3598ea22525ec29c7a4f59b13833fd98c68efb9df9cb84702de1c848307ddece",
+  },
+  {
+    name: "decoder.int8.onnx",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/decoder.onnx`,
+    bytes: 383_733,
+    sha256: "ff96a2ed6d20e01e09c5689e8521fab192511cf2c7fdff5bab7d51a001c9e9a4",
+  },
+  {
+    name: "decoder.onnx.data",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/decoder.onnx.data`,
+    bytes: 137_154_560,
+    sha256: "31124db9a39256d88a4ca846cc627ad881b1b3a6a17cc663e660a4abbd5f552e",
+  },
+  {
+    name: "tokens.txt",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/tokens.txt`,
+    bytes: 207_432,
+    sha256: "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899",
+  },
+  {
+    name: "LICENSE",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/LICENSE`,
+    bytes: 11_358,
+    sha256: "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+  },
+  {
+    name: "NOTICE.md",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/NOTICE.md`,
+    bytes: 1_218,
+    sha256: "7d8dfc9ec5e9b0a8bd064fb7a6a091c947ee23254aca5bb3bc9a6417d927ec28",
+  },
+];
