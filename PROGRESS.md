@@ -168,3 +168,11 @@ Measured with Claude Sonnet, low effort, a few runs each: form of 14 steps 12.9 
 Codex reviewed it three times, read-only. The first found 14 defects, the second 8 and the third 5, all fixed except one that is a decision (see DECISIONS.md: a click when Windows cannot tell the name). The fixes of the third were tested, not reviewed again.
 
 Not comparable: Skydive's own numbers come from other tests, and OpenDive has not run OSWorld. Not tried: a sentence spoken by a person, a live voice model, the Confirm card with a real mouse, two screens, and the update inside the app.
+
+## 2026-12-26: v0.1.0-alpha.22 (prepared, on the branch task/finish)
+
+Asked for: the switch between goals and tasks repaired, a panel of who is working, the look from before the glass without any change to the island, no bugs, a light app, and a faster OpenDive that speaks at places on the screen.
+
+Measured (Claude Sonnet, low effort, one run each): first step 1.1 to 1.4 s, form of 14 steps 4.0 s, cart 3.2 s, correction in the middle 5.8 s, a question answered with notes at two places 1.5 s, "Scroll down" without a model 0.4 s. Load while nothing happens, in percent of one core (`scripts/idle-check.mjs`): Usage 9 before, 3 after; Build 10 to 20 before, 4 after; the numbers move by a few points from run to run.
+
+Not tried: a sentence spoken by a person, a live voice model, the Confirm card with a real mouse, OpenDive on several screens, and the update inside the app.

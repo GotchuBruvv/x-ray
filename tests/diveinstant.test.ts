@@ -20,5 +20,10 @@ describe("short commands without a model", () => {
     const last = { line: "scroll 500 500 -8", at: 1000 }, at = (s: string, l = last, now = 2000) => instant(s, "", l, now);
     expect(at("again")).toBe("scroll 500 500 -8"); expect(at("more")).toBe("scroll 500 500 -8"); expect(at("a little more")).toBe("scroll 500 500 -4");
     expect(at("more", { line: "key ctrl+tab", at: 1000 })).toBeNull(); expect(at("again", last, 1001 + AGAIN_FOR)).toBeNull(); expect(p("again")).toBeNull();
+    const tab = { line: "key ctrl+w", at: 1000 }; expect(instant("again", "chrome.exe", tab, 2000)).toBe("key ctrl+w"); expect(instant("again", "WINWORD.EXE", tab, 2000)).toBeNull();
+  });
+  it("leaves to the model what is not surely a program", () => {
+    for (const t of ["open settings", "open the first email", "open email", "open next slide", "start over", "start timer", "open your profile", "open up"]) expect(instant(t, "chrome.exe"), t).toBeNull();
+    for (const t of ["open notepad", "open visual studio code", "launch spotify"]) expect(instant(t, "chrome.exe"), t).toMatch(/^open /);
   });
 });

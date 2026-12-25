@@ -348,7 +348,7 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
           <div className="plan-progress-wrap">
             <div className="bar stacked" role="img" aria-label={`${counts.done} done, ${counts.doing} working, ${counts.blocked} stuck, ${counts.todo} to do`}>
               <i className="seg-done" style={{ width: pct(counts.done) }} />
-              <i className="seg-doing" style={{ width: pct(counts.doing) }} />
+              {counts.doing > 0 && <i className="seg-doing" style={{ width: pct(counts.doing) }} />}
               <i className="seg-blocked" style={{ width: pct(counts.blocked) }} />
             </div>
             <div className="progress-meta">

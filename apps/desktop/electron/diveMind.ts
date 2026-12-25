@@ -235,6 +235,18 @@ export function openMind(d: MindSetup): Mind {
   }
   const remember = (s: string) => { story.push(s); if (story.length > 60) story.shift(); };
 
+  /** One step on the screen. Until it is over, and answered when the person has to confirm it, nothing else begins and no new
+   *  picture is taken. Whoever comes next hears what became of it, also when the plan was given up meanwhile. */
+  async function step(line: string, args: Record<string, unknown>, mine: number): Promise<Did> {
+    const stopped = cut, whole = (async () => {
+      const r = await d.hands.act(args, () => mine !== work || !free);
+      if (r.waits) { asking = true; news.push(`The person was asked to confirm: ${line}.${r.why ? ` ${r.why}.` : ""} See in the picture whether it was done, and do not do it twice.`); await d.hands.answered(() => over || stopped !== cut || !free); asking = false; }
+      else if (mine !== work) news.push(`${line}: ${r.ok ? "done" : "not done"}`);
+      return r;
+    })(), landed = whole.then(() => {}, () => {});
+    flight = landed; try { return await whole; } finally { if (flight === landed) flight = undefined; }
+  }
+
   /** Carries the planned steps out, one after the other, also while more of them are being written. */
   async function carry() {
     if (running) return; running = true;
@@ -248,13 +260,13 @@ export function openMind(d: MindSetup): Mind {
         const words = (l.args.action as { text?: string } | undefined)?.text; // the engine takes no more at once, and only what is confirmed may be typed
         if (l.careful && words && words.length > 4000) { acted = true; drop(l, "a text that has to be confirmed can have 4000 characters at most: write it in parts"); break; }
         acted = did = true; tell({ is: "step", text: l.careful ? `${l.text}?` : l.text, ...(l.at ? { at: l.at } : {}) });
-        const r = await d.hands.act({ ...l.args, ...(l.careful ? { careful: true } : {}) }, () => mine !== work || !free);
+        const r = await step(l.line, { ...l.args, ...(l.careful ? { careful: true } : {}) }, mine);
         if (over) return;
-        if (mine !== work) { news.push(`${l.line}: ${r.ok ? "done" : "not done"}`); continue; } // the plan was given up meanwhile, but this step did happen
+        if (mine !== work) continue; // the plan was given up meanwhile
         tell({ is: "stepped", ok: r.ok, ...(r.ok ? {} : { why: r.why }) });
         remember(`${l.line}${r.ok ? "" : ` (refused: ${r.why})`}`);
         if (r.front) { if (!planned) planned = r.front; front = r.front; }
-        if (r.waits) { await d.hands.answered(() => mine !== work); if (mine !== work) continue; drop(undefined, `The person was asked to confirm: ${l.line}.${r.why ? ` ${r.why}.` : ""} See in the picture whether it was done.`); break; }
+        if (r.waits) { drop(); break; }
         if (r.taken) { drop(l, "the person had the mouse"); break; } // `free` comes with the news of the engine
         if (!r.ok) { drop(l, r.why); break; }
       }
@@ -262,9 +274,9 @@ export function openMind(d: MindSetup): Mind {
     if (queue.length && free && !over) return void carry(); // a new plan came while the old one was being put away
     settle();
   }
-  function drop(first: Todo | undefined, why: string) {
+  function drop(first?: Todo, why = "") {
     const rest = queue.map((x) => x.line); queue = [];
-    news.push(first ? `Not done: ${first.line} (${why}).${rest.length ? ` The steps after it were left out too: ${rest.join("; ")}.` : ""}` : why);
+    news.push(first ? `Not done: ${first.line} (${why}).${rest.length ? ` The steps after it were left out too: ${rest.join("; ")}.` : ""}` : `Left out after it: ${rest.join("; ") || "nothing"}.`);
     if (open) { asked = -1; brain.cancel(); open = 0; partial = ""; } // what it still writes belongs to a plan that is over
   }
   function ended(problem: string) {
@@ -275,17 +287,18 @@ export function openMind(d: MindSetup): Mind {
   }
   /** After the answer and its steps: the next picture, or the end. */
   function settle() {
-    if (over || !busy || open || running || queue.length || !free) return;
+    if (over || !busy || open || running || flight || short === work || queue.length || !free) return;
     // It has seen the result, or there was nothing to do. After steps it always looks once more: so it finds its own mistakes.
     if (!acted && !news.length) { if (finished || talked) return finish(true, said); if (++stuck > 2) return finish(false, "I do not know how to go on. Say it in another way."); news.push("You wrote no line that can be carried out. Go on, or write done."); }
     void round("Screen now.");
   }
-  function finish(ok: boolean, note: string) { busy = false; stuck = 0; remember("The task was over."); tell({ is: "done", ok, note }); }
+  function finish(ok: boolean, note: string) { busy = false; stuck = 0; waiting = []; remember("The task was over."); tell({ is: "done", ok, note }); }
 
-  let looking = 0;
+  let looking = 0, cut = 0, asking = false, flight: Promise<void> | undefined;
   async function round(text: string, first?: Picture) {
     const mine = ++looking, plan = work, moved = did, waited = acted;
-    const began = Date.now(); let seen: Seen | undefined = first ? { ...first, front: "" } : await d.hands.settled(moved);
+    await flight; if (over || mine !== looking || plan !== work || !busy) return;
+    const began = Date.now(); let seen: Seen | undefined = first ? { front: "", ...first } : await d.hands.settled(moved);
     if (over || mine !== looking || plan !== work || !busy) return;
     if (!seen) { // the engine is busy with the person, or the screen is locked
       await d.hands.rest(400, () => plan !== work); if (over || mine !== looking || plan !== work || !busy || !free) return;
@@ -298,6 +311,7 @@ export function openMind(d: MindSetup): Mind {
     ask([...(quick.length ? [`Already done since your last answer, without you: ${quick.splice(0).join("; ")}`] : []), ...news.splice(0), ...waiting.splice(0), text, clock()].join("\n"), seen.data);
   }
   function ask(text: string, picture?: string) {
+    last = undefined; // "again" would now mean something else
     if (pictures >= LONG && spare) { const old = brain; brain = spare; spare = undefined; fresh(); old.stop(); }
     if (retell) { retell = false; text = `You go on with a conversation that began before. What happened so far:\n${story.join("\n")}\n\nNow:\n${text}`; }
     if (picture && ++pictures === SPARE) spare = wake();
@@ -307,23 +321,30 @@ export function openMind(d: MindSetup): Mind {
   function halt(): string[] { work++; looking++; const rest = queue.map((x) => x.line); queue = []; if (open) { asked = -1; brain.cancel(); open = 0; } return rest; }
 
   /** A short command, without asking the model. When it cannot be carried out like that, the model does it. */
-  let last: Last | undefined;
+  let last: Last | undefined, short = -1; // `short`: the plan that is such a command right now
   async function atOnce(text: string): Promise<void> {
-    const mine = work, began = Date.now(), given = () => over || mine !== work || !busy || !free;
+    const mine = work; short = mine; let left: { seen?: Seen | undefined } | undefined;
+    try { left = await direct(text, mine); } finally { if (short === mine) short = -1; }
+    if (left && !over && mine === work && busy && free) return round("Screen now.", left.seen);
+  }
+  /** Gives something back when it is left to the model. */
+  async function direct(text: string, mine: number): Promise<{ seen?: Seen | undefined } | undefined> {
+    const began = Date.now(), given = () => over || mine !== work || !busy || !free;
+    await flight; if (given()) return;
     const seen = await d.hands.settled(false); if (given()) return;
-    const line = seen ? instant(text, seen.app ?? "", last) : null, l = line ? readLine(line) : null; if (!line || l?.is !== "act") return round("Screen now.", seen);
-    let r: Did; running = true; tell({ is: "step", text: l.text });
-    try { r = await d.hands.act(l.args, () => mine !== work || !free); } finally { running = false; }
-    if (over) return;
-    if (mine !== work) { news.push(`${line}: ${r.ok ? "done" : "not done"}`); if (busy) void carry(); return; } // new words, or the person at the mouse
+    const line = seen ? instant(text, seen.app ?? "", last) : null, l = line ? readLine(line) : null; if (!line || l?.is !== "act") return { seen };
+    tell({ is: "step", text: l.text });
+    const r = await step(line, l.args, mine);
+    if (over || mine !== work) return; // new words, a stop, or the person at the mouse: that goes on by itself
     tell({ is: "stepped", ok: r.ok, ...(r.ok ? {} : { why: r.why }) }); d.trace?.(`at once: ${line} after ${since(began)}`);
     if (!r.ok) {
-      news.push(`Not done: ${line} (${r.why || "the person was asked to confirm it, see in the picture whether it was done"}).`); acted = did = true;
-      if (r.waits) await d.hands.answered(() => mine !== work);
-      if (!given()) void round("Screen now."); return;
+      acted = did = true; if (r.waits) return {};
+      news.push(`Not done: ${line} (${r.taken ? "the person had the mouse" : r.why}).`);
+      if (r.taken) await d.hands.rest(400, given); // the news of the engine that the person has it can come a little later
+      return {};
     }
     last = { line, at: Date.now() }; remember(`Done at once, without you: ${line}`); quick.push(`"${text}" (${line})`); if (quick.length > 12) quick.shift();
-    waiting = []; finish(true, "");
+    waiting = []; finish(true, ""); return;
   }
 
   return {
@@ -332,11 +353,13 @@ export function openMind(d: MindSetup): Mind {
       remember(`The person said: ${text}`); stuck = idle = 0;
       if (!busy) {
         said = ""; busy = true; acted = did = false; work++; waiting.push(`The person says: ${text}`);
-        if (free) void (instant(text, "chrome", last) ? atOnce(text) : round("Screen now.", picture)); // "chrome": whether it can be one at all
+        const brief = instant(text, "chrome", last); if (!brief) last = undefined;
+        if (free) void (brief ? atOnce(text) : round("Screen now.", picture)); // "chrome": whether it can be one at all
         return;
       }
-      const rest = halt();
+      last = undefined; const rest = halt();
       waiting.push(`${rest.length ? `Not carried out yet: ${rest.join("; ")}\n` : ""}While you work, the person says: ${text}`);
+      if (asking) tell({ is: "status", text: "Press Confirm or Cancel first, then I go on." }); // the engine shows nobody the screen until then
       if (free) void round("Screen now. Write everything that is still to be done.");
     },
     free(on, why) {
@@ -344,7 +367,7 @@ export function openMind(d: MindSetup): Mind {
       if (!on) { const rest = halt(); if (busy && rest.length) news.push(`Not carried out: ${rest.join("; ")}`); return; }
       if (busy) { acted = true; void round(why ?? "The person used the mouse or the keyboard meanwhile. Go on from what the screen shows now."); }
     },
-    interrupt() { halt(); waiting = []; news = busy ? ["The person stopped you before this. Do not go on with it unless they ask."] : news; if (busy) remember("The person stopped it."); busy = false; },
+    interrupt() { halt(); cut++; last = undefined; waiting = []; news = busy ? ["The person stopped you before this. Do not go on with it unless they ask."] : news; if (busy) remember("The person stopped it."); busy = false; },
     stop() { halt(); over = true; busy = false; brain.stop(); spare?.stop(); },
   };
 }

@@ -1,3 +1,7 @@
+Open Skydive, https://github.com/Rikinshah787/open-skydive
+Used for: the phrases and rules of short commands (apps/desktop/electron/diveInstant.ts, after src/instant.rs).
+Opensky, https://github.com/saadkamal/opensky (MIT, Copyright (c) 2026 Saad Kamal): the idea of writing speech down during the pause; no code.
+
 MIT License
 
 Copyright (c) 2026 The Open Skydive contributors

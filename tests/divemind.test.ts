@@ -69,10 +69,44 @@ describe("OpenDive's mind", () => {
     const g = setup(); let go!: (d: Did) => void; g.act(() => new Promise((r) => { go = r; })); g.mind.say("open gmail"); await soon(); g.mind.free(false);
     go({ ok: false, why: "", front: "1", waits: false, taken: true }); await soon(); expect(g.sent).toHaveLength(0); g.mind.free(true); await soon(); expect(g.sent[0]!.text).toContain("The person says: open gmail"); g.mind.stop();
   });
-  it("hears new words while a short command runs", async () => {
+  it("asks the model for new words only when the short command is over, and says what became of it", async () => {
     const f = setup(); let go!: (d: Did) => void; f.act(() => new Promise((r) => { go = r; })); f.mind.say("open notepad"); await soon(); f.mind.say("and write hello"); await soon();
-    f.act(() => ({ ok: true, why: "", front: "1", waits: false, taken: false })); go({ ok: true, why: "", front: "1", waits: false, taken: false }); await soon();
-    expect(f.sent.at(-1)!.text).toContain("and write hello"); await f.write("type hello\n"); expect(f.acts).toEqual(["update", "text"].map((x) => x === "update" ? f.acts[0] : x)); expect(f.mind.busy).toBe(true); f.mind.stop();
+    expect(f.sent).toHaveLength(0); f.act(() => ({ ok: true, why: "", front: "1", waits: false, taken: false })); go({ ok: true, why: "", front: "1", waits: false, taken: false }); await soon();
+    expect(f.sent).toHaveLength(1); expect(f.sent[0]!.text).toMatch(/open notepad: done[\s\S]*and write hello/); await f.write("type hello\n"); expect(f.acts).toHaveLength(2); expect(f.mind.busy).toBe(true); f.mind.stop();
+  });
+  it("does not begin a second short command before the first one is over, also after a stop", async () => {
+    const f = setup(), go: ((d: Did) => void)[] = [], fine: Did = { ok: true, why: "", front: "1", waits: false, taken: false }; f.act(() => new Promise((r) => { go.push(r); }));
+    f.mind.say("scroll down"); await soon(); f.mind.interrupt(); f.mind.say("undo"); await soon(); expect(f.acts).toEqual(["scroll"]);
+    go[0]!(fine); await soon(); expect(f.acts).toEqual(["scroll", "key"]); go[1]!(fine); await soon(); expect(f.mind.busy).toBe(false); expect(f.sent).toHaveLength(0); f.mind.stop();
+  });
+  it("waits when the person took the mouse in a short command", async () => {
+    const f = setup(); f.act(() => ({ ok: false, why: "", front: "1", waits: false, taken: true })); f.mind.say("scroll down"); await soon(); expect(f.mind.busy).toBe(true);
+    f.mind.free(false); f.mind.free(true); await soon(); expect(f.sent[0]!.text).toMatch(/the person had the mouse/); f.mind.stop();
+  });
+  it("keeps new words back until a Confirm is answered, and does not press twice", async () => {
+    const f = setup(); f.act(() => ({ ok: false, why: "", front: "1", waits: true, taken: false })); let answer!: () => void; f.hands.answered = () => new Promise((r) => { answer = r; });
+    f.mind.say("press enter"); await soon(); f.mind.say("and close it"); await soon(); expect(f.sent).toHaveLength(0);
+    answer(); await soon(); expect(f.sent).toHaveLength(1); expect(f.sent[0]!.text).toMatch(/asked to confirm: key enter[\s\S]*do not do it twice[\s\S]*and close it/); expect(f.sent[0]!.text).not.toMatch(/key enter: /); f.mind.stop();
+  });
+  it("does not ask the model for a short command while a stopped step of the model still ends", async () => {
+    const f = setup(), fine: Did = { ok: true, why: "", front: "1", waits: false, taken: false }, go: ((d: Did) => void)[] = []; f.act(() => new Promise((r) => { go.push(r); }));
+    f.mind.say("fill in the form"); await soon(); await f.write("click 1 1\n"); f.mind.interrupt(); f.mind.say("scroll down"); await soon(); expect(f.acts).toHaveLength(1);
+    go[0]!(fine); await soon(); expect(f.acts).toHaveLength(2); go[1]!(fine); await soon(); expect(f.sent).toHaveLength(1); expect(f.mind.busy).toBe(false); f.mind.stop();
+  });
+  it("goes on when the engine says that the person has the mouse but no such news comes", async () => {
+    const f = setup(); f.act(() => ({ ok: false, why: "", front: "1", waits: false, taken: true })); f.mind.say("scroll down"); await soon(); await new Promise((r) => setTimeout(r, 600)); expect(f.sent).toHaveLength(1); f.mind.stop();
+  });
+  it("does not keep a request that failed for the next one", async () => {
+    const f = setup(); const look = await f.hands.settled(false); f.see(() => undefined as any); f.mind.say("delete the draft"); await soon(); expect(f.mind.busy).toBe(false);
+    f.see(() => look as any); f.mind.say("what is this"); await soon(); expect(f.sent).toHaveLength(1); expect(f.sent[0]!.text).not.toContain("The person says: delete the draft"); f.mind.stop();
+  });
+  it("does nothing again that was stopped or is long over", async () => {
+    const f = setup(); f.mind.say("scroll down"); await soon(); f.mind.interrupt(); f.mind.say("again"); await soon(); expect(f.acts).toHaveLength(1); expect(f.sent).toHaveLength(1); f.mind.stop();
+    const g = setup(); g.mind.say("scroll down"); await soon(); g.mind.say("again"); await soon(); expect(g.acts).toEqual(["scroll", "scroll"]); g.mind.say("click the link"); await soon(); await g.write("say Done.\ndone\n"); await g.over(); g.mind.say("again"); await soon(); expect(g.acts).toHaveLength(2); g.mind.stop();
+  });
+  it("tells the model about a Confirm only when the person has answered it", async () => {
+    const f = setup(); f.act(() => ({ ok: false, why: "", front: "1", waits: true, taken: false })); let answer!: () => void; f.hands.answered = () => new Promise((r) => { answer = r; });
+    f.mind.say("press enter"); await soon(); expect(f.sent).toHaveLength(0); answer(); await soon(); expect(f.sent[0]!.text).toMatch(/asked to confirm: key enter[\s\S]*do not do it twice/); expect(f.sent[0]!.text).not.toContain("Not done"); f.mind.stop();
   });
   it("leaves out what was planned after a refused step, and tells the model", async () => {
     const f = setup(); f.act(() => ({ ok: false, why: "stale_target", front: "1", waits: false, taken: false }));
@@ -117,11 +151,11 @@ describe("OpenDive's mind", () => {
     f.mind.say("send it"); await soon(); await f.write("careful click 1 1\nclick 2 2\n"); await f.over();
     expect(f.acts).toEqual(["careful click"]); expect(f.sent[1]!.text).toContain("asked to confirm"); f.mind.stop();
   });
-  it("goes on with the new wish when somebody speaks before they answered the Confirm card", async () => {
-    const f = setup(); let waited = false; f.act(() => ({ ok: false, why: "", front: "1", waits: true, taken: false }));
-    f.hands.answered = async (enough) => { waited = true; while (!enough()) await soon(5); await soon(30); };
-    f.mind.say("send it"); await soon(); await f.write("careful click 1 1\nclick 2 2\n"); expect(waited).toBe(true); await soon(30); expect(f.acts).toEqual(["careful click"]);
-    f.act(() => ({ ok: true, why: "", front: "1", waits: false, taken: false })); f.mind.say("no, save it"); await soon(5); await f.over(); await f.write("click 3 3\n"); await f.over(); await soon(60);
+  it("goes on with the new wish once the Confirm card is answered, and says so", async () => {
+    const f = setup(); let answer!: () => void; f.act(() => ({ ok: false, why: "", front: "1", waits: true, taken: false }));
+    f.hands.answered = () => new Promise((r) => { answer = r; });
+    f.mind.say("send it"); await soon(); await f.write("careful click 1 1\nclick 2 2\n"); await soon(30); expect(f.acts).toEqual(["careful click"]);
+    f.act(() => ({ ok: true, why: "", front: "1", waits: false, taken: false })); f.mind.say("no, save it"); await soon(5); expect(JSON.stringify(f.news)).toContain("Press Confirm or Cancel first"); expect(f.sent).toHaveLength(1); answer(); await soon(); await f.over(); await f.write("click 3 3\n"); await f.over(); await soon(60);
     expect(f.acts).toEqual(["careful click", "click"]); expect(f.sent.at(-1)!.text).toContain("Screen now."); f.mind.stop();
   });
   it("presses Enter as a step of its own", async () => {

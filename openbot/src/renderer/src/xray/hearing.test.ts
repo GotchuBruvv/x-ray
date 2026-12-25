@@ -57,3 +57,11 @@ it("tells how much voice was in a sentence, so that a text of all of it can be u
   const end = sound(-60, 600).map((block) => ear.hear(block)).find((heard) => heard.said);
   expect(end?.loud).toBe(loud);
 });
+
+it("does not use the text from the pause when a word still ended quietly after it", () => {
+  const ear = createEar(() => 500);
+  play(ear, [...sound(-60, 1000), ...sound(-20, 900), ...sound(-60, 200)]);
+  const { loud } = ear;
+  const end = [...sound(-52, 64), ...sound(-60, 600)].map((block) => ear.hear(block)).find((heard) => heard.said);
+  expect(end?.loud).toBeGreaterThan(loud);
+});

@@ -76,3 +76,11 @@ Multiple candidates remain ambiguous. Neither inference establishes process iden
 - After the mouse of the person it goes on by itself, because the owner asked for it. An explicit Pause, Stop and Esc twice still hold.
 - Confirm depends on the name of what is pressed. This asks in places where DeskDive did not (a click on Send) and does not ask in others where it did (Enter in a search). If the name cannot be found out, DeskDive's rule holds; asking for every such click would stop it in every program without names.
 - Behaviour and layout are like Skydive's. The icon, the name and the look are X-RAY's own.
+
+## 2026-12-26: the square look again, and short commands without a model
+
+- The owner asked for the look from before the glass, with today's structure, and an island that does not change in anything. `skin.css` keeps the soft values for the island and the bots' dock (`data-surface`), and the main window has the square ones. The computed style of every part of the island was compared before and after: identical.
+- OpenDive's speed is mostly the time of the model (about 0.8 s to its first word). So the gain is in not asking it: a short list of exact phrases, from Open Skydive. Clicking "here" and typing by voice are left to the model, because a wrong guess would do something.
+- DeskDive 0.5.1 was not taken over. It changes 200 files, and its two repairs for Windows are for a way to take pictures that X-RAY's copy does not have.
+- `claude-haiku` failed two of three tasks again, so Sonnet with low effort stays the usual choice.
+- An animation without an end makes Chromium draw the window on every frame of the screen, also in steps and also when it is covered. Covered pages are paused, and live dots follow one clock.

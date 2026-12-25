@@ -77,7 +77,7 @@ export class LimitWatch {
     this.timer = setInterval(() => { if (Date.now() < this.wantedUntil || this.needed() && (this.close() || Date.now() - this.now.at >= FAR_MS)) void this.look(); }, 5_000);
   }
   stop() { clearInterval(this.timer); }
-  private close() { return !this.now.list.length || this.now.list.some((l) => l.used >= CLOSE && (!l.resetsAt || l.resetsAt > Date.now())); }
+  private close() { return this.now.list.some((l) => l.used >= CLOSE && (!l.resetsAt || l.resetsAt > Date.now())); }
   /** Called by a page that shows limits, again and again while it is open. */
   want() { this.wantedUntil = Date.now() + 90_000; void this.look(); return this.now; }
 

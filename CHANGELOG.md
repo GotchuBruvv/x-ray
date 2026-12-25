@@ -4,6 +4,21 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.22] - 2026-12-26
+### Added
+- **OpenDive carries out short commands at once,** without asking an AI: "scroll down", "next tab", "go back", "zoom in", "undo", "press Enter", "open Notepad", "open github.com", "again". On our test page the page began to move 0.4 seconds after the request arrived. What it cannot do that way goes to the AI as before.
+- **OpenDive answers at the place it speaks about:** a note beside each thing, with a box around it, and numbered notes for several steps.
+- **Who is working** is always open above a build's goals and tasks: each AI, its task, the files it changes, and whether it waits for you.
+### Changed
+- **The square, flat look is back** in the whole app. The island and the bots stay as they were.
+- **What you say is written down during the pause** after it, not when the pause is over, so OpenDive starts sooner.
+- **Less work while nothing happens:** measured on one computer, Usage went from 9 to 3 % of one processor core and the Build page from 10 to 4 %.
+- A build that nobody watches asks for the limits every 20 seconds, and every 5 seconds once one is 80 % used.
+### Fixed
+- In a build, the switch between goals and tasks did not change what was shown.
+- OpenDive asks for Confirm in more cases: "Delete account", "Remove everything", "I agree" to terms and the like, also with long names.
+- Steps after one that was refused are no longer carried out, and typed text keeps its spaces.
+
 ## [0.1.0-alpha.21] - 2026-12-24
 ### Added
 - **OpenDive acts while it thinks.** The AI writes short lines, and each is carried out as soon as it is there. A form of 14 steps took 4 to 5 seconds in our trials with Claude Sonnet.

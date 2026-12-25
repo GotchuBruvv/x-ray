@@ -11,8 +11,8 @@ export interface Live { live: GraphState | null; beat: string }
 /** Always open beside a build: who works, on which task, and what they changed last. */
 export function WhoWorks({ info, paused, live, beat }: { info: TermInfo; paused: boolean } & Live) {
   const on = info.exit === null, waits = info.asking || info.progress?.ask === "plan" || info.waitUntil !== null, plan = info.plan!, tasks = info.progress?.tasks;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- the graph is changed in place, `beat` says when
-  const rows = useMemo(() => whoWorks(plan, tasks ?? [], live, info.folder, info.startedAt), [plan, tasks, live, beat, info.folder, info.startedAt]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the graph is changed in place, `beat` says when; a build that is over stays as it was
+  const rows = useMemo(() => whoWorks(plan, tasks ?? [], live, info.folder, info.startedAt), [plan, tasks, live, on ? beat : "", info.folder, info.startedAt]);
   return <section className="who-works" aria-label="Who is working"><h4>Who is working</h4><ul>
     {rows.map((r) => {
       const busy = on && !paused && info.waitUntil === null && (r.lead ? !waits : r.doing.length > 0 || !!r.tool);

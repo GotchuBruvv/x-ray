@@ -22,4 +22,4 @@ for (const f of ["Geist Variable", "Geist Mono Variable"]) void document.fonts.l
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
 // the clock of everything that blinks, see data-beat in app.css
 const root = document.documentElement, still = matchMedia("(prefers-reduced-motion: reduce)");
-setInterval(() => root.toggleAttribute("data-beat", !root.hasAttribute("data-beat") && !document.hidden && !still.matches && root.dataset.motion !== "reduced" && !!document.querySelector(".live, .seg-doing")), 700);
+setInterval(() => root.toggleAttribute("data-beat", !root.hasAttribute("data-beat") && !document.hidden && !still.matches && root.dataset.motion !== "reduced" && !!document.querySelector(".dot.live, .icon-tile.live, .swatch.live, .seg-doing")), 700);

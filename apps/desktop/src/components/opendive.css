@@ -24,6 +24,7 @@
 .dive-ways > [data-on] { border-color: #5ee0a0; }
 .dive-ways .seg { flex-wrap: wrap; width: fit-content; max-width: 100%; }
 .dive-ways > .btn { justify-self: start; align-self: start; }
+.dive-ways form .btn, .dive-ways > div > .btn { justify-content: center; }
 .dive-ways select, .dive-ways input:not([type="checkbox"]) { width: 100%; }
 .dive input:not([type="checkbox"]) { font: inherit; padding: 9px; background: none; color: inherit; border: 1px solid var(--line-2); min-width: 0; }
 .dive progress { width: 100%; }

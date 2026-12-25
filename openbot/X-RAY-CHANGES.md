@@ -18,7 +18,7 @@ OpenBot is Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialno
 - **Left out:** pictures of OpenBot's website and app stores.
 - **Teams:** one prompt creates several bots and their channel (`src/renderer/src/xray/TeamFromPrompt.tsx`, `generateTeam`).
 - **OpenDive in the island:** `src/renderer/src/xray/DiveIsland.tsx`. The engine is DeskDive with small changes, in `../opendive` (MIT or Apache-2.0).
-- **Title bar, soft corners and light glass:** `window-appearance.ts`, `skin.css`.
+- **Title bar and the square, flat look:** `window-appearance.ts`, `skin.css`.
 - **No links to OpenBot:** `src/main/xray/own-page.ts`. The `openbot://` links are not used and are given back.
 - **No computer use for agents:** they get no tools for the screen, mouse and keyboard, and the driver is not in the installer. The unused code is still here.
 

@@ -26,6 +26,8 @@ DeskDive asks before every Enter, because it cannot know where that goes, and ne
 - Enter in a search field, an address bar or a text editor, deleting letters in a text, closing a tab of a browser, and ordinary text with words such as "del" in it do not wait;
 - the model can also ask for Confirm by itself.
 
+Fast typing goes in pieces of 8 letters. When a page moves the caret to a password field in the middle of a piece, up to 7 letters can still arrive there.
+
 The limits: it goes by names, so a button without a name, with only a picture, or with a wrong name is not recognised. When Windows does not answer, DeskDive's own rule holds, so such a click does not wait.
 
 ## How X-RAY uses it
@@ -33,6 +35,7 @@ The limits: it goes by names, so a button without a name, with only a picture, o
 `apps/desktop/electron/opendive.ts` starts it. Who thinks is one of these:
 
 - an app with your subscription (Claude Code, Codex, OpenCode), which keeps one conversation open. Claude Code and Codex have no tools: they write lines such as `click 500 250`, and `diveMind.ts` carries out each one while the next is being written, then sends a picture of the screen. `done` counts only after a look without a new step. OpenCode still uses DeskDive's six tools (`diveDriver.ts`);
+- nobody, for short commands ("scroll down", "next tab", "open notepad"): `diveInstant.ts` turns them into one line at once. The phrases come from Open Skydive (MIT). What it does not know, or what does not work, goes to the app. This holds for Claude Code and Codex;
 - a live voice model (Gemini Live, Qwen Omni) with a key, which DeskDive talks to itself, with sound and pictures all the time;
 - a server with the common chat format.
 

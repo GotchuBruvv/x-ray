@@ -75,3 +75,7 @@ U2 and U3 implemented on build/guided-setup. A real paired device is needed for 
 | T62 | Accounts connect by the service's own code, with mailed codes | claude | done | signIn.ts |
 | T63 | A simpler map, pages loaded when opened, clicks that Windows kept | claude | done | |
 | T60 | Short menu, one Home, two setup steps, light glass | claude | done | alpha.17 |
+| T64 | One switch for goals and tasks, and who is working | claude, reviewed by agy | done | WhoWorks.tsx |
+| T65 | The look from before the glass; the island unchanged | claude, reviewed by agy and codex | done | alpha.22 |
+| T66 | Short commands without a model; speech written down in the pause; answers at their places | claude, reviewed by agy and codex | done | diveInstant.ts, hearing.ts |
+| T67 | Less work while idle | claude, reviewed by agy and codex | done | scripts/idle-check.mjs |

@@ -10,8 +10,8 @@
 .scene-ask { display: grid; gap: 6px; align-content: center; }
 .scene-ask p { margin: 0; font-size: 17px; line-height: 1.35; min-height: 2.7em; }
 .scene-ask p i { display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -2px; background: currentColor; opacity: 0; } .scene-ask p i[data-on] { opacity: 1; }
-.scene-ask > span { justify-self: start; padding: 4px 12px; border-radius: 999px; background: #5ee0a0; color: #050505; font-weight: 700; font-size: 12px; opacity: 0; transform: scale(.7); transition: .25s var(--ease); } .scene-ask > span[data-on] { opacity: 1; transform: none; }
-.scene-bar { height: 5px; border-radius: 9px; background: var(--line-2); overflow: hidden; } .scene-bar i { display: block; height: 100%; border-radius: 9px; background: #5ee0a0; transition: width .15s linear, background .3s; } .scene-bar i[data-limit] { background: #ffb84d; }
+.scene-ask > span { justify-self: start; padding: 4px 12px; background: #5ee0a0; color: #050505; font-weight: 700; font-size: 12px; opacity: 0; transform: scale(.7); transition: .25s var(--ease); } .scene-ask > span[data-on] { opacity: 1; transform: none; }
+.scene-bar { height: 5px; background: var(--line-2); overflow: hidden; } .scene-bar i { display: block; height: 100%; background: #5ee0a0; transition: width .15s linear, background .3s; } .scene-bar i[data-limit] { background: #ffb84d; }
 .scene-build { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 24px; }
 .scene-build ul { display: grid; gap: 6px; }
 .scene-build li { display: grid; grid-template-columns: 26px minmax(0, 1fr) 30%; gap: 12px; align-items: center; padding: 5px 0; transition: opacity .3s; } .scene-build li div > small { display: block; }

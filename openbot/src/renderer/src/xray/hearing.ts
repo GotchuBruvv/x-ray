@@ -11,6 +11,10 @@ const UNFINISHED = /(?:,|\b(?:and|then|to|the|a|an|in|into|on|for|with|of|open|t
 const SHORT = /^(?:please )?(?:(?:scroll|page) (?:up|down)|scroll (?:up|down) (?:a (?:little|bit|lot)|more)|again|more|a (?:little|bit) more|keep (?:going|scrolling)|next tab|previous tab|new tab|close (?:this |the )?tab|go back|go forward|reload|refresh|undo|zoom (?:in|out)|stop|press (?:enter|escape|tab|space))$/iu;
 /** After so much quiet the words are written down already, while it waits whether more comes. */
 const AHEAD_MS = 160;
+/** After so long a sentence is given up, so that the next ones get their turn. */
+const WRITE_MS = 45_000;
+/** So long the text from the pause may still take. */
+const EARLY_MS = 3_000;
 const LONGEST_MS = Math.min(60, VOICE_AUDIO_LIMITS.maximumSeconds - 1) * 1_000;
 const WORD = /[\p{L}\p{N}]/u;
 
@@ -46,21 +50,23 @@ export function createEar(pause: () => number, longest = LONGEST_MS) {
   let room = Number.NaN;
   let blocks: Float32Array[] = [];
   let loud = 0;
+  /** too quiet for a voice, but more than the room: the t at the end of a word */
+  let faint = 0;
   let quiet = 0;
   let speaking = false;
   const ms = (list: readonly Float32Array[]) => (list.reduce((sum, block) => sum + block.length, 0) / RATE) * 1000;
   const reset = () => {
     blocks = [];
-    loud = quiet = 0;
+    loud = faint = quiet = 0;
     speaking = false;
   };
   return {
     get speaking() {
       return speaking;
     },
-    /** milliseconds of voice in this sentence, and of quiet since */
+    /** milliseconds of sound in this sentence, faint ones included, and of quiet since */
     get loud() {
-      return loud;
+      return loud + faint;
     },
     get quiet() {
       return quiet;
@@ -85,6 +91,7 @@ export function createEar(pause: () => number, longest = LONGEST_MS) {
         if (loud >= 110) speaking = true;
       } else {
         quiet += length;
+        if (speaking && over > 6 && now > -68) faint += length;
         if (!speaking && quiet > 200) loud = 0;
       }
       const level = Math.min(1, Math.max(0, (over - 6) / 24));
@@ -94,7 +101,7 @@ export function createEar(pause: () => number, longest = LONGEST_MS) {
       }
       if (quiet < pause() && ms(blocks) < longest) return { level, said: null };
       const said = blocks;
-      const all = loud;
+      const all = loud + faint;
       reset();
       return { level, said, loud: all };
     },
@@ -142,6 +149,7 @@ export function createHearing(heard: (text: string) => void) {
     setProblem("");
     const own = turn;
     const current = () => own === turn;
+    line = Promise.resolve(); // nothing from before holds this up
     try {
       let preview = true;
       const [settings, server] = await Promise.all([voice().getSettings(), voice().getServer()]);
@@ -213,7 +221,53 @@ export function createHearing(heard: (text: string) => void) {
         all.set(block, at);
         at += block.length;
       }
-      return (await voice().transcribe({ audio: samplesToWav(all) })).text.trim();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, fail) => {
+        timer = setTimeout(() => fail(new Error("Writing down what you said took too long. Please say it again.")), WRITE_MS);
+      });
+      try {
+        return (await Promise.race([voice().transcribe({ audio: samplesToWav(all) }), late])).text.trim();
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    /** The text from the pause, unless it has no words in it or does not come. */
+    const usable = async (early: Promise<string> | undefined) => {
+      if (!early) return "";
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const text = await Promise.race([
+        early.catch(() => ""),
+        new Promise<string>((next) => {
+          timer = setTimeout(next, EARLY_MS, "");
+        }),
+      ]);
+      clearTimeout(timer);
+      return WORD.test(text) ? text : "";
+    };
+    /** Writes a finished sentence down and hands it on. */
+    const hand = (said: readonly Float32Array[], loud: number) => {
+      const over = performance.now();
+      const early = whole(loud) ? latest?.text : undefined;
+      sentence += 1;
+      setWords("");
+      // a computer that cannot keep up: better to miss one sentence than to answer minutes late
+      if (waiting() >= QUEUE) return setProblem("Too much at once. Please say the last one again.");
+      setWaiting((count) => count + 1);
+      line = line
+        .then(async () => (current() ? (await usable(early)) || (current() ? written(said) : "") : ""))
+        .then(
+          (text) => {
+            if (!current()) return;
+            document.documentElement.dataset.heardMs = String(Math.round(performance.now() - over)); // for scripts/dive-check.mjs
+            if (WORD.test(text)) heard(text);
+          },
+          (error) => {
+            if (current()) setProblem(voiceTranscriptionError(error)); // it goes on listening: the next sentence may work
+          },
+        )
+        .finally(() => {
+          if (current()) setWaiting((count) => Math.max(0, count - 1));
+        });
     };
     const opened = performance.now();
     let sound = false;
@@ -228,6 +282,10 @@ export function createHearing(heard: (text: string) => void) {
       }
       if (deaf) {
         ear.reset();
+        latest = null; // what was heard before is not part of the next sentence
+        sentence += 1;
+        talks = false;
+        setWords("");
         setLevel(0);
         return;
       }
@@ -235,28 +293,7 @@ export function createHearing(heard: (text: string) => void) {
       setLevel(loudness);
       talks = ear.speaking;
       if (said) {
-        const over = performance.now();
-        const early = whole(loud) ? latest?.text : undefined;
-        sentence += 1;
-        setWords("");
-        // a computer that cannot keep up: better to miss one sentence than to answer minutes late
-        if (waiting() >= QUEUE) return setProblem("Too much at once. Please say the last one again.");
-        setWaiting((count) => count + 1);
-        line = line
-          .then(async () => (current() ? (await early?.catch(() => "")) || written(said) : ""))
-          .then(
-            (text) => {
-              if (!current()) return;
-              document.documentElement.dataset.heardMs = String(Math.round(performance.now() - over)); // for scripts/dive-check.mjs
-              if (WORD.test(text)) heard(text);
-            },
-            (error) => {
-              if (current()) setProblem(voiceTranscriptionError(error)); // it goes on listening: the next sentence may work
-            },
-          )
-          .finally(() => {
-            if (current()) setWaiting((count) => Math.max(0, count - 1));
-          });
+        hand(said, loud);
         return;
       }
       const now = performance.now();
@@ -284,6 +321,7 @@ export function createHearing(heard: (text: string) => void) {
     // a headset that was switched off, or another program that took the microphone: the usual one is opened instead
     stream.getAudioTracks()[0]?.addEventListener("ended", () => {
       if (!current()) return;
+      if (ear.speaking && !deaf) hand(ear.blocks.slice(), ear.loud); // what was said up to here counts
       release?.();
       release = undefined;
       setTimeout(() => {

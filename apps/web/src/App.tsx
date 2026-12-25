@@ -20,7 +20,7 @@ const NEW: [SceneId, string, string][] = [
   ['account', 'Accounts connect by themselves', 'X-RAY gets the code, presses Allow and takes the mailed code. Each browser profile keeps its own.'],
   ['project', 'A build always starts', 'Which Vercel account? It asks beside the terminal, while the work goes on.'],
   ['agent', 'A map and nothing else', 'The timeline and filters are gone. X-RAY opens with half the code.'],
-  ['bot', 'Soft and clear', 'Light glass and round corners. The bots stay blocky.'],
+  ['bot', 'Square and clear', 'Flat pages, square corners, one line around each part. The bots are made of blocks.'],
 ];
 
 const BOTS: Points = [
@@ -34,7 +34,7 @@ const BUILD: Points = [
   ['Open a project', 'X-RAY finds what Claude Code, Codex, Antigravity or Gemini CLI already did there. Pick the sessions to carry on from.'],
   ['Agree on the plan', 'One AI leads. It shows you its goals and tasks and waits. Change them, or switch on Work on its own.'],
   ['Let them work side by side', 'The lead gives each task to the AI that suits it, or shares the work equally. A different AI checks it.'],
-  ['Pass it on at 95%', 'Limits are checked every 5 seconds. With automatic switching on, the next AI takes over at 95% with the same list, notes and context.'],
+  ['Pass it on at 95%', 'Limits are checked every 5 seconds once one is close. With automatic switching on, the next AI takes over at 95% with the same list, notes and context.'],
 ];
 
 const DIVE: Points = [

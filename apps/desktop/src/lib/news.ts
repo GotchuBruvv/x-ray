@@ -1,5 +1,11 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.22", items: [
+    "The square look is back. The island and the bots stay as they were.",
+    "Say \"scroll down\", \"next tab\" or \"open Notepad\": OpenDive does it at once, without asking an AI.",
+    "OpenDive's answers stand beside the things they are about.",
+    "Build shows who is working, on what, and which files change. The switch between goals and tasks works again.",
+  ] },
   { version: "0.1.0-alpha.21", items: [
     "OpenDive is much faster: it acts while it is still thinking, and checks the screen before it says that it is done.",
     "Use the mouse and it waits, then goes on by itself. To stop it, say \"stop\", press the square in the island or press Esc twice.",
