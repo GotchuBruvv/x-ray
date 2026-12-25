@@ -1,6 +1,6 @@
 import { Connectors, NO_ONE, restartForAccounts } from "../apps/desktop/electron/connectors";
 import { hider } from "../apps/desktop/electron/terminals";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe as suite, afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -252,10 +252,13 @@ suite("in the app", () => {
     expect(c.browserOf(tree)).toBe("chrome-work"); expect(c.selection(tree).active.map((p) => p.id)).toEqual([id]);
     expect(c.browserOf(fake)).toBeNull(); expect(c.selection(fake).active.filter((p) => p.browser)).toEqual([]);
     c.pick(tree, "vercel", NO_ONE); expect(c.browserOf(tree)).toBe("chrome-work"); expect(c.picked(folder, "vercel")).toBeUndefined();
+    // the drive of the project is not there for a while: nothing is forgotten
+    renameSync(folder, `${folder}-away`); expect(c.picked(tree, "vercel")).toBe(NO_ONE); renameSync(`${folder}-away`, folder); expect(c.browserOf(tree)).toBe("chrome-work"); expect(c.picked(tree, "vercel")).toBe(NO_ONE);
     // another folder at the place of a worktree that is gone gets nothing of it, also after a new start
     rmSync(git, { recursive: true, force: true }); const later = new Connectors(base, safe); expect(later.browserOf(tree)).toBeNull(); expect(later.picked(tree, "vercel")).toBeUndefined();
     const child = join(base, "child"), of = join(tree, ".git", "worktrees", "child"), last = new Connectors(base, safe); rmSync(join(tree, ".git")); for (const d of [child, of]) mkdirSync(d, { recursive: true });
-    writeFileSync(join(of, "commondir"), "../.."); writeFileSync(join(of, "gitdir"), join(child, ".git")); writeFileSync(join(child, ".git"), `gitdir: ${of}`); expect(last.browserOf(child)).toBeNull(); // nor does a worktree of that other project mkdirSync(git, { recursive: true });
+    writeFileSync(join(of, "commondir"), "../.."); writeFileSync(join(of, "gitdir"), join(child, ".git")); writeFileSync(join(child, ".git"), `gitdir: ${of}`); expect(last.browserOf(child)).toBeNull(); // nor does a worktree of that other project
+    mkdirSync(git, { recursive: true });
     // chosen by a link to the same place
     const other = new Connectors(join(base, "other"), safe), link = join(base, "link"), again = join(base, "again"), notes = join(folder, ".git", "worktrees", "again"); symlinkSync(folder, link, "junction");
     for (const d of [again, notes]) mkdirSync(d, { recursive: true }); writeFileSync(join(notes, "commondir"), "../.."); writeFileSync(join(notes, "gitdir"), join(again, ".git")); writeFileSync(join(again, ".git"), `gitdir: ${notes}`);

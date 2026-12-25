@@ -38,7 +38,7 @@ export class BuildChoices {
   /** A worktree is a part of its project: both have the same choices. Nothing stays under the worktree's own name, where another folder may lie later. */
   private name(folder: string): string {
     const main = mainFolder(folder); if (main) return sameKey(main);
-    try { return sameKey(realpathSync(folder)); } catch { return sameKey(folder); } // Git only knows the real place, also when the project was opened by a link
+    try { return sameKey(realpathSync.native(folder)); } catch { return sameKey(folder); } // Git only knows the real place, also when the project was opened by a link
   }
   private of(folder: string): Kept | undefined { return this.kept[this.name(folder)]; }
   get(folder: string): { plan: Choices | null; agreed: boolean } { const k = this.of(folder); return { plan: k?.plan ?? null, agreed: !!k?.agreed?.length }; }

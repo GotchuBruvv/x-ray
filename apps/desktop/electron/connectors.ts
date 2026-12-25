@@ -21,6 +21,11 @@ const TOOL: Partial<Record<Service, string>> = { github: "gh", vercel: "vercel",
 export const NO_ONE = "-";
 const VARIABLES: Record<Service, string[]> = { github: ["GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR"], vercel: ["VERCEL_TOKEN", "XRAY_VERCEL_DIR"], cloudflare: ["CLOUDFLARE_API_TOKEN", "CF_API_TOKEN"], supabase: ["SUPABASE_ACCESS_TOKEN"], hostinger: ["HOSTINGER_API_TOKEN"] };
 const key = sameKey;
+/** A worktree on a drive that is not there now, or one that still points into its project, whose drive is not there. */
+const away = (tree: string, project: string): boolean => {
+  if (!existsSync(tree)) return true; if (existsSync(project)) return false;
+  try { const to = readFileSync(join(tree, ".git"), "utf8").match(/^gitdir:\s*(.+)$/im)?.[1]?.trim(); return !!to && key(to).startsWith(`${project}/`); } catch { return false; }
+};
 
 /** The accounts a person uses for their projects. Signing in happens in each service's own program; pasted tokens are kept encrypted by the system. */
 export class Connectors {
@@ -100,12 +105,12 @@ export class Connectors {
     const has = (k: string) => !!this.saved.browser[k] || Object.keys(this.saved.picked[k] ?? {}).length > 0, own = key(folder);
     const main = mainFolder(folder);
     // Choices that a worktree made are gone when it is no worktree of that project any more: another folder lies there now.
-    for (const k of Object.keys(this.saved.of)) { if (!existsSync(k)) continue; /* a drive that is not there now */ const now = k === own ? main : mainFolder(k); if (this.saved.of[k] !== (now && key(now))) { delete this.saved.picked[k]; delete this.saved.browser[k]; delete this.saved.of[k]; } }
+    for (const k of Object.keys(this.saved.of)) { if (away(k, this.saved.of[k]!)) continue; const now = k === own ? main : mainFolder(k); if (this.saved.of[k] !== (now && key(now))) { delete this.saved.picked[k]; delete this.saved.browser[k]; delete this.saved.of[k]; } }
     if (has(own)) return own;
     if (!main) return own;
     if (has(key(main))) return key(main);
     // The project may have been chosen by another way to the same place, such as a link; Git only knows the real one.
-    const real = (k: string) => { try { return key(realpathSync(k)); } catch { return ""; } };
+    const real = (k: string) => { try { return key(realpathSync.native(k)); } catch { return ""; } };
     return [...new Set([...Object.keys(this.saved.browser), ...Object.keys(this.saved.picked)])].find((k) => has(k) && real(k) === key(main)) ?? own;
   }
   private uses(folder: string) {

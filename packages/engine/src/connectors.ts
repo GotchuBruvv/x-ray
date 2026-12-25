@@ -52,11 +52,11 @@ function small(path: string): string | undefined {
  *  claims to belong to a project gets nothing of it. */
 export function mainFolder(folder: string): string | undefined {
   try {
-    const root = realpathSync(folder), pointer = small(join(root, ".git"))?.match(/^gitdir:\s*(.+)$/i)?.[1];
+    const root = realpathSync.native(folder), pointer = small(join(root, ".git"))?.match(/^gitdir:\s*(.+)$/i)?.[1];
     if (!pointer) return;
-    const dir = realpathSync(resolve(root, pointer)), common = realpathSync(resolve(dir, small(join(dir, "commondir")) ?? "")), back = small(join(dir, "gitdir"));
+    const dir = realpathSync.native(resolve(root, pointer)), common = realpathSync.native(resolve(dir, small(join(dir, "commondir")) ?? "")), back = small(join(dir, "gitdir"));
     if (basename(common) !== ".git" || dirname(relative(common, dir)) !== "worktrees" || !back) return;
-    return realpathSync(dirname(resolve(dir, back))) === root ? dirname(common) : undefined;
+    return realpathSync.native(dirname(resolve(dir, back))) === root ? dirname(common) : undefined;
   } catch { return; }
 }
 
