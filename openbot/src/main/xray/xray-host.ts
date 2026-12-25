@@ -71,7 +71,7 @@ export interface SpeechFiles {
   progress: number;
   note: string;
 }
-const DIVE_ACTIONS: readonly DiveAction[] = ["state", "run", "stop", "resume", "mic", "listen", "setup"];
+const DIVE_ACTIONS: readonly DiveAction[] = ["state", "run", "stop", "resume", "mic", "listen", "setup", "free", "ahead"];
 /** The small island at the top. OpenDive's answers stand under it. */
 const ISLAND_HEIGHT = 44;
 const DIVE_KEYS = "Control+Alt+Space";

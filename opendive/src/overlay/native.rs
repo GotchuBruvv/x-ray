@@ -447,6 +447,10 @@ impl Overlay for NativeOverlay {
         !self.shared.notice_hidden.load(Ordering::Acquire)
     }
 
+    fn can_show_cards(&self) -> bool {
+        self.supports_confirmation && self.worker.as_ref().is_some_and(|w| !w.is_finished())
+    }
+
     fn bind_frame_tap(&self, connection: crate::surface::LocalConnection) {
         *self.shared.tap_connection.lock().unwrap() = Some(connection);
     }

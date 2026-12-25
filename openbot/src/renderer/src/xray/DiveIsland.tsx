@@ -3,7 +3,7 @@ import { DynamicIsland } from "@openbot/ui";
 import { BlockBot } from "@openbot/ui/block-bot";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import type { DiveNews, DiveState } from "../../../xray-pages";
-import { type DiveTask, follow, meansBye, outcome, wantsToLearn } from "./dive";
+import { type DiveTask, follow, meansBye, meansNothing, outcome, wantsToLearn } from "./dive";
 import { createHearing, meansStop } from "./hearing";
 
 /** How long a result stays before the island is small again. */
@@ -36,6 +36,8 @@ const TEXT = {
   show: "Show me",
   showHint: "Points at each place, and you do it yourself",
   choose: "Choose who thinks",
+  free: "No questions",
+  freeHint: "Does everything you ask for without a Confirm, also sending, closing and deleting. Passwords stay with you.",
 } as const;
 
 export type Dive = ReturnType<typeof createDive>;
@@ -65,7 +67,11 @@ export function createDive(island: { open: () => void; small: () => void; expand
       if (busy() ? meansStop(text) : meansBye(text)) {
         if (!busy()) return close();
         void act("stop");
-      } else if (!busy() || text.trim().includes(" ")) run(text); // a single word beside the work is mostly noise
+      } else if (!busy() || !meansNothing(text)) run(text); // "left" or "bigger" is a whole request, "okay" is not
+    },
+    (text, rests) => {
+      if (busy() || asking() === false || showing() || wantsToLearn(text) || meansBye(text) || meansNothing(text)) return;
+      void window.xrayHost?.dive("ahead", { text, rests }).catch(() => undefined); // it only saves time
     },
   );
   /** The microphone is open for the whole conversation. Left alone, it is shut after a while. */
@@ -211,7 +217,7 @@ export function createDive(island: { open: () => void; small: () => void; expand
     };
     rest = setTimeout(end, talking() ? 1_500 : REST_MS); // who talks sees at once that it listens
   }
-  async function act(action: "run" | "stop" | "resume" | "mic" | "setup", input?: unknown): Promise<boolean> {
+  async function act(action: "run" | "stop" | "resume" | "mic" | "setup" | "free", input?: unknown): Promise<boolean> {
     setProblem("");
     try {
       await window.xrayHost?.dive(action, input);
@@ -516,6 +522,9 @@ function DivePanel(props: { dive: Dive }) {
           <span class="dive-island-quiet">{running() === "ready" ? TEXT.how : running() === "failed" ? TEXT.failed : TEXT.starting}</span>
           <button type="button" title={TEXT.showHint} aria-pressed={props.dive.showing() ? "true" : "false"} onClick={() => props.dive.setShowing(!props.dive.showing())}>
             {TEXT.show}
+          </button>
+          <button type="button" title={TEXT.freeHint} aria-pressed={props.dive.state()?.free ? "true" : "false"} onClick={() => void props.dive.act("free", !props.dive.state()?.free)}>
+            {TEXT.free}
           </button>
         </div>
       </Show>

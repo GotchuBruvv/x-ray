@@ -6,6 +6,8 @@
 
 /** So long "again" and "more" mean the last short command. */
 export const AGAIN_FOR = 15_000;
+/** So long after an arrow key a direction alone is the next one. */
+const PLAYING = 60_000;
 /** turns of the wheel */
 const STEP = 5, LITTLE = 2, LOT = 16, PAGE = 8;
 export interface Last { line: string; at: number }
@@ -49,7 +51,7 @@ const KEY = /^(?:enter|return|escape|esc|tab|space|spacebar|backspace|up|down|le
 const NO_PROGRAM = /^(?:an?|the|it|that|this|these|those|my|your|his|her|our|their|new|all|files?|folders?|tabs?|windows?|links?|pages?|menu|settings|options|e?mails?|messages?|inbox|drafts?|chats?|profile|account|downloads?|documents?|pictures?|photos?|videos?|results?|slides?|timer|call|meeting|recording|game|one|first|second|third|last|next|previous|latest|newest|recent|unread|up|down|over|again|back|here|there|now)$|^(?:and|then|to|in|on|for|with|from|of|at|by)$/;
 
 /** Whether these words can be carried out at once. `app`: the program in front, `last`: the short command before this one. */
-export function instant(text: string, app: string, last?: Last, now = Date.now()): string | null {
+export function instant(text: string, app: string, last?: Last, now = Date.now(), /** when an arrow key was pressed last, as in a game: then "left" alone means that key */ arrows = 0): string | null {
   if (/[\r\n]/.test(text) || text.length > 240) return null;
   const t = clean(text), recent = last && now - last.at <= AGAIN_FOR ? last.line : "", turns = /^scroll 500 500 (-?\d+)$/.exec(recent); if (!t) return null;
   const roll = (n: number) => `scroll 500 500 ${n}`;
@@ -57,6 +59,7 @@ export function instant(text: string, app: string, last?: Last, now = Date.now()
   if (/^(?:again|do (?:that|it) again|once more|one more time|same again)$/.test(t)) return recent && (isBrowser(app) || !IN_BROWSER.some(([, keys]) => recent === `key ${keys}`)) ? recent : null;
   if (/^(?:a )?(?:little|bit|little bit) more$/.test(t)) return turns ? roll(Math.sign(+turns[1]!) * Math.max(1, Math.round(Math.abs(+turns[1]!) / 2))) : null;
   if (/^(?:more|keep going|keep scrolling|further)$/.test(t)) return turns ? recent : null;
+  if (arrows && now - arrows <= PLAYING && /^(?:go |move )?(?:left|right|up|down)$/.test(t)) return `key ${t.split(" ").at(-1)}`;
   const n = scroll(t); if (n) return roll(n);
   const key = [...ANYWHERE, ...(isBrowser(app) ? IN_BROWSER : [])].find(([phrase]) => phrase.test(t)); if (key) return `key ${key[1]}`;
   const press = /^(?:press|hit) (?:the )?(.+?)(?: key)?$/.exec(t); if (press) return KEY.test(press[1]!) ? `key ${press[1]!.replace(/^page /, "page")}` : null;

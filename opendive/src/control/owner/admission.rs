@@ -109,6 +109,7 @@ impl SafetyAdmission {
         let frame = work.before().await?;
         let pin = work.resolve(update, &frame, frame.bounds).await?;
         if matches!(base, AdmissionDecision::Allow)
+            && !crate::island::free()
             && matches!(
                 &pin.step,
                 super::ResolvedStep::LaunchApp(id) if gate::shell(id) || gate::destructive(id)
@@ -197,6 +198,17 @@ impl SafetyAdmission {
             work.entry = Some(work.wait(work.desktop.text_entry_evidence()).await?);
         }
         let entry = &work.entry;
+        // X-RAY: the person wants everything done without being asked. Only a
+        // field for a password is still theirs, and what cannot be told apart from one.
+        if crate::island::free()
+            && mode == ExecutionMode::Standard
+            && !matches!(
+                entry,
+                Some(TextEntryEvidence::UnknownFocus { .. } | TextEntryEvidence::Protected)
+            )
+        {
+            return Ok(AdmissionDecision::Allow);
+        }
         let floor = if node_review
             || mode == ExecutionMode::StepConfirm
             || matches!(

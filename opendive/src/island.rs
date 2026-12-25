@@ -34,6 +34,13 @@ pub fn enabled() -> bool {
     std::env::var_os("OPENDIVE_ISLAND").is_some_and(|v| v == "1")
 }
 
+/// The person switched on "Do everything without asking" in X-RAY. It is read
+/// when the daemon starts: no request, model or page can switch it on.
+/// Passwords stay with the person, and every way to stop stays too.
+pub fn free() -> bool {
+    enabled() && std::env::var_os("OPENDIVE_FREE").is_some_and(|v| v == "1")
+}
+
 /// A copy with its own folder never shares a pipe or settings with a DeskDive
 /// that the person installed themselves.
 pub fn home() -> Option<std::path::PathBuf> {
@@ -71,6 +78,17 @@ fn cue(kind: &HudCueKind) -> Option<Value> {
     }
 }
 
+/// The island says by itself what goes on and why it waits. Only a card with
+/// something to answer, and the note that a picture is saved, are DeskDive's.
+fn quiet(mut context: HudContext) -> HudContext {
+    context.notice = context
+        .notice
+        .filter(|key| *key == crate::i18n::MsgKey::StillExportSaving);
+    context.pause_cause = None;
+    context.error_pause = false;
+    context
+}
+
 /// The native overlay, with everything it is told also passed to the island.
 pub struct IslandOverlay(Arc<dyn Overlay>);
 
@@ -92,22 +110,27 @@ impl Overlay for IslandOverlay {
         self.0.active_trusted()
     }
     fn present_reserved(&self, s: Scene, c: HudContext, t: PresentationTicket) -> Done<'_> {
-        self.0.present_reserved(s, c, t)
+        self.0.present_reserved(s, quiet(c), t)
     }
     fn present_trusted(&self, s: Scene, c: HudContext, card: TrustedPresentation) -> Done<'_> {
         if let TrustedPresentation::DesktopReview { prompt, .. } = &card {
             tell(json!({"ev":"review","text":prompt.details.fallback_summary()}));
         }
-        self.0.present_trusted(s, c, card)
+        self.0.present_trusted(s, quiet(c), card)
     }
     fn present_dry_run(&self, s: Scene, c: HudContext, steps: Vec<ConfirmPreview>) -> Done<'_> {
-        self.0.present_dry_run(s, c, steps)
+        self.0.present_dry_run(s, quiet(c), steps)
     }
+    // Without a pill of its own DeskDive takes itself for hidden, and then it
+    // could not ask. The island is what is visible, and a card comes up anyway.
     fn supports_confirmation(&self) -> bool {
-        self.0.supports_confirmation()
+        self.0.can_show_cards()
     }
     fn is_visible_surface(&self) -> bool {
-        self.0.is_visible_surface()
+        self.0.can_show_cards()
+    }
+    fn can_show_cards(&self) -> bool {
+        self.0.can_show_cards()
     }
     fn bind_frame_tap(&self, connection: crate::surface::LocalConnection) {
         self.0.bind_frame_tap(connection)
@@ -118,10 +141,10 @@ impl Overlay for IslandOverlay {
     // The island has the settings, so the panel of the HUD stays closed.
     fn toggle_quick_panel(&self) {}
     fn present_hud(&self, scene: Scene, context: HudContext) -> Done<'_> {
-        self.0.present_hud(scene, context)
+        self.0.present_hud(scene, quiet(context))
     }
     fn finish_hud(&self, scene: Scene, context: HudContext) -> Done<'_> {
-        self.0.finish_hud(scene, context)
+        self.0.finish_hud(scene, quiet(context))
     }
     fn invalidate_feedback(&self, generation_id: u64) {
         self.0.invalidate_feedback(generation_id)
@@ -401,6 +424,28 @@ mod tests {
                 text: "a".into()
             }
         );
+    }
+
+    #[test]
+    fn the_hud_shows_no_words_of_its_own_beside_the_island() {
+        use crate::i18n::MsgKey;
+        for key in [
+            MsgKey::HudAutoHidden,
+            MsgKey::ConfirmationUnavailable,
+            MsgKey::ExternalWorking,
+        ] {
+            let context = quiet(HudContext {
+                notice: Some(key),
+                error_pause: true,
+                ..Default::default()
+            });
+            assert!(context.notice.is_none() && !context.error_pause);
+        }
+        let saving = quiet(HudContext {
+            notice: Some(MsgKey::StillExportSaving),
+            ..Default::default()
+        });
+        assert!(saving.notice.is_some());
     }
 
     #[test]

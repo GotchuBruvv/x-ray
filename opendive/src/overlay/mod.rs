@@ -658,6 +658,11 @@ pub trait Overlay: Send + Sync {
     fn is_visible_surface(&self) -> bool {
         self.supports_confirmation()
     }
+    /// X-RAY: whether a card can be shown at all, also while nothing else of
+    /// the HUD is on the screen.
+    fn can_show_cards(&self) -> bool {
+        self.supports_confirmation()
+    }
     /// Revoke outstanding transport writes as soon as the indicator disappears.
     fn bind_frame_tap(&self, _connection: crate::surface::LocalConnection) {}
     /// Acknowledge Sharing only once a persistent indicator is visible.

@@ -945,7 +945,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       change: (state) => { toWin("xray:opendiveEvent", null); host.onDive?.({ state }); },
       // the island opens by itself; the message is for who looks elsewhere
       needsPerson: (text) => { if (Notification.isSupported()) { const n = new Notification({ title: "OpenDive needs you", body: text.slice(0, 200) }); n.on("click", () => host.openDive?.("")); n.show(); } } });
-    diveAct = async (action, input) => { const state = await dive.handle(action, input); if (action !== "state") { host.onDive?.({ state }); toWin("xray:opendiveEvent", null); } return state; };
+    diveAct = async (action, input) => { const state = await dive.handle(action, input); if (action !== "state" && action !== "ahead") { host.onDive?.({ state }); toWin("xray:opendiveEvent", null); } return state; };
     handle("xray:opendive", (action: unknown, input: unknown) => {
       if (action !== "open" && action !== "talk") return diveAct(action, input);
       if (action === "open" && (typeof input !== "string" || input.length > 4000)) throw new Error("Invalid request");

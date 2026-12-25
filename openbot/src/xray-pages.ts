@@ -40,6 +40,8 @@ export interface DiveState {
   listen: boolean;
   /** reads its answers aloud */
   speak: boolean;
+  /** everything is done without a Confirm */
+  free: boolean;
   /** who listens: this app, or a live model that hears by itself */
   ears: "app" | "model";
   color: string;
@@ -64,7 +66,7 @@ export type DiveShape =
   | { is: "box" | "arrow"; x: number; y: number; x2: number; y2: number }
   | { is: "circle"; x: number; y: number; r: number };
 export type DiveNews = { state: DiveState } | { event: DiveEvent } | { open: string; listen?: boolean; keys?: boolean };
-export type DiveAction = "state" | "run" | "stop" | "resume" | "mic" | "listen" | "setup";
+export type DiveAction = "state" | "run" | "stop" | "resume" | "mic" | "listen" | "setup" | "free" | "ahead";
 
 export interface XrayHostInfo {
   url: string | null;

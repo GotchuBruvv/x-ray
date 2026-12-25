@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { DiveEvent } from "../../../xray-pages";
-import { type DiveTask, follow, meansBye, outcome, wantsToLearn } from "./dive";
+import { type DiveTask, follow, meansBye, meansNothing, outcome, wantsToLearn } from "./dive";
 
 const play = (events: DiveEvent[]) => events.reduce<DiveTask | null>(follow, null);
 
@@ -35,4 +35,9 @@ it("knows when somebody is finished, and when they want something", () => {
 it("knows a wish to be shown from a wish to have it done", () => {
   for (const text of ["Teach me how to use layer masks", "Can you show me how to print?", "How do I turn on Bluetooth", "Where is the volume"]) expect(wantsToLearn(text), text).toBe(true);
   for (const text of ["Show me something nice", "Open Settings", "How cold is it"]) expect(wantsToLearn(text), text).toBe(false);
+});
+
+it("knows a sound beside the work from a request of one word", () => {
+  for (const text of ["Okay.", "Um", "Yeah, nice", "Thank you.", "Oh, okay, cool", "Hmm", "There we go."]) expect(meansNothing(text), text).toBe(true);
+  for (const text of ["Left", "Bigger", "Faster.", "Send", "Okay, now close it", "Yes, press send", "Good morning in Spanish"]) expect(meansNothing(text), text).toBe(false);
 });

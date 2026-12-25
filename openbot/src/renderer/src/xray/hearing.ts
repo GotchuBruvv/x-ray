@@ -117,7 +117,7 @@ export function meansStop(text: string): boolean {
  * Listens to the person with the speech recognition of the app. By default that is a model on this computer: then nothing
  * said leaves it. Nothing is kept: a recording is gone as soon as it was written down.
  */
-export function createHearing(heard: (text: string) => void) {
+export function createHearing(heard: (text: string) => void, /** what was said so far; `rests`: it may be all of it */ ahead?: (text: string, rests: boolean) => void) {
   const [phase, setPhase] = createSignal<HearingPhase>("off");
   const [level, setLevel] = createSignal(0);
   const [words, setWords] = createSignal("");
@@ -310,6 +310,7 @@ export function createHearing(heard: (text: string) => void) {
           if (!current() || mine !== sentence) return;
           next.ready = WORD.test(text);
           setWords(text);
+          if (next.ready) ahead?.(text, whole(ear.loud) && ear.quiet >= AHEAD_MS && !UNFINISHED.test(text.replace(/[.…!]+$/u, "")));
         })
         .catch(() => undefined)
         .finally(() => {

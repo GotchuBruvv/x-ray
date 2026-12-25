@@ -55,6 +55,11 @@ export function wantsToLearn(text: string): boolean {
   return /^(?:(?:hey|okay|ok|please|now|so|um|uh|can you|could you|would you)[ ,]+)*(?:teach me|(?:show|tell) me (?:how|where)|how (?:do|can|would) (?:i|you|we)|where (?:is|are|do|can))\b/iu.test(text.trim());
 }
 
+/** Said beside the work and not meant for it: a sound, a thank you, or talk about how it goes. */
+export function meansNothing(text: string): boolean {
+  return /^(?:(?:u[hm]+|h[mu]+m*|m+h*m*|oh|ah+|wow|okay|ok|yeah|yep|yes|right|alright|all right|good|great|nice|cool|perfect|awesome|super|very good|so|well|and|but|the|a|thanks?|thank you|let'?s see|there (?:it is|we go|you go))[\s,.!?-]*)+$/iu.test(text.trim());
+}
+
 /** Said when nothing runs: the conversation is over. */
 export function meansBye(text: string): boolean {
   return /^(?:okay,? |ok,? |no,? |thanks?,? |thank you,? )*(?:stop(?: listening)?|close|good ?bye|bye(?: bye)?|that'?s (?:all|it)|go away|never ?mind|thanks?|thank you|cancel|quit)[.! ]*$/iu.test(text.trim());

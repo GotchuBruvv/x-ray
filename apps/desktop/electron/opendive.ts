@@ -37,6 +37,8 @@ export interface DiveState {
   listen: boolean;
   /** reads its answers aloud */
   speak: boolean;
+  /** everything is done without a Confirm; only passwords stay with the person */
+  free: boolean;
   /** a pause before each action, in milliseconds */
   pace: number;
   /** of the island and its marks */
@@ -46,7 +48,7 @@ export interface DiveState {
   /** bytes of the model files that earlier versions downloaded */
   old: number;
 }
-interface Saved { accepted: number; model: { kind: DiveModel["kind"]; url: string; model: string; remote: boolean; app: Builder | ""; appModel: string; effort: string; live: LiveKind; lockedKey: string }; listen: boolean; speak: boolean; pace: number; color: string; blocked: string[] }
+interface Saved { accepted: number; model: { kind: DiveModel["kind"]; url: string; model: string; remote: boolean; app: Builder | ""; appModel: string; effort: string; live: LiveKind; lockedKey: string }; listen: boolean; speak: boolean; free: boolean; pace: number; color: string; blocked: string[] }
 
 export const COLORS = ["#ffb84d", "#5ea0ff", "#5ee0a0", "#ff7ab8", "#b48cff", "#f2f2ee"];
 
@@ -90,12 +92,13 @@ const PAUSED: Record<string, string> = { physical_takeover: "You took over. Say 
 
 export function openDive(o: { dir: string; exe: string; lock: (s: string) => string; unlock: (s: string) => string; tell: (event: unknown) => void; /** gets the state itself: this can come before openDive has returned */ change: (state: DiveState) => void; needsPerson: (text: string) => void; launch?: typeof spawn; driver?: typeof openDriver; eyes?: typeof openEyes; find?: typeof findProgram; trace?: (text: string) => void }) {
   const dir = join(o.dir, "opendive"), file = join(dir, "settings.json"), home = join(dir, "engine"), config = join(home, "deskdive.toml"), oldModels = join(dir, "models"), find = o.find ?? findProgram;
-  const saved: Saved = { accepted: 0, model: { kind: "none", url: "", model: "", remote: false, app: "", appModel: "", effort: "", live: "gemini", lockedKey: "" }, listen: true, speak: false, pace: 0, color: COLORS[0], blocked: [] };
+  const saved: Saved = { accepted: 0, model: { kind: "none", url: "", model: "", remote: false, app: "", appModel: "", effort: "", live: "gemini", lockedKey: "" }, listen: true, speak: false, free: false, pace: 0, color: COLORS[0], blocked: [] };
   try {
     const s = JSON.parse(readFileSync(file, "utf8"));
     saved.accepted = s.accepted === true ? 1 : Number.isInteger(s.accepted) ? s.accepted : 0;
     if (typeof s.listen === "boolean") saved.listen = s.listen;
     if (s.text === 1 && typeof s.speak === "boolean") saved.speak = s.speak; // since answers stand on the screen, reading them aloud is something to switch on
+    if (s.free === true) saved.free = true;
     if ([0, 500, 1200].includes(s.pace)) saved.pace = s.pace;
     if (COLORS.includes(s.color)) saved.color = s.color;
     if (Array.isArray(s.blocked)) saved.blocked = s.blocked.filter((x: unknown) => typeof x === "string").slice(0, 100);
@@ -108,13 +111,15 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
   /** two sentences said quickly reach the app in their order, also while the first waits for its picture */
   let order: Promise<unknown> = Promise.resolve();
   /** what the engine says it is doing, and what the island was told */
+  /** What was said and done, for the app that comes next: one that slept or was changed knows it all. Only in memory, and gone with "fresh". */
+  const past: string[] = [];
   let again = "", place: object | undefined;
   let engine = "ready", working = false, goal = "", began = 0, said = "", lastSay = 0, stepOpen = false, muted = true;
   const available = process.platform === "win32" && existsSync(o.exe), agreed = () => saved.accepted >= AGREED;
   const here = () => BUILDERS.filter((a) => DRIVERS[a] && !!find(APPS[a].program));
   const state = (): DiveState => {
     const m = saved.model;
-    return { available, accepted: agreed(), again: saved.accepted > 0 && !agreed(), running, note, listen: saved.listen, speak: saved.speak, pace: saved.pace, color: saved.color, blocked: saved.blocked, old,
+    return { available, accepted: agreed(), again: saved.accepted > 0 && !agreed(), running, note, listen: saved.listen, speak: saved.speak, free: saved.free, pace: saved.pace, color: saved.color, blocked: saved.blocked, old,
       ears: m.kind === "live" ? "model" : "app",
       model: { kind: m.kind, name: m.kind === "app" && m.app ? [APPS[m.app].name, m.appModel.split("/").at(-1), m.effort].filter(Boolean).join(", ") : m.kind === "live" ? LIVE[m.live].name : m.kind === "http" ? m.model : "", url: m.url, model: m.kind === "app" ? m.appModel : m.model, hasKey: !!m.lockedKey, remote: m.remote, app: m.app, effort: m.effort, live: m.live },
       apps: here().map((id) => ({ id, name: APPS[id].name, efforts: APPS[id].efforts })) };
@@ -181,7 +186,7 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
     note = "";
     const tools = { command: o.exe, args: ["--config", config, "mcp"], env: { OPENDIVE_HOME: home } };
     eyes ??= (o.eyes ?? openEyes)(tools);
-    const mine: Driver = driver = (o.driver ?? openDriver)({ app: m.app, program, model: m.appModel, effort: m.effort, dir: join(dir, "work"), tools, hands: { ...eyes, settled: async (moved) => { const s = await eyes?.settled(moved); place = s?.bounds ?? place; return s; } }, trace: o.trace, tell: (n) => { if (driver === mine || n.is === "gone" && !driver) fromDriver(n); } });
+    const mine: Driver = driver = (o.driver ?? openDriver)({ app: m.app, program, model: m.appModel, effort: m.effort, dir: join(dir, "work"), tools, trusted: saved.free, past, hands: { ...eyes, settled: async (moved) => { const s = await eyes?.settled(moved); place = s?.bounds ?? place; return s; } }, trace: o.trace, tell: (n) => { if (driver === mine || n.is === "gone" && !driver) fromDriver(n); } });
   }
   const sleep = () => { clearTimeout(tired); const d = driver; driver = undefined; d?.stop(); eyes?.stop(); eyes = undefined; };
   /** An app that nobody talks to any more is closed, and its conversation with it. */
@@ -193,7 +198,7 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
     let key = "";
     try { key = saved.model.lockedKey ? o.unlock(saved.model.lockedKey) : ""; } catch { note = "The saved key cannot be read. Enter it again."; }
     mkdirSync(home, { recursive: true }); writeFileSync(config, engineConfig(saved, !!key), { mode: 0o600 });
-    const env: Record<string, string | undefined> = { ...process.env, OPENDIVE_HOME: home, OPENDIVE_ISLAND: "1" };
+    const env: Record<string, string | undefined> = { ...process.env, OPENDIVE_HOME: home, OPENDIVE_ISLAND: "1", OPENDIVE_FREE: saved.free ? "1" : "" };
     if (key) env.OPENDIVE_KEY = key;
     const c = child = (o.launch ?? spawn)(o.exe, ["--config", config, "daemon", "run"], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env });
     createInterface({ input: c.stdout! }).on("line", (line) => { if (child === c) hear(line); }); // not from one that was switched off
@@ -250,13 +255,18 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
     async handle(action: unknown, input: unknown): Promise<DiveState> {
       if (action !== "state" && !available) throw new Error("OpenDive works on Windows only so far.");
       if (action === "accept") { saved.accepted = AGREED; failures = 0; usual(); save(); restart(); }
-      else if (action === "off") { saved.accepted = 0; save(); stop(); }
+      else if (action === "off") { saved.accepted = 0; saved.free = false; past.length = 0; save(); stop(); }
       else if (action === "listen" || action === "speak") { if (typeof input !== "boolean") throw new Error("Invalid setting"); saved[action] = input; save(); }
       else if (action === "stop") { stops++; driver?.interrupt(); send({ cmd: "stop" }); finish("cancelled", "Stopped."); }
+      else if (action === "free") { if (typeof input !== "boolean") throw new Error("Invalid setting"); if (input !== saved.free) { saved.free = input; save(); if (agreed()) { if (working) { stops++; driver?.interrupt(); finish("cancelled", "Stopped."); } restart(); } } }
+      else if (action === "ahead") { // words that are still being said; nothing is carried out for them
+        const { text, rests } = (input ?? {}) as { text?: unknown; rests?: unknown };
+        if (typeof text === "string" && text.length <= 4000 && agreed() && running === "ready" && !working && engine !== "paused" && engine !== "terminated" && saved.model.kind === "app") { wake(); mind()?.ahead(text, rests === true); }
+      }
       else if (action === "wake") { if (running === "ready") wake(); }
       else if (action === "mic") { muted = input !== true; send({ cmd: "mute", on: muted }); if (!muted && (engine === "paused" || engine === "terminated")) send({ cmd: "resume" }); }
       else if (action === "resume") { if (again) return state(); if (engine === "paused" || engine === "terminated") { if (saved.model.kind === "app") await say("Go on with what you were doing. The picture shows the screen now.", false); else send({ cmd: "resume" }); } }
-      else if (action === "fresh") { sleep(); send({ cmd: "reset" }); wake(); }
+      else if (action === "fresh") { past.length = 0; sleep(); send({ cmd: "reset" }); wake(); }
       else if (action === "run") {
         const { goal: text, show } = (input ?? {}) as { goal?: unknown; show?: unknown };
         if (typeof text !== "string" || !text.trim() || text.length > 4000) throw new Error("Say what OpenDive should do.");

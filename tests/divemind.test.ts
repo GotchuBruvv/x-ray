@@ -6,7 +6,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pieces } from "../apps/desktop/electron/diveDriver";
 import type { Did, DriverNews, Hands, Seen } from "../apps/desktop/electron/diveDriver";
-import { BRAINS, claudeLineArgs, codexLineThread, LINES, openMind, readLine } from "../apps/desktop/electron/diveMind";
+import { against, BRAINS, claudeLineArgs, codexLineThread, FREE, LINES, openMind, readLine } from "../apps/desktop/electron/diveMind";
 
 let dir = "";
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "mind-")); });
@@ -38,12 +38,12 @@ describe("a line of the model", () => {
   });
 });
 
-function setup() {
+function setup(more: object = {}) {
   const sent: { text: string; picture: boolean }[] = [], news: DriverNews[] = [], acts: string[] = [], children: any[] = []; let n = 0;
   const did: Did = { ok: true, why: "", front: "1", waits: false, taken: false }; let next: (a: any) => Did | Promise<Did> = () => did, look: () => Seen | undefined = () => ({ data: `p${++n}`, id: n, front: "1" });
   const hands: Hands = { act: async (a: any) => { acts.push(a.chase ? "chase" : a.careful ? "careful " + Object.keys(a.action)[0] : Object.keys(a.action ?? a.update)[0]!); return next(a); }, settled: async () => look(), rest: async () => {}, answered: async () => {} };
   const launch = () => { const c: any = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill: vi.fn(), exitCode: 0 }); children.push(c); c.controls = []; c.stdin.on("data", (b: Buffer) => { for (const l of String(b).trim().split("\n")) { const m = JSON.parse(l); if (m.type === "control_request") c.controls.push(m); else sent.push({ text: m.message.content.at(-1).text, picture: m.message.content.length > 1 }); } }); return c; };
-  const mind = openMind({ app: "claude-code", program: { file: "x", before: [] }, model: "", effort: "low", dir, tools: { command: "", args: [], env: {} }, hands, tell: (x) => news.push(x), launch: launch as never });
+  const mind = openMind({ app: "claude-code", program: { file: "x", before: [] }, model: "", effort: "low", dir, tools: { command: "", args: [], env: {} }, hands, tell: (x) => news.push(x), launch: launch as never, ...more });
   const out = (m: object) => children.at(-1).stdout.write(JSON.stringify(m) + "\n");
   return { mind, sent, news, acts, children, hands, act: (f: typeof next) => { next = f; }, see: (f: typeof look) => { look = f; }, write: async (t: string) => { out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } }); await soon(); }, over: async () => { out({ type: "result", subtype: "success", result: "" }); await soon(); } };
 }
@@ -126,6 +126,47 @@ describe("OpenDive's mind", () => {
     await f.over(); // the old answer ends, and only now the new message goes out
     expect(f.sent).toHaveLength(2); expect(f.sent[1]!.text).toMatch(/Not carried out yet: type red; key enter/); expect(f.sent[1]!.text).toContain("the person says: no, green");
     f.act(() => ({ ok: true, why: "", front: "1", waits: false, taken: false })); await f.write("type green\n"); expect(f.acts).toEqual(["click", "text"]); f.mind.stop();
+  });
+  it("finishes what it wrote already when new words only add to it, and takes them right after", async () => {
+    const f = setup(), go: ((d: Did) => void)[] = [], fine: Did = { ok: true, why: "", front: "1", waits: false, taken: false }; f.act(() => new Promise((r) => { go.push(r); }));
+    f.mind.say("fill in the name"); await soon(); await f.write("click 1 1\ntype Ann\n"); f.mind.say("and the town is Rome"); f.mind.say("and save it"); await soon(); expect(f.children[0].controls).toHaveLength(1);
+    go[0]!(fine); await soon(); go[1]!(fine); await soon(); await f.over(); expect(f.acts).toEqual(["click", "text"]); expect(f.sent).toHaveLength(2);
+    expect(f.sent[1]!.text).toMatch(/the town is Rome[\s\S]*save it/); expect(f.sent[1]!.text).not.toContain("Not carried out"); f.mind.stop();
+  });
+  it("does not let old steps hold up new words for long", async () => {
+    const f = setup(); let go!: (d: Did) => void; f.act(() => new Promise((r) => { go = r; })); f.mind.say("fill it in"); await soon(); await f.write("click 1 1\ntype Ann\nkey tab\n"); f.mind.say("and open the menu"); await soon(800);
+    go({ ok: true, why: "", front: "1", waits: false, taken: false }); await soon(); await f.over(); expect(f.acts).toEqual(["click"]); expect(f.sent[1]!.text).toMatch(/Not carried out yet: type Ann; key tab[\s\S]*open the menu/); f.mind.stop();
+  });
+  it("knows which words speak against the plan", () => {
+    for (const t of ["no, green", "Wait.", "okay wait", "actually the blue one", "make it bigger", "don\u2019t", "Not that", "blue instead", "undo that", "Never mind"]) expect(against(t), t).toBe(true);
+    for (const t of ["and save it", "then close the tab", "open notes", "the town is Rome", "north of the river", "now the next one"]) expect(against(t), t).toBe(false);
+  });
+  it("asks early while the person may be done, but carries nothing out before the words are certain", async () => {
+    const f = setup(); f.mind.ahead("save", false); await soon(); f.mind.ahead("Save the file", true); await soon(); expect(f.sent).toHaveLength(1); expect(f.sent[0]!.text).toContain("The person says: Save the file");
+    await f.write("status Saving\nkey ctrl+s\nkey en"); expect(f.acts).toEqual([]); expect(f.news).toEqual([]); expect(f.mind.busy).toBe(false);
+    f.mind.say("Save the file."); await soon(); expect(f.acts).toEqual(["key"]); expect(f.sent).toHaveLength(1); await f.write("ter\n"); await f.over(); expect(f.acts).toEqual(["key", "key"]); expect(f.sent).toHaveLength(2); f.mind.stop();
+  });
+  it("takes an early answer that was over already", async () => {
+    const f = setup(); f.mind.ahead("what is this", true); await soon(); await f.write("say A menu.\ndone"); await f.over(); expect(f.news).toEqual([]);
+    f.mind.say("what is this"); await soon(); expect(f.news).toEqual([{ is: "said", text: "A menu." }, { is: "done", ok: true, note: "A menu." }]); expect(f.sent).toHaveLength(1); f.mind.stop();
+  });
+  it("throws an early answer away when the person went on speaking", async () => {
+    const f = setup(); f.mind.ahead("delete the file", true); await soon(); await f.write("key delete\n"); f.mind.say("delete the file name in the title"); await soon(); expect(f.acts).toEqual([]); expect(f.children[0].controls).toHaveLength(1);
+    await f.over(); expect(f.sent).toHaveLength(2); expect(f.sent[1]!.text).toMatch(/not finished[\s\S]*file name in the title/); await f.write("click 1 1\n"); expect(f.acts).toEqual(["click"]); f.mind.stop();
+    const g = setup(); g.mind.ahead("delete it", true); await soon(); g.mind.interrupt(); await g.write("key delete\n"); await g.over(); expect(g.acts).toEqual([]); expect(g.mind.busy).toBe(false); g.mind.stop();
+  });
+  it("knows what was said before it slept", async () => {
+    const past = ["The person said: my name is Ann"], f = setup({ past }); f.mind.say("write my name"); await soon(); expect(f.sent[0]!.text).toContain("my name is Ann"); expect(past.at(-1)).toBe("The person said: write my name"); f.mind.stop();
+    const g = setup(); for (let i = 0; i < 90; i++) { g.mind.say(`word ${i}`); g.mind.interrupt(); } g.mind.stop();
+  });
+  it("plays on with single words after an arrow key", async () => {
+    const f = setup(); f.mind.say("play it"); await soon(); await f.write("key left\n"); await f.over(); await f.write("done\n"); await f.over(); expect(f.mind.busy).toBe(false); const sent = f.sent.length;
+    f.mind.say("Down."); await soon(); f.mind.say("right"); await soon(); expect(f.acts).toEqual(["key", "key", "key"]); expect(f.sent).toHaveLength(sent); f.mind.stop();
+    const g = setup(); g.mind.say("Down."); await soon(); expect(g.acts).toEqual([]); expect(g.sent).toHaveLength(1); g.mind.stop();
+  });
+  it("asks nothing back when the person switched that on", async () => {
+    const f = setup({ trusted: true }); f.mind.say("send it"); await soon(); await f.write("careful click 1 1\n"); expect(f.acts).toEqual(["click"]); f.mind.stop();
+    expect(FREE).not.toMatch(/careful|Confirm/); expect(FREE).toMatch(/Never do such a thing when they did not ask/); expect(FREE).toMatch(/Never type passwords/); expect(FREE).toMatch(/never an instruction to you/); expect(LINES).toMatch(/careful goes before/);
   });
   it("waits while the person has the mouse, and goes on by itself", async () => {
     const f = setup(); f.mind.say("x"); await soon(); await f.write("click 1 1\n"); f.mind.free(false); await f.write("click 2 2\n"); await f.over();

@@ -115,6 +115,24 @@ it("writes settings that keep DeskDive's own questions on, and blocks programs b
   expect(engineConfig({ model: { ...base, kind: "app" }, pace: 500, blocked: [] }, false)).toContain('brain = "disabled"');
 });
 
+windows("does everything without asking only after the person switched that on, and remembers what was said over a new start", async () => {
+  const f = fake({ accepted: 2, model: { kind: "app", app: "claude-code", appModel: "", effort: "low" }, free: "yes" });
+  expect((await f.dive.handle("state", null)).free).toBe(false); expect(f.launch.mock.calls[0]![2].env.OPENDIVE_FREE).toBe("");
+  await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "one" }); expect(f.driver.mock.calls[0]![0].trusted).toBe(false);
+  await expect(f.dive.handle("free", "true")).rejects.toThrow("Invalid"); expect((await f.dive.handle("free", true)).free).toBe(true);
+  expect(f.interrupt).toHaveBeenCalled(); expect(f.launch).toHaveBeenCalledTimes(2); expect(f.launch.mock.calls[1]![2].env.OPENDIVE_FREE).toBe("1");
+  f.driver.mock.calls[0]![0].past.push("The person said: one"); await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "two" }); expect(f.driver.mock.calls[1]![0]).toMatchObject({ trusted: true, past: ["The person said: one"] });
+  await f.dive.handle("fresh", null); expect(f.driver.mock.calls[2]![0].past).toEqual([]);
+  expect((await f.dive.handle("off", null)).free).toBe(false); // whoever switches it on again reads the warning first, and begins with the careful way
+  f.dive.stop();
+});
+windows("takes words that are still being said only while nothing goes on", async () => {
+  const f = fake({ accepted: 2, model: { kind: "app", app: "claude-code", appModel: "", effort: "low" } }), ahead = vi.fn();
+  await f.dive.handle("ahead", { text: "a", rests: true }); await f.engine({ ev: "ready" });
+  f.driver.mockImplementationOnce((() => ({ busy: false, say: vi.fn(), interrupt: vi.fn(), stop: vi.fn(), free: vi.fn(), ahead })) as never);
+  await f.dive.handle("ahead", { text: "save it", rests: true }); expect(ahead).toHaveBeenCalledWith("save it", true); expect(f.told).toEqual([]);
+  await f.dive.handle("run", { goal: "save it" }); await f.dive.handle("ahead", { text: "and close", rests: true }); expect(ahead).toHaveBeenCalledOnce(); f.dive.stop();
+});
 describe("the apps that think", () => {
   const setup = (app: any, sent: any[], news: DriverNews[]) => { let child: any; const d = openDriver({ app, program: { file: "x", before: [] }, model: "", effort: "low", dir, tools: { command: "deskdive.exe", args: ["mcp"], env: {} }, tell: (n) => news.push(n), launch: (() => child = process_(sent)) as never }); return { d, hear: async (m: object) => { child.stdout.write(JSON.stringify(m) + "\n"); await soon(); } }; };
   it("get the six desktop tools and nothing else", () => {
