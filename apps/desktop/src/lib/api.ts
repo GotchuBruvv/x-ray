@@ -43,6 +43,8 @@ interface Bridge {
   setupGuide(action: "start" | "state" | "cancel", input?: unknown): Promise<import("@xray/engine").SetupState>;
   buildAgents(): Promise<Account[]>;
   /** the build last started in a folder, when it can be continued */
+  /** what was chosen for the last build of a project, and whether its start is still asked about */
+  buildChoices(folder: string, again?: boolean): Promise<{ plan: Partial<import("@xray/engine").BuildPlan> | null; agreed: boolean } | null>;
   buildLast(folder: string): Promise<{ plan: import("@xray/engine").BuildPlan; progress: import("@xray/engine").Progress } | null>;
   /** earlier work of any AI app in a folder */
   sessions(folder: string): Promise<import("@xray/engine").EarlierSession[]>;

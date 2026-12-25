@@ -1075,7 +1075,10 @@ button.stat:hover { border-color: var(--text); }
 .phone-page .remote-card { border: 0; padding-top: 0; }
 .account-ask { display: grid; gap: 12px; } .account-ask > * { margin: 0; } .account-ask small { text-transform: none; }
 
-/* who works on a build, always open above its goals and tasks */
+/* goals and tasks come first in a build, then who works on it */
+.plan-list-bar { padding-top: 12px; border-top: 1px solid var(--line); }
+.plan-items .items { max-height: none; overflow: visible; }
+.plan-items + .build-switches { padding-top: 12px; border-top: 1px solid var(--line); }
 .who-works h4, .plan-items h4 { margin: 0 0 6px; font-size: 13px; }
 .who-works ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .who-works li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: start; opacity: .6; }

@@ -79,10 +79,12 @@ export function BuildPane({ live, beat, app, terms, say, onStarted, folder, open
   folder?: string; openTermId?: string | null; app: AppState | null; terms: TermInfo[]; say: (m: string) => void; onStarted: () => void;
   planHeightPct?: number; onResizePlan?: (pct: number) => void;
 } & Live) {
-  const [open, setOpen] = useState<string>(() => openTermId && terms.some((t) => t.id === openTermId) ? openTermId : folder ? "new" : terms.at(-1)?.id ?? "new");
+  /** the build that runs in the chosen folder: its goals and tasks come first, a new one is a press away */
+  const runs = () => terms.filter((t) => t.agent && t.exit === null && (!folder || t.folder === folder)).at(-1)?.id;
+  const [open, setOpen] = useState<string>(() => openTermId && terms.some((t) => t.id === openTermId) ? openTermId : runs() ?? (folder ? "new" : terms.at(-1)?.id ?? "new"));
   useEffect(() => {
     if (openTermId && terms.some((t) => t.id === openTermId)) setOpen(openTermId);
-    else if (openTermId === null) setOpen("new");
+    else if (openTermId === null) setOpen(runs() ?? "new");
   }, [openTermId]);
   useEffect(() => api.onSwitched((s) => { if (s.id) setOpen(s.id); say(s.to === s.from ? `${s.from} stopped before the goal was reached, so it starts again.` : s.to ? `${s.from} used up its limit. ${s.to} carries on.` : s.problem ? `${s.from} used up its limit, but nobody could take over. ${s.problem}` : `Every limit is used up.${s.at ? ` The build goes on by itself at ${clock(s.at)}.` : ""}`); }), []);
   useEffect(() => api.onGoal((g) => say(g.what === "done" ? `${g.title} says the goal is reached. Have a look.` : g.what === "blocked" ? `${g.title} did what it could. The rest needs you: see the tasks marked stuck.` : `${g.title} is not getting any further. It may be asking something in the terminal.`)), []);
@@ -127,6 +129,13 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
   const missing = (a: Builder) => !!found && (!account(a)?.found || account(a)?.signedIn === false);
   const about = (a: Builder) => { const x = account(a); return !x ? "" : !x.found ? "Not installed" : x.signedIn === false ? "Not signed in" : x.plan || (x.signedIn ? "Signed in" : "Installed"); };
   useEffect(() => { let on = true; setLast(null); if (folder) void api.buildLast(folder).then((l) => { if (on) setLast(l); }).catch(() => {}); return () => { on = false; }; }, [folder]);
+  /** The answers of the last build of this project come back by themselves, so that nobody chooses them twice. */
+  const [kept, setKept] = useState<{ agreed: boolean } | null>(null);
+  useEffect(() => {
+    let on = true; setKept(null);
+    if (folder && typeof api.buildChoices === "function") void api.buildChoices(folder).then((c) => { if (!on || !c?.plan) return; setKept({ agreed: c.agreed }); setP((x) => x.resume ? x : { ...x, ...c.plan }); }).catch(() => {});
+    return () => { on = false; };
+  }, [folder]);
   const [earlier, setEarlier] = useState<EarlierSession[]>([]);
   useEffect(() => { let on = true; setEarlier([]); if (folder) void api.sessions(folder).then((l) => { if (on) setEarlier(l); }).catch(() => {}); return () => { on = false; }; }, [folder]);
   const move = (to: string) => { if (to !== folder) change({ folder: to, sessions: [], ...(p.resume ? { resume: false, goal: "", goals: [], tasks: [] } : {}) }); };
@@ -163,8 +172,9 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={p.auto} aria-label="Work on its own" onClick={() => change({ auto: !p.auto, ...(!p.auto ? { autoSwitch: true } : {}) })}><i /></button><div><b>Work on its own</b><p className="muted">It makes every decision itself and goes on until the goal is reached, without asking you. It starts again when it stops early.</p></div></div>
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={!!p.yesMode} aria-label="Yes mode" onClick={() => change({ yesMode: !p.yesMode })}><i /></button><div><b>Yes mode</b><p className="muted">Answers ordinary interactive prompts (folder trust, plan approval, y/n) automatically. Never answers passwords, sign-ins, codes, CAPTCHAs, or delete prompts.</p></div></div>
       <ShareSwitch team={plan} change={(x) => change({ ...x, ...(x.shareEqually ? { autoTeam: false, workers: plan.workers } : {}) })} />
-      {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { setP({ ...FRESH, ...last!.plan, browser: p.browser, folder, fullPermissions: false }); }}>Continue it</button></div></div>}
+      {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { setP({ ...FRESH, ...last!.plan, freedom: p.freedom, auto: p.auto, yesMode: p.yesMode, outside: p.outside, planFirst: p.planFirst, browser: p.browser, folder, fullPermissions: false }); }}>Continue it</button></div></div>}
       {p.resume && <div className="callout"><b>Continuing the last build.</b> It keeps the goals and tasks that are already there. Choose who carries on below.<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => setP({ ...p, resume: false, goal: "", goals: [], tasks: [] })}>Start something new instead</button></div></div>}
+      {kept && !p.resume && <div className="callout"><b>Your answers for this project are filled in.</b> {kept.agreed ? "It starts without asking you again." : ""}{kept.agreed && <div className="actions" style={{ marginTop: 10 }}><button type="button" className="btn small" onClick={() => void api.buildChoices(folder, true).then(() => setKept({ agreed: false })).catch((e) => say(plain(e)))}>Ask me again</button></div>}</div>}
       <label className="field"><span>Where?</span>
         <div className="actions">{roots.length > 0 && <select className="btn small grow" value={folder} onChange={(e) => move(e.target.value)}>{roots.map((r) => <option key={r} value={r}>{r}</option>)}</select>}
           <button className="btn small" onClick={async () => { const r = await api.pickRoot(); if (!r || !app) return; if (!watched.includes(r)) await api.saveSetup({ ...app.settings, roots: [...watched, r] }).catch((e) => say(String(e))); move(r); }}>Open a project</button></div>
@@ -358,18 +368,6 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
             <p aria-live="polite">{!on ? (share === 100 && total > 0 ? "Finished" : "It ended before everything was done") : p?.now === "Starting" ? "Starting. If it asks something below, such as whether you trust this folder, answer it there." : p?.now || "Reading the project"}</p>
           </div>
         </div>
-        {on && info.plan && (
-          <div className="build-switches">
-            <div className="auto-row small"><button type="button" className="switch" role="switch" aria-checked={auto} aria-label="Work on its own" disabled={moving} onClick={() => void setAuto()}><i /></button><span>{auto ? "Working on its own" : "Work on its own"}</span></div>
-            <div className="auto-row small"><button type="button" className="switch" role="switch" aria-checked={yesMode} aria-label="Yes mode" disabled={moving || typeof api.buildYesMode !== "function"} onClick={() => void toggleYes()}><i /></button><span>{yesMode ? "Yes mode on" : "Yes mode"}</span></div>
-          </div>
-        )}
-        {info.plan && <WhoWorks info={info} paused={paused} live={live} beat={beat} />}
-        {info.plan?.shareEqually && <div className="model-counts" aria-label="Tasks done out of total">
-          <span className="muted">Done / total</span>
-          {taskCounts(info.plan, p?.tasks ?? []).map(row => <span key={row.name}>{row.name} <b>{row.done}/{row.total}</b></span>)}
-        </div>}
-        {on && info.plan && <TeamPanel key={info.id} info={info} models={models} agents={here ?? AGENTS.map(([a]) => a)} say={say} typed={() => term.current?.focus()} />}
         {info.waitUntil === -1 && <div className="callout warn"><b>Nobody could take over.</b> X-RAY tries again every few minutes. You can also continue it yourself below.</div>}
         {info.waitUntil !== null && info.waitUntil >= 0 && <div className="callout"><b>Every limit is used up.</b> {info.waitUntil ? `The first one starts again at ${clock(info.waitUntil)}, and X-RAY then goes on by itself. Keep it open.` : "X-RAY goes on by itself when one of them has room again. Keep it open."}</div>}
         {!!info.needs?.length && <BuildAccounts key={info.id} folder={info.folder} needs={info.needs} />}
@@ -404,6 +402,18 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
             typed={() => { term.current?.focus(); }}
           />
         </section>)}
+        {on && info.plan && (
+          <div className="build-switches">
+            <div className="auto-row small"><button type="button" className="switch" role="switch" aria-checked={auto} aria-label="Work on its own" disabled={moving} onClick={() => void setAuto()}><i /></button><span>{auto ? "Working on its own" : "Work on its own"}</span></div>
+            <div className="auto-row small"><button type="button" className="switch" role="switch" aria-checked={yesMode} aria-label="Yes mode" disabled={moving || typeof api.buildYesMode !== "function"} onClick={() => void toggleYes()}><i /></button><span>{yesMode ? "Yes mode on" : "Yes mode"}</span></div>
+          </div>
+        )}
+        {info.plan && <WhoWorks info={info} paused={paused} live={live} beat={beat} />}
+        {info.plan?.shareEqually && <div className="model-counts" aria-label="Tasks done out of total">
+          <span className="muted">Done / total</span>
+          {taskCounts(info.plan, p?.tasks ?? []).map(row => <span key={row.name}>{row.name} <b>{row.done}/{row.total}</b></span>)}
+        </div>}
+        {on && info.plan && <TeamPanel key={info.id} info={info} models={models} agents={here ?? AGENTS.map(([a]) => a)} say={say} typed={() => term.current?.focus()} />}
         {(info.spent || !on) && (info.waitUntil ?? -1) < 0 && share < 100 && <div className="callout">{info.spent ? <><b>{info.title} seems to have used up its limit.</b> </> : null}Another AI or model can carry on with what is left.</div>}
         {info.plan && (
           <div className="actions">

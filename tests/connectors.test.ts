@@ -221,5 +221,39 @@ suite("in the app", () => {
     c.pick(project, "supabase", NO_ONE); expect(await c.envFor(project)).toMatchObject({ env: {}, missing: [], clear: expect.arrayContaining(["SUPABASE_ACCESS_TOKEN"]) });
     rmSync(dir, { recursive: true, force: true });
   });
+  const wide = (c: Connectors) => c as unknown as { accounts: Record<string, any>; saved: { known: Record<string, any> }; people: Profile[]; all: () => Profile[] };
+  it("keeps an account that was confirmed when the service cannot be reached, also after a new start", async () => {
+    let up = true; vi.stubGlobal("fetch", async () => { if (!up) throw Error("offline"); return Response.json({ user: { username: "alice", id: "u1" }, teams: [] }); });
+    try {
+      const make = () => { const c = new Connectors(base, safe); (c as any).run = async () => null; const all = wide(c).all.bind(c); wide(c).all = () => all().filter((p) => p.kind !== "own"); return c; };
+      const first = make(), id = first.addToken("vercel", "Work", "token-alice", "chrome-work"); first.useBrowser(folder, "chrome-work"); await first.check();
+      expect(first.selection(folder).active.map((p) => p.id)).toEqual([id]);
+      up = false; const second = make(); await second.check();
+      expect(second.selection(folder)).toMatchObject({ missing: [], active: [{ id }] }); expect(second.view([]).profiles[0]).toMatchObject({ signedIn: true, who: "alice" });
+      vi.stubGlobal("fetch", async () => new Response("", { status: 403 })); await second.check();
+      expect(second.selection(folder).active).toEqual([]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("takes another sign-in of the same person for one that is refused, and never somebody else's", () => {
+    const c = new Connectors(base, safe), x = wide(c), one = c.addToken("vercel", "A", "token-one", "chrome-work"), two = c.addToken("vercel", "B", "token-two");
+    const all = x.all.bind(c); x.all = () => all().filter((p) => p.kind !== "own"); put(".vercel/project.json", '{"orgId":"team_x","projectId":"prj"}');
+    c.useBrowser(folder, "chrome-work"); x.saved.known[one] = { who: "alice", owns: [], at: 1 }; x.accounts[one] = { signedIn: false, who: "", owns: [], problem: "" };
+    x.accounts[two] = { signedIn: true, who: "bob", owns: ["team_x"], problem: "" }; expect(c.selection(folder)).toEqual({ missing: ["vercel"], active: [] });
+    x.accounts[two].who = "alice"; expect(c.selection(folder)).toMatchObject({ missing: [], active: [{ id: two }] });
+  });
+  it("gives a worktree the accounts of its project, but not a folder that only claims to be one", () => {
+    const c = new Connectors(base, safe), id = c.addToken("github", "Work", "token-git", "chrome-work"), tree = join(base, "tree"), fake = join(base, "fake"), git = join(folder, ".git", "worktrees", "tree");
+    wide(c).accounts[id] = { signedIn: true, who: "alice", owns: ["o"], problem: "" }; c.useBrowser(folder, "chrome-work");
+    for (const d of [tree, fake, git]) mkdirSync(d, { recursive: true });
+    writeFileSync(join(git, "commondir"), "../.."); writeFileSync(join(git, "gitdir"), join(tree, ".git")); for (const d of [tree, fake]) writeFileSync(join(d, ".git"), `gitdir: ${git}`);
+    expect(c.browserOf(tree)).toBe("chrome-work"); expect(c.selection(tree).active.map((p) => p.id)).toEqual([id]);
+    expect(c.browserOf(fake)).toBeNull(); expect(c.selection(fake).active.filter((p) => p.browser)).toEqual([]);
+    c.pick(tree, "vercel", NO_ONE); expect(c.browserOf(tree)).toBe("chrome-work"); expect(c.picked(folder, "vercel")).toBeUndefined();
+  });
 });
 
+it("does not take a program that failed for a sign-out", async () => {
+  const p = profile("vercel", "folder"), says = (err: string) => checkAccount(p, { ...fake(), run: async () => ({ code: 1, out: "", err }) });
+  expect((await says("request to https://api.vercel.com failed, reason: getaddrinfo ENOTFOUND")).signedIn).toBeNull();
+  expect((await says("Error: Not authorized. Run vercel login: You are not logged in")).signedIn).toBe(false);
+});

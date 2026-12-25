@@ -99,6 +99,7 @@ contextBridge.exposeInMainWorld("xray", {
   buildStart: (plan: unknown) => invoke("xray:buildStart", plan),
   remoteAway: (on: boolean) => invoke("xray:remoteAway", on),
   buildLast: (folder: string) => invoke("xray:buildLast", folder),
+  buildChoices: (folder: string, again?: boolean) => invoke("xray:buildChoices", folder, again === true),
   buildHandOver: (id: string, agent: string, model?: string) => invoke("xray:buildHandOver", { id, agent, model }),
   buildYesMode: (id: string, on: boolean) => invoke("xray:buildYesMode", { id, on }),
   buildEditItem: (id: string, kind: "goal" | "task", itemId: string, patch: { text?: string; state?: import("@xray/engine").ItemState }) => invoke("xray:buildEditItem", { id, kind, itemId, text: patch.text, state: patch.state }),

@@ -26,6 +26,7 @@ import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
 import type { Service } from "@xray/engine";
+import { BuildChoices } from "./buildChoices.ts";
 import { Connectors, restartForAccounts } from "./connectors.ts";
 import { signInAccount } from "./signIn.ts";
 import { freeAgain, FULL, LimitWatch, nextModel, usedUp, worst } from "./limits.ts";
@@ -743,6 +744,14 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (found.length !== want.size) throw new Error("One of the earlier sessions is not there any more. Choose them again.");
       return found;
     };
+    const choices = new BuildChoices(service.dataDir);
+    /** The answers of the last time, for the form. "again" forgets what was agreed to, so that it asks once more. */
+    handle("xray:buildChoices", (folder: unknown, again: unknown) => {
+      if (!isStr(folder)) return null;
+      const root = authorizedRoot(folder);
+      if (again === true) choices.askAgain(root);
+      return choices.get(root);
+    });
     const launch = async (wanted: BuildPlan, agreed = false, first = true, /** may it still start? asked at the last moment */ still = () => true): Promise<string | null> => {
       await aiUpdateEnds(); // an app that is just being replaced cannot start
       const open = (x: { agent: Builder; model: string }) => x.agent === "opencode" && !x.model;
@@ -754,12 +763,14 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const earlier = first ? await earlierOf(plan) : []; // on a hand-over they are in the folder already
       const inside = [...new Set(plan.workers.map(w => NAMES[w.agent]))].join(" and ");
       if (plan.fullPermissions && !agreed && !parent()) throw new Error("Open X-RAY to confirm full permissions.");
-      if ((plan.fullPermissions || plan.freedom === "edits" || earlier.length) && parent() && !agreed) {
+      const asks = plan.fullPermissions || plan.freedom === "edits" || earlier.length > 0;
+      if (asks && parent() && !agreed && !choices.allows(plan, earlier.length > 0)) {
         const free = plan.freedom === "edits";
-        const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: [plan.planFirst ? "Make the plan" : "Start building", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: plan.fullPermissions ? "Start this build with all approvals and sandbox protections off?" : plan.auto ? `Let ${NAMES[plan.lead.agent]} work on its own until the goal is reached?` : free ? `Let ${NAMES[plan.lead.agent]} change files here without asking?` : `Let ${NAMES[plan.lead.agent]} read ${earlier.length} earlier ${earlier.length === 1 ? "session" : "sessions"}?`,
+        const { response, checkboxChecked } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", checkboxLabel: "Do not ask again for this project", checkboxChecked: !plan.fullPermissions, buttons: [plan.planFirst ? "Make the plan" : "Start building", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: plan.fullPermissions ? "Start this build with all approvals and sandbox protections off?" : plan.auto ? `Let ${NAMES[plan.lead.agent]} work on its own until the goal is reached?` : free ? `Let ${NAMES[plan.lead.agent]} change files here without asking?` : `Let ${NAMES[plan.lead.agent]} read ${earlier.length} earlier ${earlier.length === 1 ? "session" : "sessions"}?`,
           detail: [plan.folder, plan.fullPermissions ? "Full permissions apply for this build, including handovers. Commands can change files outside this project." : "", plan.auto ? `Nobody is asked anything on the way. It decides, changes files, runs commands and uses the internet, and is started again when it stops early.${plan.workers.length ? ` ${inside} may work for it or take over.` : ""} ${plan.fullPermissions ? "Full permissions stay on" : "The safety checks of each AI app stay on"}${plan.outside ? ". It may also push and deploy this project with the accounts chosen for it" : ", and it does not push or deploy"}. You can stop it at any time.` : free ? `${plan.workers.length ? `It may also start ${inside}.` : "It works alone."}${plan.autoSwitch && plan.workers.length ? " When its limit is used up, one of them takes over by itself with the same permission." : ""}` : "", earlier.length ? `${plan.workers.length ? `It and ${inside}` : "It"} can read what you asked in ${earlier.length === 1 ? "that session" : "those sessions"} and what the AI answered. Passwords and keys that X-RAY recognises are blanked out first.` : ""].filter(Boolean).join("\n\n") });
         if (response !== 0) return null;
-      }
+        choices.keep(plan, checkboxChecked, earlier.length > 0);
+      } else if (first && !agreed && parent()) choices.keep(plan, false);
       liveForBots = false; // a build needs it from now on
       if (service.state === "stopped") { await service.start(); refreshTray(); pushStatus(); }
       if (!still()) throw new Error("This phone may not start builds any more.");
@@ -808,10 +819,11 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }
         const plans = plansFor(jobs, [...ready], (f) => !!connectors.browserOf(f), lead, helpers).map(planIn), leader = (p: BuildPlan) => NAMES[p.lead.agent];
         const push = plans.filter((p) => p.outside);
-        if (!phone) { const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: [plans.length === 1 ? "Start building" : `Start ${plans.length} builds`, "Cancel"], defaultId: 0, cancelId: 1, noLink: true,
+        if (!phone && !plans.every((p) => choices.allows(p))) { const { response, checkboxChecked } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", checkboxLabel: plans.length === 1 ? "Do not ask again for this project" : "Do not ask again for these projects", checkboxChecked: true, buttons: [plans.length === 1 ? "Start building" : `Start ${plans.length} builds`, "Cancel"], defaultId: 0, cancelId: 1, noLink: true,
           message: plans.length === 1 ? `Let ${leader(plans[0])} build this in ${basename(plans[0].folder)} on its own?` : `Let the Build Manager start ${plans.length} builds?`,
           detail: [...plans.map((p) => `${basename(p.folder)}${fresh.has(p.folder) ? " (new)" : ""}, led by ${leader(p)}\n${p.folder}\n${p.goal.length > 200 ? p.goal.slice(0, 200) + "..." : p.goal}`), `Nobody is asked anything on the way: they decide, change files, run commands and use the internet until the goal is reached. Ordinary questions, such as whether a folder is trusted, are answered with yes; passwords, codes and deleting never are. The safety checks of each AI app stay on. ${push.length ? `${push.map((p) => basename(p.folder)).join(", ")} may also be pushed and deployed with the accounts chosen for it.` : "Nothing is pushed or deployed."} You can stop each one at any time.`].join("\n\n") });
-        if (response !== 0) return null; }
+        if (response !== 0) return null;
+        for (const p of plans) choices.keep(p, checkboxChecked); }
         const started: { id: string; folder: string }[] = [], failed: { folder: string; why: string }[] = [];
         for (const plan of plans) try { const id = await alone(plan.folder, () => launch(plan, true, true, phone)); if (id) started.push({ id, folder: plan.folder }); } catch (e) { failed.push({ folder: plan.folder, why: (e as Error).message }); }
         if (!started.length) throw new Error(failed[0]?.why ?? "The build could not be started.");

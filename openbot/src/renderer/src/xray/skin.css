@@ -361,7 +361,8 @@
 }
 
 /* ---- Build in the menu: something runs there, or waits for an answer */
-.window-rail-button[data-mark]::after {
+/* ::after holds the name in the open menu, so the mark takes ::before. */
+.window-rail-button[data-mark]::before {
   position: absolute;
   top: 6px;
   left: 26px;
@@ -371,9 +372,24 @@
   content: "";
 }
 
-.window-rail-button[data-mark="ask"]::after {
+.window-rail-button[data-mark="ask"]::before {
   background: #ffb84d;
   animation: xray-mark 1s steps(2) infinite;
+}
+
+/* The page that is open: its name is the brightest of all, with a bar in its own colour. */
+.window-rail-button[aria-current="page"],
+.window-rail-button[aria-current="page"]:hover:not(:disabled):not([data-disabled]) {
+  color: var(--openbot-text-primary);
+  box-shadow: inset 2px 0 0 var(--tone, var(--openbot-text-primary));
+}
+
+.window-rail[data-expanded] .window-rail-button[aria-current="page"]:has(> .rail-icon)::after {
+  font-weight: 600;
+}
+
+.window-rail-button:focus-visible {
+  box-shadow: var(--openbot-focus-ring);
 }
 
 @keyframes xray-mark {

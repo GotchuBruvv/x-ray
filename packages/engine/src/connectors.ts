@@ -1,5 +1,5 @@
 import { closeSync, fstatSync, lstatSync, openSync, readSync, realpathSync } from "node:fs";
-import { join, parse, resolve, sep } from "node:path";
+import { basename, dirname, join, parse, relative, resolve, sep } from "node:path";
 
 export const SERVICES = ["github", "vercel", "cloudflare", "supabase", "hostinger"] as const;
 export type Service = (typeof SERVICES)[number];
@@ -44,6 +44,18 @@ function small(path: string): string | undefined {
       const buf = Buffer.alloc(s.size);
       return buf.toString("utf8", 0, readSync(fd, buf, 0, s.size, 0)).trim();
     } finally { closeSync(fd); }
+  } catch { return; }
+}
+
+/** The project that a Git worktree belongs to. Git keeps a note on both sides, and both have to agree: a folder that only
+ *  claims to belong to a project gets nothing of it. */
+export function mainFolder(folder: string): string | undefined {
+  try {
+    const root = realpathSync(folder), pointer = small(join(root, ".git"))?.match(/^gitdir:\s*(.+)$/i)?.[1];
+    if (!pointer) return;
+    const dir = realpathSync(resolve(root, pointer)), common = realpathSync(resolve(dir, small(join(dir, "commondir")) ?? "")), back = small(join(dir, "gitdir"));
+    if (basename(common) !== ".git" || dirname(relative(common, dir)) !== "worktrees" || !back) return;
+    return realpathSync(dirname(resolve(dir, back))) === root ? dirname(common) : undefined;
   } catch { return; }
 }
 
@@ -175,7 +187,7 @@ export function accountEnv({ service, kind }: Profile, dir: string, token?: stri
 }
 
 interface Context {
-  run(program: string, args: string[], env: Record<string, string>): Promise<{ code: number; out: string } | null>;
+  run(program: string, args: string[], env: Record<string, string>): Promise<{ code: number; out: string; err?: string } | null>;
   fetch: typeof fetch;
   token?: string;
   dir: string;
@@ -209,7 +221,8 @@ export async function checkAccount(profile: Profile, ctx: Context): Promise<Conn
     if (program === "vercel" && kind === "folder") args.push("--global-config", dir);
     const result = await ctx.run(program, args, program === "gh" ? accountEnv(profile, dir) : {});
     if (!result) throw new MissingCLI(program === "gh" ? "GitHub" : program);
-    if (result.code !== 0) throw denied;
+    // Only what the program says itself: no network, a slow answer or an update of it are not a sign-out.
+    if (result.code !== 0) throw /not (?:logged|signed) in|log ?in (?:first|again)|(?:please|try) (?:log|sign)|no (?:existing )?credentials|not authenticated|unauthori[sz]ed|forbidden|invalid (?:access )?token|bad credentials|access token not provided|\b40[13]\b|auth login|You are not/i.test(`${result.out}\n${result.err ?? ""}`) ? denied : failure;
     return result.out.trim();
   }
   // Some tokens may not list organisations or teams. That does not make them invalid.
