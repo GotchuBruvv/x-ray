@@ -19,7 +19,7 @@ describe("who changed a file", () => {
   let dir = "", seen: XEvent[] = [], fc: FileCorrelator, w: FsWatchCollector;
   beforeEach(() => { dir = realpathSync.native(mkdtempSync(join(tmpdir(), "xray-who-"))); seen = []; fc = new FileCorrelator(); w = new FsWatchCollector([dir], (e) => seen.push(e), fc); w.start(); });
   afterEach(() => { w.stop(); rmSync(dir, { recursive: true, force: true }); });
-  const change = async (name: string) => { writeFileSync(join(dir, name), "x"); for (let i = 0; i < 40 && !seen.some((e) => e.resource.display === name); i++) await new Promise((r) => setTimeout(r, 50)); return seen.find((e) => e.resource.display === name)!; };
+  const change = async (name: string) => { const there = () => seen.some((e) => e.resource.display === name); for (let i = 0; i < 200 && !there(); i++) { if (i % 40 === 0) writeFileSync(join(dir, name), "x".repeat(i / 40 + 1)); /* a Mac begins to watch a moment late */ await new Promise((r) => setTimeout(r, 50)); } return seen.find((e) => e.resource.display === name)!; };
 
   it("guesses, and says it is unsure, when one agent's command was running", async () => {
     fc.remember(command("tool.start", "a"));
