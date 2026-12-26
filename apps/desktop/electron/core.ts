@@ -1,5 +1,6 @@
 import { planWhen, phoneWhen } from "./phone-plan";
 import { projectGit } from "./projectGit.ts";
+import { commitFiles, createPullRequest, diffCheckpoint, diffFile, gitStatus, initRepo, listCheckpoints, makeCheckpoint, pullRequestState, pushBranch, restoreCheckpoint, safeRelPath, type DiffMode, type GitOpts } from "./gitWork.ts";
 import { askModel, setupGuide, type SetupHost } from "./setupGuide.ts";
 import { createHub } from "./hub.ts";
 import { aiApps, aiUpdateEnds, connectCommand, installAiApps, installs, updateAiApps } from "./aiApps.ts";
@@ -685,6 +686,116 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return true;
     });
     handle("xray:browserInstall", async () => { await hub.install(); return null; });
+    // ---------------------------------------------------------------- Changes panel (Git, checkpoints, PRs)
+    const visibleGitPath = (p: string) => !p.split("/").some((part) => skipped(part) || SECRET_FILE.test(part));
+    const gitEnv = async (folder: string): Promise<GitOpts> => {
+      try {
+        const mine = await connectors.envFor(folder);
+        return { env: { env: mine.env, clear: mine.clear, secrets: mine.secrets } };
+      } catch {
+        return {};
+      }
+    };
+    handle("xray:gitStatus", async (folder: unknown) => {
+      const root = authorizedRoot(folder);
+      const s = await gitStatus(root);
+      const files = s.files.filter((f) => visibleGitPath(f.path));
+      return { ...s, files, added: files.reduce((n, f) => n + f.added, 0), removed: files.reduce((n, f) => n + f.removed, 0) };
+    });
+    handle("xray:gitInit", async (folder: unknown) => {
+      const root = authorizedRoot(folder);
+      owner();
+      await initRepo(root);
+    });
+    handle("xray:gitDiff", async (o: unknown) => {
+      const { folder, path, mode, ref } = (o ?? {}) as { folder?: unknown; path?: unknown; mode?: unknown; ref?: unknown };
+      const root = authorizedRoot(folder);
+      const rel = safeRelPath(root, path);
+      if (!visibleGitPath(rel)) throw new Error("Sensitive files are hidden in Changes.");
+      const m: DiffMode = mode === "base" || mode === "checkpoint" ? mode : "head";
+      return diffFile(root, rel, m, m === "checkpoint" && isStr(ref, 120) ? { ref } : undefined);
+    });
+    handle("xray:gitCheckpoints", (folder: unknown) => listCheckpoints(authorizedRoot(folder)));
+    handle("xray:gitCheckpoint", (o: unknown) => {
+      const { folder, label } = (o ?? {}) as { folder?: unknown; label?: unknown };
+      return makeCheckpoint(authorizedRoot(folder), { label: isStr(label, 120) ? label : "Saved by you" });
+    });
+    handle("xray:gitCheckpointDiff", async (o: unknown) => {
+      const { folder, ref } = (o ?? {}) as { folder?: unknown; ref?: unknown };
+      if (!isStr(ref, 120)) throw new Error("Invalid checkpoint.");
+      const root = authorizedRoot(folder);
+      const d = await diffCheckpoint(root, ref);
+      const files = d.files.filter((f) => visibleGitPath(f.path));
+      return { ...d, files, added: files.reduce((n, f) => n + f.added, 0), removed: files.reduce((n, f) => n + f.removed, 0) };
+    });
+    handle("xray:gitRestore", async (o: unknown) => {
+      const { folder, ref } = (o ?? {}) as { folder?: unknown; ref?: unknown };
+      if (!isStr(ref, 120)) throw new Error("Invalid checkpoint.");
+      const root = authorizedRoot(folder);
+      const { response } = await dialog.showMessageBox(owner(), {
+        type: "warning",
+        title: "X-RAY",
+        buttons: ["Go back", "Cancel"],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+        message: "Go back to this checkpoint?",
+        detail: "X-RAY saves your current files as a new checkpoint first. Only files that differ will change. Your branch and staged index stay as they are.",
+      });
+      if (response !== 0) return null;
+      return restoreCheckpoint(root, ref);
+    });
+    handle("xray:gitCommit", (o: unknown) => {
+      const { folder, files, message } = (o ?? {}) as { folder?: unknown; files?: unknown; message?: unknown };
+      const root = authorizedRoot(folder);
+      owner();
+      if (!Array.isArray(files) || !files.every((f) => isStr(f, 500))) throw new Error("Choose the files to commit.");
+      const safeList = (files as string[]).map((f) => safeRelPath(root, f));
+      if (!safeList.every(visibleGitPath)) throw new Error("Sensitive files cannot be committed from Changes.");
+      if (!isStr(message, 4000)) throw new Error("Write a short commit message first.");
+      return commitFiles(root, safeList, message);
+    });
+    handle("xray:gitPush", async (o: unknown) => {
+      const { folder } = (o ?? {}) as { folder?: unknown };
+      const root = authorizedRoot(folder);
+      const win = owner();
+      const s = await gitStatus(root);
+      if (!s.isRepo) throw new Error("This folder is not a Git project.");
+      if (s.mainBranch) {
+        const { response } = await dialog.showMessageBox(win, {
+          type: "warning",
+          title: "X-RAY",
+          buttons: ["Push", "Cancel"],
+          defaultId: 1,
+          cancelId: 1,
+          noLink: true,
+          message: `Push straight to ${s.branch}?`,
+          detail: "This is the main branch of the project. X-RAY never forces a push.",
+        });
+        if (response !== 0) return null;
+      }
+      return pushBranch(root, await gitEnv(root));
+    });
+    handle("xray:gitPrCreate", async (o: unknown) => {
+      const { folder, title, body, draft } = (o ?? {}) as { folder?: unknown; title?: unknown; body?: unknown; draft?: unknown };
+      const root = authorizedRoot(folder);
+      owner();
+      if (!isStr(title, 256)) throw new Error("Write a title for the pull request.");
+      if (body !== undefined && (typeof body !== "string" || body.length > 16_000)) throw new Error("Pull request description is too long.");
+      return createPullRequest(root, { title, body: body as string | undefined, draft: draft === true }, await gitEnv(root));
+    });
+    handle("xray:gitPrState", async (o: unknown) => {
+      const { folder } = (o ?? {}) as { folder?: unknown };
+      const root = authorizedRoot(folder);
+      return pullRequestState(root, await gitEnv(root));
+    });
+    handle("xray:gitComment", (o: unknown) => {
+      const { id, message } = (o ?? {}) as { id?: unknown; message?: unknown };
+      const t = terms.get(termId(id));
+      if (!t || !t.agent || t.exit !== null) throw new Error("No build is running in this project.");
+      if (!isStr(message, 8000)) throw new Error("Write a comment first.");
+      terms.tell(t.id, message);
+    });
     const parts = (): BuildParts => {
       const file = join(service.dataDir, "build-hooks.json"), node = findProgram("node"), programs: BuildParts["programs"] = {};
       for (const n of ["claude", "codex", "agy", "opencode", "node"] as const) { const p = findProgram(n); if (p) programs[n] = [p.file, ...p.before]; }
@@ -785,6 +896,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, plan.resume, earlierTasks(earlier));
       if (earlier.length) leaveNote(plan.folder, "earlier.md", earlierText(earlier).slice(0, 400_000));
       if (plan.autoSwitch) { limits!.want(); leaveLimits(plan.folder); }
+      // Save a checkpoint before the lead starts or takes over; never block the build if it fails.
+      await makeCheckpoint(plan.folder, { label: first ? "Before build" : "Before hand-over" }).catch(() => {});
       const extra = hub.environment(plan);
       const id = terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]), ...own, ...mine.env, ...extra.env }, clear: mine.clear, secrets: [...mine.secrets, ...extra.secrets] });
       if (plan.outside) {

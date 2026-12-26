@@ -26,6 +26,7 @@ const PhonePage = lazy(() => import("./components/PhonePage").then((m) => ({ def
 const ConnectorsPage = lazy(() => import("./components/ConnectorsPage").then((m) => ({ default: m.ConnectorsPage })));
 const SchedulePage = lazy(() => import("./components/SchedulePage").then((m) => ({ default: m.SchedulePage })));
 const IdeView = lazy(() => import("./components/IdeView").then((m) => ({ default: m.IdeView })));
+const ChangesPanel = lazy(() => import("./components/ChangesPanel").then((m) => ({ default: m.ChangesPanel })));
 const Tour = lazy(() => import("./components/Tour").then((m) => ({ default: m.Tour })));
 const HardwareView = lazy(() => import("./components/Views").then((m) => ({ default: m.HardwareView })));
 const SettingsView = lazy(() => import("./components/Views").then((m) => ({ default: m.SettingsView })));
@@ -207,10 +208,13 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [captures]);
   const capturing = app?.capture.state && app.capture.state !== "stopped";
-  const [buildMode, setBuildMode] = useState<"visual" | "ide">(() => {
-    try { return localStorage.getItem("build.mode") === "ide" ? "ide" : "visual"; } catch { return "visual"; }
+  const [buildMode, setBuildMode] = useState<"visual" | "ide" | "changes">(() => {
+    try {
+      const m = localStorage.getItem("build.mode");
+      return m === "ide" || m === "changes" ? m : "visual";
+    } catch { return "visual"; }
   });
-  const changeBuildMode = (m: "visual" | "ide") => {
+  const changeBuildMode = (m: "visual" | "ide" | "changes") => {
     setBuildMode(m);
     try { localStorage.setItem("build.mode", m); } catch { /* ignore */ }
   };
@@ -455,6 +459,7 @@ export default function App() {
                 {onlyBots ? <span className="muted" role="status">Agents map{agents.length ? ": " + botsNow(agents) : ""}</span> : onlyMap ? null : <div className="seg" role="group" aria-label="View mode">
                   <button type="button" aria-pressed={buildMode === "visual"} onClick={() => changeBuildMode("visual")}>Visual map</button>
                   <button type="button" aria-pressed={buildMode === "ide"} onClick={() => changeBuildMode("ide")}>IDE mode</button>
+                  <button type="button" aria-pressed={buildMode === "changes"} onClick={() => changeBuildMode("changes")}>Changes</button>
                 </div>}
                 {embedded && !onlyMap && (buildMode === "visual" || onlyBots) && <button type="button" className="btn small own-window" onClick={() => void api.mapWindow(onlyBots ? "bots" : "build").catch((e) => notify(String((e as Error).message), "error"))}><LinkIcon name="expand" />Own window</button>}
               </div>
@@ -465,6 +470,14 @@ export default function App() {
                   folder={buildIn ?? app?.settings.roots[0] ?? ""}
                   onFolder={setBuildIn}
                   onVisual={() => changeBuildMode("visual")}
+                  say={notify}
+                />
+              ) : buildMode === "changes" && !onlyBots && !onlyMap ? (
+                <ChangesPanel
+                  roots={app?.settings.roots ?? []}
+                  folder={buildIn ?? app?.settings.roots[0] ?? ""}
+                  onFolder={setBuildIn}
+                  terms={terms}
                   say={notify}
                 />
               ) : (
