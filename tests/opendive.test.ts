@@ -238,3 +238,9 @@ windows("believes the result of a live request and not the engine that is ready 
   await f.engine({ ev: "state", state: "running" }); await f.engine({ ev: "state", state: "ready" }); expect(f.told.some((e) => e.ev === "task_done")).toBe(false);
   await f.engine({ ev: "done", id: 1, outcome: "failed", text: "It broke." }); expect(f.told.at(-1)).toMatchObject({ ev: "task_done", verdict: "failed" }); f.dive.stop();
 });
+windows("does not take back the words after a stop that was said, and keeps a Pause right after a no", async () => {
+  const f = fake(app, ["claude"], { free: () => {} }); await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "g" }); await f.dive.handle("stop", null); await f.engine({ ev: "state", state: "terminated" }); expect(f.told.some((e) => e.ev === "stopped")).toBe(false);
+  await f.engine({ ev: "state", state: "terminated" }); expect(f.told.at(-1)).toEqual({ ev: "stopped" }); // Esc twice after it
+  await f.dive.handle("run", { goal: "g" }); await f.engine({ ev: "state", state: "ready" }); await f.engine({ ev: "state", state: "reviewing" }); await f.engine({ ev: "state", state: "paused", cause: "operator" }); expect(f.sent.at(-1)).toEqual({ cmd: "recover", refused: true });
+  await f.engine({ ev: "state", state: "paused", cause: "operator" }); expect(f.told.at(-1)).toMatchObject({ ev: "paused" }); await f.dive.handle("resume", null); expect(f.sent.at(-1)).toEqual({ cmd: "resume" }); f.dive.stop();
+});

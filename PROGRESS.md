@@ -192,3 +192,15 @@ This build had no Vercel account and used none. The website publishes itself: Ve
 Limits: Antigravity did not read files without a settings file with rules. GitHub had no free Mac several times.
 
 Not tried: a sentence spoken by a person, a live voice model, the Confirm card with a real mouse, several screens, the update inside the app, and the Mac app by hand.
+
+## 2026-12-26: v0.1.0-alpha.24
+
+Asked for: OpenDive must not stop until the person stops it, also when they take the mouse, like Skydive; and the text boxes with every AI, not only Claude Sonnet.
+
+Why it stopped: it ended after each finished task and the island closed, after five quiet minutes, when it was stuck or an answer broke off, and ordinary words such as "no, the other one" or "thanks" ended it. While the person had the mouse it threw its answers away and could not see. Text boxes came only from the lines of Claude and Codex; OpenCode, own servers and live models had none.
+
+Checked: 577 tests of X-RAY, 46 of the fork's own part, 801 of the engine (560 + 203 + 37 + 1). The real app with made-up speech and a made-up server: two requests in one conversation, text boxes, the island stays and listens, and nothing is heard after Close. The real engine: Pause and Stop hold against going on by itself. The real OpenCode with a made-up model: picture, no tools, stop, no process left. Real Claude Sonnet and Codex with a drawn picture: with the mouse taken they wrote their boxes and did no step, and clicked after it was let go.
+
+Reviewed read-only by Codex three times: 29 findings, 28 fixed. Left as it is: an AI that never answered at all ends with its error message. The very last fixes were tested, not reviewed again.
+
+Not tried: a real hand on the mouse in the whole app (three screens were connected, and our test page can only cover one), a live voice model with a key, and OpenCode with a real model (its free limit was used up). There is no new Mac version, because OpenDive is Windows only. The phone app is the one of alpha.23, which did not change.

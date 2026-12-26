@@ -292,19 +292,16 @@ async fn let_go(server: &DaemonServer, stops: u64, place: u64) {
         wait_for_hands(server);
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    SERVED.fetch_add(1, Ordering::SeqCst);
 }
 
-async fn say(server: &DaemonServer, text: String, stops: u64) -> Result<Value, ControlError> {
-    if STOPS.load(Ordering::SeqCst) != stops
-        || matches!(
-            server.control().status().await?.state,
-            SessionState::Paused | SessionState::Terminated
-        )
-    {
-        // stopped, or paused by the person while it waited
-        return Ok(json!({"outcome":"stopped"}));
-    }
+/// Not when it was stopped, or paused by the person, while the request waited.
+async fn admitted(server: &DaemonServer, stops: u64) -> Result<bool, ControlError> {
+    let state = server.control().status().await?.state;
+    Ok(STOPS.load(Ordering::SeqCst) == stops
+        && !matches!(state, SessionState::Paused | SessionState::Terminated))
+}
+
+async fn say(server: &DaemonServer, text: String) -> Result<Value, ControlError> {
     let control = server.control();
     let report = control
         .command_report(CommandOrigin::LocalText, text)
@@ -326,8 +323,15 @@ async fn obey(server: &DaemonServer, request: Request) {
                 let_go(&server, stops, place).await;
                 #[cfg(not(windows))]
                 let _ = place;
-                let result = match ready {
-                    Ok(()) => say(&server, text, stops).await,
+                let admitted = match ready {
+                    Ok(()) => admitted(&server, stops).await,
+                    Err(error) => Err(error),
+                };
+                // Nothing may wait between this and the request itself: the next one comes after it.
+                SERVED.fetch_add(1, Ordering::SeqCst);
+                let result = match admitted {
+                    Ok(true) => say(&server, text).await,
+                    Ok(false) => Ok(json!({"outcome":"stopped"})),
                     Err(error) => Err(error),
                 };
                 let mut done = result
