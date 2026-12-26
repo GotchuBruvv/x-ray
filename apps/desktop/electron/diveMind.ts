@@ -201,7 +201,7 @@ const GUESS_MS = 5000, FRESH_MS = 1200;
 /** A replacement in dictation or a song title is for the model to interpret. */
 export function latest(text: string): { now: string; before: string } {
   const all = text.trim();
-  if (/[\r\n]|^(?:type|write|dictate|say|search for the words)\b/iu.test(all)) return { now: all, before: "" };
+  if (/[\r\n]|\b(?:type|write|dictate|say|reply|answer|tell|send|message|text|email|mail|comment|caption|search for the words)\b|लिख|भेज|\b(?:likho|bhejo)\b/iu.test(all)) return { now: all, before: "" };
   const change = [...all.matchAll(/(?:^|[,\s]+)(?:no|sorry|actually|i mean|nahi|matlab|नहीं|मतलब)(?=[,\s])/giu)].at(-1);
   if (change) {
     const now = all.slice(change.index + change[0].length).replace(/^[,\s]+/, "");
