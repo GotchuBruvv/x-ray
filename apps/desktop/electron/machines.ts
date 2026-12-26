@@ -171,7 +171,7 @@ export class Machines {
     const g = async (...a: string[]) => { const r = await run(git, ["-c", "core.fsmonitor=false", ...a], { cwd: folder, env, ms: 5 * 60_000 }); if (r.code !== 0) throw new Error(r.err.split("\n").at(-1)?.slice(0, 200) || "Git could not read the project."); return r.out.toString("utf8").trim(); };
     try {
       const top = await g("rev-parse", "--show-toplevel").catch(() => ""); if (!top) throw new Error("Only a project with Git can go to another machine. Start Git under Changes first.");
-      if (relative(top, folder)) throw new Error(`This folder is a part of the project in ${top}. Open that one, so that you see what goes to the machine.`);
+      if (await g("rev-parse", "--show-prefix")) throw new Error(`This folder is a part of the project in ${top}. Open that one, so that you see what goes to the machine.`);
       const base = await g("rev-parse", "--verify", "HEAD").catch(() => ""); if (!base) throw new Error("Make a first commit in this project, then it can go to another machine.");
       if (await g("rev-parse", "--is-shallow-repository") === "true") throw new Error("This copy of the project has only a part of its history. Run git fetch --unshallow in it first.");
       // the index of the person knows which files are unchanged, so a large project need not be read again
