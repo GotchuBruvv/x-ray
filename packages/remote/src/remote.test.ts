@@ -337,6 +337,14 @@ it("passes on changes to goals and tasks, with an allowance of their own", async
   replies.length = 0; client.send(again);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: again.id, ok: true }));
   expect(act).toHaveBeenCalledTimes(calls + 1);
+  // and when it is asked again before the first one is done
+  let finish: (r: { ok: boolean; message: string }) => void = () => {};
+  act.mockImplementationOnce(() => new Promise((done) => { finish = done; }));
+  replies.length = 0; const slow = send(edits[0]);
+  await vi.waitFor(() => expect(act).toHaveBeenCalledTimes(calls + 2));
+  client.send(slow); await new Promise((r) => setTimeout(r, 50)); finish({ ok: true, message: "Saved." });
+  await vi.waitFor(() => expect(replies.filter((r) => r.t === "acted" && r.id === slow.id && r.ok)).toHaveLength(2));
+  expect(act).toHaveBeenCalledTimes(calls + 2);
   const stop = { ...pause(), what: "stop" } as const; // Stop still works at once after many changes
   client.send(stop);
   await vi.waitFor(() => expect(act).toHaveBeenLastCalledWith(expect.objectContaining({ pk }), stop));

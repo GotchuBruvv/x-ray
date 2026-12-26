@@ -13,7 +13,7 @@ export const agents = ["claude-code", "codex", "antigravity", "opencode"] as con
 export type BuildAgent = typeof agents[number];
 export type Build = {
   agent?: BuildAgent; paused?: boolean; /** who may take over: only the helpers chosen for this build */ helpers?: BuildAgent[];
-  id: string; title: string; /** what the person calls it */ name?: string; /** something in that name was hidden */ nameCut?: boolean; project: string; running: boolean; /** this computer lets a phone change goals and tasks */ edit?: boolean;
+  id: string; title: string; /** what the person calls it */ name?: string; /** something in that name was hidden */ nameCut?: boolean; project: string; running: boolean; /** this computer lets a phone change goals and tasks */ edit?: boolean; /** when it began: ids are used again after X-RAY was closed */ began?: number;
   now: string; share: number; goals: Step[]; tasks: Step[];
   asking: boolean; waitUntil: number | null; auto: boolean;
 };
@@ -32,6 +32,8 @@ function line(value: unknown, max: number) {
   return redactString(value).replace(/[\x00-\x1f\x7f]/g, " ")
     // full paths tell too much about a computer; "read/write" and "/health" do not
     .replace(/(?:\b[a-z]:[\\/]|\\\\|~[\\/]|\/(?:users|home|root|private|var|tmp|mnt|volumes|opt|srv|etc|usr|media|workspaces?|applications|library)\/).*?(?=["'),;]|$)/gi, "[path]")
+    // any other path of two parts and more, unless it looks like one of a website
+    .replace(/(^|[\s"'(=:,])\/(?!(?:api|v\d+|auth|admin|docs|blog|app|pages|static|assets|public|images|img)\/)[\w.@~+-]+\/[^\s"'),;]+/gi, "$1[path]")
     .replace(/(^|\s)[^\s@]+@\S+/g, "$1[account]").trim().slice(0, max);
 }
 const percent = (n: unknown) => typeof n === "number" && Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0;
@@ -53,7 +55,7 @@ export function cleanBuilds(input: unknown): Builds {
     if (!id || !title) return [];
     const folder = typeof x.project === "string" ? x.project.split(/[\\/]/).filter(Boolean).pop() : "";
     return [{
-      id, title, ...(line(x.name, 60) ? { name: line(x.name, 60) } : {}), ...(x.nameCut === true || (typeof x.name === "string" && line(x.name, 60) !== x.name) ? { nameCut: true } : {}), project: line(folder, 120), running: x.running === true, ...(x.edit === true ? { edit: true } : {}),
+      id, title, ...(line(x.name, 60) ? { name: line(x.name, 60) } : {}), ...(x.nameCut === true || (typeof x.name === "string" && line(x.name, 60) !== x.name) ? { nameCut: true } : {}), project: line(folder, 120), running: x.running === true, ...(x.edit === true ? { edit: true } : {}), ...(time(x.began) ? { began: x.began as number } : {}),
       agent: agents.find(a => a === x.agent), paused: x.paused === true, helpers: agents.filter(a => Array.isArray(x.helpers) && x.helpers.includes(a) && a !== x.agent),
       now: line(x.now, 300), share: percent(x.share), goals: steps(x.goals), tasks: steps(x.tasks),
       asking: x.asking === true, waitUntil: x.waitUntil === -1 ? -1 : time(x.waitUntil), auto: x.auto === true,

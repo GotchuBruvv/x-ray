@@ -13,7 +13,7 @@ export function phoneBuilds(terms: TermInfo[], usage: Limit[], paused = new Set<
     const items = (list: Item[], kind: "goal" | "task") => [...waits(kind), ...sortItems(list).map(({ id, text, state, who }) => ({ id, text, state, who }))].slice(0, 60);
     const running = t.exit === null;
     return {
-      id: t.id, title: t.title, name: t.name, edit: true, project: t.folder.split(/[\\/]/).filter(Boolean).pop() ?? "",
+      id: t.id, title: t.title, name: t.name, edit: true, began: t.startedAt, project: t.folder.split(/[\\/]/).filter(Boolean).pop() ?? "",
       running, agent: t.plan?.lead?.agent, helpers: (t.plan?.workers ?? []).map(w => w.agent), paused: running && paused.has(t.id),
       now: p?.now ?? "", share, goals: items(goals, "goal"), tasks: items(tasks, "task"),
       asking: running && (t.asking || p?.ask === "plan"), waitUntil: t.waitUntil, auto: !!t.plan?.auto,

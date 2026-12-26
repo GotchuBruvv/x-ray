@@ -125,9 +125,11 @@ function EditItem({ item, kind, run, busy, close }: { item: Step & { id: string 
   </View>;
 }
 
+/** the same build and no other, also after X-RAY was closed and counts from one again */
+const buildKey = (b: Build) => `${b.id} ${b.began ?? ""} ${b.project}`;
 /** The goals or the tasks of a build. With the right to control builds they can be added, changed and removed, as on the computer. */
 function Steps({ title, kind, list, build, may, change }: { title: string; kind: "goal" | "task"; list: Build["goals"]; build: Build; may: boolean; change: Change }) {
-  const key = `${build.id} ${build.project} ${kind}`, [open, setOpen] = useState(""), [text, write] = useState(typedAdds.get(key) ?? ""), { busy, note, tell, run } = useChange(change);
+  const key = `${buildKey(build)} ${kind}`, [open, setOpen] = useState(""), [text, write] = useState(typedAdds.get(key) ?? ""), { busy, note, tell, run } = useChange(change);
   useEffect(() => { typedAdds.set(key, text); }, [key, text]);
   const [all, showAll] = useState(false), ended = list.filter((x) => x.state === "done"), shown = all || ended.length < 6 ? list : list.filter((x) => x.state !== "done" || x.id === open);
   const adding = may && build.running;
@@ -198,11 +200,11 @@ export function BuildView({ home, change, data, online, mayStart, allowed, mayAs
       {!!answer && <Text accessibilityRole="alert" style={s.body}>{answer}</Text>}
       {!wide && <Segments label="What to see of this build" value={side} options={[["list", "Goals and tasks"], ["map", "Map"], ["ide", "Files"]]} onChange={setSide} />}
       {!wide && side !== "list" ? pane : <>
-        <Steps key={build.id + "g"} title="Goals" kind="goal" list={build.goals} build={build} may={may} change={edit} /><Steps key={build.id + "t"} title="Tasks" kind="task" list={build.tasks} build={build} may={may} change={edit} />
+        <Steps key={buildKey(build) + "g"} title="Goals" kind="goal" list={build.goals} build={build} may={may} change={edit} /><Steps key={buildKey(build) + "t"} title="Tasks" kind="task" list={build.tasks} build={build} may={may} change={edit} />
         {!build.goals.length && !build.tasks.length && <Text style={s.bodyMuted}>The lead is writing its plan. It appears here.</Text>}
         {online && (!allowed || !mayStart) && build.edit && <Text style={s.bodyMuted}>To change this list from here, open Phone in X-RAY on your computer and turn on "May control builds" and "May start builds" for this phone.</Text>}
         {online && allowed && !build.edit && <Text style={s.bodyMuted}>To change this list from here, update X-RAY on your computer.</Text>}
-        {allowed && build.edit && <Manage key={build.id + "m"} build={build} change={edit} gone={() => setOpen("")} />}
+        {allowed && build.edit && <Manage key={buildKey(build) + "m"} build={build} change={edit} gone={() => setOpen("")} />}
       </>}
     </> : <>
       <Composer data={data} online={online} mayStart={mayStart} answer={answer} send={send} ask={ask} />

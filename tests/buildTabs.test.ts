@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
+import { removeItem } from "@xray/engine";
 import { Terminals } from "../apps/desktop/electron/terminals";
 import { BuildTab } from "../apps/desktop/src/components/BuildPane";
 
@@ -39,7 +40,7 @@ it.skipIf(process.platform === "linux")("presses Enter for the phone only where 
   await Promise.all([a, b, c, d].map((x) => x.until("ready")));
   await Promise.all([
     (async () => { a.t.tell(a.id, "Read the list"); expect(await a.t.press(a.id)).toBe(true); await a.until("ENTER"); })(),
-    (async () => { const p = b.t.press(b.id); b.t.write(b.id, "\r"); expect(await p).toBe(false); b.t.write(b.id, "my own words"); expect(b.t.occupied(b.id)).toBe("writes"); })(), // the person was faster
+    (async () => { const p = b.t.press(b.id); b.t.write(b.id, "\x1b[A"); expect(await p).toBe(false); const q = b.t.press(b.id); b.t.write(b.id, "\x1b[12;40R"); expect(await q).toBe(true); b.t.write(b.id, "my own words"); expect(b.t.occupied(b.id)).toBe("writes"); })(), // the person was faster
     (async () => { c.t.write(c.id, "QUESTION\r"); const p = c.t.press(c.id); await c.until("proceed"); expect(await p).toBe(false); expect(c.t.occupied(c.id)).toBe("asks"); })(),
     (async () => { d.t.tell(d.id, "Read the list"); expect(await d.t.press(d.id)).toBe(false); })(),
   ]);
@@ -51,5 +52,10 @@ it.skipIf(process.platform === "linux")("forgets what it asked for once the lead
   mkdirSync(join(a.folder, ".xray"), { recursive: true }); writeFileSync(join(a.folder, ".xray", "progress.json"), JSON.stringify({ now: "", goals: [], tasks: [{ id: item, text: "Make the title bigger", state: "todo" }] }));
   for (let i = 0; i < 100 && !a.t.list()[0]!.progress; i++) await new Promise((r) => setTimeout(r, 100));
   expect(a.t.list()[0]!.progress?.tasks[0]?.id).toBe(item); expect(a.t.unask(a.id, item)).toBe(false);
+  // taken out by the person, and written back by the lead from an older copy of its list
+  const file = join(a.folder, ".xray", "progress.json"), old = readFileSync(file, "utf8"), list = a.t.list()[0]!.progress!;
+  a.t.keepOut(a.id, "task", list.tasks[0]!); expect(removeItem(a.folder, "task", item)?.tasks).toEqual([]);
+  await new Promise((r) => setTimeout(r, 1200)); writeFileSync(file, old);
+  await new Promise((r) => setTimeout(r, 1500)); expect(JSON.parse(readFileSync(file, "utf8")).tasks).toEqual([]); expect(a.t.list()[0]!.progress?.tasks).toEqual([]);
   await a.over();
 }, 30_000);

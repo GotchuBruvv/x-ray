@@ -3,15 +3,19 @@ import { accessSync, constants, existsSync, readFileSync, statSync } from "node:
 import { homedir } from "node:os";
 import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import type { IPty } from "node-pty";
-import { watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
+import { removeItem, watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
 
 export interface TermInfo { needs?: import("@xray/engine").Service[]; id: string; title: string; agent: string | null; /** what the person calls it */ name?: string; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null }
-interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; /** counts what the person typed there */ touched?: number; /** the person has begun to write something there */ writing?: boolean; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
+interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; /** counts what the person did there */ touched?: number; /** taken out by the person: a list the lead wrote from an older copy must not bring it back */ removed?: Map<string, { kind: "goal" | "task"; text: string; until: number }>; /** the person has begun to write something there */ writing?: boolean; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
 
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
 export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )?(reached|hit|exceeded)|(hit|reached) (your|the) [\w -]{0,24}limit|quota (exceeded|exhausted)|out of (usage|quota|credits)/i;
 /** How the three apps ask for a yes, such as whether a folder may be trusted. Only used to point it out, never to answer. */
 export const ASKING = /do you (want to (proceed|make|create|allow|run)|trust (the|this))|trust this folder\?|would you like to run|requires permission to|yes, i trust|allow (this|once|command)\b|permission required|\[y\/n\]|\(y\/n\)/i;
+/** Waits for a key, whatever the key says. */
+const WAITS = /press (enter|return|any key)|\b(enter|return) to (continue|confirm|select|submit)|\besc to cancel\b/i;
+/** What a terminal answers by itself: where the cursor is, what it can do, its colours, and whether it is in front. */
+const REPORT = /^(?:\x1b\[\??\d+(?:;\d+)*R|\x1b\[[?>=]?[\d;]*c|\x1b\[\d*n|\x1b\[\?[\d;]+\$y|\x1b\[\?\d+u|\x1b\[[IO]|\x1b[\]P][^\x07\x1b]*(?:\x07|\x1b\\))+$/;
 export const plainText = (s: string) => s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g, " ").replace(/\s+/g, " ");
 
 export function privatePrompt(output: string) {
@@ -174,7 +178,7 @@ export class Terminals {
     };
     const hide = hider(o.secrets ?? [], show);
     pty.onData(hide);
-    if (o.agent) t.unwatch = watchProgress(o.folder, (p) => { t.progress = p; const taken = new Set([...(p?.goals ?? []), ...(p?.tasks ?? [])].map((x) => x.id)); t.asked = t.asked.filter((x) => !taken.has(x.id)); /* the list has it now, and only the list */ this.changed(); });
+    if (o.agent) t.unwatch = watchProgress(o.folder, (p) => { t.progress = this.settleList(t, p); this.changed(); });
     pty.onExit(({ exitCode }) => { t.exit = exitCode; t.asking = false; clearTimeout(t.settled); setTimeout(() => t.unwatch?.(), 2000); this.changed(); });
     this.changed();
     return t.id;
@@ -215,11 +219,25 @@ export class Terminals {
     this.changed();
     return true;
   }
+  /** Brings what was asked for and taken out together with a list that was just read. */
+  private settleList(t: Term, p: Progress): Progress {
+    for (const [id, gone] of t.removed ?? []) {
+      if (Date.now() > gone.until) { t.removed!.delete(id); continue; }
+      if ((gone.kind === "goal" ? p.goals : p.tasks).some((x) => x.id === id && x.text === gone.text)) p = removeItem(t.folder, gone.kind, id) ?? p;
+    }
+    const taken = new Set([...p.goals, ...p.tasks].map((x) => x.id));
+    t.asked = t.asked.filter((x) => !taken.has(x.id)); // the list has it now, and only the list
+    return p;
+  }
+  /** The list as it is on the disk now, before something in it is changed. */
+  accept(id: string, p: Progress) { const t = this.all.get(id); if (t) this.settleList(t, p); }
+  /** Keeps an item out for two minutes, until the lead has read the new list. */
+  keepOut(id: string, kind: "goal" | "task", item: Item) { const t = this.all.get(id); if (t && t.exit === null) (t.removed ??= new Map()).set(item.id, { kind, text: item.text, until: Date.now() + 120_000 }); }
   /** Whether words typed into this terminal now could answer a question, or end up in something the person is writing there. */
   occupied(id: string): "asks" | "writes" | null {
     const t = this.all.get(id);
     if (!t || t.exit !== null) return null;
-    return t.asking || ASKING.test(plainText(t.text.slice(-1800))) || this.privatePrompt(id) ? "asks" : t.writing ? "writes" : null;
+    return t.asking || ASKING.test(plainText(t.text.slice(-1800))) || WAITS.test(plainText(t.text.slice(Math.max(t.text.length - 600, t.text.length - (t.end - t.answered))))) || this.privatePrompt(id) ? "asks" : t.writing ? "writes" : null;
   }
   /**
    * Presses Enter after tell(), for a change made on the phone, where nobody sits at the terminal. Only in a build that works on
@@ -235,7 +253,7 @@ export class Terminals {
   }
   drop(id: string, item: Item) { this.tell(id, `Please drop ${item.id} (${item.text}). Stop any work on it, leave the rest as it is, and take it out of the progress file.`); }
 
-  write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { clearTimeout(t.settled); t.keys?.forEach(clearTimeout); /* the person answers */ if (!/^\x1b(?!\[200~)/.test(data)) t.touched = (t.touched ?? 0) + 1; if (/[\r\n]/.test(data)) t.answered = t.end; if (/[\r\n]\s*$|^[\x03\x15]$/.test(data)) t.writing = false; else if (/^[^\x00-\x1f\x7f]|^\x1b\[200~/.test(data)) t.writing = true; t.pty.write(data); } }
+  write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { clearTimeout(t.settled); t.keys?.forEach(clearTimeout); /* the person answers */ if (!REPORT.test(data)) t.touched = (t.touched ?? 0) + 1; if (/[\r\n]/.test(data)) t.answered = t.end; if (/[\r\n]\s*$|^[\x03\x15]$/.test(data)) t.writing = false; else if (/^[^\x00-\x1f\x7f]|^\x1b\[200~/.test(data)) t.writing = true; t.pty.write(data); } }
   resize(id: string, cols: number, rows: number) { const t = this.all.get(id); if (t && t.exit === null) try { t.pty.resize(cols, rows); } catch { /* it is just closing */ } }
   get(id: string) { return this.list().find((t) => t.id === id) ?? null; }
   kill(id: string) {

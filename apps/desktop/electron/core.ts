@@ -925,7 +925,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       liveForBots = false; // a build needs it from now on
       if (service.state === "stopped") { await service.start(); refreshTray(); pushStatus(); }
       if (!still()) throw new Error("This phone may not start builds any more.");
-      const here = normPath(plan.folder); beginning.add(here); try {
+      const undo = keepNotes(plan.folder), here = normPath(plan.folder); beginning.add(here); try {
       startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, plan.resume, earlierTasks(earlier));
       if (earlier.length) leaveNote(plan.folder, "earlier.md", earlierText(earlier).slice(0, 400_000));
       if (plan.autoSwitch) { limits!.want(); leaveLimits(plan.folder); }
@@ -949,7 +949,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       // this folder belongs to the new build now, so nothing that waited here may start again
       for (const t of terms.list()) if (t.id !== id && normPath(t.folder) === normPath(plan.folder)) { replaced.add(t.id); terms.set(t.id, { waitUntil: null }); terms.close(t.id); } // its last words are in the project now
       return id;
-      } finally { beginning.delete(here); }
+      } catch (e) { undo(); throw e; } finally { beginning.delete(here); } // the build before keeps its own list
     };
     // ---------------------------------------------------------------- other machines
     const machines = away = new Machines({
@@ -1443,10 +1443,12 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (!t?.plan || (list !== "goal" && list !== "task") || !isStr(itemId, 12)) throw new Error("Choose a build item.");
       // When another build begins or works in this folder, the list there is its own already, with the same ids.
       if (beginning.has(normPath(t.folder)) || (t.exit !== null && (terms.busy(t.folder) || machines.busy(t.folder)))) throw new Error("Another build has begun in this folder.");
-      const now = readProgress(t.folder), gone = [...(now?.goals ?? []), ...(now?.tasks ?? [])].find((x) => x.id === itemId);
+      const now = readProgress(t.folder); if (now) terms.accept(t.id, now);
+      const gone = [...(now?.goals ?? []), ...(now?.tasks ?? [])].find((x) => x.id === itemId);
       if (what === "remove" && !gone && terms.unask(t.id, itemId)) return; // the lead had not taken it into the list yet
       const progress = what === "move" ? moveItem(t.folder, list, itemId) : what === "remove" ? removeItem(t.folder, list, itemId) : editItem(t.folder, list, itemId, { text: text as string | undefined, state: state as ItemState | undefined });
       if (!progress) throw new Error("Could not update the item. Check the item and the progress file.");
+      if (what === "remove" && gone) terms.keepOut(t.id, list, gone);
       terms.set(t.id, { progress });
       if (t.exit !== null) return;
       if (what === "remove" && gone && gone.state !== "done") terms.drop(t.id, gone);
@@ -1521,10 +1523,15 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     });
     handle("xray:termRename", (o: unknown) => { const { id, name } = (o ?? {}) as { id?: unknown; name?: unknown }; if (typeof name !== "string" || name.length > 200) throw new Error("Invalid name"); terms.rename(termId(id), name); });
     /** What a phone changes in the list of a build. The lead is told at once where nothing can be answered by accident. */
-    const phoneEdit = async (id: string, edit: Edit, by: string): Promise<{ ok: boolean; message: string }> => {
+    const phoneEdit = async (id: string, edit: Edit, pk: string): Promise<{ ok: boolean; message: string }> => {
+      // Asked now and not when it came in: it may have waited behind others, and the right may be gone.
+      const phone = service.remoteDevices().find((d) => d.id === pk), name = edit.what === "rename" || edit.what === "close";
+      if (!phone?.control || (!name && !phone.start)) return { ok: false, message: "This phone may not do that any more." };
       const t = terms.get(id);
       if (!t?.plan || !service.phoneBuilds().builds.some((b) => b.id === id)) return { ok: false, message: "That build is not on the list any more." };
-      const runs = t.exit === null, told = `${by} changed the list of ${basename(t.folder)}.`;
+      // Such a build may do anything on this computer. Only a phone that may as well, with the remote desktop, gives it work.
+      if (!name && t.exit === null && t.plan.fullPermissions && !phone.screen) return { ok: false, message: "This build has full permissions. Turn on the remote desktop for this phone, or change it on your computer." };
+      const runs = t.exit === null, told = `${phone.deviceName} changed the list of ${basename(t.folder)}.`;
       if (edit.what === "rename") { terms.rename(id, edit.text); return { ok: true, message: "Renamed." }; }
       if (edit.what === "close") {
         if (runs) return { ok: false, message: "It still runs. Stop it first." };
@@ -1541,6 +1548,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       toWin("xray:phoneAction", told);
       if (!runs) return { ok: true, message: "Saved." };
       const sent = await terms.press(id), list = edit.what === "remove" ? readProgress(t.folder) : null;
+      if (edit.what === "remove" && !list) return { ok: true, message: "Removed, but the list could not be read again. Look whether it is gone." };
       if (list && edit.what === "remove" && (edit.kind === "goal" ? list.goals : list.tasks).some((x) => x.id === edit.item)) return { ok: false, message: "The lead wrote its list at the same moment, so it is still there. Remove it again." };
       return { ok: true, message: sent ? "Saved, and the lead knows." : "Saved. To tell the lead at once, press Enter in its terminal on your computer." };
     };
@@ -1548,7 +1556,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const lines = new Map<string, Promise<unknown>>();
     service.phoneAct = async (device, action) => {
       if (isEdit(action)) {
-        const mine = (lines.get(action.build) ?? Promise.resolve()).then(() => phoneEdit(action.build, action, device.deviceName));
+        const mine = (lines.get(action.build) ?? Promise.resolve()).then(() => phoneEdit(action.build, action, device.pk));
         const over = mine.catch(() => {}).then(() => { if (lines.get(action.build) === over) lines.delete(action.build); });
         lines.set(action.build, over);
         return mine;
