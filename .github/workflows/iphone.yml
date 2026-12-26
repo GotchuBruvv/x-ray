@@ -22,12 +22,14 @@ jobs:
         run: |
           npm install --global appium@3
           appium driver install xcuitest
+          appium driver run xcuitest download-wda-sim -- --outdir="$PWD/wda" --platform=ios || true
+          find wda -maxdepth 2 || true
       - name: Type on the iPhone
         run: |
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           appium --log-level warn > appium.log 2>&1 &
           for i in $(seq 60); do curl -sf http://127.0.0.1:4723/status > /dev/null && break; sleep 1; done
-          node scripts/iphone-check.mjs iphone-pictures
+          WDA=$(find "$PWD/wda" -maxdepth 2 -name '*.app' | head -1) node scripts/iphone-check.mjs iphone-pictures
       - uses: actions/upload-artifact@v4
         if: always()
         with:

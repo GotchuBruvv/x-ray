@@ -1,7 +1,8 @@
 // Types with the real keyboard of an iPhone simulator into the phone page in Safari: the space bar, a lost connection while typing,
 // the bar at the bottom, and a new task. Runs on a Mac with Xcode, with Appium on port 4723: node scripts/iphone-check.mjs <folder for pictures>
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { join } from "node:path";
 import { startHost } from "./phone-host.mjs";
 const pictures = process.argv[2] ?? "iphone-pictures", wait = (ms) => new Promise((r) => setTimeout(r, ms)); mkdirSync(pictures, { recursive: true });
@@ -10,8 +11,16 @@ const phones = Object.entries(all).filter(([k]) => /iOS/.test(k)).sort(([a], [b]
 if (!phone) throw new Error("There is no iPhone simulator here.");
 console.log("phone:", phone.name, phone.os.split(".").pop());
 const host = await startHost(), base = "http://127.0.0.1:4723";
-const send = async (method, path, body) => { const r = await fetch(base + path, { method, headers: { "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(900_000) }), j = await r.json(); if (!r.ok) throw new Error(j.value?.message ?? r.status); return j.value; };
-const { sessionId } = await send("POST", "/session", { capabilities: { alwaysMatch: { platformName: "iOS", browserName: "Safari", "appium:automationName": "XCUITest", "appium:udid": phone.udid, "appium:deviceName": phone.name, "appium:forceSimulatorSoftwareKeyboardPresence": true, "appium:connectHardwareKeyboard": false, "appium:wdaLaunchTimeout": 600000, "appium:wdaConnectionTimeout": 600000, "appium:simulatorStartupTimeout": 600000, "appium:newCommandTimeout": 600, "appium:nativeWebTap": true } } });
+// fetch gives up after five minutes, and the first start of a simulator can take longer
+const send = (method, path, body) => new Promise((done, fail) => {
+  const text = body ? JSON.stringify(body) : "", q = request(base + path, { method, headers: { "content-type": "application/json", "content-length": Buffer.byteLength(text) }, timeout: 1200_000 }, (a) => { let d = ""; a.on("data", (x) => { d += x; }); a.on("end", () => { try { const v = JSON.parse(d).value; a.statusCode < 400 ? done(v) : fail(new Error(v?.message ?? String(a.statusCode))); } catch (e) { fail(e); } }); });
+  q.on("error", fail); q.on("timeout", () => q.destroy(new Error(`No answer to ${path}`))); q.end(text);
+});
+const clock = Date.now(), since = (what) => console.log(`${what} after ${Math.round((Date.now() - clock) / 1000)} s`);
+try { execFileSync("xcrun", ["simctl", "boot", phone.udid]); } catch { /* it runs already */ }
+execFileSync("xcrun", ["simctl", "bootstatus", phone.udid], { stdio: "ignore", timeout: 900_000 }); since("the simulator is up");
+const ready = process.env.WDA && existsSync(process.env.WDA) ? { "appium:usePreinstalledWDA": true, "appium:prebuiltWDAPath": process.env.WDA } : {};
+const { sessionId } = await send("POST", "/session", { capabilities: { alwaysMatch: { platformName: "iOS", browserName: "Safari", "appium:automationName": "XCUITest", "appium:udid": phone.udid, "appium:deviceName": phone.name, "appium:forceSimulatorSoftwareKeyboardPresence": true, "appium:connectHardwareKeyboard": false, "appium:wdaLaunchTimeout": 600000, "appium:wdaConnectionTimeout": 600000, "appium:simulatorStartupTimeout": 600000, "appium:newCommandTimeout": 600, "appium:nativeWebTap": true, ...ready } } }); since("Safari is up");
 const s = `/session/${sessionId}`, key = "element-6066-11e4-a52e-4f735466cecf", run = (script, args = {}) => send("POST", s + "/execute/sync", { script, args: [args] });
 const page = (script) => send("POST", s + "/execute/sync", { script: `return (${script})`, args: [] });
 const context = (name) => send("POST", s + "/context", { name }), shot = async (name) => writeFileSync(join(pictures, name + ".png"), Buffer.from(await send("GET", s + "/screenshot"), "base64"));
