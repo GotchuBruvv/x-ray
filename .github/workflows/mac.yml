@@ -93,6 +93,11 @@ jobs:
             openbot/dist/*.blockmap
             openbot/dist/*-mac.yml
           if-no-files-found: error
+  # Its name does not begin with "mac": release-mac.mjs waits only for the jobs that build the app.
+  builds-on-machines:
+    uses: ./.github/workflows/machines.yml
+    with:
+      os: macos-15-intel
   # Nothing waits for this: when no such Mac is free, the app for Apple chips counts as built but not opened.
   open-arm64:
     needs: mac

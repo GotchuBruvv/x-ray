@@ -76,6 +76,8 @@ try {
     await check(page); await reach(page);
   }
   for (const page of ["Build", "Agents"]) { await open(page); await strip(page); }
+  // what fills the whole window has buttons at its top and must begin below the strip
+  if (process.platform === "win32") for (const name of await x.evaluate(() => ["ui-dialog-content image-lightbox", "remote-desktop-workspace", "browser-full-view", "wrapped-dialog", "chat-visual-box", "media-generation-player"].filter((c) => { const e = document.createElement("div"); e.className = c; const pop = /visual|player/.test(c); if (pop) e.popover = "manual"; document.body.append(e); if (pop) e.showPopover(); const bad = e.offsetTop < 30 || Math.abs(e.offsetTop + e.offsetHeight - innerHeight) > 1; /* not the rectangle, which moves while a dialog opens */ e.remove(); return bad; }))) problems.push(`${name} lies under the title bar`);
   await more("Agents map"); await shot("agents map"); await check("Agents map");
   await more("Schedule"); await x.getByRole("button", { name: "Schedule a build" }).click(); await wait(1500); await check("Schedule a build");
 } catch (e) { problems.push(e.message.split("\n")[0]); }

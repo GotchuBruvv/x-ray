@@ -43,10 +43,16 @@ function groups(platform: string): readonly { title: string; rows: readonly Shor
       rows: [
         { title: "Search pages and actions", keys: [main, "K"] },
         { title: "Home, OpenDive, Build, Usage, Accounts", about: "While you are not typing.", keys: ["1", "–", "5"] },
+        {
+          title: "Automatic setup, Browser profiles, Browser automation, Connectors",
+          about: "While you are not typing.",
+          keys: ["6", "–", "9"],
+        },
         { title: "Fit the map into the window", keys: ["F"] },
         { title: "Go back to live on the map", keys: ["L"] },
-        { title: "Rename the chosen build tab", keys: ["F2"] },
-        { title: "Close the chosen build tab", keys: ["Delete"] },
+        { title: "Rename a build tab", about: "Go to the tab with the Tab key or a click first.", keys: ["F2"] },
+        { title: "Close a build tab", about: "Go to the tab with the Tab key or a click first.", keys: ["Delete"] },
+        { title: "Copy what is marked in a terminal", keys: [main, "C"] },
         { title: "Save a comment in Changes", keys: [main, "Enter"] },
       ],
     },

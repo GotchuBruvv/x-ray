@@ -617,7 +617,40 @@
   height: 0.8em;
   margin-inline-end: 0.35em;
   background: #ffb84d;
-  clip-path: polygon(44% 0, 56% 0, 56% 19%, 62% 19%, 62% 31%, 94% 31%, 94% 44%, 81% 44%, 81% 56%, 75% 56%, 75% 69%, 81% 69%, 81% 88%, 69% 88%, 69% 81%, 56% 81%, 56% 75%, 44% 75%, 44% 81%, 31% 81%, 31% 88%, 19% 88%, 19% 69%, 25% 69%, 25% 56%, 19% 56%, 19% 44%, 6% 44%, 6% 31%, 38% 31%, 38% 19%, 44% 19%);
+  clip-path: polygon(
+    44% 0,
+    56% 0,
+    56% 19%,
+    62% 19%,
+    62% 31%,
+    94% 31%,
+    94% 44%,
+    81% 44%,
+    81% 56%,
+    75% 56%,
+    75% 69%,
+    81% 69%,
+    81% 88%,
+    69% 88%,
+    69% 81%,
+    56% 81%,
+    56% 75%,
+    44% 75%,
+    44% 81%,
+    31% 81%,
+    31% 88%,
+    19% 88%,
+    19% 69%,
+    25% 69%,
+    25% 56%,
+    19% 56%,
+    19% 44%,
+    6% 44%,
+    6% 31%,
+    38% 31%,
+    38% 19%,
+    44% 19%
+  );
 }
 
 /* A covered message field keeps its layout: Chromium can end the window when a focused field has none. */
@@ -754,7 +787,11 @@ body:has(.first-run-screen) .ui-toaster {
 
 .xray-welcome h1 {
   margin: 0;
-  font: 300 clamp(44px, 7vw, 82px) / 0.95 "Big Shoulders Variable", "Bahnschrift Condensed", "Arial Narrow", sans-serif;
+  font:
+    300 clamp(44px, 7vw, 82px) / 0.95 "Big Shoulders Variable",
+    "Bahnschrift Condensed",
+    "Arial Narrow",
+    sans-serif;
   text-transform: uppercase;
 }
 
@@ -1281,6 +1318,23 @@ body {
   -webkit-app-region: drag;
 }
 
+/* What fills the whole window begins below the strip as well: it has buttons at its top, and Windows would keep their clicks. */
+:root:not([data-surface])
+:is(
+  .ui-dialog-content.image-lightbox,
+  .remote-desktop-workspace,
+  .browser-full-view:not(.browser-pane-view),
+  .wrapped-dialog,
+  .chat-visual-box:popover-open,
+  .media-generation-player:popover-open
+) {
+  inset-block-start: env(titlebar-area-height, 0px);
+}
+
+:root:not([data-surface]) :is(.chat-visual-box, .media-generation-player):popover-open {
+  height: calc(100% - env(titlebar-area-height, 0px));
+}
+
 /* A page that is covered by one of X-RAY's still counts as a place to drag the window by, and Windows then keeps every click
    above its old header for itself. Only the strip above and the menu move the window here. */
 .app-frame:has(> .xray-frame[data-shown]) > :not(.window-rail),
@@ -1341,7 +1395,8 @@ body {
   --composer-pill-radius: 22px;
 }
 
-:root:is([data-surface="dynamic-island"], [data-surface="agent-dock"]) :is(.agent-context-menu, .ui-popover-menu-surface) {
+:root:is([data-surface="dynamic-island"], [data-surface="agent-dock"])
+  :is(.agent-context-menu, .ui-popover-menu-surface) {
   backdrop-filter: blur(22px) saturate(1.4);
 }
 

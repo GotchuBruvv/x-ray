@@ -3,7 +3,7 @@ import { TalkKeyCaps } from "@openbot/ui/features/conversation/TalkKeyCaps";
 import { resolveShortcut } from "@openbot/ui/features/settings/keyboard-shortcuts";
 import { Show } from "solid-js";
 import { useAgents } from "../features/agents/agents-context";
-import { openScreenAsk } from "../features/screen-ask/screen-ask-preference";
+import { openScreenAsk, screenAskAgents } from "../features/screen-ask/screen-ask-preference";
 import { useServers } from "../features/servers/servers-context";
 import { useSettings } from "../features/settings/settings-context";
 import { screenShortcut } from "../global-shortcut-preference";
@@ -19,12 +19,16 @@ const TEXT = {
 
 /** The shortcut that asks an agent about a part of the screen, with a small picture of how it goes. A click does the same. */
 export function AskScreenHint() {
-  const { activeAgent, agentList } = useAgents();
+  const { activeAgent, agentList, userHiddenAgentIds, userPausedAgentIds } = useAgents();
   const { activeServerId } = useServers();
   const { openAppSettingRow } = useSettings();
   const overrides = useShortcutOverrides();
   const environment = shortcutEnvironment();
-  const agentId = () => activeAgent()?.id ?? agentList()[0]?.id;
+  const agentId = () => {
+    const current = activeAgent()?.id;
+    const agents = screenAskAgents(agentList(), current, userHiddenAgentIds(), userPausedAgentIds());
+    return (agents.find((agent) => agent.id === current) ?? agents[0])?.id;
+  };
   const keys = () => resolveShortcut("askScreen", overrides(), environment);
   const problem = () => {
     if (!agentId()) return null;

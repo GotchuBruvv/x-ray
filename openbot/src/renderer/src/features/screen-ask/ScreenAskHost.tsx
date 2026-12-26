@@ -1,4 +1,3 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_DOCK_LIMITS,
   type ScreenAskReplies,
@@ -22,6 +21,7 @@ import { useConversation } from "../conversation/conversation-context";
 import { conversationPort } from "../conversation/conversation-port";
 import { useServers } from "../servers/servers-context";
 import { screenAskPort } from "./screen-ask-port";
+import { screenAskAgents } from "./screen-ask-preference";
 
 function fromQuestion(messages: readonly AgentMessage[], id: string, createdAt?: string) {
   const start = messages.findIndex((message) => message.id === id);
@@ -53,16 +53,13 @@ export function ScreenAskHost() {
       if (!server || (server.kind === "remote" && server.state !== "online")) return null;
       const current = activeAgent()?.id;
       const hidden = userHiddenAgentIds();
-      const agents = agentList()
-        .filter((agent) => !hidden.has(agent.id) || (agent.id === current && !userPausedAgentIds().has(agent.id)))
-        .slice(0, INPUT_LIMITS.hostAgents)
-        .map((agent) => ({
-          ...dockAgent(agent),
-          mainChat:
-            !hidden.has(agent.id) &&
-            threads.mainThreadSelected(agent.id) &&
-            conversations[agent.id]?.windowMode !== "around",
-        }));
+      const agents = screenAskAgents(agentList(), current, hidden, userPausedAgentIds()).map((agent) => ({
+        ...dockAgent(agent),
+        mainChat:
+          !hidden.has(agent.id) &&
+          threads.mainThreadSelected(agent.id) &&
+          conversations[agent.id]?.windowMode !== "around",
+      }));
       const selected = agents.find((agent) => agent.id === current) ?? agents[0];
       if (!selected) return null;
       return {
