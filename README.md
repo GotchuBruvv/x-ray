@@ -63,6 +63,12 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
 
+### New in alpha.27
+
+- **Alt+Q in Agents.** Press <kbd>Alt</kbd> <kbd>Q</kbd> in any app, drag over a part of your screen, and ask an agent about it. A card in Agents shows how it goes. On a Mac the keys are <kbd>Option</kbd> <kbd>Space</kbd>.
+- **All shortcuts in one place,** under **Settings, Shortcuts**.
+- **The title bar** moves the window along its whole length again.
+
 ### New in alpha.26
 
 - **Build on any machine.** Add Linux or macOS computers over ssh, at home or rented. Let new builds go to the one with the most free room, move a running build over, or keep a standby copy that takes over if this computer is gone.

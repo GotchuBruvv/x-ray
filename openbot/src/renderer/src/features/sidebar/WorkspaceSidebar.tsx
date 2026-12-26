@@ -17,6 +17,7 @@ import { DirectConversation } from "../../lazy-views";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
+import { AskScreenHint } from "../../xray/AskScreenHint";
 import { TeamFromPrompt } from "../../xray/TeamFromPrompt";
 import { xrayAvailable } from "../../xray/xray-pages";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
@@ -52,7 +53,6 @@ import { DevWorktreeLabel } from "./DevWorktreeLabel";
 import { createSidebarAlertCards, SidebarAlertCards } from "./SidebarAlertCards";
 import { ServerUpgradeOffer } from "./server-upgrade-offer";
 import { useSidebar } from "./sidebar-context";
-
 
 export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
   const { t } = useText();
@@ -362,6 +362,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
         composer={
           <Show when={xrayAvailable() && activeServer()?.kind !== "remote" && channelsListed()}>
             <TeamFromPrompt />
+            <AskScreenHint />
           </Show>
         }
         footer={

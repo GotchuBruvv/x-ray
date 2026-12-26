@@ -201,7 +201,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
   },
   {
     value: "keyboard",
-    titleKey: "settings.tab.keyboard.title",
+    titleKey: "settings.shortcuts.section",
     descriptionKey: "settings.tab.keyboard.description",
     icon: Keyboard,
     rows: [

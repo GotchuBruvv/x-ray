@@ -24,7 +24,7 @@ try {
   for (let i = 0; i < 60 && !x; i++) {
     await wait(1000);
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null);
-    x = browser?.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes("app/index.html") && !p.url().includes("surface="));
+    x = browser?.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes("index.html") && !p.url().includes("surface="));
     if (!x) await browser?.close().catch(() => {});
   }
   if (!x) throw new Error(`The window did not open. ${ended} ${said}`.replace(/\s*\n\s*/g, " | "));
@@ -60,12 +60,22 @@ try {
     const said = execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", fileURLToPath(new URL("./window-hit.ps1", import.meta.url)), "-Id", String(app.pid), "-Points", l.map(([n, a, b]) => `${n},${a + frame.x},${b + frame.y}`).join(";")], { windowsHide: true }).toString().trim();
     for (const line of said.split(/\r?\n/)) if (line && !line.endsWith("| 1")) problems.push(`${page}: Windows keeps the click on ${line}`);
   };
+  // The whole strip at the top moves the window. In alpha.26 a chat behind a page took most of it away, so something is put in its way here.
+  const strip = async (page) => {
+    if (process.platform !== "win32") return;
+    const free = await x.evaluate(() => { document.getElementById("smoke-in-the-way") ?? document.body.append(Object.assign(document.createElement("div"), { id: "smoke-in-the-way", style: "position:absolute;left:30%;top:0;width:40%;height:30px;pointer-events:none;-webkit-app-region:no-drag" })); return navigator.windowControlsOverlay?.getTitlebarAreaRect().width || innerWidth - 150; });
+    await wait(700);
+    const at = Array.from({ length: 24 }, (_, i) => 12 + i * (free - 24) / 23).flatMap((a) => [14, 30].map((b) => `${Math.round(a)}/${b},${a},${b}`));
+    const said = execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", fileURLToPath(new URL("./window-hit.ps1", import.meta.url)), "-Id", String(app.pid), "-Points", at.join(";")], { windowsHide: true }).toString().trim().split(/\r?\n/);
+    const stuck = said.filter((l) => !l.endsWith("| 2")); if (said.length !== at.length || stuck.length) problems.push(`${page}: the title bar does not move the window at ${stuck.join(", ") || "any place"}`); else console.log(`  ${page}: the title bar moves the window everywhere`);
+  };
   const more = async (name) => { await x.locator('.window-rail-button[aria-label="More"], .window-rail-button[aria-haspopup]').first().click(); await wait(600); await x.getByRole("menuitem", { name }).first().click(); await wait(1500); };
   for (const page of ["Home", "OpenDive", "Build", "Accounts", "Usage", "Phone"]) {
     await open(page); await shot(page);
     if (page === "OpenDive" && process.platform !== "win32") { if (!/works in the X-RAY app on Windows/.test(await inside("document.body.innerText"))) problems.push("OpenDive: does not say that it is for Windows"); continue; }
     await check(page); await reach(page);
   }
+  for (const page of ["Build", "Agents"]) { await open(page); await strip(page); }
   await more("Agents map"); await shot("agents map"); await check("Agents map");
   await more("Schedule"); await x.getByRole("button", { name: "Schedule a build" }).click(); await wait(1500); await check("Schedule a build");
 } catch (e) { problems.push(e.message.split("\n")[0]); }

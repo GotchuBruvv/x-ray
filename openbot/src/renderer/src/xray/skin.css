@@ -310,6 +310,152 @@
   gap: var(--openbot-space-2);
 }
 
+/* ---- Alt+Q in Agents: press the keys, drag over something, ask. It plays twice, and again under the mouse, so that a window
+   in which nothing happens draws nothing. */
+.xray-ask {
+  display: grid;
+  padding: 0 var(--openbot-space-2) var(--openbot-space-2);
+}
+
+.xray-ask-open {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-2);
+  border: 1px solid var(--openbot-border);
+  background: none;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-sm);
+  text-align: start;
+}
+
+.xray-ask-open:enabled:is(:hover, :focus-visible) {
+  background: var(--openbot-bg-control-hover);
+}
+
+.xray-ask-text {
+  display: grid;
+  justify-items: start;
+  gap: var(--openbot-space-1);
+}
+
+.xray-ask-text > b {
+  font-weight: 500;
+}
+
+.xray-ask-text > small {
+  color: var(--openbot-text-muted);
+}
+
+.xray-ask-keys {
+  display: inline-flex;
+  gap: var(--openbot-space-1);
+}
+
+.xray-ask-scene {
+  position: relative;
+  height: 48px;
+  overflow: hidden;
+  border: 1px solid var(--openbot-border);
+}
+
+.xray-ask-scene > i {
+  position: absolute;
+}
+
+.xray-ask-page {
+  inset: 7px 6px;
+  background: repeating-linear-gradient(var(--openbot-text-dim) 0 2px, transparent 2px 7px);
+  opacity: 0.5;
+}
+
+.xray-ask-area {
+  inset: 10px 26px 16px 10px;
+  border: 1px solid #55c3e8;
+  background: rgb(85 195 232 / 18%);
+}
+
+.xray-ask-reply {
+  right: 4px;
+  bottom: 4px;
+  width: 30px;
+  height: 14px;
+  background:
+    linear-gradient(var(--openbot-bg-sidebar) 0 0) 4px 4px / 18px 2px no-repeat,
+    linear-gradient(var(--openbot-bg-sidebar) 0 0) 4px 8px / 12px 2px no-repeat,
+    var(--openbot-text-primary);
+}
+
+.xray-ask-keys > *,
+.xray-ask-area,
+.xray-ask-reply {
+  animation: 3.2s steps(1) 2 both;
+}
+
+.xray-ask-keys > * {
+  animation-name: xray-ask-press;
+}
+
+.xray-ask-area {
+  animation-name: xray-ask-drag;
+  animation-timing-function: steps(6);
+}
+
+.xray-ask-reply {
+  animation-name: xray-ask-answer;
+}
+
+.xray-ask-open:enabled:is(:hover, :focus-visible) :is(.xray-ask-keys > *, .xray-ask-area, .xray-ask-reply) {
+  animation-iteration-count: infinite;
+}
+
+@keyframes xray-ask-press {
+  8% {
+    transform: translateY(2px);
+    background: var(--openbot-text-primary);
+    color: var(--openbot-bg-sidebar);
+  }
+
+  22%,
+  100% {
+    transform: none;
+    background: none;
+    color: var(--openbot-text-secondary);
+  }
+}
+
+@keyframes xray-ask-drag {
+  0%,
+  25% {
+    clip-path: inset(0 100% 100% 0);
+  }
+
+  50%,
+  100% {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes xray-ask-answer {
+  0% {
+    opacity: 0;
+  }
+
+  62%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xray-ask-keys > *,
+  .xray-ask-area,
+  .xray-ask-reply {
+    animation: none;
+  }
+}
+
 /* ---- Schedule: add a bot or a build, and see the builds that are planned */
 .xray-schedule {
   display: flex;
@@ -1124,7 +1270,9 @@ body {
   padding-top: env(titlebar-area-height, 0px);
 }
 
-:root:not([data-surface]) body::before {
+/* Last in the page on purpose: each later place that is not for dragging cuts a piece out of the earlier ones, also a hidden one.
+   As the first, this strip lost most of its length to a chat behind one of X-RAY's pages. */
+:root:not([data-surface]) body::after {
   content: "";
   position: fixed;
   z-index: 1;
