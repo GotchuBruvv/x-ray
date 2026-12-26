@@ -870,7 +870,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     });
     // a machine may have taken over while this computer slept: the build here must not go on beside it
     const awake = () => { setTimeout(() => void machines.back(), 1500); setTimeout(() => void machines.back(), 15_000); };
-    powerMonitor.on("resume", awake); unawake = () => powerMonitor.removeListener("resume", awake);
+    powerMonitor?.on("resume", awake); unawake = () => powerMonitor?.removeListener("resume", awake);
     // ---------------------------------------------------------------- Build Manager
     /** A phone gets names, and an id that says nothing about the folder. */
     const phoneProjects = () => {
