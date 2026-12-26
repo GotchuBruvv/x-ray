@@ -1,5 +1,5 @@
 // Opens this copy of X-RAY with an empty profile, goes through the first start and takes a picture of every page.
-// Run after a build: node scripts/look.mjs <folder for pictures> [request for OpenDive]
+// Run after a build: node scripts/look.mjs <folder for pictures> [request for OpenDive]   (LOOK_APP=<another copy that is built>)
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(new URL("../apps/extension/package.json", import.meta.url))("playwright-core");
-const root = fileURLToPath(new URL("..", import.meta.url)), [pictures, request] = process.argv.slice(2), port = 9668, dir = mkdtempSync(join(tmpdir(), "xray-look-"));
+const root = process.env.LOOK_APP ?? fileURLToPath(new URL("..", import.meta.url)), [pictures, request] = process.argv.slice(2), port = 9668, dir = mkdtempSync(join(tmpdir(), "xray-look-"));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(pictures, { recursive: true }); mkdirSync(join(dir, "data"), { recursive: true });
 writeFileSync(join(dir, "data", "settings.json"), JSON.stringify({ firstRunDone: true, roots: [], retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: false, hookProjects: [], remoteEnabled: false, browserEnabled: false, autoUpdate: false }));
@@ -24,7 +24,8 @@ try {
   await x.getByRole("button", { name: /start with free models/i }).first().click(); await wait(3500); await shot("start-2");
   for (const step of [3, 4, 5, 6]) { await x.getByRole("button", { name: /^next$/i }).first().click(); await wait(3500); await shot("start-" + step); }
   await x.getByRole("button", { name: /open x-ray/i }).click();
-  await x.locator(".window-rail-button").first().waitFor({ timeout: 90000 }); await wait(2000); await shot("bots");
+  await x.locator(".window-rail-button").first().waitFor({ timeout: 90000 }); await wait(4000);
+  await x.evaluate(() => document.querySelectorAll("[data-sonner-toast] [data-close-button]").forEach((b) => b.click())); await wait(700); await shot("bots"); // a shortcut that another X-RAY holds is no part of the picture
   if (process.env.LOOK_FAST) pictures && console.log("quick"); for (const page of process.env.LOOK_FAST ? [] : ["Home", "OpenDive", "Accounts", "Usage", "Phone", "Build"]) { await x.locator(`.window-rail-button[aria-label="${page}"]`).first().click(); await wait(page === "Home" ? 3500 : 1800); await shot(page.toLowerCase()); }
   if (process.env.LOOK_FAST) { await x.locator('.window-rail-button[aria-label="Home"]').first().click(); await wait(3500); }
   const target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.url.startsWith("xray-app://"));
@@ -44,6 +45,11 @@ try {
    if (problems.length) throw new Error("Pages do not fit: " + problems.join(" | ")); console.log("every page fits at every size"); }
  await pageShot("home"); for (const p of ["Accounts", "Usage", "Phone", "Build", "OpenDive"]) { await x.locator(`.window-rail-button[aria-label="${p}"]`).first().click(); await wait(1500); await pageShot(p.toLowerCase()); } await wide("after a picture");
   console.log("page", await inside("innerWidth"), "window", await x.evaluate(() => { const r = (s) => { const e = document.querySelector(s)?.getBoundingClientRect(); return e && [e.x, e.width]; }; return JSON.stringify({ inner: innerWidth, rail: r(".window-rail"), frame: r(".xray-frame"), place: r(".xray-frame-place"), view: r("webview"), cols: getComputedStyle(document.querySelector(".xray-frame").parentElement).gridTemplateColumns }); }));
+  if (!process.env.LOOK_FAST) { // the map with the made-up example
+    await x.locator('.window-rail-button[aria-label="Build"]').first().click(); await wait(1200);
+    const press = (name) => inside(`[...document.querySelectorAll("button")].find((b) => b.innerText.trim().toLowerCase() === "${name}")?.click()`);
+    await press("try the demo"); await wait(4500); await press("fit"); await wait(1500); await shot("map");
+  }
   await x.locator('.window-rail-button[aria-label="More"], .window-rail-button[aria-haspopup]').first().click(); await wait(700); await shot("more"); await x.keyboard.press("Escape");
   if (request) {
     await x.locator('.window-rail-button[aria-label="OpenDive"]').first().click(); await wait(800);

@@ -76,6 +76,7 @@ export function Hero() {
       <div className="beam" ref={beam} aria-hidden="true"><span>X-RAY</span></div>
       <div className="hero-main">
         <div className="hero-text">
+          <a className="hero-dive" href="#dive"><b>OpenDive inside</b><span>The best Skydive alternative</span></a>
           <h1 className="hero-title">
             <span className="sr">Multi-{VIEWS.map((v) => v.word).join(', multi-')}. Autonomous.</span>
             <span aria-hidden="true">Multi-</span>

@@ -3,6 +3,8 @@
 All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
 
 ## [Unreleased]
+### Changed
+- The website says at the top that OpenDive is inside. The README follows the website of today, with a loop of it instead of the old picture, and new pictures of the app.
 
 ## [0.1.0-alpha.24] - 2026-12-26
 ### Changed
