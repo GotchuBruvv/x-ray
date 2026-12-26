@@ -1,6 +1,6 @@
 // Goals, tasks and who is working, beside a build that runs: every switch has to change the list, and is pressed with the mouse.
 // Run after a build: node scripts/build-pane-check.mjs <folder for pictures>    It starts a real, tiny build in a temporary folder.
-import { execFileSync, spawn } from "node:child_process"; import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"; import { createRequire } from "node:module"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { fileURLToPath } from "node:url";
+import { execFileSync, spawn } from "node:child_process"; import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"; import { createRequire } from "node:module"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(new URL("../apps/extension/package.json", import.meta.url))("playwright-core"), root = fileURLToPath(new URL("..", import.meta.url)), pictures = process.argv[2], port = 9692, dir = mkdtempSync(join(tmpdir(), "xray-pane-")), project = join(dir, "shop"), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(pictures, { recursive: true }); mkdirSync(join(dir, "data"), { recursive: true }); mkdirSync(project); writeFileSync(join(project, "README.md"), "shop"); execFileSync("git", ["init", "-q", project]);
 writeFileSync(join(dir, "data", "settings.json"), JSON.stringify({ firstRunDone: true, roots: [project], retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: true, hookProjects: [], remoteEnabled: false, browserEnabled: false, autoUpdate: false }));
@@ -24,6 +24,14 @@ try {
   };
   const goals = ["First goal", "Second goal"], tasks = ["Draw the clock", "Test the clock", "Name the clock"], want = { All: [[...goals, ...tasks], "40%"], Goals: [goals, "50%"], Tasks: [tasks, "33%"] };
   for (const name of ["Goals", "Tasks", "All", "Tasks", "Goals", "All"]) { const now = await press(name), [items, percent] = want[name]; console.log(`${name}:`, now.items.join(", "), now.percent); if (now.items.join() !== items.join() || now.percent !== percent) failed ||= `${name} does not show its own list`; shot(`pane-${name.toLowerCase()}`); }
+  // the first press only asks; the second one takes the item out of the list and out of the file, also when it is done already
+  const file = () => JSON.parse(readFileSync(join(project, ".xray", "progress.json"), "utf8")), click = (label) => inside(`(() => { const b = [...document.querySelectorAll(".plan-items button")].find((e) => e.getAttribute("aria-label") === ${JSON.stringify(label)}); b?.click(); return b ? "pressed" : "missing"; })()`);
+  for (const [text, list] of [["Name the clock", "tasks"], ["Second goal", "goals"]]) {
+    const first = await click(`Remove ${text}`); await wait(500); if (first !== "pressed" || !file()[list].some((i) => i.text === text)) { failed ||= `Remove ${text}: ${first}, and one press must not remove it`; continue; }
+    const second = await click(`Press again to remove ${text}`); await wait(1800); const { items } = await read(); console.log("removed:", text, "| left:", items.join(", "));
+    if (second !== "pressed" || file()[list].some((i) => i.text === text) || items.includes(text)) failed ||= `${text} was not removed`;
+  }
+  shot("pane-removed");
   await inside(`document.querySelector(".who-works")?.scrollIntoView({ block: "start" })`); await wait(500); const { who } = await read(); console.log("who:", who.join(" | ")); shot("pane-who");
   if (who.length !== 2 || !/Claude Code.*leads.*(working|waits for you|using)/.test(who[0]) || !/Codex.*working.*1\/2.*Draw the clock/.test(who[1])) failed ||= "The panel does not say who is working";
   await inside(`window.xray.terms().then((l) => Promise.all(l.map((t) => window.xray.termAct(t.id, "stop"))))`);

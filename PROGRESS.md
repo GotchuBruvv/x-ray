@@ -1,5 +1,17 @@
 # Progress log (orchestrator)
 
+## 2026-12-27: v0.1.0-alpha.28, typing and builds on the phone
+
+Asked for: the space bar and typing on the iPhone are blocked or the keyboard goes down; goals and tasks of a build cannot be edited or removed; the phone cannot add, edit or see them as the computer can; and something is wrong when the bar at the bottom is touched (the message broke off there).
+
+Found: every short loss of the connection replaced the whole page, which closed the keyboard and threw the text away. The page did not follow Safari when it pushes the page up, so the text box could sit behind the keyboard. Small text made Safari zoom in, which switched off the correction of the height. The bar moved under the finger while the keyboard closed. In the remote desktop an empty field stopped delete, and the keyboard turned the layout round.
+
+Done: all of that, and goals and tasks can be added, changed, moved and removed on the phone and removed on the computer in every state. The phone needs both rights, to control and to start builds, for that.
+
+Reviewed read-only by Codex in five rounds. The first ones found real faults (rights, private notes, an Enter that could answer a question, additions sent twice); see the commits.
+
+Checked with `scripts/phone-check.mjs` in Safari's engine and in Chrome against a pretend computer; the keyboard is imitated there.
+
 ## 2026-12-27: v0.1.0-alpha.27, the title bar, Alt+Q in Agents, and all shortcuts in Settings
 
 **Asked for.** Finish what the earlier sessions left; make the title bar draggable everywhere; Alt+Q in Agents, named there with a small animation; one place for all shortcuts in Settings; push everything.
@@ -12,7 +24,7 @@
 
 **The Mac.** GitHub had no free Mac of either kind, so the general CI was red with nothing broken. The Mac half of the test over ssh is in the workflow "Mac app" now.
 
-**The Mac version is out** (run 52017995503). `macos-15-intel` gave no machine for hours, `macos-26-intel` gave one in seconds, so the builds moved there. The Intel version was opened and used on a real Mac. The one for Apple chips was built and tested the same way, but not opened, because no such Mac was free. Builds on machines over ssh passed on macOS for the first time. Every part of X-RAY itself runs from macOS 13; only the host of the remote desktop (Sunshine) needs macOS 15. The workflow fails now when a part asks for more. That new check has not run on a Mac yet: it was tried here on made-up lists, and the same question was answered for these files by reading them. Codex reviewed the change twice: 4 findings, all repaired.
+**The Mac version is out** (run 52017995503). `macos-15-intel` gave no machine for hours, `macos-26-intel` gave one in seconds, so the builds moved there. The Intel version was opened and used on a real Mac. The one for Apple chips was built and tested the same way, but not opened, because no such Mac was free. Builds on machines over ssh passed on macOS for the first time. Every part of X-RAY itself runs from macOS 13; only the host of the remote desktop (Sunshine) needs macOS 15. The workflow fails now when a part asks for more. That check failed on its first run on a Mac, because the tool it uses cannot open names with brackets; repaired, and it passed for both kinds in run 52023707706. Codex reviewed the change three times: 4 findings, all repaired.
 
 ## 2026-12-27: v0.1.0-alpha.26, builds on other machines
 

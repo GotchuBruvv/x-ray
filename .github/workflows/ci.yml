@@ -67,6 +67,26 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter ./apps/web build
 
+  # typing, a lost connection, and goals and tasks on the phone page, in Safari's engine and in Chrome
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: node apps/mobile/build-web.mjs
+      - run: node apps/extension/node_modules/playwright-core/cli.js install --with-deps webkit
+      - run: node scripts/phone-check.mjs phone-pictures
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: phone-pictures
+          path: phone-pictures
+
   desktop:
     runs-on: windows-latest
     steps:

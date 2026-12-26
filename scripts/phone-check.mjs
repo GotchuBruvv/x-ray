@@ -1,5 +1,5 @@
 // The phone page in Safari's engine and in Chrome, against a pretend computer: typing with an open keyboard, a lost connection while typing,
-// the bar at the bottom, and adding, changing and removing goals and tasks. The keyboard itself is only imitated here (see mac.yml for a real one).
+// the bar at the bottom, and adding, changing and removing goals and tasks. The keyboard itself is only imitated here (see iphone-check.mjs for a real one).
 // Run after apps/mobile/build-web.mjs: node scripts/phone-check.mjs <folder for pictures> [webkit|chromium ...]
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
