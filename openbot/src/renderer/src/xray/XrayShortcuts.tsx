@@ -52,7 +52,7 @@ function groups(platform: string): readonly { title: string; rows: readonly Shor
         { title: "Go back to live on the map", keys: ["L"] },
         { title: "Rename a build tab", about: "Go to the tab with the Tab key or a click first.", keys: ["F2"] },
         { title: "Close a build tab", about: "Go to the tab with the Tab key or a click first.", keys: ["Delete"] },
-        { title: "Copy what is marked in a terminal", keys: [main, "C"] },
+        { title: "Copy what is marked in a terminal", keys: ["Ctrl", "C"] },
         { title: "Save a comment in Changes", keys: [main, "Enter"] },
       ],
     },
