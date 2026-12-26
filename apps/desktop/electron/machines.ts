@@ -12,9 +12,9 @@ import { redactString } from "@xray/schema";
 import { findProgram } from "./terminals.ts";
 
 /** Builds on other computers of the person, over their own ssh. What is written there is in packages/engine/src/machines.ts. */
-export interface Away { id: string; machine: string; folder: string; title: string; goal: string; base: string; startedAt: number; phase: RemotePhase; progress: Progress | null; /** the branch the work was brought back to */ branch: string; /** the terminal here that it stands by for */ stands: string | null; plan: BuildPlan; /** how it was begun here, for when it comes back */ first: BuildPlan; /** how often it was brought back */ times: number }
+export interface Away { id: string; machine: string; folder: string; title: string; goal: string; base: string; startedAt: number; phase: RemotePhase; progress: Progress | null; /** the branch the work was brought back to */ branch: string; /** the terminal here that it stands by for */ stands: string | null; plan: BuildPlan; /** how it was begun here, for when it comes back */ first: BuildPlan; /** how often it was brought back */ times: number; /** it waits for a word and never begins by itself */ parked?: boolean }
 export interface MachineView extends Machine { state: "new" | "checking" | "ready" | "away"; note: string; health: Health | null; ports: { there: number; here: number }[] }
-export interface MachinesView { ssh: boolean; /** new builds go to the machine with the most room */ balance: boolean; here: { mode: MachineMode; stays: boolean; laptop: boolean; /** what closing the lid does; null when not known */ lid: "sleeps" | "nothing" | null; health: Health }; machines: MachineView[]; builds: Omit<Away, "plan" | "first" | "times">[]; found: string[] }
+export interface MachinesView { ssh: boolean; /** new builds go to the machine with the most room */ balance: boolean; here: { mode: MachineMode; stays: boolean; laptop: boolean; /** what closing the lid does; null when not known */ lid: "sleeps" | "nothing" | null; health: Health }; machines: MachineView[]; builds: Omit<Away, "plan" | "first" | "times" | "parked">[]; found: string[] }
 interface Saved { balance: boolean; here: MachineMode; machines: Machine[]; builds: Away[]; /** machine|folder: the person agreed that this project may go there */ agreed: string[] }
 
 /** So often a copy that stands by gets what was changed here. */
@@ -99,7 +99,7 @@ export class Machines {
     let found: string[] = []; try { found = sshHosts(readFileSync(join(homedir(), ".ssh", "config"), "utf8")).filter((h) => !this.saved.machines.some((m) => m.target === h)); } catch { /* none */ }
     return { ssh: !!this.program, balance: this.saved.balance, here: { mode: this.saved.here, stays: !this.laptop, laptop: this.laptop, lid: this.lid, health: this.here() }, found,
       machines: this.saved.machines.map((m) => { const l = this.live.get(m.id); return { ...m, state: l?.state ?? "new", note: l?.note ?? "", health: l?.health ?? null, ports: (this.tunnels.get(m.id) ?? []).map(({ there, here }) => ({ there, here })) }; }),
-      builds: this.saved.builds.map(({ plan: _, first: _f, times: _t, ...b }) => b) };
+      builds: this.saved.builds.map(({ plan: _, first: _f, times: _t, parked: _p, ...b }) => b) };
   }
 
   // ---- talking to one
@@ -181,15 +181,15 @@ export class Machines {
       return { base, commit: same ? base : await g("-c", "user.name=X-RAY", "-c", "user.email=x-ray@localhost", "commit-tree", tree, "-p", base, "-m", "Not committed yet") };
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }
-  /** The files of the project now; the same tree is not sent twice. */
-  private async sendProject(m: Machine, id: string, folder: string): Promise<Moved & { sent: boolean }> {
-    const s = await this.snapshot(folder), git = this.git, tree = (await run(git, ["rev-parse", `${s.commit}^{tree}`, s.base], { cwd: folder })).out.toString(), before = this.pushed.get(id); if (before?.tree === tree) return { ...before.at, sent: false };
+  /** The files of the project now; the same tree is not sent twice. It counts as sent (`pushed`) only when the build over there uses it. */
+  private async sendProject(m: Machine, id: string, folder: string): Promise<Moved & { sent: boolean; tree: string }> {
+    const s = await this.snapshot(folder), git = this.git, tree = (await run(git, ["rev-parse", `${s.commit}^{tree}`, s.base], { cwd: folder })).out.toString(), before = this.pushed.get(id); if (before?.tree === tree) return { ...before.at, sent: false, tree };
     const ref = `refs/xray/away-${id}`, dir = mkdtempSync(join(tmpdir(), "xray-move-")), file = join(dir, "b");
     try {
       const g = async (...a: string[]) => { const r = await run(git, a, { cwd: folder, ms: 10 * 60_000 }); if (r.code !== 0) throw new Error(r.err.split("\n").at(-1)?.slice(0, 200) || "Git could not pack the project."); };
       await g("update-ref", ref, s.commit); await g("bundle", "create", "-q", file, ref, ...(before ? [`^${before.at.commit}`] : []));
       if (statSync(file).size > FULL) throw new Error("The project is larger than 1 GB with its history. That is too much to send.");
-      this.must(await this.put(m, receiveScript(id, "bundle"), readFileSync(file)), "received"); this.pushed.set(id, { tree, at: s }); return { ...s, sent: true };
+      this.must(await this.put(m, receiveScript(id, "bundle"), readFileSync(file)), "received"); return { ...s, sent: true, tree };
     } finally { rmSync(dir, { recursive: true, force: true }); await run(git, ["update-ref", "-d", ref], { cwd: folder }); }
   }
   /** The goals, the notes and the instructions, which Git ignores. */
@@ -222,28 +222,28 @@ export class Machines {
   agreed(id: string, folder: string) { return this.saved.agreed.includes(`${id}|${folder}`); }
   agree(id: string, folder: string) { if (!this.agreed(id, folder)) { this.saved.agreed.push(`${id}|${folder}`); this.save(); } }
   /** The build of that folder that runs on a machine. */
-  busy(folder: string) { return this.saved.builds.find((b) => b.phase === "running" && !relative(b.folder, folder)); }
+  busy(folder: string, but = "") { return this.saved.builds.find((b) => b.id !== but && b.phase === "running" && !relative(b.folder, folder)); }
   /** Starts a build there. `stands`: only a copy, which waits beside the build in that terminal; `alone`: when it takes over, nobody is there to answer it. */
-  async start(id: string, plan: BuildPlan, title: string, stands: string | null = null, alone = !!stands): Promise<Away> {
-    const m = this.machine(id), p = await this.ready(m, { ...plan, resume: plan.resume || !!stands }), b = `b${randomBytes(6).toString("hex")}`;
+  async start(id: string, plan: BuildPlan, title: string, stands: string | null = null, parked = false): Promise<Away> {
+    const alone = !!stands && !parked, m = this.machine(id), p = await this.ready(m, { ...plan, resume: plan.resume || !!stands }), b = `b${randomBytes(6).toString("hex")}`;
     // pushing and publishing need the accounts of this computer
     const away: BuildPlan = { ...p, machine: undefined, outside: false, planFirst: alone ? false : p.planFirst, auto: p.auto || alone, freedom: alone ? "edits" : p.freedom, sessions: [], browser: false };
     const at = await this.sendProject(m, b, plan.folder); await this.sendNotes(m, b, plan.folder, away);
-    const one: Away = { id: b, machine: id, folder: plan.folder, title, goal: plan.goal.split("\n")[0]!.slice(0, 200), base: at.base, startedAt: Date.now(), phase: stands ? "standby" : "running", progress: null, branch: "", stands, plan: away, first: plan, times: 0 };
+    const one: Away = { id: b, machine: id, folder: plan.folder, title, goal: plan.goal.split("\n")[0]!.slice(0, 200), base: at.base, startedAt: Date.now(), phase: stands ? "standby" : "running", progress: null, branch: "", stands, plan: away, first: plan, times: 0, ...(parked ? { parked } : {}) };
     // kept before it starts: when the answer gets lost on the way, the build is in the list anyway
     this.saved.builds.push(one); this.save(); this.synced.set(b, Date.now());
-    const r = await this.sh(m, startScript(b, this.scripts(b, away, at, !!stands)), { ms: 60_000 });
+    const r = await this.sh(m, startScript(b, this.scripts(one, at)), { ms: 60_000 });
     if (r.code !== 0 || !r.out.toString().includes("started")) {
-      const h = await this.check(id); if (!h || h.builds.some((x) => x.id === b && x.phase !== "failed")) { this.watch(); this.tell(); if (h) return one; throw new Error(`${m.name} stopped answering just now. Look under Machines whether the build runs there.`); }
+      const h = await this.check(id); if (!h || h.builds.some((x) => x.id === b && x.phase !== "failed")) { this.watch(); this.tell(); if (h) { this.pushed.set(b, { tree: at.tree, at }); return one; } throw new Error(`${m.name} stopped answering just now. Look under Machines whether the build runs there.`); }
       this.saved.builds = this.saved.builds.filter((x) => x !== one); this.save(); throw new Error(sshProblem(r.err));
     }
-    this.watch(); this.tell(); if (!stands) void this.check(id); return one;
+    this.pushed.set(b, { tree: at.tree, at }); this.watch(); this.tell(); if (!stands) void this.check(id); return one;
   }
-  private scripts(b: string, p: BuildPlan, at: Moved, stands: boolean) {
+  private scripts({ id: b, plan: p, phase, parked }: Away, at: Moved) {
     const lead = p.auto ? null : leadCommand(p, { claudeSettings: null, codexWrapper: null, programs: {} });
     // the instructions are read from their file: they also say where it runs
     const talk = lead && [...Object.entries(lead.env ?? {}).map(([k, v]) => `${k}=${quote(v)}`), lead.program, ...lead.args.slice(0, -1).map(quote), '"$(cat .xray/brief.md)"'].join(" ");
-    return { "run.sh": runScript(b, p, at, talk), ...(stands ? { "stand.sh": standScript(b, this.o.goneS) } : {}) };
+    return { "run.sh": runScript(b, p, at, talk), ...(phase === "standby" ? { "stand.sh": standScript(b, parked ? 1e9 : this.o.goneS) } : {}) };
   }
   /** Says that this computer is still there, and now and then sends what was changed. */
   private async alive(b: Away) {
@@ -256,8 +256,9 @@ export class Machines {
   private async sync(m: Machine, b: Away) {
     this.synced.set(b.id, Date.now() + 15 * 60_000); // one at a time, however long it takes
     try {
-      const at = await this.sendProject(m, b.id, b.folder); await this.sendNotes(m, b.id, b.folder, b.plan); if (!at.sent) return;
-      const r = await this.sh(m, startScript(b.id, this.scripts(b.id, b.plan, at, true))); if (r.code === 0 && /started/.test(r.out.toString())) { b.base = at.base; this.save(); } else this.pushed.delete(b.id);
+      const at = await this.sendProject(m, b.id, b.folder);
+      if (at.sent) { this.must(await this.sh(m, startScript(b.id, this.scripts(b, at))), "started"); this.pushed.set(b.id, { tree: at.tree, at }); b.base = at.base; this.save(); }
+      await this.sendNotes(m, b.id, b.folder, b.plan); // last: a list that is a little old is checked against the files, a list that says too much is not
     } finally { this.synced.set(b.id, Date.now()); }
   }
   standing(term: string) { return this.saved.builds.find((b) => b.stands === term && b.phase === "standby"); }
@@ -278,6 +279,10 @@ export class Machines {
   private async leave(ids: string[]) {
     await Promise.race([new Promise((r) => setTimeout(r, 20_000)), Promise.all(this.saved.builds.filter((b) => ids.includes(b.id) && b.phase === "standby").map(async (b) => { const m = this.machine(b.machine); await this.sync(m, b).catch(() => {}); await this.sh(m, goScript(b.id), { ms: 8000 }); }))]);
   }
+  /** The person stopped the build here: nobody is to go on with it. */
+  release(term: string) { const b = this.standing(term); if (b) { this.idle.set(b.id, 99); void this.cancel(b.id).catch(() => {}); } }
+  /** Copies that wait for this folder. */
+  waits(folder: string) { return this.saved.builds.filter((b) => b.phase === "standby" && !relative(b.folder, folder)); }
   /** False: too late, it has begun over there. */
   async cancel(id: string): Promise<boolean> {
     const b = this.build(id), r = await this.sh(this.machine(b.machine), cancelScript(id)); if (r.code !== 0) throw new Error(sshProblem(r.err));
@@ -335,7 +340,7 @@ export class Machines {
       case "list": { this.watched = Date.now(); this.watch(); for (const m of this.saved.machines) if (Date.now() - (this.live.get(m.id)?.health?.at ?? 0) > 15_000) void this.check(m.id, !this.live.get(m.id)?.health); return this.view(); }
       case "add": { const m = { id: `m${randomBytes(4).toString("hex")}`, ...checkMachine(o) }; if (this.saved.machines.some((x) => x.target === m.target && x.port === m.port)) throw new Error("That machine is in the list already."); if (this.saved.machines.length >= 30) throw new Error("Up to 30 machines can be in the list."); this.saved.machines.push(m); this.save(); void this.check(m.id, true); return this.view(); }
       case "change": { const m = this.machine(o.id); Object.assign(m, checkMachine({ ...m, ...(typeof o.name === "string" ? { name: o.name } : {}), ...(o.mode !== undefined ? { mode: o.mode } : {}), ...(typeof o.stays === "boolean" ? { stays: o.stays } : {}) })); this.save(); break; }
-      case "remove": { const m = this.machine(o.id); if (this.saved.builds.some((b) => b.machine === m.id && ["running", "standby"].includes(b.phase))) throw new Error("A build still uses that machine. Stop it first."); for (const t of this.tunnels.get(m.id) ?? []) t.child.kill(); this.saved.machines = this.saved.machines.filter((x) => x !== m); this.saved.builds = this.saved.builds.filter((b) => b.machine !== m.id); this.live.delete(m.id); this.save(); break; }
+      case "remove": { const m = this.machine(o.id); if (this.saved.builds.some((b) => b.machine === m.id && ["running", "standby"].includes(b.phase))) throw new Error("A build still uses that machine. Stop it first."); for (const b of this.saved.builds) if (b.machine === m.id) void this.sh(m, endScript(b.id)); for (const t of this.tunnels.get(m.id) ?? []) t.child.kill(); this.saved.machines = this.saved.machines.filter((x) => x !== m); this.saved.builds = this.saved.builds.filter((b) => b.machine !== m.id); this.live.delete(m.id); this.save(); break; }
       case "here": { if (!MODES.includes(o.mode as MachineMode)) throw new Error("Invalid setting"); this.saved.here = o.mode as MachineMode; this.save(); break; }
       case "balance": { if (typeof o.on !== "boolean") throw new Error("Invalid setting"); this.saved.balance = o.on; this.save(); break; }
       case "check": await this.check(this.machine(o.id).id, true); break;
@@ -358,7 +363,10 @@ export class Machines {
   running() { return this.saved.builds.filter((b) => b.phase === "running"); }
 /** Before the builds here end: which copies are to go on. */
   leaving(): string[] { clearInterval(this.beat); return this.waiting().filter((b) => this.o.works(b.stands!)).map((b) => b.id); }
-  async close(ids: string[] = []) { if (ids.length) await this.leave(ids); this.stopped = true; clearInterval(this.beat); for (const l of this.tunnels.values()) for (const t of l) t.child.kill(); }
+  async close(ids: string[] = []) {
+    const over = this.waiting().filter((b) => !ids.includes(b.id) && !this.o.works(b.stands!)); // their build ended here, so nobody goes on with it
+    await Promise.all([ids.length ? this.leave(ids) : null, over.length ? Promise.race([new Promise((r) => setTimeout(r, 10_000)), Promise.all(over.map((b) => this.cancel(b.id).catch(() => {})))]) : null]);
+    this.stopped = true; clearInterval(this.beat); for (const l of this.tunnels.values()) for (const t of l) t.child.kill(); }
 }
 
 export const LABEL: Record<Tool, string> = { git: "Git", tmux: "tmux", claude: "Claude Code", codex: "Codex", agy: "Antigravity", opencode: "OpenCode", node: "Node.js" };

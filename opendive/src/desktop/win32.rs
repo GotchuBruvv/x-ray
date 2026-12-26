@@ -491,9 +491,9 @@ impl Driver for Win32Desktop {
                 .is_some_and(|name| QUICK.contains(&name.to_lowercase().as_str()));
             // Beside the Owner, which has to hear a stop while a slow program takes it.
             if text.len() > 12 {
-                let whole = text.to_owned();
+                let (whole, field) = (text.to_owned(), focus::field_in_front());
                 if let Some(done) =
-                    tokio::task::spawn_blocking(move || focus::insert_at_caret(&whole))
+                    tokio::task::spawn_blocking(move || focus::insert_at_caret(&whole, field))
                         .await
                         .map_err(|e| DesktopError::Backend(e.to_string()))?
                 {

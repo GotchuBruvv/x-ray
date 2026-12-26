@@ -118,6 +118,17 @@ const r = spawnSync(${JSON.stringify(sh)}, ["-c", process.argv.at(-1)], { stdio:
     writeFileSync(at(c.id, "state"), "stopped\n"); await m.check(id); for (const x of [b, c]) mkdirSync(at(x.id, "lock"), { recursive: true });
   }, 60_000);
 
+  it("keeps a copy that is only being moved from beginning by itself, and frees the project when the build here is stopped", async () => {
+    startProgress(work, ["It ticks"], [], plan({ folder: work })); const b = await m.start(id, plan({ folder: work }), "Claude Code", "term-6", true);
+    expect(readFileSync(at(b.id, "stand.sh"), "utf8")).toContain("-lt 200000000"); expect(m.waits(work).map((x) => x.id)).toContain(b.id);
+    m.release("term-6"); await until(() => !m.waits(work).some((x) => x.id === b.id)); expect(readFileSync(at(b.id, "state"), "utf8").trim()).toBe("cancelled");
+  }, 60_000);
+
+  it("says that a build stopped when its terminal over there is gone", async () => {
+    startProgress(work, ["It ticks"], [], plan({ folder: work })); const b = await m.start(id, plan({ folder: work }), "Claude Code", "term-7"); await m.stop(b.id).catch(() => {}); writeFileSync(at(b.id, "state"), "running\n");
+    m.found(b.id).phase = "running"; rmSync(join(home, `s-xray-${b.id}`), { force: true }); await m.check(id); expect(m.found(b.id).phase).toBe("stuck");
+  }, 60_000);
+
   it("sends no part of a larger project, no link as a note, and agrees for each machine alone", async () => {
     mkdirSync(join(work, "sub"), { recursive: true }); await expect(m.start(id, plan({ folder: join(work, "sub") }), "x")).rejects.toThrow(/part of the project/); rmSync(join(work, "sub"), { recursive: true });
     expect(m.agreed(id, work)).toBe(false); m.agree(id, work); expect(m.agreed(id, work)).toBe(true); expect(m.agreed("m00000000", work)).toBe(false);

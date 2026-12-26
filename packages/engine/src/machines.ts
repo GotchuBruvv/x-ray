@@ -65,8 +65,9 @@ PATH="\${own:+$own:}$PATH:$HOME/.local/bin:$HOME/bin:/usr/local/bin:/opt/homebre
 R="$HOME/.xray/builds"
 `;
 const listed = (ids: readonly string[]) => !ids.length ? "" : `for i in ${ids.map((i) => { dir(i); return i; }).join(" ")}; do d="$R/$i"; [ -f "$d/state" ] || continue
-  f="$d/work/.xray/progress.json"; [ -f "$f" ] || f="$d/notes/progress.json"
-  printf 'build %s %s ' "\${d##*/}" "$(head -c 20 "$d/state")"; { [ -f "$f" ] && head -c 200000 "$f"; } | base64 | tr -d '\\n'; echo
+  f="$d/work/.xray/progress.json"; [ -f "$f" ] || f="$d/notes/progress.json"; s=$(head -c 20 "$d/state")
+  case "$s" in running|standby) if command -v tmux >/dev/null 2>&1 && ! tmux has-session -t "xray-$i" 2>/dev/null; then sleep 1; tmux has-session -t "xray-$i" 2>/dev/null || { n=$(head -c 20 "$d/state"); [ "$n" != "$s" ] && s=$n || { [ "$s" = running ] && s=stuck || s=failed; }; }; fi ;; esac # that machine was started again, or its terminal was closed
+  printf 'build %s %s ' "\${d##*/}" "$s"; { [ -f "$f" ] && head -c 200000 "$f"; } | base64 | tr -d '\\n'; echo
 done
 `;
 /** How the machine is, in lines of words. `full`: also whether the apps are signed in, which takes a second or two. `ids`: the builds to look at. */
@@ -199,19 +200,25 @@ echo started
 `;
 }
 /** Tells how that build is: "standby" while it only waits. Anything it became by itself since, it did because this computer was silent. */
-export const beatScript = (id: string) => `${dir(id)}s=$(cat "$B/state" 2>/dev/null); [ "$s" = standby ] && { ${BEAT}; }; echo "\${s:-gone}"
+export const beatScript = (id: string) => `PATH="$PATH:$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin"; ${dir(id)}s=$(cat "$B/state" 2>/dev/null)
+if [ "$s" = standby ]; then ${BEAT}; if command -v tmux >/dev/null 2>&1 && ! tmux has-session -t ${session(id)} 2>/dev/null; then sleep 1; s=$(cat "$B/state"); [ "$s" = standby ] && ! tmux has-session -t ${session(id)} 2>/dev/null && s=failed; fi; fi; echo "\${s:-gone}"
 `;
 export const goScript = (id: string) => `${dir(id)}touch "$B/go"; echo going\n`;
 /** Only one of both can have the lock: whoever makes that folder decides. */
 export const cancelScript = (id: string) => `${PATHS}${dir(id)}if mkdir "$B/lock" 2>/dev/null; then echo cancelled > "$B/state"; tmux kill-session -t ${session(id)} 2>/dev/null; echo cancelled; else echo taken; fi
 `;
-export const stopScript = (id: string) => `${PATHS}${dir(id)}for p in $(tmux list-panes -s -t ${session(id)} -F '#{pane_pid}' 2>/dev/null); do
+export const stopScript = (id: string) => `${PATHS}${dir(id)}command -v tmux >/dev/null 2>&1 || { echo "tmux is missing there."; exit 6; }
+if tmux has-session -t ${session(id)} 2>/dev/null; then
+panes=$(tmux list-panes -s -t ${session(id)} -F '#{pane_pid}' 2>/dev/null); [ -n "$panes" ] || { echo "Its terminal does not answer."; exit 6; }
+for p in $panes; do
   all=$p; next=$p
   while [ -n "$next" ]; do next=$(for q in $next; do { ps -A -o pid= -o ppid= 2>/dev/null || ps -o pid,ppid; } | awk -v p="$q" '$2==p{print $1}'; done); all="$all $next"; done
   kill $all 2>/dev/null; sleep 1; kill -9 $all 2>/dev/null; sleep 1
   for q in $all; do if kill -0 $q 2>/dev/null; then echo "Something of that build still runs there."; exit 6; fi; done
 done
-tmux kill-session -t ${session(id)} 2>/dev/null; echo stopped > "$B/state"; echo stopped
+tmux kill-session -t ${session(id)} 2>/dev/null; tmux has-session -t ${session(id)} 2>/dev/null && { echo "Its terminal does not close."; exit 6; }
+fi
+mkdir "$B/lock" 2>/dev/null; echo stopped > "$B/state"; echo stopped
 `;
 /** A build that has ended keeps its terminal until the person takes it from the list. Its files stay. */
 export const endScript = (id: string) => `${PATHS}${dir(id)}tmux kill-session -t ${session(id)} 2>/dev/null; echo ended

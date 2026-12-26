@@ -578,6 +578,10 @@ pub async fn serve(server: DaemonServer) {
             },
             event = events.recv() => match event {
                 Ok(SessionEvent::State(SessionState::Terminated)) => {
+                    // Esc twice is a stop too. Not when new words have begun a session already.
+                    if server.control().status().await.is_ok_and(|now| now.state == SessionState::Terminated) {
+                        STOPS.fetch_add(1, Ordering::SeqCst);
+                    }
                     tell(json!({"ev":"state","state":SessionState::Terminated,"cause":null,"error":false}));
                 }
                 Ok(SessionEvent::State(_)) => state(&server, false).await,

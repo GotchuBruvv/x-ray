@@ -76,7 +76,7 @@ export function createDive(island: { open: () => void; small: () => void; expand
       if (busy() ? meansStop(text) : meansBye(text) || meansStop(text) && !meansThanks(text)) {
         if (!busy() && meansBye(text)) return close();
         spoken = performance.now();
-        void act("stop");
+        void act("stop", undefined, true);
       } else if (!meansNothing(text) && !meansThanks(text)) run(text, also);
       else ahead("", false); // "left" or "bigger" is a whole request, "okay" is not
     },
@@ -201,6 +201,7 @@ export function createDive(island: { open: () => void; small: () => void; expand
       return;
     }
     if (performance.now() - spoken > 1_500 && (event.ev === "stopped" || event.ev === "paused" || event.verdict === "cancelled")) hearing.forget();
+    if (event.ev === "clear" || event.ev === "stopped") quiet(); // the answer is not read on
     // Esc twice after the work, or while it waited: what still stands there is over as well
     if ((event.ev === "clear" || event.ev === "stopped") && task() && !busy() && task()?.end?.verdict !== "cancelled") {
       settle();
@@ -233,9 +234,12 @@ export function createDive(island: { open: () => void; small: () => void; expand
       rest = setTimeout(settle, STOPPED_MS);
     } else rest = setTimeout(end, talking() ? 1_500 : REST_MS); // who talks sees at once that it listens
   }
-  async function act(action: "run" | "stop" | "resume" | "mic" | "setup" | "free", input?: unknown): Promise<boolean> {
+  async function act(action: "run" | "stop" | "resume" | "mic" | "setup" | "free", input?: unknown, byVoice = false): Promise<boolean> {
     setProblem("");
-    if (action === "stop" && performance.now() - spoken > 1_500) hearing.forget();
+    if (action === "stop" && !byVoice) {
+      spoken = -10_000; // this stop is a new one: nothing said before it counts
+      hearing.forget();
+    }
     try {
       await window.xrayHost?.dive(action, input);
       return true;
