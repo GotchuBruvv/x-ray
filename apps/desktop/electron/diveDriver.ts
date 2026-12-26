@@ -12,11 +12,11 @@ export type DriverNews = { is: "step"; text: string; at?: { x: number; y: number
 export interface Picture { data: string; id: number; /** the window in front of everything */ front?: string; /** where the picture is on the desktop, in pixels */ bounds?: { x: number; y: number; width: number; height: number } }
 export interface Seen extends Picture { front: string; /** the program in front */ app?: string }
 /** What a step came to. `waits`: the person was asked to confirm it. `taken`: the person has the mouse. */
-export interface Did { ok: boolean; why: string; front: string; waits: boolean; taken: boolean; /** nothing is left to follow */ over?: boolean }
+export interface Did { ok: boolean; why: string; front: string; waits: boolean; taken: boolean; /** nothing is left to follow */ over?: boolean; /** so many characters of a longer text were typed */ part?: number }
 /** The eyes and hands of the mind in diveMind.ts. */
 export interface Hands { /** `enough`: ends a step that goes on for a while */ act(args: Record<string, unknown>, enough?: () => boolean): Promise<Did>; /** the screen once it stands still */ settled(moved: boolean): Promise<Seen | undefined>; /** waits, but not longer than until `enough` */ rest(ms: number, enough: () => boolean): Promise<void>; /** until the screen is not what the last picture showed any more */ changed(ms: number, enough: () => boolean): Promise<void>; /** until the person has answered the Confirm card */ answered(enough: () => boolean): Promise<void> }
 const about = (text: string, picture?: Picture) => picture ? `${text}\n(Picture ${picture.id} shows the screen now. Give "seen":${picture.id} with your first action.)` : text;
-export interface Driver { /** `picture`: the screen right now, so that the first round of the model can act already */ say(text: string, picture?: Picture): void; /** ends the turn, not the conversation */ interrupt(): void; stop(): void; readonly busy: boolean }
+export interface Driver { /** `picture`: the screen right now, so that the first round of the model can act already */ say(text: string, picture?: Picture): void; /** ends the turn, not the conversation */ interrupt(): void; /** the promise ends when nothing of it runs any more */ stop(): void | Promise<unknown>; readonly busy: boolean }
 export interface DriverSetup { app: Builder | "http"; /** for "http": where the server is */ server?: { url: string; key: string } | undefined; program: { file: string; before: string[] }; model: string; effort: string; dir: string; tools: { command: string; args: string[]; env: Record<string, string> }; hands?: Hands; /** the person wants everything done without a Confirm */ trusted?: boolean; /** what was said before this conversation; it is added to */ past?: string[]; trace?: ((text: string) => void) | undefined; tell: (n: DriverNews) => void; launch?: typeof spawn }
 const SERVER = "deskdive";
 
@@ -210,15 +210,22 @@ export function pieces(text: string): string[] {
 /** Eyes and hands of our own, without an app between: a picture of the screen in a tenth of a second, and one step after the
  *  other without a new picture. Every step goes through DeskDive, which refuses or asks the person as always. */
 export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spawn): Hands & { look(ms?: number): Promise<Picture | undefined>; stop(): void } {
-  const child = launch(tools.command, tools.args, { windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, ...tools.env } }), waiting = new Map<number, (m: Json) => void>();
-  let id = 0, opened = false, unchanged = 0, shown: Seen | undefined;
-  child.once("error", () => {});
-  lines(child, (m) => { waiting.get(m.id)?.(m); waiting.delete(m.id); });
-  send(child, { jsonrpc: "2.0", id: ++id, method: "initialize", params: {} });
+  const waiting = new Map<number, (m: Json | undefined) => void>();
+  let child: ChildProcess | undefined, over = false, id = 0, opened = false, unchanged = 0, shown: Seen | undefined;
+  /** Also a second time: when it ended by itself, the next look starts it again. */
+  function begin(): ChildProcess {
+    const c = child = launch(tools.command, tools.args, { windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, ...tools.env } });
+    const gone = () => { if (child !== c) return; child = shown = undefined; unchanged = 0; for (const f of [...waiting.values()]) f(undefined); waiting.clear(); };
+    c.once("error", gone).once("exit", gone); c.stdin?.on("error", () => {});
+    lines(c, (m) => { waiting.get(m.id)?.(m); waiting.delete(m.id); });
+    send(c, { jsonrpc: "2.0", id: ++id, method: "initialize", params: {} }); return c;
+  }
+  begin();
   const call = (name: string, args: object, ms: number) => new Promise<Json | undefined>((done) => {
+    if (over) return done(undefined); const child_ = child ?? begin();
     const mine = ++id, timer = setTimeout(() => { waiting.delete(mine); done(undefined); }, ms);
     waiting.set(mine, (m) => { clearTimeout(timer); done(m); });
-    send(child, { jsonrpc: "2.0", id: mine, method: "tools/call", params: { name, arguments: args } });
+    send(child_, { jsonrpc: "2.0", id: mine, method: "tools/call", params: { name, arguments: args } });
   });
   const parts = (m: Json | undefined): Json[] => (m?.result?.content ?? []).filter((c: Json) => c.type === "text").map((c: Json) => { try { return JSON.parse(c.text); } catch { return { said: c.text }; } });
   async function see(ms: number, since?: number): Promise<Seen | "same" | undefined> {
@@ -267,15 +274,16 @@ export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spa
       const text = (args.action as { text?: string } | undefined)?.text;
       if (text && text.length > PIECE && !args.careful) {
         let r: Did | undefined, done = 0;
-        for (const piece of pieces(text)) { r = await one({ ...args, action: { text: piece } }); if (!r.ok || enough?.()) break; done += piece.length; }
-        return r!.ok || !done && !r!.waits ? r! : { ...r!, why: `${r!.why ? `${r!.why}; ` : ""}${done} of ${text.length} characters were typed before that, and the rest was not` };
+        for (const piece of pieces(text)) { r = await one({ ...args, action: { text: piece } }); if (!r.ok) break; done += piece.length; if (enough?.()) break; }
+        if (r!.ok && done < text.length) r = { ...r!, ok: false, why: "interrupted" };
+        return r!.ok || !done && !r!.waits ? r! : { ...r!, why: `${r!.why ? `${r!.why}; ` : ""}${done} of ${text.length} characters were typed before that, and the rest was not`, ...(done ? { part: done } : {}) };
       }
       return one(args);
     },
     async rest(ms, enough) { const until = Date.now() + ms; while (Date.now() < until && !enough()) await pause(Math.min(100, until - Date.now())); },
-    async changed(ms, enough) { const until = Date.now() + ms, was = shown?.data; let from = shown?.id; while (from !== undefined && Date.now() < until && !enough()) { const now = await see(1500, from); if (now === "same") from = unchanged || from; else if (now) { if (now.data !== was) return; from = now.id; } await pause(now ? 60 : 500); } },
+    async changed(ms, enough) { const until = Date.now() + ms, was = shown?.data; let from = shown?.id; const whom = child; while (from !== undefined && child === whom && Date.now() < until && !enough()) { const now = await see(1500, from); if (now === "same") from = unchanged || from; else if (now) { if (now.data !== was) return; from = now.id; } await pause(now ? 60 : 500); } },
     async answered(enough) { const until = Date.now() + 90_000; await pause(400); while (Date.now() < until && !enough() && !await see(1500)) await pause(300); },
-    stop() { child.stdin?.end(); setTimeout(() => child.kill(), 1500).unref(); },
+    stop() { over = true; const c = child; c?.stdin?.end(); setTimeout(() => c?.kill(), 1500).unref(); },
   };
 }
 /** Models make larger pictures smaller anyway. */

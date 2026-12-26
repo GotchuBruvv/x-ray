@@ -202,7 +202,7 @@ windows("answers while the person has the mouse, and goes on by itself when they
 });
 windows("asks the engine again until it goes on after a fault, but not after Esc twice", async () => {
   const free = vi.fn(), f = fake(app, ["claude"], { free }); await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "g" });
-  await f.engine({ ev: "state", state: "paused", cause: "monitor_lost" }); await new Promise((r) => setTimeout(r, 700)); expect(f.sent.filter((m) => m.cmd === "resume").length).toBeGreaterThan(1);
+  await f.engine({ ev: "state", state: "paused", cause: "monitor_lost" }); await new Promise((r) => setTimeout(r, 700)); expect(f.sent.filter((m) => m.cmd === "recover").length).toBeGreaterThan(1); expect(f.sent.some((m) => m.cmd === "resume")).toBe(false);
   await f.engine({ ev: "state", state: "ready" }); expect(free).toHaveBeenLastCalledWith(true, expect.any(String));
   await f.engine({ ev: "state", state: "terminated" }); expect(f.interrupt).toHaveBeenCalled(); expect(f.told.at(-1)).toMatchObject({ ev: "task_done", verdict: "cancelled" }); f.dive.stop();
 });
@@ -215,7 +215,18 @@ windows("goes on with the work after its engine ended, unless it was stopped", a
 windows("writes what a live model says on the screen, and lets it go on after the person used the mouse", async () => {
   const f = fake({ accepted: 2, model: { kind: "live", live: "gemini", lockedKey: "locked:" + Buffer.from("k").toString("base64") } }); await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "sort my files" });
   await f.engine({ ev: "state", state: "running" }); await f.engine({ ev: "text", text: "I am sorting them." }); expect(f.told.at(-1)).toEqual({ ev: "said", text: "I am sorting them." });
-  await f.engine({ ev: "done", id: 1, outcome: "cancelled" }); await f.engine({ ev: "state", state: "paused", cause: "physical_takeover" }); await new Promise((r) => setTimeout(r, 300)); expect(f.told.some((e) => e.ev === "task_done")).toBe(false);
-  await f.engine({ ev: "state", state: "ready" }); expect(f.sent.at(-1)).toMatchObject({ cmd: "say", id: 2, text: expect.stringContaining("sort my files") });
+  await f.engine({ ev: "done", id: 1, outcome: "cancelled", hands: true }); await new Promise((r) => setTimeout(r, 300)); await f.engine({ ev: "state", state: "paused", cause: "physical_takeover" }); expect(f.told.some((e) => e.ev === "task_done")).toBe(false);
+  await f.engine({ ev: "state", state: "ready" }); expect(f.sent.at(-1)).toMatchObject({ cmd: "say", id: 2, text: expect.stringContaining("sort my files") }); await f.engine({ ev: "state", state: "listening" }); expect(f.told.some((e) => e.ev === "task_done")).toBe(false); // it has only just been asked
+  await f.engine({ ev: "state", state: "running" });
   await f.engine({ ev: "done", id: 2, outcome: "completed" }); expect(f.told.at(-1)).toMatchObject({ ev: "task_done", verdict: "verified" }); f.dive.stop();
+});
+windows("does not go on by itself after a Pause that came while it was trying to", async () => {
+  const f = fake(app, ["claude"], { free: () => {} }); await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "g" });
+  await f.engine({ ev: "state", state: "paused", cause: "monitor_lost" }); await f.engine({ ev: "state", state: "paused", cause: "operator" }); expect(f.told.at(-1)).toMatchObject({ ev: "paused" }); expect(f.interrupt).toHaveBeenCalled();
+  const n = f.sent.length; await new Promise((r) => setTimeout(r, 1200)); expect(f.sent).toHaveLength(n); f.dive.stop();
+});
+windows("leaves the mouse to the person who speaks while they use it", async () => {
+  const free = vi.fn(), f = fake(app, ["claude"], { free }); await f.engine({ ev: "ready" }); await f.engine({ ev: "state", state: "paused", cause: "physical_takeover" }); // nothing runs yet
+  await f.dive.handle("run", { goal: "what is this?" }); await f.dive.handle("mic", true); expect(free).toHaveBeenLastCalledWith(false); expect(f.sent.some((m) => m.cmd === "resume")).toBe(false); expect(f.said.at(-1)).toBe("what is this?");
+  await f.engine({ ev: "state", state: "ready" }); expect(free).toHaveBeenLastCalledWith(true, expect.any(String)); f.dive.stop();
 });

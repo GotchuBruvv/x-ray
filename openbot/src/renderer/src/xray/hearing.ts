@@ -129,6 +129,9 @@ export function createHearing(heard: (text: string) => void, /** what was said s
   let release: (() => void) | undefined;
   /** an answer is read aloud: that is not the person */
   let deaf = false;
+  /** goes up when the person stops everything: what was said before that is not carried out any more */
+  let dropped = 0;
+  let wipe = false;
   const voice = () => window.openbot.voice;
 
   function off(): void {
@@ -248,6 +251,7 @@ export function createHearing(heard: (text: string) => void, /** what was said s
     /** Writes a finished sentence down and hands it on. */
     const hand = (said: readonly Float32Array[], loud: number) => {
       const over = performance.now();
+      const mine = dropped;
       const early = whole(loud) ? latest?.text : undefined;
       sentence += 1;
       setWords("");
@@ -258,7 +262,7 @@ export function createHearing(heard: (text: string) => void, /** what was said s
         .then(async () => (current() ? (await usable(early)) || (current() ? written(said) : "") : ""))
         .then(
           (text) => {
-            if (!current()) return;
+            if (!current() || mine !== dropped) return;
             document.documentElement.dataset.heardMs = String(Math.round(performance.now() - over)); // for scripts/dive-check.mjs
             if (WORD.test(text)) heard(text);
           },
@@ -281,7 +285,8 @@ export function createHearing(heard: (text: string) => void, /** what was said s
         sound = block.some((sample) => sample !== 0);
         if (!sound && performance.now() - opened > 6_000) return fail(silentMicrophoneText(microphoneName(stream)));
       }
-      if (deaf) {
+      if (deaf || wipe) {
+        wipe = false;
         ear.reset();
         latest = null; // what was heard before is not part of the next sentence
         sentence += 1;
@@ -343,6 +348,11 @@ export function createHearing(heard: (text: string) => void, /** what was said s
     /** While an answer is read aloud, nothing is heard. The microphone stays open. */
     cover: (on: boolean) => {
       deaf = on;
+    },
+    /** The person pressed Stop: nothing that was said before counts any more. It goes on listening. */
+    forget: () => {
+      dropped += 1;
+      wipe = true;
     },
     /** somebody is in the middle of a sentence, or it is being written down */
     amid: () => talks || waiting() > 0,

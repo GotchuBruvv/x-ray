@@ -54,6 +54,7 @@ export function createDive(island: { open: () => void; small: () => void; expand
   let speaking: SpeechSynthesisUtterance | null = null;
   let tooLong: ReturnType<typeof setTimeout> | undefined;
   let rest: ReturnType<typeof setTimeout> | undefined;
+  let spoken = false;
   const busy = () => task() !== null && task()?.end === null;
   const ownEars = () => state()?.ears === "model";
 
@@ -62,7 +63,10 @@ export function createDive(island: { open: () => void; small: () => void; expand
       setProblem("");
       if (busy() ? meansStop(text) : meansBye(text)) {
         if (!busy()) return close();
-        void act("stop");
+        spoken = true; // the sentences after it still count
+        void act("stop").finally(() => {
+          spoken = false;
+        });
       } else if (busy() ? !meansNothing(text) : !meansThanks(text)) run(text); // "left" or "bigger" is a whole request, "okay" is not
     },
     (text, rests) => {
@@ -175,6 +179,7 @@ export function createDive(island: { open: () => void; small: () => void; expand
       setHeard(event.text ?? "");
       return;
     }
+    if (!spoken && (event.ev === "stopped" || event.verdict === "cancelled")) hearing.forget();
     setTask((current) => follow(current, event));
     if (event.ev === "task_started") {
       clearTimeout(rest);

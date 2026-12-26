@@ -33,6 +33,16 @@ impl<T: std::fmt::Display> From<T> for ErrorReport<'_> {
     }
 }
 
+/// Whether X-RAY may go on without the person after this pause.
+pub(crate) fn recoverable(cause: Option<super::super::PauseCause>, refused: bool) -> bool {
+    use super::super::PauseCause::{ExternalInput, Operator, PhysicalTakeover};
+    match cause {
+        Some(PhysicalTakeover | ExternalInput) => false,
+        Some(Operator) => refused,
+        _ => true,
+    }
+}
+
 impl Owner {
     pub(super) fn provisional_origin(&self) -> ProvisionalOrigin {
         ProvisionalOrigin {
@@ -207,6 +217,13 @@ impl Owner {
                 });
         }
         self.interrupt(Editing).await
+    }
+
+    pub(super) async fn recover(&mut self, refused: bool) -> Result<(), ControlError> {
+        if self.status.state == Paused && recoverable(self.status.pause_cause, refused) {
+            self.resume().await?;
+        }
+        Ok(())
     }
 
     /// Asked and done in one go: a stop that came first stays a stop.
@@ -1056,5 +1073,20 @@ fn step_disposition(
         Err(ControlError::Blocked(_)) => D::Blocked,
         Err(ControlError::Model(ModelError::Cancelled)) => D::Cancelled,
         Err(_) => D::Failed,
+    }
+}
+
+#[cfg(test)]
+mod recover_tests {
+    use super::{super::super::PauseCause, recoverable};
+
+    #[test]
+    fn a_pause_of_the_person_is_never_undone() {
+        for hands in [PauseCause::PhysicalTakeover, PauseCause::ExternalInput] {
+            assert!(!recoverable(Some(hands), false) && !recoverable(Some(hands), true));
+        }
+        assert!(!recoverable(Some(PauseCause::Operator), false));
+        assert!(recoverable(Some(PauseCause::Operator), true));
+        assert!(recoverable(Some(PauseCause::MonitorLost), false) && recoverable(None, false));
     }
 }

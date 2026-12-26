@@ -999,6 +999,7 @@ enum Control {
     Resume(Reply<()>),
     /// X-RAY: only while the person had the mouse, and nothing else happened since.
     ResumeAfterHands(Reply<()>),
+    Recover(bool, Reply<()>),
     ReconnectMonitor(Reply<()>),
     AcquireGrant(
         GrantOwner,
@@ -1329,6 +1330,12 @@ impl ControlHandle {
 
     pub async fn resume(&self) -> Result<(), ControlError> {
         ask(&self.controls, Control::Resume).await
+    }
+
+    /// X-RAY: goes on by itself after a fault, or once after the person said no
+    /// to one step. Never after Pause, Stop or Esc, and never over their hands.
+    pub(crate) async fn recover(&self, refused: bool) -> Result<(), ControlError> {
+        ask(&self.controls, |tx| Control::Recover(refused, tx)).await
     }
 
     pub(crate) async fn resume_after_hands(&self) -> Result<(), ControlError> {

@@ -274,6 +274,22 @@ describe("OpenDive's mind", () => {
     for (const why of ["Claude usage limit reached", "Free usage limit reached. Connect a provider", "Please sign in", "The server answered 401."]) { const f = setup(); f.mind.say("x"); await soon(); await f.write("click 1 1\n"); await f.over(); broke(f, why); await soon(); expect(f.mind.busy, why).toBe(false); f.mind.stop(); }
     for (const why of ["Overloaded", "Rate limited, try again", "The server answered 503."]) expect(theirs(why), why).toBe(false);
   });
+  it("loses no words when several corrections come quickly", async () => {
+    const f = setup(); f.mind.say("one"); await soon(); await f.write("click 1 1\n"); f.mind.say("no, two"); await soon(); f.mind.say("no, three"); await soon(); f.mind.say("no, four"); await soon(); await f.over(); await soon();
+    const last = f.sent.at(-1)!.text; expect(last).toMatch(/no, two[\s\S]*no, three[\s\S]*no, four/); expect(last.match(/Told before/g)!.length).toBeGreaterThan(0); f.mind.stop();
+  });
+  it("tells the model how much of a text was typed before the person took the mouse", async () => {
+    const f = setup(); let go!: (d: Did) => void; f.act(() => new Promise((r) => { go = r; })); f.mind.say("x"); await soon(); await f.write("type a long text\n"); f.mind.free(false);
+    go({ ok: false, why: "interrupted; 7 of 11 characters were typed before that, and the rest was not", front: "1", waits: false, taken: false, part: 7 }); await soon(); await f.over(); f.mind.free(true, "They let go."); await soon();
+    expect(f.sent[1]!.text).toContain("Only partly done: type a long text (interrupted; 7 of 11"); expect(f.sent[1]!.text).not.toContain("Not carried out, because"); f.mind.stop();
+  });
+  it("asks again when a model says nothing for minutes", async () => {
+    vi.useFakeTimers(); try { const f = setup(); f.mind.say("x"); await vi.advanceTimersByTimeAsync(50); expect(f.sent).toHaveLength(1); await vi.advanceTimersByTimeAsync(5 * 60_000 + 50); expect(f.mind.busy).toBe(true); expect(f.news.some((n) => n.is === "status" && n.text === "Trying again")).toBe(true); f.mind.stop(); } finally { vi.useRealTimers(); }
+  });
+  it("slows down when it does the same for ever before a picture that always moves", async () => {
+    const f = setup(); let n = 0; f.see(() => ({ data: `moving ${++n}`, id: n, front: "1" })); f.change((enough) => new Promise((r) => { const t = setInterval(() => { if (enough()) { clearInterval(t); r(); } }, 2); })); f.mind.say("x"); await soon();
+    for (let i = 0; i < 40; i++) { await f.write("click 1 1\n"); await f.over(); } expect(f.acts.length).toBeGreaterThan(25); expect(f.acts.length).toBeLessThan(35); expect(f.mind.busy).toBe(true); expect(f.news.filter((x) => x.is === "said")).toHaveLength(1); f.mind.stop();
+  });
   it("shows what a model answers in plain sentences, but asks it once for lines first", async () => {
     const f = setup(); f.mind.say("what is the total?"); await soon(); await f.write("<think>\nThe total, hm.\n</think>\nThe total is 42.\n"); await f.over(); expect(f.sent).toHaveLength(2); await f.write("The total is 42."); await f.over();
     expect(f.news.filter((n) => n.is === "said")).toEqual([{ is: "said", text: "The total is 42." }]); expect(f.mind.busy).toBe(false); f.mind.stop();

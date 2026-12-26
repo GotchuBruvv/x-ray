@@ -31,17 +31,22 @@ it("ends an answer of a server that is not wanted any more, and says what went w
 });
 it("holds one conversation with OpenCode without tools, stops an answer, and deletes the record", async () => {
   const calls: [string, any][] = []; let stream!: ServerResponse; const tell = (type: string, data: object = {}) => stream.write(`data: ${JSON.stringify({ type, data: { sessionID: "ses_1", ...data } })}\n\n`);
-  const url = await serve((q, body, r) => {
-    if (q.headers.authorization !== `Basic ${Buffer.from("opencode:pw").toString("base64")}`) { r.writeHead(401); return void r.end("{}"); }
+  let word = ""; const url = await serve((q, body, r) => {
+    if (!word || q.headers.authorization !== `Basic ${Buffer.from(`opencode:${word}`).toString("base64")}`) { r.writeHead(401); return void r.end("{}"); }
     if (q.url === "/api/event") { stream = r; r.writeHead(200); return void r.write(": hi\n\n"); }
     calls.push([`${q.method} ${q.url}`, body]); r.end(JSON.stringify({ data: { id: "ses_1" } }));
   });
   const c: any = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill: vi.fn(), exitCode: 0 }), launch = vi.fn((..._: any[]) => c), h = heard(), b = openCodeBrain({ ...setup, launch: launch as never, ...h.on });
-  b.send("look", "abc"); c.stdout.write(`server listening on ${url}\nserver password pw\n`); await soon(80);
+  b.send("look", "abc"); word = launch.mock.calls[0]![2].env.OPENCODE_SERVER_PASSWORD; expect(word).toMatch(/^[0-9a-f]{48}$/); expect(launch.mock.calls[0]![1]).toContain("--stdio"); expect(JSON.stringify(launch.mock.calls[0]![1])).not.toContain(word); c.stdout.write(`{"url":"${url}"}\n`); await soon(80);
   expect(JSON.parse(launch.mock.calls[0]![2].env.OPENCODE_CONFIG_CONTENT)).toMatchObject({ share: "disabled", permission: { "*": "deny" }, agent: { opendive: { prompt: LINES, permission: { "*": "deny" } } } });
   expect(calls[0]).toMatchObject(["POST /api/session", { agent: "opendive", model: { providerID: "home", id: "eye" }, permissions: [{ effect: "deny" }] }]); expect(calls[1]).toEqual(["POST /api/session/ses_1/prompt", { text: "look", files: [{ uri: "data:image/jpeg;base64,abc", name: "screen.jpg" }] }]);
   tell("session.text.delta", { delta: "note 1 1 Hi\n" }); stream.write(`data: ${JSON.stringify({ type: "session.text.delta", data: { sessionID: "ses_other", delta: "no" } })}\n\n`); tell("session.execution.succeeded"); await soon(); expect(h.text).toEqual(["1:note 1 1 Hi\n"]); expect(h.over).toEqual([[1, ""]]);
   b.send("more"); await soon(); b.cancel(); await soon(); expect(calls.at(-1)![0]).toBe("POST /api/session/ses_1/interrupt"); tell("session.execution.interrupted"); await soon(); expect(h.over.at(-1)).toEqual([2, ""]);
   b.send("again"); await soon(); tell("session.execution.failed", { error: { message: "Overloaded" } }); await soon(); expect(h.over.at(-1)).toEqual([3, "Overloaded"]);
   b.stop(); await soon(); expect(calls.at(-1)![0]).toBe("DELETE /api/session/ses_1"); expect(h.gone).toEqual([]);
+});
+it("never shows the key, also when a server repeats it, and ends at [DONE] although the line stays open", async () => {
+  let n = 0; const url = await serve((_q, _b, r) => { if (++n === 1) { r.writeHead(401); r.end('{"error":{"message":"Wrong key sk-very-secret given"}}'); } else { r.writeHead(200); r.write('data: {"choices":[{"delta":{"content":"done\\n"}}]}\n\ndata: [DONE]\n\n'); } });
+  const h = heard(), b = serverBrain({ ...setup, server: { url, key: "sk-very-secret" }, ...h.on }); b.send("a"); await soon(); b.send("b"); await soon();
+  expect(h.over).toEqual([[1, "The server answered 401: Wrong key (key) given"], [2, ""]]); b.stop();
 });

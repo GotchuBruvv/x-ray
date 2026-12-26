@@ -826,6 +826,9 @@ impl Owner {
             Control::Resume(reply) => {
                 let _ = reply.send(self.resume().await);
             }
+            Control::Recover(refused, reply) => {
+                let _ = reply.send(self.recover(refused).await);
+            }
             Control::ResumeAfterHands(reply) => {
                 let _ = reply.send(self.resume_after_hands().await);
             }
@@ -847,6 +850,9 @@ impl Owner {
                     // Asked for while the person has the mouse: it stays paused after that.
                     if cause == PauseCause::Operator {
                         self.status.pause_cause = Some(cause);
+                        let _ = self
+                            .events
+                            .send(SessionEvent::State(self.presented_state()));
                     }
                     Ok(())
                 } else {
@@ -1311,6 +1317,12 @@ impl Owner {
                 self.finish_step(reply, approval, result);
             }
             Completion::Observed(reply, result) => {
+                // A Pause may have come while the picture was taken.
+                let result = if unseen(self.status.state, self.status.pause_cause) {
+                    Err(ControlError::Blocked(self.status.state))
+                } else {
+                    result
+                };
                 let _ = reply.send(result);
             }
             Completion::Annotated(reply, result, receipt) => {
