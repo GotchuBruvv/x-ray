@@ -496,8 +496,9 @@ it("shows OpenDive only to a phone that may use it, and stops when that is taken
   let goal = "";
   const view = () => ({ state: "ready" as const, model: "", goal, busy: !!goal, status: "", steps: [], ask: "", paused: "", said: "", end: "" as const });
   const ask = vi.fn(async (_: unknown, a: { what: string; text?: string }) => { if (a.what === "diveRun") goal = a.text!; return { dive: view() }; });
+  const left = vi.fn();
   await server.stop();
-  server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, ask: ask as never });
+  server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, ask: ask as never, diveLeft: left });
   await server.start();
   offer = parseOffer(server.createPairingOffer().qrPayload);
   phone();
@@ -516,6 +517,7 @@ it("shows OpenDive only to a phone that may use it, and stops when that is taken
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ t: "dive", dive: { goal: "Said at the computer" } }));
   server.setControl(pk, false, "dive");
   expect(server.divers).toBe(false);
+  expect(left).toHaveBeenCalledOnce();
   const told = replies.length;
   goal = "Not for this phone";
   server.diveChanged();

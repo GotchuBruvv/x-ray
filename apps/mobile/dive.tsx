@@ -17,15 +17,19 @@ const WAITS: Partial<Record<DiveView["state"], string>> = {
 const END: Record<string, string> = { verified: "Done", cancelled: "Stopped", failed: "That did not work", unknown: "It waits for you" };
 
 /** OpenDive from the phone: say or type a wish, and watch each step with a picture of the screen after it. */
-export function Dive({ ask, view, set, desktop }: { ask: AskFn; view: DiveView | null; set: (v: DiveView) => void; /** opens the remote desktop */ desktop: () => void }) {
+export function Dive({ visible, ask, view, set, desktop }: { /** the app is in front */ visible: boolean; ask: AskFn; view: DiveView | null; set: (v: DiveView) => void; /** opens the remote desktop */ desktop: () => void }) {
   const [draft, write] = useState(""), [note, tell] = useState(""), [busy, wait] = useState(false), [recording, record] = useState(false), [level, setLevel] = useState(0), [heard, hear] = useState("");
   const [shots, keep] = useState<Record<number, string>>({}), [picked, pick] = useState<number | null>(null), [shape, setShape] = useState(16 / 9);
-  const finish = useRef(() => {}), here = useRef(true), loading = useRef(new Set<number>());
+  const finish = useRef(() => {}), here = useRef(true), sounding = useRef(false), loading = useRef(new Set<number>());
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   useEffect(() => {
-    here.current = true;
+    if (!visible) {
+      if (sounding.current) { record(false); setLevel(0); } // the question for the microphone also covers the app: that does not end it
+      return;
+    }
     ask({ what: "dive" }).then((a) => { if (here.current && a.dive) set(a.dive); }).catch((e) => { if (here.current) tell(say(e)); });
-    return () => { here.current = false; void ask({ what: "diveLeave" }).catch(() => {}); };
-  }, []);
+    return () => { void ask({ what: "diveLeave" }).catch(() => {}); };
+  }, [visible]);
   const load = async (n: number) => {
     if (shots[n] || loading.current.has(n)) return;
     loading.current.add(n);
@@ -66,12 +70,12 @@ export function Dive({ ask, view, set, desktop }: { ask: AskFn; view: DiveView |
         <TextInput accessibilityLabel="What should it do?" placeholder={recording ? "Listening..." : working ? "Say or type a change" : "What should it do?"} placeholderTextColor={muted} value={draft} onChangeText={write} maxLength={4000} editable={!recording}
           onSubmitEditing={() => void go(draft)} returnKeyType="go" style={{ flex: 1, minWidth: 0, minHeight: 56, paddingHorizontal: 14, borderWidth: 1, borderColor: line2, backgroundColor: bg, color: white, fontSize: 16 }} />
         {draft.trim() || !canRecord() ? <Button active label="Go" disabled={busy || !draft.trim()} action={() => void go(draft)} />
-          : <Pressable accessibilityRole="button" accessibilityLabel={recording ? "Send what I said" : "Speak"} accessibilityState={{ selected: recording }} disabled={busy} onPress={() => { if (recording) finish.current(); else { tell(""); hear(""); record(true); } }}
+          : <Pressable accessibilityRole="button" accessibilityLabel={recording ? "Send what I said" : "Speak"} accessibilityState={{ selected: recording }} disabled={busy} onPress={() => { if (recording) finish.current(); else { sounding.current = false; tell(""); hear(""); record(true); } }}
             style={{ width: 64, alignItems: "center", justifyContent: "center", backgroundColor: recording ? warn : white, opacity: busy ? 0.5 : 1 }}>
             {busy ? <ActivityIndicator color={bg} /> : recording ? <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>{[0.5, 1, 0.7].map((share) => <View key={share} style={{ width: 5, height: 6 + Math.min(1, level * 1.4) * 24 * share, backgroundColor: bg }} />)}</View> : <Glyph d={MIC} color={bg} size={26} />}
           </Pressable>}
       </View>
-      {recording && <Voice finish={finish} level={setLevel} done={(data) => void sound(data)} fail={(why) => { record(false); tell(why); }} />}
+      {recording && <Voice finish={finish} level={(n) => { sounding.current = true; setLevel(n); }} done={(data) => void sound(data)} fail={(why) => { record(false); tell(why); }} />}
       {!canRecord() && !working && !view.goal && <Text style={s.bodyMuted}>To speak, use the microphone of your keyboard. The X-RAY app for Android and the page away from home have their own.</Text>}
       {!!heard && heard !== view.goal && <Text style={s.bodyMuted}>Heard: {heard}</Text>}
       {!!note && <Text accessibilityRole="alert" style={{ color: "#FF806B", fontSize: 14, lineHeight: 20 }}>{note}</Text>}

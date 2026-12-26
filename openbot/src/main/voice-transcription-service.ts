@@ -613,7 +613,11 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly #modelInUse = Effect.fn("VoiceTranscription.modelInUse")(function* (this: VoiceTranscriptionService) {
     const { modelId, saved } = this.#preferences.get();
     if (saved || modelId !== ENGLISH_VOICE_MODEL_ID) return modelId;
-    if ((yield* this.#status(modelId)).phase === "ready") return modelId;
+    if ((yield* this.#status(modelId)).phase === "ready") {
+      // Without the small model that tells the languages apart, the large one has to do it alone.
+      const blind = this.#onlyWide() && this.#finder !== null && (yield* this.#finder.getStatus()).phase !== "ready";
+      return blind && (yield* this.#status(WIDE_VOICE_MODEL_ID)).phase === "ready" ? WIDE_VOICE_MODEL_ID : modelId;
+    }
     if (this.#onlyWide() && (yield* this.#status(WIDE_VOICE_MODEL_ID)).phase === "ready") return WIDE_VOICE_MODEL_ID;
     return (yield* this.#status(DEFAULT_VOICE_MODEL_ID)).phase === "ready" ? DEFAULT_VOICE_MODEL_ID : modelId;
   }).bind(this);

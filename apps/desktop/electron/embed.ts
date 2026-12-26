@@ -37,7 +37,7 @@ export interface BotUsage {
   total: number; requests: number; cost: number | null;
   providers: { provider: string; input: number; cachedInput: number; output: number; tokens: number; requests: number; cost: number | null }[];
   models: { provider: string; model: string; tokens: number }[];
-  bots: { id: string; name: string; tokens: number; provider: string }[];
+  bots: { id: string; name: string; tokens: number; provider: string; /** it was deleted */ gone: boolean }[];
   days: { day: string; tokens: number }[];
 }
 

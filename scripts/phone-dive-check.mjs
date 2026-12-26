@@ -1,6 +1,6 @@
 // OpenDive from the phone, in this copy of X-RAY: pairs a second Chrome as the phone, sends a typed and a spoken request, and checks the steps,
 // the pictures of the screen, Stop and what happens when the permission is taken away. The model is made up and runs here; it only moves the mouse a little.
-// Run after a build: node scripts/phone-dive-check.mjs <folder for pictures> <recording.wav, 16 kHz mono> <word that has to be in what was heard>
+// Run after a build: node scripts/phone-dive-check.mjs <folder for pictures> <recording.wav, 16 kHz mono> <word that has to be in what was heard; names can be spelled in more than one way>
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -57,7 +57,7 @@ try {
   await page.getByRole("button", { name: "New" }).click(); await until("an empty page", async () => !/It works from the phone/.test(await text()));
   if (recording) {
     const began = Date.now(); await page.getByRole("button", { name: "Speak" }).click(); await wait(2200); await shot("phone-dive-listening");
-    const heard = await until("what was heard", async () => (await text()).match(/Heard: (.+)/)?.[1], 45000); console.log("spoken:", heard, `(${Date.now() - began} ms with the talking)`);
+    const heard = await until("what was heard", async () => page.getByRole("heading").last().innerText().then((t) => /opendive/i.test(t) ? "" : t), 45000); console.log("spoken:", heard, `(${Date.now() - began} ms with the talking)`);
     if (word && !heard.toLowerCase().includes(word.toLowerCase())) failed = "It understood something else";
     await until("the end of the spoken request", async () => /It works from the phone/.test(await text())); await wait(500); await shot("phone-dive-spoken"); await page.getByRole("button", { name: "New" }).click(); await wait(500);
   }

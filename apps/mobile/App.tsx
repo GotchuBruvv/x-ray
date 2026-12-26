@@ -175,7 +175,7 @@ export default function App() {
   const ask = useRef<AskFn>((question) => new Promise((done, fail) => {
     const id = token(), client = current.current;
     if (!client) return fail(new Error("Not connected to your computer."));
-    const timer = setTimeout(() => { waiting.current.delete(id); fail(new Error("Your computer did not answer. Try again.")); }, question.what === "team" || question.what === "makeTeam" ? 180_000 : 45_000);
+    const timer = setTimeout(() => { waiting.current.delete(id); fail(new Error("Your computer did not answer. Try again.")); }, question.what === "team" || question.what === "makeTeam" ? 180_000 : question.what === "diveSound" ? 75_000 : 45_000);
     waiting.current.set(id, { done, fail, timer });
     try { client.send({ t: "ask", id, ask: question }); } catch { clearTimeout(timer); waiting.current.delete(id); fail(new Error("Not connected to your computer.")); }
   })).current;
@@ -708,7 +708,7 @@ export default function App() {
               )}
               {tab === "Bots" ? (!mayAsk && !busy && online ? <NotAllowed what="Using your bots" /> : bot?.form ? <BotForm ask={ask} bot={opened || undefined} onDone={(id, list) => { if (list) setBots(list); openBot(id ? { id } : null); }} />
                 : <><BotList bots={bots} online={online && mayAsk} onOpen={(id) => openBot({ id })} onNew={() => openBot({ id: "", form: true })} />{mayAsk && <Button label="New team" action={() => go("New team")} />}</>
-              ) : tab === "OpenDive" ? !online || busy ? null : mayDive ? <Dive key={String(foreground)} ask={ask} view={dive} set={setDive} desktop={() => go("Desktop")} /> : <NotAllowed what="OpenDive" named="OpenDive" />
+              ) : tab === "OpenDive" ? !online || busy ? null : mayDive ? <Dive visible={foreground} ask={ask} view={dive} set={setDive} desktop={() => go("Desktop")} /> : <NotAllowed what="OpenDive" named="OpenDive" />
               : tab === "Build" ? <BuildView data={builds} online={online} mayStart={mayStart} allowed={allowed} mayAsk={mayAsk} answer={answer} ask={ask} events={events} send={(request, projects, choice) => {
                 if (!mayStart || !current.current) return false;
                 try {

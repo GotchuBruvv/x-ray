@@ -127,7 +127,9 @@ export class XRayService {
   phoneAct?: import("@xray/remote").RemoteServerOptions["act"];
   phoneStart?: import("@xray/remote").RemoteServerOptions["start"];
   phoneScreen?: import("./embed.ts").PhoneScreen;
-  phoneAsk?: (ask: Ask) => Promise<Answer>;
+  phoneAsk?: (ask: Ask, from: string, still: () => boolean) => Promise<Answer>;
+  /** no phone looks at OpenDive any more */
+  diveLeft?: () => void;
   botChanged(bot?: string) { this.link?.botChanged(bot); }
   phoneBuilds: () => Builds = () => ({ builds: [], limits: [] });
   buildsChanged() { this.link?.publishBuilds(); }
@@ -194,7 +196,8 @@ export class XRayService {
           },
           act: async (device, action) => this.phoneAct?.(device, action) ?? { ok: false, message: "Build unavailable." },
           start: async (device, request) => this.phoneStart?.(device, request) ?? { ok: false, message: "Build unavailable." },
-          ask: async (_device, ask) => { if (!this.phoneAsk) throw new Error("X-RAY is still starting."); return this.phoneAsk(ask); },
+          ask: async (device, ask, still) => { if (!this.phoneAsk) throw new Error("X-RAY is still starting."); return this.phoneAsk(ask, device.pk, still); },
+          diveLeft: () => this.diveLeft?.(),
           host, port: Number(process.env.XRAY_REMOTE_PORT) || 47616, web: this.phoneDir, ...(this.settings.remoteAway ? { room: desktopRoom(this.dataDir), site: "https://x-ray-steel.vercel.app/phone/" } : {}), device: "X-RAY Desktop", keys: desktopKeys(this.dataDir), store: this.devices(),
         });
         // Only who sees this screen can know the code: it is random, works once, for two minutes, and ends with the pairing

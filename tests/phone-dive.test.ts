@@ -59,6 +59,17 @@ it("writes down what was said in parts and carries it out, with both hearings", 
   expect(act).toHaveBeenLastCalledWith("stop");
 });
 
+it("does nothing for a phone that lost its right while its words were written down, and keeps two phones apart", async () => {
+  const data = Buffer.from(muLaw(new Float32Array(20_000).fill(0.2))).toString("base64"), { d, act } = make(async () => ({ text: "Delete it", also: "", stop: false }));
+  await expect(d.ask({ what: "diveSound", sound: id, part: 0, last: true, data }, "one", () => false)).rejects.toThrow("may not");
+  expect(act).not.toHaveBeenCalled();
+  const other = "B".repeat(22);
+  await d.ask({ what: "diveSound", sound: id, part: 0, last: false, data }, "one");
+  await d.ask({ what: "diveSound", sound: other, part: 0, last: false, data }, "two");
+  await expect(d.ask({ what: "diveSound", sound: id, part: 1, last: true, data }, "one")).resolves.toMatchObject({ heard: "Delete it" });
+  await expect(d.ask({ what: "diveSound", sound: other, part: 1, last: true, data }, "two")).resolves.toMatchObject({ heard: "Delete it" });
+});
+
 it("says why OpenDive cannot be used yet", async () => {
   const { d, view } = make();
   for (const [state, as] of [[{ available: false }, "none"], [{ accepted: false }, "off"], [{ running: "starting" }, "starting"], [{ running: "failed" }, "failed"], [{ model: { kind: "none", name: "" } }, "choose"]] as const) {

@@ -52,6 +52,7 @@ export function botUsage(report: HostAnalytics, everybody: HostAnalytics, names:
       id: agentId,
       tokens: processedTokens,
       provider: "",
+      gone: !names.has(agentId) && agentId !== WORKFLOWS_USAGE_ID,
       name: names.get(agentId) ?? (agentId === WORKFLOWS_USAGE_ID ? "Workflows" : "A bot that was deleted"),
     })),
     days: report.daily.map(({ date, processedTokens }) => ({ day: date, tokens: processedTokens })),
@@ -114,7 +115,7 @@ export function createXrayServices({
       for (const agent of agents) {
         const entry = used.get(agent.id);
         if (entry) entry.provider = agent.provider;
-        else usage.bots.push({ id: agent.id, name: agent.name, tokens: 0, provider: agent.provider });
+        else usage.bots.push({ id: agent.id, name: agent.name, tokens: 0, provider: agent.provider, gone: false });
       }
       return usage;
     },

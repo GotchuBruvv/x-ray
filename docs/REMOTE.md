@@ -46,6 +46,8 @@ After hello and on permission changes the desktop sends `control` with boolean `
 
 `bots: true` is a third permission, saved apart from control and start, and also off for older trust files. With it the phone sends `ask` with a fresh `id` and one question from a fixed list ([ask.ts](../packages/remote/src/ask.ts)). Every field is checked, and anything else ends the connection. The desktop answers with `answer` and the same `id`. While a chat is open it sends `chat` with only what changed, at most about twice a second. The permission is read again before each answer and each change. A phone may ask 40 questions in ten seconds. Errors that contain a path are replaced by a general sentence.
 
+`dive: true` is the permission for OpenDive, off for older trust files. The questions that begin with `dive` need it and nothing else opens them. A recording travels as 16 kHz mu-law in at most 11 parts; a missing part ends it. The desktop sends `dive` with the current steps, and a picture only when the phone asks for its number. There is no question for Confirm or for "Do everything without asking". A phone that may also use the remote desktop can press everything on your computer like a mouse, those included. Somebody with such a phone can use your computer as far as OpenDive can.
+
 Anyone holding a stolen, still unlocked phone with this permission can use your bots with everything the bots may do on your computer. Revoke a lost phone at once.
 
 ## Wire format

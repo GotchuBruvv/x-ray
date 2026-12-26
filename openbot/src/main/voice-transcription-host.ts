@@ -483,6 +483,9 @@ export function likelyLanguage(found: string, languages: readonly string[]): str
   return languages.find((language) => language !== "en") ?? "en";
 }
 
+/** three seconds of 16 bit sound */
+const LONG_ENOUGH = 3 * SAMPLE_RATE * 2;
+
 async function transcribeSpoken(
   request: VoiceTranscriptionRequest,
   { finder: directory, languages, wide, quick }: SpokenLanguages,
@@ -495,7 +498,11 @@ async function transcribeSpoken(
   const found = spokenLanguage(request, directory, toSamples(request.pcm, 0));
   if (!found) return { text: await transcribe(first) };
   const language = likelyLanguage(found, languages);
-  if (quickModelHears(language as WhisperLanguage)) return { text: await transcribe({ ...first, language }) };
+  if (quickModelHears(language as WhisperLanguage)) {
+    // In a longer sentence the finder is seldom wrong: then somebody really speaks a language that is not on the list.
+    const other = found !== language && request.pcm.byteLength >= LONG_ENOUGH && quickModelHears(found as WhisperLanguage);
+    return { text: await transcribe({ ...first, language: other ? found : language }) };
+  }
   // one that nobody expects here, or one of several that sound alike: the large model finds out for itself
   const sure = !ALIKE.has(language) && (found === language || found === "ur" || !languages.includes("hi") && languages.length === 2);
   const english = await transcribe(first);

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { View } from "react-native";
 import { WebView, type WebViewProps } from "react-native-webview";
 import { token } from "@xray/remote/protocol";
@@ -21,8 +21,8 @@ function send() {
 }
 const listen = (e) => { try { const m = JSON.parse(e.data); if (m.key === "${key}" && m.finish) send(); } catch {} };
 window.addEventListener("message", listen); document.addEventListener("message", listen);
-navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(async (s) => {
-  stream = s; if (over) return shut();
+(async () => navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }))().then(async (s) => {
+  stream = s; if (over) return shut(); setTimeout(() => { if (!over && !all) { shut(); say({ is: "fail" }); } }, 5000);
   context = new AudioContext({ sampleRate: 16000 }); await context.resume();
   const tap = context.createScriptProcessor(2048, 1, 1); let told = 0;
   tap.onaudioprocess = (e) => {
@@ -38,12 +38,16 @@ navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation
   };
   context.createMediaStreamSource(s).connect(tap); tap.connect(context.destination);
 }).catch(() => { shut(); say({ is: "fail" }); });
+say({ is: "ready" });
 </script>`;
 
 export function Voice({ finish, level, done, fail }: VoiceProps) {
   const ref = useRef<WebView>(null), key = useMemo(() => token(), []);
   const source = useMemo(() => ({ html: page(key), baseUrl: "https://voice.invalid/" }), [key]);
-  finish.current = () => ref.current?.postMessage(JSON.stringify({ key, finish: true }));
+  // a press before the page is ready is kept, and nothing can hold the microphone for longer than a minute
+  const ready = useRef(false), early = useRef(false), end = () => ref.current?.postMessage(JSON.stringify({ key, finish: true }));
+  finish.current = () => { if (ready.current) end(); else early.current = true; };
+  useEffect(() => { const timer = setTimeout(() => fail(NO_MIC), 90_000); return () => clearTimeout(timer); }, []);
   return <View style={{ width: 1, height: 1, opacity: 0, position: "absolute" }} pointerEvents="none">
     <Page ref={ref} source={source} originWhitelist={["https://voice.invalid", "about:blank"]} incognito
       onShouldStartLoadWithRequest={({ url }) => url === source.baseUrl || url === "about:blank"}
@@ -53,7 +57,7 @@ export function Voice({ finish, level, done, fail }: VoiceProps) {
         try {
           const m = JSON.parse(event.nativeEvent.data);
           if (m.key !== key) return;
-          if (m.is === "level") level(Number(m.n) || 0); else if (m.is === "done") done(String(m.data)); else if (m.is === "fail") fail(NO_MIC);
+          if (m.is === "ready") { ready.current = true; if (early.current) end(); } else if (m.is === "level") level(Number(m.n) || 0); else if (m.is === "done") done(String(m.data)); else if (m.is === "fail") fail(NO_MIC);
         } catch { /* not from this page */ }
       }} />
   </View>;

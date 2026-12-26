@@ -14,7 +14,8 @@
 .bot-usage-more { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(240px, 1.4fr); gap: 24px; padding: 4px 14px 14px; max-height: 38vh; overflow: auto; }
 .bot-usage-more [role="group"] { display: grid; align-content: start; }
 .bot-usage-more [role="group"] button { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 8px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text2, var(--muted)); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
-.bot-usage-more [role="group"] button:hover { color: var(--text); }
+.bot-usage-more [role="group"] button:disabled { cursor: default; }
+.bot-usage-more [role="group"] button:hover:enabled { color: var(--text); }
 .bot-usage-more [role="group"] button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 .bot-usage-more [role="group"] button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-usage-more [role="group"] button b { font-weight: 500; }

@@ -60,7 +60,9 @@ export type RemoteServerOptions = {
   act?: (device: TrustedDevice, action: Action) => Promise<ActionResult>;
   start?: (device: TrustedDevice, request: BuildRequest) => Promise<ActionResult>;
   /** bots and project files, for phones that may use them */
-  ask?: (device: TrustedDevice, ask: Ask) => Promise<Answer>;
+  ask?: (device: TrustedDevice, ask: Ask, /** the phone is connected and still may */ still: () => boolean) => Promise<Answer>;
+  /** the last phone that looked at OpenDive is gone */
+  diveLeft?: () => void;
   screen?: ScreenHandler;
   snapshot?: (query: Query) => XEvent[];
   log?: (reason: string) => void;
@@ -357,7 +359,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
           if (p.screen) { p.screen.end(); this.send(ws, p, { t: "screen", is: "state", state: "failed", code: "not-allowed" }); }
         }
         if (what === "bots" && !allowed) p.list = p.chat = undefined;
-        if (what === "dive" && !allowed) p.dive = undefined;
+        if (what === "dive" && !allowed) { p.dive = undefined; this.diveLeft(); }
         this.send(ws, p, this.rights(pk));
       }
   }
@@ -415,14 +417,14 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     if (load.times.length >= 40 || load.busy >= 8) return reply(false, { message: "Please wait a moment." });
     load.times.push(now);
     if (ask.what === "leave") { p.chat = undefined; return reply(true, {}); }
-    if (ask.what === "diveLeave") { p.dive = undefined; return reply(true, {}); }
-    if (ask.what === "dive") p.dive ??= "";
+    if (ask.what === "diveLeave") { p.dive = undefined; this.diveLeft(); return reply(true, {}); }
+    if (ask.what === "dive") { p.dive ??= ""; this.looked = true; }
     // Watching begins before the answer, so that nothing in between is lost; the change is worked out from what was sent.
     const open: Peer["chat"] = ask.what === "chat" && !ask.before ? { bot: ask.bot, had: null, busy: false, again: false } : undefined;
     if (open) p.chat = open;
     load.busy++;
     try {
-      const data = await this.options.ask(device, ask);
+      const data = await this.options.ask(device, ask, () => still() && this.peers.get(ws) === p);
       if (!still()) { if (open && p.chat === open) p.chat = undefined; return reply(false, { message: gone }); }
       if (Buffer.byteLength(JSON.stringify(data)) > 190_000) throw new Error("This reply is too large for the phone.");
       if (ask.what === "dive" && p.dive !== undefined) p.dive = JSON.stringify(data.dive);
@@ -442,6 +444,9 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     if (this.diveTimer || !this.options.ask || ![...this.peers.values()].some((p) => p.dive !== undefined)) return;
     this.diveTimer = setTimeout(() => { this.diveTimer = undefined; void this.sendDive(); }, 300);
   }
+  private looked = false;
+  /** Nobody looks at OpenDive any more: what was kept for the phones is dropped at once. */
+  private diveLeft() { if (this.looked && !this.divers) { this.looked = false; this.options.diveLeft?.(); } }
   /** a phone looks at OpenDive now */
   get divers() { return [...this.peers.values()].some((p) => p.dive !== undefined); }
   private async sendDive() {
@@ -449,7 +454,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       const device = p.dive === undefined ? undefined : this.mayAsk(p.pk, "dive");
       if (!device) continue;
       try {
-        const dive = (await this.options.ask!(device, { what: "dive" })).dive, text = JSON.stringify(dive);
+        const dive = (await this.options.ask!(device, { what: "dive" }, () => true)).dive, text = JSON.stringify(dive);
         if (!dive || this.peers.get(ws) !== p || p.dive === undefined || p.dive === text || !this.mayAsk(p.pk, "dive")) continue;
         p.dive = text;
         this.send(ws, p, { t: "dive", dive });
@@ -468,7 +473,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       const device = p.list === undefined ? undefined : this.mayAsk(p.pk);
       if (!device) continue;
       try {
-        const bots = (await this.options.ask!(device, { what: "bots" })).bots ?? [], text = JSON.stringify(bots);
+        const bots = (await this.options.ask!(device, { what: "bots" }, () => true)).bots ?? [], text = JSON.stringify(bots);
         if (this.peers.get(ws) !== p || p.list === undefined || p.list === text || !this.mayAsk(p.pk)) continue;
         p.list = text;
         this.send(ws, p, { t: "bots", bots });
@@ -484,7 +489,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
         await new Promise((r) => setTimeout(r, 450));
         const device = this.mayAsk(p.pk);
         if (!device || p.chat !== open || this.peers.get(ws) !== p) return;
-        const now = (await this.options.ask!(device, { what: "chat", bot: open.bot })).chat;
+        const now = (await this.options.ask!(device, { what: "chat", bot: open.bot }, () => true)).chat;
         if (!now || p.chat !== open || !this.mayAsk(p.pk)) return;
         const change = chatChange(open.had!, now);
         open.had = now;
@@ -500,6 +505,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       if (p.pk === pk) {
         p.screen?.end();
         this.peers.delete(ws);
+        this.diveLeft();
         ws.terminate();
       }
   }
@@ -615,6 +621,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       clearInterval(heartbeat);
       this.peers.get(ws)?.screen?.end();
       this.peers.delete(ws);
+      this.diveLeft();
       this.pending.delete(id);
     });
     ws.send(JSON.stringify({ challenge }));
@@ -627,6 +634,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       this.peers.get(ws)?.screen?.end();
       this.pending.delete(id);
       this.peers.delete(ws);
+      this.diveLeft();
       ws.terminate();
       (this.options.log ?? console.warn)(
         "X-RAY remote rejected frame or approval",

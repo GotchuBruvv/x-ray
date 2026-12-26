@@ -4,7 +4,7 @@ import type { DiveState } from "./opendive.ts";
 
 /** OpenDive on a paired phone: the phone asks by voice or in writing, and sees each step with a picture of the screen after it.
  *  Pictures are only in memory, and only while a phone looks. What has to be confirmed is confirmed at the computer. */
-const STEPS = 40, SHOTS = 24;
+const STEPS = 40, SHOTS = 24, HEAR_MS = 60_000;
 type Event = { ev?: string; goal?: string; text?: string; why?: string; note?: string; verdict?: string };
 type DiveAsk = Extract<Ask, { what: `dive${string}` }>;
 export interface PhoneDiveSetup {
@@ -27,7 +27,8 @@ export function wav(samples: Float32Array): Uint8Array {
 export function phoneDive(o: PhoneDiveSetup) {
   let state: DiveState | null = null, steps: DiveView["steps"] = [], count = 0, shots: { n: number; jpeg: string }[] = [], taken = 0;
   let view = { goal: "", busy: false, status: "", ask: "", paused: "", said: "", end: "" as DiveView["end"] };
-  let sound: { id: string; next: number; parts: Buffer[]; at: number } | null = null;
+  /** one unfinished recording for each phone */
+  const sounds = new Map<string, { id: string; next: number; parts: Buffer[]; at: number }>();
   const short = (text: string | undefined, max: number) => phoneText(text ?? "").slice(0, max);
   const close = (as: "verified" | "failed") => { steps = steps.map((s) => s.state === "now" ? { ...s, state: as } : s); };
   const now = (): DiveView => ({
@@ -70,8 +71,9 @@ export function phoneDive(o: PhoneDiveSetup) {
       o.changed();
     },
     /** Nobody looks any more: nothing of the screen is kept. */
-    forget() { shots = []; steps = steps.map(({ shot: _, ...s }) => s); sound = null; },
-    async ask(ask: DiveAsk): Promise<Answer> {
+    forget() { shots = []; steps = steps.map(({ shot: _, ...s }) => s); sounds.clear(); },
+    /** `still`: the phone is connected and may use OpenDive, asked again before anything is done */
+    async ask(ask: DiveAsk, from = "", still: () => boolean = () => true): Promise<Answer> {
       switch (ask.what) {
         case "diveRun": await o.act("run", { goal: ask.text.trim(), show: false }); break;
         case "diveStop": await o.act("stop"); break;
@@ -80,14 +82,20 @@ export function phoneDive(o: PhoneDiveSetup) {
         case "diveShot": return { shot: shots.find((s) => s.n === ask.shot)?.jpeg ?? "" };
         case "diveSound": {
           if (!o.hear) throw new Error("Speech is not part of this version.");
-          if (ask.part === 0) sound = { id: ask.sound, next: 0, parts: [], at: Date.now() };
-          if (!sound || sound.id !== ask.sound || sound.next !== ask.part || Date.now() - sound.at > 60_000) { sound = null; throw new Error("The recording did not arrive whole. Please say it again."); }
+          const at = Date.now(); for (const [who, s] of sounds) if (at - s.at > 60_000) sounds.delete(who);
+          if (ask.part === 0) sounds.set(from, { id: ask.sound, next: 0, parts: [], at: at });
+          const sound = sounds.get(from);
+          if (!sound || sound.id !== ask.sound || sound.next !== ask.part) { sounds.delete(from); throw new Error("The recording did not arrive whole. Please say it again."); }
           sound.next++; sound.parts.push(Buffer.from(ask.data, "base64"));
           if (!ask.last) return {};
-          const all = Buffer.concat(sound.parts); sound = null;
+          const all = Buffer.concat(sound.parts); sounds.delete(from);
           if (all.length < SOUND.rate / 5) throw new Error("That was too short. Hold on until you have said it.");
-          const { text, also, stop } = await o.hear(wav(fromMuLaw(all)));
+          // The phone waits a little longer than this, so what it was told has failed is never carried out later.
+          let timer: NodeJS.Timeout | undefined;
+          const late = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new Error("Writing down what you said took too long. Please say it again.")), HEAR_MS); });
+          const { text, also, stop } = await Promise.race([o.hear(wav(fromMuLaw(all))), late]).finally(() => clearTimeout(timer));
           if (!/[\p{L}\p{N}]/u.test(text)) throw new Error("Nothing was understood. Please say it again.");
+          if (!still()) throw new Error("This phone may not use OpenDive any more.");
           if (stop) await o.act("stop"); else await o.act("run", { goal: text, show: false, ...(also ? { also } : {}) });
           return { heard: short(text, 600), dive: now() };
         }

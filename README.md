@@ -63,6 +63,12 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
 
+### New in alpha.25
+
+- **OpenDive speaks your region's languages.** In India: Hindi, Tamil, Telugu, Bengali and seven more, also mixed with English. Names of songs are listened to twice.
+- **OpenDive on your phone.** Say or type it there, and watch every step with a picture of the screen.
+- **Token usage of your agents,** all together or one by one, for Claude, Codex, OpenCode and Antigravity.
+
 ### New in alpha.24
 
 - **OpenDive goes on until you stop it.** It no longer ends after a task or a quiet minute, and it still helps with words and notes while you use the mouse.
@@ -87,6 +93,7 @@ New in alpha.23: a project is asked about its accounts only once, goals and task
 - **Or it does everything without asking,** when you switch that on. Then a mistake is a real one.
 - **Or it shows you.** "Show me how to..." points at each place, and you do it yourself.
 - **Who thinks:** your Claude, Codex or OpenCode plan; a live voice model with your own key (Gemini Live, Qwen Omni), which hears and sees all the time; or Ollama, LM Studio, vLLM and other servers with a model that understands pictures.
+- **Your languages.** It listens for the languages of the region Windows is set to, also mixed in one sentence, and you can choose others.
 - **Your voice** is written down on this computer, except with a live voice model, which hears it itself.
 
 The hands and eyes are [DeskDive](https://github.com/lymvista/DeskDive) (MIT or Apache-2.0). [How it works, and what X-RAY changed](opendive/README.md)
@@ -198,10 +205,11 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 
 ## Your phone
 
-Scan the code once, without an account, and the phone is connected. It may then do everything: control and start builds, use your bots, and use your desktop. On your computer you can untick any of it, for each phone. So show the code only to phones you trust. **On a network you do not trust, switch on Away from home before you connect:** otherwise the phone page comes over plain http, and somebody who controls the network could take the code ([why](docs/REMOTE.md#phone-control)).
+Scan the code once, without an account, and the phone is connected. It may then do everything: control and start builds, use your bots, use OpenDive, and use your desktop. On your computer you can untick any of it, for each phone. So show the code only to phones you trust. **On a network you do not trust, switch on Away from home before you connect:** otherwise the phone page comes over plain http, and somebody who controls the network could take the code ([why](docs/REMOTE.md#phone-control)).
 
 - **Bots:** chat with every bot as on the computer, answer its questions, allow what it asks to do, make new ones, change their model.
 - **Build:** one request, who leads, and the plan with the map or the files beside it.
+- **OpenDive:** say or type what your computer should do, and follow every step with a picture of the screen after it. Confirm stays at the computer. The browser page can use the microphone only over https (Away from home); otherwise use the one on your keyboard.
 - **Remote desktop:** your computer's screen on the phone, with touch, keyboard and mouse. It is OpenBot's own (Sunshine and Moonlight), and your computer asks first only if you switch that on. The picture goes straight from the computer to the phone, so away from home it depends on both networks; on the same Wi-Fi it should work.
 - **Home, teams, channels, Agents map, schedule, usage, accounts** and more.
 
@@ -358,7 +366,7 @@ X-RAY is built the way it works. **Claude Code** plans, builds and brings everyt
 ## Status and limitations
 
 X-RAY is alpha. Known limits:
-- **OpenDive** is experimental and for Windows only. We have tested it with made-up speech, and not yet with a real person speaking, a live voice model, or several screens.
+- **OpenDive** is experimental and for Windows only. We have tested it with computer voices and with recordings of people, and not yet with a person speaking into the app, a live voice model, or real work across several screens.
 - The Windows installer and the Mac app are **not signed**, so both systems warn you. The Apple silicon version has not been opened on a real Mac yet.
 - **File reads** are visible only when an agent reports them. Programs seen by Windows are linked to an agent by launch time: probable or ambiguous, never exact.
 - The **phone app** passes its automatic checks, but we have not tried all of it on a real phone, among other things touch and keyboard for the remote desktop, and remote desktop away from home.

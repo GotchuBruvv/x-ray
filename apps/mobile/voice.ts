@@ -11,7 +11,8 @@ export function Voice({ finish, level, done, fail }: VoiceProps) {
   useEffect(() => {
     let over = false, stream: MediaStream | undefined, context: AudioContext | undefined;
     const blocks: Float32Array[] = []; let room = NaN, loud = 0, quiet = 0, all = 0;
-    const shut = () => { over = true; stream?.getTracks().forEach((t) => t.stop()); void context?.close().catch(() => {}); };
+    let started = false; const watch = setTimeout(() => { if (!over && stream && !started) { shut(); fail(NO_MIC); } }, 20_000);
+    const shut = () => { over = true; clearTimeout(watch); stream?.getTracks().forEach((t) => t.stop()); void context?.close().catch(() => {}); };
     const send = () => {
       if (over) return; shut();
       const whole = new Float32Array(blocks.reduce((n, b) => n + b.length, 0)); let at = 0;
@@ -26,7 +27,7 @@ export function Voice({ finish, level, done, fail }: VoiceProps) {
       context = new AudioContext({ sampleRate: 16000 }); await context.resume();
       const tap = context.createScriptProcessor(2048, 1, 1);
       tap.onaudioprocess = (e) => {
-        if (over) return;
+        if (over) return; started = true;
         const block = new Float32Array(e.inputBuffer.getChannelData(0)), s = block.length / 16000; let sum = 0;
         for (const x of block) sum += x * x;
         const db = 20 * Math.log10(Math.max(Math.sqrt(sum / block.length), 1e-5));

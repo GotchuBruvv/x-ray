@@ -20,8 +20,9 @@ export function BotUsage() {
       busy = true;
       void api.botUsage(days, bot).then((next) => { if (here) { setU(next); fail(""); } }, () => {
         if (!here) return;
-        if (bot) setBot(null); // it was deleted meanwhile
-        else fail("The numbers could not be read.");
+        if (!bot) return fail("The numbers could not be read.");
+        // deleted meanwhile, or only a bad moment?
+        return api.botUsage(days, null).then((all) => { if (!here) return; if (all.bots.some((b) => b.id === bot && !b.gone)) fail("The numbers of this agent could not be read."); else setBot(null); }, () => { if (here) fail("The numbers could not be read."); });
       }).finally(() => { busy = false; });
     };
     load();
@@ -43,7 +44,7 @@ export function BotUsage() {
     {error && <p className="muted" role="alert">{error}</p>}
     {open && u && <div className="bot-usage-more">
       <div role="group" aria-label="Agents"><button type="button" aria-pressed={bot === null} onClick={() => setBot(null)}><span>All agents</span></button>
-        {[...u.bots].sort((a, b) => b.tokens - a.tokens).map((b) => <button key={b.id} type="button" aria-pressed={bot === b.id} onClick={() => setBot(b.id)}><span>{b.name}</span><b className="mono">{tokens(b.tokens)}</b><i style={{ width: `${b.tokens / top * 100}%` }} /></button>)}</div>
+        {[...u.bots].sort((a, b) => b.tokens - a.tokens).map((b) => <button key={b.id} type="button" aria-pressed={bot === b.id} disabled={b.gone} title={b.gone ? "Deleted. Its tokens still count in the total." : undefined} onClick={() => setBot(b.id)}><span>{b.name}</span><b className="mono">{tokens(b.tokens)}</b><i style={{ width: `${b.tokens / top * 100}%` }} /></button>)}</div>
       <div><h4>Models{who ? ` of ${who}` : ""}</h4>{u.models.length === 0 ? <p className="muted">Nothing used in this time.</p> : <table className="data pc"><tbody>{u.models.map((m) => <tr key={m.provider + m.model}><td><ProviderIcon provider={m.provider === "claude" ? "claude-code" : m.provider} size={18} /> {m.model || "Unknown model"}</td><td className="mono">{tokens(m.tokens)}</td></tr>)}</tbody></table>}</div>
     </div>}
   </section>;

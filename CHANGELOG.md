@@ -3,7 +3,16 @@
 All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
 
 ## [Unreleased]
+
+## [0.1.0-alpha.25] - 2026-12-26
+### Added
+- **OpenDive understands the languages of your region.** In India it listens for English, Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi and Urdu, also mixed in one sentence, such as "YouTube par Kesariya gaana chalao". The list comes from the region Windows is set to, for every country. You can change it on OpenDive's page.
+- **Names of songs and films are looked at twice.** When the first model is not sure, a larger one listens too, and the AI gets both versions together with the region you live in.
+- **OpenDive on your phone.** Say or type what your computer should do, and follow every step with a picture of the screen after it. Stop it or go on from there. What has to be confirmed is still confirmed at the computer.
+- **Token usage on the Agents page:** all agents together or one of them, for today, 7 or 30 days, split by Claude, Codex, OpenCode and Antigravity, with the models.
 ### Changed
+- For languages other than English, up to 1.4 GB of speech files download by themselves once. In a region where only English is spoken nothing changes.
+- A phone that you connected before gets OpenDive only when you tick it under Phone. A newly connected phone may use it at once.
 - The website says at the top that OpenDive is inside. The README follows the website of today, with a loop of it instead of the old picture, and new pictures of the app.
 
 ## [0.1.0-alpha.24] - 2026-12-26

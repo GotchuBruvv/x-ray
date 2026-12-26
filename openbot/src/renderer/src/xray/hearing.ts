@@ -247,7 +247,7 @@ export function createHearing(/** `also`: the same words as a second model heard
         }),
       ]);
       clearTimeout(timer);
-      return words && WORD.test(words.text) ? words : null;
+      return words && !words.unsure && WORD.test(words.text) ? words : null; // a guess is never carried out
     };
     /** Writes a finished sentence down and hands it on. */
     const hand = (said: readonly Float32Array[], loud: number) => {

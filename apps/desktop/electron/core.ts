@@ -868,8 +868,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const gitSeen = new Map<string, { at: number; states: ReturnType<typeof gitStates> }>();
     const phoneGit = (folder: string) => { const old = gitSeen.get(folder); if (old && Date.now() - old.at < 4000) return old.states; const states = gitStates(folder); if (gitSeen.size > 20) gitSeen.clear(); gitSeen.set(folder, { at: Date.now(), states }); return states; };
     // only a phone that the person allowed to use the bots gets here
-    service.phoneAsk = async (ask) => {
-      if (isDiveAsk(ask.what)) return divePhone.ask(ask as Parameters<typeof divePhone.ask>[0]);
+    service.phoneAsk = async (ask, from, still) => {
+      if (isDiveAsk(ask.what)) return divePhone.ask(ask as Parameters<typeof divePhone.ask>[0], from, still);
       if (ask.what === "accounts") {
         const apps = (await accounts()).map(a => ({ name: a.id, state: !a.found ? "Not installed" : a.signedIn === true ? "Connected" : a.signedIn === false ? "Signed out" : "Unknown" }));
         const services = connectors.view([]).profiles.map(p => ({ name: p.service, state: p.signedIn === true ? "Connected" : p.signedIn === false ? "Signed out" : "Unknown" }));
@@ -958,6 +958,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       change: (state) => { divePhone.state(state); toWin("xray:opendiveEvent", null); host.onDive?.({ state }); },
       // the island opens by itself; the message is for who looks elsewhere
       needsPerson: (text) => { if (Notification.isSupported()) { const n = new Notification({ title: "OpenDive needs you", body: text.slice(0, 200) }); n.on("click", () => host.openDive?.("")); n.show(); } } });
+    service.diveLeft = () => divePhone.forget();
     void dive.handle("state", null).then((state) => divePhone.state(state), () => {});
     // who speaks which languages here is asked for in advance, so that the first wish does not wait for it
     const learn = () => host.speech?.("state").then((s) => { speaks = speaking(s.languages ?? [], app.getLocaleCountryCode()); }, () => {}); void learn(); setInterval(learn, 60_000).unref();
