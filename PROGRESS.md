@@ -12,6 +12,8 @@
 
 **The Mac.** GitHub had no free Mac of either kind, so the general CI was red with nothing broken. The Mac half of the test over ssh is in the workflow "Mac app" now.
 
+**The Mac version is out** (run 52017995503). `macos-15-intel` gave no machine for hours, `macos-26-intel` gave one in seconds, so the builds moved there. The Intel version was opened and used on a real Mac. The one for Apple chips was built and tested the same way, but not opened, because no such Mac was free. Builds on machines over ssh passed on macOS for the first time. Every part of X-RAY itself runs from macOS 13; only the host of the remote desktop (Sunshine) needs macOS 15. The workflow fails now when a part asks for more. That new check has not run on a Mac yet: it was tried here on made-up lists, and the same question was answered for these files by reading them. Codex reviewed the change twice: 4 findings, all repaired.
+
 ## 2026-12-27: v0.1.0-alpha.26, builds on other machines
 
 **Who did what.** Claude Code: builds on machines (engine, app, tests over real ssh), the merge and the tabs of Build. Claude Opus: the stop of OpenDive and the waiting line `when`. Codex: listening within the sentence, the Machines page, and all reviews of work it did not write. Antigravity: the Changes panel and the words. Every review found real faults; the repairs are in the history of `feat/machines`.
