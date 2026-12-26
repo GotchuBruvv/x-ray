@@ -14,6 +14,8 @@ import {
   type GroqVoiceModelId,
   isGroqVoiceModelId,
   isLocalVoiceModelId,
+  mixedLanguages,
+  quickModelHears,
   LOCAL_VOICE_MODEL_IDS,
   type LocalVoiceModelId,
   modelLanguage,
@@ -111,6 +113,9 @@ function hostLanguage(modelId: LocalVoiceModelId, language: VoiceSettings["langu
   return used === AUTOMATIC_VOICE_LANGUAGE ? "" : used;
 }
 
+/** X-RAY: knows about a hundred languages, but needs more than a second for a sentence. */
+const WIDE_VOICE_MODEL_ID = "whisper-turbo" satisfies LocalVoiceModelId;
+
 const RECOGNIZER_IDLE_MS = 300_000;
 const SPEECH_CHECK_IDLE_MS = 60_000;
 const HOST_THREADS = transcriptionHostThreads();
@@ -134,6 +139,8 @@ const RUNTIME_UNAVAILABLE_MESSAGE = sourceText("error.voice.runtimeUnavailable")
 interface VoiceTranscriptionServiceOptions {
   resourcesRoot: string;
   modelDirectories: Record<LocalVoiceModelId, string>;
+  /** where the small model that tells languages apart is kept */
+  languageFinderDirectory?: string;
   preferences: VoicePreferenceStore;
   apiKeys: Record<DictationKeyProvider, VoiceApiKeyStore>;
   spawnHost: () => VoiceTranscriptionHostProcess;
@@ -162,6 +169,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly #addonPath: string;
   readonly #speechDetector: string;
   readonly #models: Record<LocalVoiceModelId, VoiceModelService<LocalVoiceModelId>>;
+  readonly #finder: VoiceModelService<"spoken-language"> | null;
   readonly #preferences: VoicePreferenceStore;
   readonly #apiKeys: Record<DictationKeyProvider, VoiceApiKeyStore>;
   readonly #fetch: typeof fetch;
@@ -175,6 +183,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   #idleTimer: NodeJS.Timeout | null = null;
   #busy = false;
   #fetching = false;
+  #fetched = "";
   readonly #queue = Semaphore.makeUnsafe(1);
 
   constructor(options: VoiceTranscriptionServiceOptions) {
@@ -196,6 +205,13 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       service.on("status", (status) => this.emit("modelStatus", status));
       return service;
     };
+    this.#finder = options.languageFinderDirectory
+      ? new VoiceModelService({
+          modelId: "spoken-language",
+          directory: options.languageFinderDirectory,
+          ...(modelFetch === undefined ? {} : { fetch: modelFetch }),
+        })
+      : null;
     this.#models = {
       "parakeet-tdt-0.6b-v3": model("parakeet-tdt-0.6b-v3"),
       "parakeet-unified-en-0.6b": model("parakeet-unified-en-0.6b"),
@@ -212,7 +228,19 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   }
 
   readonly getModelStatus = Effect.fn("VoiceTranscription.getModelStatus")(function* (this: VoiceTranscriptionService) {
-    return yield* this.#status(yield* this.#modelInUse());
+    const status = yield* this.#status(yield* this.#modelInUse());
+    if (status.phase !== "ready" || !this.#onlyWide() || status.modelId === WIDE_VOICE_MODEL_ID) return status;
+    return yield* this.#status(WIDE_VOICE_MODEL_ID);
+  }).bind(this);
+
+  /** What is listened for here, and how far the files for it are. */
+  readonly getSpoken = Effect.fn("VoiceTranscription.getSpoken")(function* (this: VoiceTranscriptionService) {
+    const settings = this.#preferences.get();
+    const languages = mixedLanguages(settings);
+    const wide = languages?.some((language) => !quickModelHears(language)) ?? false;
+    const files = languages && this.#finder && this.hasLocalRuntime() ? [yield* this.#finder.getStatus()] : [];
+    const large = files.length > 0 && wide ? [yield* this.#models[WIDE_VOICE_MODEL_ID].getStatus()] : [];
+    return { settings, languages, wide, files: [...files, ...large] };
   }).bind(this);
 
   readonly getModelStatuses = Effect.fn("VoiceTranscription.getModelStatuses")(function* (
@@ -227,6 +255,11 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     const modelId = yield* this.#modelInUse();
     if (modelId !== this.#preferences.get().modelId) yield* this.#fetchBetterModel();
     const status = yield* this.downloadModel(modelId);
+    if (status.phase === "ready" && modelId === ENGLISH_VOICE_MODEL_ID && this.#onlyWide()) {
+      yield* this.#fetchLanguages(false);
+      const large = yield* this.#status(WIDE_VOICE_MODEL_ID);
+      if (large.phase !== "ready") return large;
+    } else if (status.phase === "ready" && modelId === ENGLISH_VOICE_MODEL_ID) yield* this.#fetchLanguages(true);
     if (status.phase === "ready" && isLocalVoiceModelId(modelId)) yield* this.#loadInAdvance(modelId);
     return status;
   }).bind(this);
@@ -255,7 +288,9 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       return yield* new VoiceOperationError({ cause: new Error("A cloud model has no files to remove.") });
     if (this.#busy) return yield* new VoiceOperationError({ cause: new Error(sourceText("error.voice.removeBusy")) });
     return yield* this.#models[modelId].remove(
-      Effect.suspend(() => (this.#hostModelId === modelId ? this.#endHost() : Effect.void)),
+      Effect.suspend(() =>
+        this.#hostModelId === modelId || modelId === WIDE_VOICE_MODEL_ID ? this.#endHost() : Effect.void,
+      ),
     );
   }).bind(this);
 
@@ -271,7 +306,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   }).bind(this);
 
   readonly transcribe = Effect.fn("VoiceTranscription.transcribe")(
-    (audio: Uint8Array, meetModel?: VoiceModelId): Effect.Effect<VoiceTranscriptionResult, VoiceOperationError> =>
+    (audio: Uint8Array, meetModel?: VoiceModelId, quick = false): Effect.Effect<VoiceTranscriptionResult, VoiceOperationError> =>
       Effect.gen({ self: this }, function* () {
         return yield* this.#queue.withPermit(
           Effect.acquireUseRelease(
@@ -303,11 +338,18 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
                 const pcm = meetModel ? audio : audio.slice(WAV_HEADER_BYTES);
                 const audioSeconds = (pcm.byteLength / BYTES_PER_SECOND).toFixed(1);
                 return yield* Effect.gen({ self: this }, function* () {
-                  const text = yield* this.#request(pcm, modelId, language);
+                  const { text, also, unsure } = yield* this.#request(pcm, modelId, language, {
+                    quick,
+                    alone: meetModel !== undefined,
+                  });
                   if (text.length > INPUT_LIMITS.messageText)
                     return yield* new VoiceOperationError({ cause: new Error("The voice transcript is too long.") });
                   logger.info(`Voice transcription of ${audioSeconds}s completed in ${Date.now() - startedAt}ms.`);
-                  return { text };
+                  return {
+                    text,
+                    ...(also ? { also: also.slice(0, INPUT_LIMITS.messageText) } : {}),
+                    ...(unsure ? { unsure } : {}),
+                  };
                 }).pipe(
                   Effect.catch((error) => {
                     const category = errorCategory(error.cause);
@@ -422,6 +464,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly shutdown = Effect.fn("VoiceTranscription.shutdown")(function* (this: VoiceTranscriptionService) {
     this.#endStream();
     this.#stopHost();
+    if (this.#finder) yield* this.#finder.shutdown();
     for (const modelId of LOCAL_VOICE_MODEL_IDS) yield* this.#models[modelId].shutdown();
     yield* Scope.close(this.#scope, Exit.void);
   }, Effect.uninterruptible).bind(this);
@@ -570,7 +613,12 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly #modelInUse = Effect.fn("VoiceTranscription.modelInUse")(function* (this: VoiceTranscriptionService) {
     const { modelId, saved } = this.#preferences.get();
     if (saved || modelId !== ENGLISH_VOICE_MODEL_ID) return modelId;
-    if ((yield* this.#status(modelId)).phase === "ready") return modelId;
+    if ((yield* this.#status(modelId)).phase === "ready") {
+      // Without the small model that tells the languages apart, the large one has to do it alone.
+      const blind = this.#onlyWide() && this.#finder !== null && (yield* this.#finder.getStatus()).phase !== "ready";
+      return blind && (yield* this.#status(WIDE_VOICE_MODEL_ID)).phase === "ready" ? WIDE_VOICE_MODEL_ID : modelId;
+    }
+    if (this.#onlyWide() && (yield* this.#status(WIDE_VOICE_MODEL_ID)).phase === "ready") return WIDE_VOICE_MODEL_ID;
     return (yield* this.#status(DEFAULT_VOICE_MODEL_ID)).phase === "ready" ? DEFAULT_VOICE_MODEL_ID : modelId;
   }).bind(this);
 
@@ -580,13 +628,47 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     this.#fetching = true;
     return this.#models[ENGLISH_VOICE_MODEL_ID].prepare().pipe(
       Effect.flatMap((status) =>
-        status.phase === "ready" ? this.#loadInAdvance(ENGLISH_VOICE_MODEL_ID) : Effect.void,
+        status.phase === "ready"
+          ? this.#loadInAdvance(ENGLISH_VOICE_MODEL_ID).pipe(Effect.andThen(this.#fetchLanguages(true)))
+          : Effect.void,
       ),
       Effect.ignore,
       Effect.forkIn(this.#scope, { startImmediately: true }),
       Effect.asVoid,
     );
   }
+
+  /** The person's own language is one that only the large model knows: without it nothing useful can be written down. */
+  #onlyWide(): boolean {
+    const first = mixedLanguages(this.#preferences.get())?.[0];
+    return first !== undefined && !quickModelHears(first);
+  }
+
+  /** Gets what is needed for the languages that are spoken here, after the quick model, so that listening works meanwhile. */
+  #fetchLanguages(behind: boolean): Effect.Effect<void> {
+    const languages = mixedLanguages(this.#preferences.get());
+    const finder = this.#finder;
+    if (!languages || !finder || this.#runtimeMissing(ENGLISH_VOICE_MODEL_ID)) return Effect.void;
+    const wide = languages.some((language) => !quickModelHears(language));
+    const wanted = languages.join();
+    if (behind && this.#fetched === wanted) return Effect.void; // once: see above
+    this.#fetched = wanted;
+    const get = finder.prepare().pipe(
+      Effect.andThen(wide ? this.#models[WIDE_VOICE_MODEL_ID].prepare() : Effect.void),
+      Effect.ignore,
+    );
+    return behind ? get.pipe(Effect.forkIn(this.#scope, { startImmediately: true }), Effect.asVoid) : get;
+  }
+
+  /** What the host needs to tell the languages apart, once the small model for it is here. */
+  readonly #spoken = Effect.fn("VoiceTranscription.spoken")(function* (this: VoiceTranscriptionService, quick: boolean) {
+    const languages = mixedLanguages(this.#preferences.get());
+    const finder = this.#finder;
+    if (!languages || !finder || (yield* finder.getStatus()).phase !== "ready") return undefined;
+    const large = this.#models[WIDE_VOICE_MODEL_ID];
+    const wide = languages.some((language) => !quickModelHears(language)) && (yield* large.getStatus()).phase === "ready";
+    return { finder: finder.directory, languages: [...languages], wide: wide ? large.directory : "", quick };
+  }).bind(this);
 
   #isLoaded(modelId: LocalVoiceModelId): boolean {
     return this.#host !== null && this.#hostModelId === modelId;
@@ -620,31 +702,43 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     pcm: Uint8Array,
     modelId: LocalVoiceModelId,
     language: VoiceSettings["language"],
-  ): Effect.Effect<string, VoiceOperationError> {
-    return this.#ask(
-      {
-        addonPath: this.#addonPath,
-        modelDirectory: this.#models[modelId].directory,
-        engine: MODEL_ENGINES[modelId],
-        language: hostLanguage(modelId, language),
-        leadingSilenceSamples: LEADING_SILENCE_SAMPLES[modelId],
-        numThreads: HOST_THREADS,
-        sessionConfig: TRANSCRIPTION_SESSION_CONFIGS[modelId],
-        speechDetector: this.#speechDetector,
-        pcm,
-      },
-      modelId,
-      Math.max(
-        TRANSCRIPTION_TIMEOUT_MS,
-        (pcm.byteLength / BYTES_PER_SECOND) * TRANSCRIPTION_TIMEOUT_PER_AUDIO_SECOND_MS,
+    { quick = false, alone = false }: { quick?: boolean; /** this model and no other */ alone?: boolean } = {},
+  ): Effect.Effect<Extract<HostAnswer, { text: string }>, VoiceOperationError> {
+    const spoken = alone || modelId !== ENGLISH_VOICE_MODEL_ID ? Effect.succeed(undefined) : this.#spoken(quick);
+    return spoken.pipe(
+      Effect.flatMap((mixed) =>
+        this.#ask(
+          {
+            addonPath: this.#addonPath,
+            modelDirectory: this.#models[modelId].directory,
+            engine: MODEL_ENGINES[modelId],
+            language: hostLanguage(modelId, alone || modelId === WIDE_VOICE_MODEL_ID ? language : (this.#ownLanguage(language) ?? language)),
+            leadingSilenceSamples: LEADING_SILENCE_SAMPLES[modelId],
+            numThreads: HOST_THREADS,
+            sessionConfig: TRANSCRIPTION_SESSION_CONFIGS[modelId],
+            speechDetector: this.#speechDetector,
+            pcm,
+            ...(mixed ? { spoken: mixed } : {}),
+          },
+          modelId,
+          Math.max(
+            TRANSCRIPTION_TIMEOUT_MS,
+            (pcm.byteLength / BYTES_PER_SECOND) * TRANSCRIPTION_TIMEOUT_PER_AUDIO_SECOND_MS,
+          ),
+        ),
       ),
-    ).pipe(
       Effect.flatMap((answer) =>
         "text" in answer
-          ? Effect.succeed(answer.text)
+          ? Effect.succeed(answer)
           : Effect.fail(new VoiceOperationError({ cause: new HostFailure("inference-failed") })),
       ),
     );
+  }
+
+  /** Until the languages can be told apart, the person's own one is written down. */
+  #ownLanguage(language: VoiceSettings["language"]): VoiceSettings["language"] | undefined {
+    if (language !== AUTOMATIC_VOICE_LANGUAGE) return undefined;
+    return mixedLanguages(this.#preferences.get())?.[0];
   }
 
   #hasSpeech(pcm: Uint8Array): Effect.Effect<boolean> {

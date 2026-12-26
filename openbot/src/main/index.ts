@@ -232,6 +232,7 @@ import { clearWindowsNotifications } from "./windows-notification-history";
 import { restartOutsideWindowsPackage } from "./windows-package-restart";
 import { applyWindowsTaskbarIcon, setWindowTaskbarIdentity, type WindowsTaskbarIdentity } from "./windows-taskbar-icon";
 import { addBuildManager } from "./xray/build-manager";
+import { createXrayServices } from "./xray/xray-services";
 import { createPhoneBots, phoneEventBot } from "./xray/phone-bots";
 import { XRAY_SCHEME, XrayHost } from "./xray/xray-host";
 
@@ -2146,10 +2147,9 @@ if (!hasSingleInstanceLock) {
         },
       });
       const { voice } = built;
-      xrayHost.setSpeech(async (action) => {
-        const status = await runCauseEffect(action === "get" ? voice.prepareModel() : voice.getModelStatus());
-        return { phase: status.phase, progress: status.progress ?? 0, note: status.message ?? "" };
-      });
+      xrayHost.setServices(
+        createXrayServices({ voice, service, locale: () => app.getLocale(), country: () => app.getLocaleCountryCode() }),
+      );
       void xrayHost.start().catch((error) => logger.warn("X-RAY's pages did not start.", toLogValue(error)));
       if (!localServerChild) {
         const changed = xrayHost.connectPhones(createPhoneBots({ service, host }), host.phoneScreen());

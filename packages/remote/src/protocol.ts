@@ -1,6 +1,6 @@
 import { cleanBuilds, type Builds } from "./builds";
 export * from "./builds";
-import type { Answer, AskRequest, ChatChange, PhoneBot } from "./ask";
+import type { Answer, AskRequest, ChatChange, DiveView, PhoneBot } from "./ask";
 export * from "./ask";
 import { relaySocket } from "./relay";
 export { isRoom } from "./relay";
@@ -146,12 +146,13 @@ export type Notice = { level: string; title: string; body: string };
 export type Reply =
   | import("./screen").ScreenReply
   | { t: "desktop"; jpeg: string }
-  | { t: "control"; allowed: boolean; /** may start builds */ start?: boolean; /** may use the bots and look at project files */ bots?: boolean; screen?: boolean }
+  | { t: "control"; allowed: boolean; /** may start builds */ start?: boolean; /** may use the bots and look at project files */ bots?: boolean; screen?: boolean; /** may use OpenDive */ dive?: boolean }
   | ({ t: "acted"; id: string } & ActionResult)
   | ({ t: "builds" } & Builds)
   | { t: "answer"; id: string; ok: boolean; message?: string; data?: Answer }
   | { t: "chat"; change: ChatChange }
   | { t: "bots"; bots: PhoneBot[] }
+  | { t: "dive"; dive: DiveView }
   | { t: "hello"; desktop?: boolean; device: string; version: 1; client: string }
   | { t: "events"; batch: XEvent[] }
   | { t: "snapshot"; events: XEvent[]; more: boolean; replay: boolean }

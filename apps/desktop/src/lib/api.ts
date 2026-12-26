@@ -19,7 +19,7 @@ export interface AppState {
 }
 export interface CaptureRow { id: string; started_at: string; ended_at: string | null; label: string; mode: string; event_count: number }
 
-export interface RemoteDevice { id: string; deviceName: string; control?: boolean; start?: boolean; bots?: boolean; screen?: boolean }
+export interface RemoteDevice { id: string; deviceName: string; control?: boolean; start?: boolean; bots?: boolean; screen?: boolean; dive?: boolean }
 export interface RemoteOffer { qrPayload: string; expiresAt: number; qrSvg: string }
 
 export type { RunningAgent } from "@xray/engine";
@@ -34,7 +34,9 @@ interface Bridge {
   /** finds, makes and stores tokens in the background; `state` says how far it is */
   /** null: only how far it is */
   aiInstall(ids: string[] | null): Promise<import("../../electron/aiApps").Installing[]>;
-  speech(what: "state" | "get"): Promise<{ phase: "missing" | "downloading" | "ready" | "error"; progress: number; note: string }>;
+  speech(what: "state" | "get" | "languages", input?: string[]): Promise<import("../../electron/embed").SpeechView>;
+  /** what the bots used: all of them, or one */
+  botUsage(days: 1 | 7 | 30, bot: string | null): Promise<import("../../electron/embed").BotUsage>;
   firstStart(): Promise<void>;
   opendive(action: "open" | "talk" | "listen" | "wake" | "state" | "accept" | "off" | "run" | "stop" | "resume" | "mic" | "fresh" | "speak" | "free" | "model" | "removeOld" | "options", input?: unknown): Promise<import("../../electron/opendive").DiveState>;
   /** its settings or its model changed */
@@ -126,7 +128,7 @@ interface Bridge {
   remoteDevices(): Promise<RemoteDevice[]>;
   remoteRevoke(id: string): Promise<void>;
   shareScreen(id: string): Promise<void>;
-  remoteControl(id: string, allowed: boolean, what?: "control" | "start" | "bots" | "screen"): Promise<void>;
+  remoteControl(id: string, allowed: boolean, what?: "control" | "start" | "bots" | "screen" | "dive"): Promise<void>;
   onPhoneAction(fn: (body: string) => void): () => void;
   browserEnable(enabled: boolean): Promise<void>;
   browserPair(): Promise<{ code: string; expiresAt: number }>;

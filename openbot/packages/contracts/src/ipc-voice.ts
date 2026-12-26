@@ -1,4 +1,5 @@
 import { isBoundedString } from "./ipc-bounded-values";
+import { regionalLanguages } from "./spoken-languages";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
 export const VOICE_AUDIO_LIMITS = {
@@ -45,10 +46,15 @@ export function decodeSetVoiceAudioInput(value: unknown): SetVoiceAudioInput {
 
 export interface VoiceTranscriptionInput {
   audio: Uint8Array;
+  /** while the person still speaks: only the quick model, and `unsure` when it was another language than that one knows */
+  quick?: boolean;
 }
 
 export interface VoiceTranscriptionResult {
   text: string;
+  /** the same words as a second model heard them, for names of songs and people */
+  also?: string;
+  unsure?: boolean;
 }
 
 export const LOCAL_VOICE_MODEL_IDS = [
@@ -313,6 +319,7 @@ export const WHISPER_LANGUAGES = [
   "ta",
   "te",
   "th",
+  "tl",
   "tr",
   "uk",
   "ur",
@@ -324,7 +331,7 @@ export const WHISPER_LANGUAGES = [
 export type WhisperLanguage = (typeof WHISPER_LANGUAGES)[number];
 export type VoiceLanguage = typeof AUTOMATIC_VOICE_LANGUAGE | WhisperLanguage;
 
-export const PREFERRED_VOICE_LANGUAGES_LIMIT = 8;
+export const PREFERRED_VOICE_LANGUAGES_LIMIT = 12;
 
 export interface VoiceSettings {
   modelId: VoiceModelId;
@@ -372,13 +379,28 @@ const PARAKEET_TDT_LANGUAGES = [
 
 const WHISPER_LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>> = { nb: "no", nn: "no", iw: "he", jv: "jw" };
 
-export function defaultVoiceSettings(locale: string): VoiceSettings {
+/** `country` is the one that the system is set to. People speak its languages, also when their system is in English. */
+export function defaultVoiceSettings(locale: string, country = ""): VoiceSettings {
   const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
   const language = WHISPER_LANGUAGE_ALIASES[code] ?? code;
+  const known = isOneOf(WHISPER_LANGUAGES, language) ? language : null;
+  if (known !== null && known !== "en" && isOneOf(PARAKEET_TDT_LANGUAGES, known)) return DEFAULT_VOICE_SETTINGS;
+  const spoken = regionalLanguages(known, country);
+  if (spoken.length > 1)
+    return { modelId: ENGLISH_VOICE_MODEL_ID, language: AUTOMATIC_VOICE_LANGUAGE, preferredLanguages: spoken };
   if (language === "en") return { modelId: ENGLISH_VOICE_MODEL_ID, language: "en", preferredLanguages: null };
-  if (!isOneOf(WHISPER_LANGUAGES, language) || isOneOf(PARAKEET_TDT_LANGUAGES, language)) return DEFAULT_VOICE_SETTINGS;
-  return { modelId: "whisper-turbo", language: AUTOMATIC_VOICE_LANGUAGE, preferredLanguages: null };
+  return DEFAULT_VOICE_SETTINGS;
 }
+
+/** The languages to tell apart in what is said, or null when one model hears everything by itself. */
+export function mixedLanguages(settings: VoiceSettings): readonly WhisperLanguage[] | null {
+  const { modelId, language, preferredLanguages } = settings;
+  if (modelId !== ENGLISH_VOICE_MODEL_ID || language !== AUTOMATIC_VOICE_LANGUAGE) return null;
+  return preferredLanguages?.some((spoken) => spoken !== "en") ? preferredLanguages : null;
+}
+
+/** The quick model knows this language. All others need the large one. */
+export const quickModelHears = (language: WhisperLanguage): boolean => isOneOf(COHERE_TRANSCRIBE_LANGUAGES, language);
 
 export type VoiceModelPhase = "missing" | "downloading" | "ready" | "error";
 

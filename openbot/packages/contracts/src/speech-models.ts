@@ -139,6 +139,27 @@ export const WHISPER_TURBO_MODEL_FILES: readonly SpeechModelFile[] = [
   },
 ];
 
+/** X-RAY: hears in a moment which language somebody speaks. It writes nothing down. */
+const SPOKEN_LANGUAGE_MODEL_BASE_URL =
+  "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/65176e2deb88badc814a94058666cadccc29b61c";
+
+export const SPOKEN_LANGUAGE_MODEL_DIRECTORY = "spoken-language-tiny";
+
+export const SPOKEN_LANGUAGE_MODEL_FILES: readonly SpeechModelFile[] = [
+  {
+    name: "tiny-encoder.int8.onnx",
+    url: `${SPOKEN_LANGUAGE_MODEL_BASE_URL}/tiny-encoder.int8.onnx`,
+    bytes: 12_937_772,
+    sha256: "d24fb083ae3b1041fc24e97971d60e280c9342201fbb67b0ab428a8b4a51a434",
+  },
+  {
+    name: "tiny-decoder.int8.onnx",
+    url: `${SPOKEN_LANGUAGE_MODEL_BASE_URL}/tiny-decoder.int8.onnx`,
+    bytes: 89_855_401,
+    sha256: "d2fece8dd42771f1df975c6c0445770d0c292bf7547c2cae04a6c0cc57540925",
+  },
+];
+
 const PARAKEET_ULTRA_MODEL_REVISION = "b86784a3a5356cbd126f710b61cd90c5fe5898f1";
 const PARAKEET_ULTRA_MODEL_BASE_URL = `https://huggingface.co/tpmaerk/parakeet-ultra-sherpa-onnx-int8/resolve/${PARAKEET_ULTRA_MODEL_REVISION}`;
 

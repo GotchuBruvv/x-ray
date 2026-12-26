@@ -2,7 +2,7 @@
   "expo": {
     "name": "X-RAY",
     "slug": "x-ray",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "userInterfaceStyle": "dark",
     "plugins": [
       [
@@ -27,7 +27,8 @@
         "NSLocalNetworkUsageDescription": "Connect to X-RAY Desktop on your local network.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
-        }
+        },
+        "NSMicrophoneUsageDescription": "Say to OpenDive on your computer what it should do."
       },
       "bundleIdentifier": "app.xray.phone"
     },
@@ -39,11 +40,15 @@
     },
     "android": {
       "package": "app.xray.phone",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#050505"
-      }
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
     "web": {
       "bundler": "metro",

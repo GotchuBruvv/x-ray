@@ -242,7 +242,7 @@ export function openMind(d: MindSetup): Mind {
   const open_ = BRAINS[d.app]; if (!open_) throw new Error("That app cannot use the computer yet.");
   const wake = (): Brain => {
     let mine: Brain | undefined; const current = () => mine !== undefined && mine === brain;
-    mine = open_({ program: d.program, model: d.model, effort: d.effort, dir: d.dir, rules: d.trusted ? FREE : LINES, server: d.server, ...(d.launch ? { launch: d.launch } : {}),
+    mine = open_({ program: d.program, model: d.model, effort: d.effort, dir: d.dir, rules: (d.trusted ? FREE : LINES) + (d.speaks ? `\n${d.speaks}` : ""), server: d.server, ...(d.launch ? { launch: d.launch } : {}),
       text: (n, t) => { if (current() && n === asked) read(t); },
       over: (n, problem) => { if (current() && n === asked) ended(problem); },
       gone: (note) => {

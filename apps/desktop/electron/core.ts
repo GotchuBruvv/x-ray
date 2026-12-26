@@ -7,8 +7,9 @@ import { botEvents, findProjects, isProject, pickAnswer, pickPrompt, plansFor, s
 import { RECIPES } from "./setupSteps.ts";
 import type { Safe } from "./connectors.ts";
 import { desktopCapturer, screen, powerMonitor } from "electron";
-import { openDive } from "./opendive.ts";
-import { app, Notification, safeStorage, ipcMain, dialog, shell, type WebContents } from "electron";
+import { openDive, speaking } from "./opendive.ts";
+import { phoneDive } from "./phoneDive.ts";
+import { app, nativeImage, Notification, safeStorage, ipcMain, dialog, shell, type WebContents } from "electron";
 import { join, relative, resolve, isAbsolute, extname, sep, dirname, basename } from "node:path";
 import { existsSync, rmdirSync, writeFileSync, statSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { open, lstat } from "node:fs/promises";
@@ -32,6 +33,7 @@ import { signInAccount } from "./signIn.ts";
 import { freeAgain, FULL, LimitWatch, nextModel, usedUp, worst } from "./limits.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
+import { isDiveAsk } from "@xray/remote";
 import { parseEvent, phoneText, redactString, type XEvent } from "@xray/schema";
 import type { BotApi, EmbedPage, PhoneBots, XrayHost, XrayStatus } from "./embed.ts";
 import { pathToFileURL } from "node:url";
@@ -161,6 +163,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
   let stopHub: () => Promise<unknown> = async () => {};
   let stopDive: () => unknown = () => {};
   let diveAct: import("./embed.ts").EmbeddedXray["dive"] = async () => { throw new Error("X-RAY is still starting."); };
+  /** a sentence for OpenDive about the languages that are spoken here */
+  let speaks = "";
   let stopSetup: () => Promise<unknown> = async () => {};
 
   // ---------------------------------------------------------------- the bots of the app around X-RAY
@@ -432,7 +436,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }
     });
     handle("xray:remoteControl", (id: unknown, allowed: unknown, what: unknown = "control") => {
-      if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id) || !isBool(allowed) || (what !== "control" && what !== "start" && what !== "bots" && what !== "screen")) throw new Error("Invalid phone permission");
+      if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id) || !isBool(allowed) || (what !== "control" && what !== "start" && what !== "bots" && what !== "screen" && what !== "dive")) throw new Error("Invalid phone permission");
       service.remoteControl(id, allowed, what);
     });
     handle("xray:remoteRevoke", (id: unknown) => {
@@ -696,7 +700,11 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     // ---------------------------------------------------------------- AI apps and services: add, sign in, keep up to date
     handle("xray:aiApps", async (quick: unknown) => ({ ...await aiApps(quick === true), keepNew: service.settings.aiKeepNew }));
     handle("xray:aiInstall", (ids: unknown) => ids === null ? installs() : installAiApps(ids, () => toWin("xray:aiChanged")));
-    handle("xray:speech", (what: unknown) => { if ((what !== "state" && what !== "get") || !host.speech) throw new Error("Speech is not part of this version."); return host.speech(what); });
+    handle("xray:speech", (what: unknown, input: unknown) => { if ((what !== "state" && what !== "get" && what !== "languages") || !host.speech) throw new Error("Speech is not part of this version."); return host.speech(what, input); });
+    handle("xray:botUsage", (days: unknown, bot: unknown) => {
+      if (!host.botUsage || (days !== 1 && days !== 7 && days !== 30) || (bot !== null && !isStr(bot, 256))) throw new Error("Invalid request");
+      return host.botUsage(days, bot as string | null);
+    });
     handle("xray:firstStart", () => { if (!host.firstStart) throw new Error("This version has no first start of its own."); return host.firstStart(); });
     handle("xray:aiConnect", async (o: unknown) => {
       const { what, id } = (o ?? {}) as { what?: unknown; id?: unknown }, { title, file, args } = connectCommand(what, id);
@@ -860,7 +868,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const gitSeen = new Map<string, { at: number; states: ReturnType<typeof gitStates> }>();
     const phoneGit = (folder: string) => { const old = gitSeen.get(folder); if (old && Date.now() - old.at < 4000) return old.states; const states = gitStates(folder); if (gitSeen.size > 20) gitSeen.clear(); gitSeen.set(folder, { at: Date.now(), states }); return states; };
     // only a phone that the person allowed to use the bots gets here
-    service.phoneAsk = async (ask) => {
+    service.phoneAsk = async (ask, from, still) => {
+      if (isDiveAsk(ask.what)) return divePhone.ask(ask as Parameters<typeof divePhone.ask>[0], from, still);
       if (ask.what === "accounts") {
         const apps = (await accounts()).map(a => ({ name: a.id, state: !a.found ? "Not installed" : a.signedIn === true ? "Connected" : a.signedIn === false ? "Signed out" : "Unknown" }));
         const services = connectors.view([]).profiles.map(p => ({ name: p.service, state: p.signedIn === true ? "Connected" : p.signedIn === false ? "Signed out" : "Unknown" }));
@@ -940,12 +949,20 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }, change: () => toWin("xray:hubChanged"),
       // Development only: a file with other addresses, so that the whole way can be tried without a real account.
       ...(!app.isPackaged && process.env.XRAY_SETUP_FIXTURE ? setupFixture(process.env.XRAY_SETUP_FIXTURE) : {}) });
-    const dive = openDive({ dir: service.dataDir, exe: resources ? join(resources, "opendive", "deskdive.exe") : process.env.XRAY_DIVE_EXE ?? resolve(appRoot, "../../opendive/target/release/deskdive.exe"), lock: safe.lock, unlock: safe.open,
-      tell: (event) => host.onDive?.({ event }),
-      change: (state) => { toWin("xray:opendiveEvent", null); host.onDive?.({ state }); },
+    const divePhone = phoneDive({
+      act: (action, input) => diveAct(action, input), hear: host.hear && ((sound) => host.hear!(sound)), changed: () => service.diveChanged(),
+      small: (jpeg) => { const image = nativeImage.createFromBuffer(Buffer.from(jpeg, "base64")); if (image.isEmpty()) return ""; const { width, height } = image.getSize(), most = width > height * 2.2 ? Math.min(1800, Math.round(width / height * 520)) : 900; /* several monitors in one picture */ for (const quality of [62, 45, 30, 18]) { const out = (width > most ? image.resize({ width: most, quality: "good" }) : image).toJPEG(quality).toString("base64"); if (out.length <= 150_000) return out; } return ""; },
+    });
+    const dive = openDive({ dir: service.dataDir, speaks: () => speaks, seen: (jpeg) => { if (service.divers) divePhone.picture(jpeg); else divePhone.forget(); }, exe: resources ? join(resources, "opendive", "deskdive.exe") : process.env.XRAY_DIVE_EXE ?? resolve(appRoot, "../../opendive/target/release/deskdive.exe"), lock: safe.lock, unlock: safe.open,
+      tell: (event) => { divePhone.event(event); host.onDive?.({ event }); },
+      change: (state) => { divePhone.state(state); toWin("xray:opendiveEvent", null); host.onDive?.({ state }); },
       // the island opens by itself; the message is for who looks elsewhere
       needsPerson: (text) => { if (Notification.isSupported()) { const n = new Notification({ title: "OpenDive needs you", body: text.slice(0, 200) }); n.on("click", () => host.openDive?.("")); n.show(); } } });
-    diveAct = async (action, input) => { const state = await dive.handle(action, input); if (action !== "state" && action !== "ahead") { host.onDive?.({ state }); toWin("xray:opendiveEvent", null); } return state; };
+    service.diveLeft = () => divePhone.forget();
+    void dive.handle("state", null).then((state) => divePhone.state(state), () => {});
+    // who speaks which languages here is asked for in advance, so that the first wish does not wait for it
+    const learn = () => host.speech?.("state").then((s) => { speaks = speaking(s.languages ?? [], app.getLocaleCountryCode()); }, () => {}); void learn(); setInterval(learn, 60_000).unref();
+    diveAct = async (action, input) => { const state = await dive.handle(action, input); if (action !== "state" && action !== "ahead") { divePhone.state(state); host.onDive?.({ state }); toWin("xray:opendiveEvent", null); } return state; };
     handle("xray:opendive", (action: unknown, input: unknown) => {
       if (action !== "open" && action !== "talk") return diveAct(action, input);
       if (action === "open" && (typeof input !== "string" || input.length > 4000)) throw new Error("Invalid request");

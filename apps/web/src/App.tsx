@@ -16,10 +16,10 @@ const NAV = [['bots', 'Bots'], ['agents', 'Agents'], ['graph', 'Graph'], ['dive'
 type Points = [string, string][];
 
 const NEW: [SceneId, string, string][] = [
-  ['modal', 'OpenDive goes on until you stop it', 'It no longer ends after a task or a quiet minute. While you use the mouse it still sees the screen, answers and writes notes. Experimental.'],
-  ['agent', 'Text boxes with every AI', 'OpenDive writes on your screen with Claude, Codex, OpenCode, your own server and live voice models.'],
-  ['account', 'Asked once per project', 'X-RAY remembers the accounts and what you agreed to, for the project and its worktrees.'],
-  ['project', 'Goals and tasks first', 'A running build shows its goals and tasks at the top again, and below them who is working.'],
+  ['modal', 'OpenDive speaks your language', 'It listens for the languages of your region, also mixed with English. In India that is Hindi, Tamil, Telugu, Bengali and seven more.'],
+  ['project', 'OpenDive on your phone', 'Say or type what your computer should do, and follow every step with a picture of the screen.'],
+  ['agent', 'Tokens of every agent', 'The Agents page shows what all your agents used, or one of them, for Claude, Codex, OpenCode and Antigravity.'],
+  ['account', 'It goes on until you stop it', 'OpenDive no longer ends after a task or a quiet minute, and it still helps while you use the mouse. Experimental.'],
   ['bot', 'A new Mac version', 'Today’s X-RAY with the bots, for Apple silicon and Intel. OpenDive is only for Windows.'],
 ];
 
@@ -157,7 +157,7 @@ export function App() {
       <main>
         <Hero />
 
-        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="OpenDive stays until you stop it, X-RAY asks you less, and it is on the Mac again.">
+        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="OpenDive understands the languages of your region and comes to your phone, and you see what every agent uses.">
           <ul className="news">{NEW.map(([id, t, d]) => <li key={t}><Scene id={id} /><strong>{t}</strong><p>{d}</p></li>)}</ul>
           <p className="fine"><a href={`${REPO}/blob/main/CHANGELOG.md`}>Everything that changed</a></p>
         </Section>

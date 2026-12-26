@@ -1,7 +1,7 @@
 /** Change these four together for each release. */
-export const VERSION = '0.1.0-alpha.24';
+export const VERSION = '0.1.0-alpha.25';
 export const SIZE = '262 MB';
-export const SHA256 = '71a4b6833f55af9c1f4714c01c08b2cd2c6e1004798ea3f12f5efffde2f4a60b';
+export const SHA256 = '78cab46082a599d1accd5848ee829755f0ca5dd099649f9bbb7fb3fe34f79fb8';
 export const REPO = 'https://github.com/GotchuBruvv/x-ray';
 export const RELEASE_PAGE = `${REPO}/releases/tag/v${VERSION}`;
 export const DOWNLOAD_URL = `${REPO}/releases/download/v${VERSION}/X-RAY-${VERSION}-win-x64.exe`;
@@ -12,4 +12,4 @@ export const MAC_INTEL: string | null = `${REPO}/releases/download/v0.1.0-alpha.
 export const MAC_SIZE = '272 MB';
 export const PHONE_PAGE = '/phone/';
 /** Null when the release has no APK. */
-export const APK: string | null = `${REPO}/releases/download/v0.1.0-alpha.24/X-RAY-phone.apk`;
+export const APK: string | null = `${REPO}/releases/download/v0.1.0-alpha.25/X-RAY-phone.apk`;

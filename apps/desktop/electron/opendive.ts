@@ -50,6 +50,14 @@ export interface DiveState {
 }
 interface Saved { accepted: number; model: { kind: DiveModel["kind"]; url: string; model: string; remote: boolean; app: Builder | ""; appModel: string; effort: string; live: LiveKind; lockedKey: string }; listen: boolean; speak: boolean; free: boolean; pace: number; color: string; blocked: string[] }
 
+/** What the model is told about the people here. Names of songs and people are what speech recognition gets wrong most. */
+export function speaking(languages: string[], country: string): string {
+  const name = (type: "language" | "region", code: string) => { try { return new Intl.DisplayNames(["en"], { type }).of(code === "jw" ? "jv" : code) ?? ""; } catch { return ""; } };
+  const spoken = languages.map((l) => name("language", l)).filter(Boolean), place = /^[A-Z]{2}$/.test(country) ? name("region", country) : "";
+  if (spoken.length < 2) return "";
+  return `The person${place ? ` lives in ${place} and` : ""} may speak ${spoken.slice(0, -1).join(", ")} or ${spoken.at(-1)}, also mixed in one sentence. Answer in the language and the script that they used. Names of songs, films, singers, places and people from there are often written down wrong, as English words that sound alike: take the real name that is most likely meant, and search for that one, spelled right. When you are given a second hearing of the same words, put both together.`;
+}
+
 export const COLORS = ["#ffb84d", "#5ea0ff", "#5ee0a0", "#ff7ab8", "#b48cff", "#f2f2ee"];
 
 export function diveModel(raw: unknown): DiveModel {
@@ -91,7 +99,7 @@ const AGAIN = { hands: "The person used the mouse or the keyboard meanwhile. Go 
 const ONWARD = "Go on with what you were doing. The picture shows the screen now.";
 const PAUSED: Record<string, string> = { physical_takeover: "You took over. Say or type what to do next, or press Go on.", monitor_lost: "Move the mouse once, then press Go on.", no_progress: "It got nowhere, so it stopped. Say it in another way." };
 
-export function openDive(o: { dir: string; exe: string; lock: (s: string) => string; unlock: (s: string) => string; tell: (event: unknown) => void; /** gets the state itself: this can come before openDive has returned */ change: (state: DiveState) => void; needsPerson: (text: string) => void; launch?: typeof spawn; driver?: typeof openDriver; eyes?: typeof openEyes; find?: typeof findProgram; trace?: (text: string) => void }) {
+export function openDive(o: { dir: string; exe: string; lock: (s: string) => string; unlock: (s: string) => string; tell: (event: unknown) => void; /** gets the state itself: this can come before openDive has returned */ change: (state: DiveState) => void; needsPerson: (text: string) => void; /** which languages the person speaks, in a sentence for the model */ speaks?: () => string; /** each new picture of the screen */ seen?: (jpeg: string) => void; launch?: typeof spawn; driver?: typeof openDriver; eyes?: typeof openEyes; find?: typeof findProgram; trace?: (text: string) => void }) {
   const dir = join(o.dir, "opendive"), file = join(dir, "settings.json"), home = join(dir, "engine"), config = join(home, "deskdive.toml"), oldModels = join(dir, "models"), find = o.find ?? findProgram;
   const saved: Saved = { accepted: 0, model: { kind: "none", url: "", model: "", remote: false, app: "", appModel: "", effort: "", live: "gemini", lockedKey: "" }, listen: true, speak: false, free: false, pace: 0, color: COLORS[0], blocked: [] };
   try {
@@ -212,7 +220,7 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
     note = "";
     const tools = { command: o.exe, args: ["--config", config, "mcp"], env: { OPENDIVE_HOME: home } };
     eyes ??= (o.eyes ?? openEyes)(tools);
-    const mine: Driver = driver = (o.driver ?? openDriver)({ ...(m.kind === "http" ? { app: "http", server: { url: m.url, key }, model: m.model, effort: "" } : { app: m.app as Builder, model: m.appModel, effort: m.effort }), program, dir: join(dir, "work"), tools, trusted: saved.free, past, hands: { ...eyes, settled: async (moved) => { const s = await eyes?.settled(moved); place = s?.bounds ?? place; return s; } }, trace: o.trace, tell: (n) => { if (driver === mine || n.is === "gone" && !driver) fromDriver(n); } });
+    const mine: Driver = driver = (o.driver ?? openDriver)({ ...(m.kind === "http" ? { app: "http", server: { url: m.url, key }, model: m.model, effort: "" } : { app: m.app as Builder, model: m.appModel, effort: m.effort }), program, dir: join(dir, "work"), tools, trusted: saved.free, speaks: o.speaks?.() ?? "", past, hands: { ...eyes, settled: async (moved) => { const s = await eyes?.settled(moved); place = s?.bounds ?? place; if (s && working) o.seen?.(s.data); return s; } }, trace: o.trace, tell: (n) => { if (driver === mine || n.is === "gone" && !driver) fromDriver(n); } });
     if (hands) { again = AGAIN.hands; mind()?.free(false); }
   }
   const sleep = () => { clearTimeout(tired); const d = driver; driver = undefined; eyes?.stop(); eyes = undefined; return d?.stop(); };
@@ -251,12 +259,12 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
     const app = here()[0];
     if (app) Object.assign(saved.model, { kind: "app", app, appModel: app === "claude-code" ? "sonnet" : "", effort: app === "opencode" ? "" : "low" });
   }
-  async function say(text: string, show: boolean) {
+  async function say(text: string, show: boolean, also = "") {
     if (running === "failed") restart();
     if (running !== "ready") throw new Error("OpenDive is still starting. Try again in a moment.");
     if (saved.model.kind === "none") throw new Error("Choose who thinks first, on OpenDive's page in X-RAY.");
     wake();
-    const wish = show ? `${text}\n(Do not do it for me. Mark each place on the screen and tell me what to do there.)` : text;
+    const wish = show ? `${text}\n(Do not do it for me. Mark each place on the screen and tell me what to do there.)` : also ? `${text}\n(Another program heard it as: ${also})` : text;
     if (ours()) {
       if (!driver) throw new Error(note || "The app did not start.");
       const theirs = hands && !!mind(); // they have the mouse: it answers at once, and steps go on when they let go
@@ -266,7 +274,7 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
       const before = stops, whom = driver, mine = order.then(async () => {
       if (driver !== whom || stops !== before) return;
       if (whom.busy) return whom.say(wish);
-      const picture = await eyes?.look();
+      const picture = await eyes?.look(); if (picture) o.seen?.(picture.data);
       if (driver !== whom || stops !== before) return; // stopped while the picture was taken
       whom.say(wish, picture);
       });
@@ -297,10 +305,10 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
       else if (action === "resume") { if (again) return state(); if (engine === "paused" || engine === "terminated") { if (ours()) await say(ONWARD, false); else send({ cmd: "resume" }); } }
       else if (action === "fresh") { past.length = 0; sleep(); send({ cmd: "reset" }); wake(); }
       else if (action === "run") {
-        const { goal: text, show } = (input ?? {}) as { goal?: unknown; show?: unknown };
+        const { goal: text, show, also } = (input ?? {}) as { goal?: unknown; show?: unknown; also?: unknown };
         if (typeof text !== "string" || !text.trim() || text.length > 4000) throw new Error("Say what OpenDive should do.");
         if (!agreed()) throw new Error("Switch OpenDive on first.");
-        await say(text.trim(), show === true);
+        await say(text.trim(), show === true, typeof also === "string" ? also.replace(/\s+/g, " ").trim().slice(0, 1000) : "");
       } else if (action === "model") {
         const m = diveModel(input), was = saved.model, key = m.kind === "http" || m.kind === "live" ? m.key : "";
         // an empty key keeps the one that is there, but only for the same service

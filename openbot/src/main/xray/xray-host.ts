@@ -47,7 +47,9 @@ interface XrayBundle {
     social(input: unknown): Promise<unknown>;
     onDive(news: DiveNews): void;
     openDive(goal: string, listen?: boolean): void;
-    speech(action: "state" | "get"): Promise<SpeechFiles>;
+    speech(action: SpeechAction, input?: unknown): Promise<SpeechFiles>;
+    hear(wav: Uint8Array): Promise<Heard>;
+    botUsage(days: 1 | 7 | 30, bot: string | null): Promise<object>;
     firstStart(): Promise<void>;
     onNavigate(page: string): void;
     onMapWindow(kind: "build" | "bots"): void;
@@ -70,6 +72,23 @@ export interface SpeechFiles {
   phase: "missing" | "downloading" | "ready" | "error";
   progress: number;
   note: string;
+  languages: string[];
+  all: string[];
+  usual: string[];
+  more: "none" | "missing" | "downloading" | "ready" | "error";
+  morePercent: number;
+}
+export type SpeechAction = "state" | "get" | "languages";
+interface Heard {
+  text: string;
+  also?: string;
+  stop?: boolean;
+}
+/** What X-RAY's pages and phones need of the app's speech recognition and of its bots. */
+export interface XrayServices {
+  speech(action: SpeechAction, input?: unknown): Promise<SpeechFiles>;
+  hear(wav: Uint8Array): Promise<Heard>;
+  botUsage(days: 1 | 7 | 30, bot: string | null): Promise<object>;
 }
 const DIVE_ACTIONS: readonly DiveAction[] = ["state", "run", "stop", "resume", "mic", "listen", "setup", "free", "ahead"];
 /** The small island at the top. OpenDive's answers stand under it. */
@@ -88,7 +107,7 @@ export class XrayHost {
   #status: XrayStatus | null = null;
   #island: Island | null = null;
   readonly #canvas = new DiveCanvas();
-  #speech: ((action: "state" | "get") => Promise<SpeechFiles>) | null = null;
+  #services: XrayServices | null = null;
 
   constructor(parent: () => BrowserWindow | null) {
     this.#parent = parent;
@@ -157,9 +176,13 @@ export class XrayHost {
     };
   }
 
-  /** The speech recognition of the app, for the page that installs everything. */
-  setSpeech(speech: (action: "state" | "get") => Promise<SpeechFiles>): void {
-    this.#speech = speech;
+  setServices(services: XrayServices): void {
+    this.#services = services;
+  }
+
+  #ready(): XrayServices {
+    if (!this.#services) throw new Error("X-RAY is not ready yet. Try again in a moment.");
+    return this.#services;
   }
 
   /** Shows the first start again. Bots, chats and accounts stay: only the note that it is finished is put aside. */
@@ -314,10 +337,9 @@ export class XrayHost {
       social: async (input) => accounts?.request(input),
       onDive: (news) => this.#tellIsland(news),
       openDive: (goal, listen) => void this.#openDive(goal, listen),
-      speech: async (action) => {
-        if (!this.#speech) throw new Error("Speech is not ready yet. Try again in a moment.");
-        return this.#speech(action);
-      },
+      speech: async (action, input) => this.#ready().speech(action, input),
+      hear: async (wav) => this.#ready().hear(wav),
+      botUsage: async (days, bot) => this.#ready().botUsage(days, bot),
       firstStart: () => this.#firstStart(),
       onNavigate: (page) => {
         const window = this.#parent();

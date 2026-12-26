@@ -153,4 +153,13 @@ Words that were wrong, in percent, on the same recordings (75 for the first two 
 
 A larger multilingual model that writes while you speak (Nemotron) was right more often in Hindi, but got 38 % of the words wrong with an Indian accent in English, and took 0.5 s. So English has the new model, and other languages keep theirs.
 
+### Languages of India, 2026-12-26
+
+Measured with the app's own speech process, set to the region India. The Hindi requests were spoken by a computer voice; the mixed Hindi-English and the Indian English ones are recordings of people.
+
+- Five spoken Hindi requests, such as "यूट्यूब पर केसरिया गाना चलाओ": all right, word for word. Sent from the phone page through a made-up microphone the same sentence was right twice, once with the name spelled "केस्रिया".
+- English with an Indian accent: mostly without the large model. Tamil, Bengali and Marathi are usable. Telugu was once taken for English.
+- "Play Channa Mereya" becomes "Play Channamedia" in the English model. The larger one hears "चन्ना मेरिया", and OpenDive's AI gets both.
+- Time after you stop speaking: 0.15 to 0.27 s when the first model is sure, about 1.8 s when the large one listens too, 3.8 s at most.
+
 **Compared with Skydive:** OpenAI published neither a word error rate nor a time for Skydive's hearing. GPT-6.1 Terra hears the sound itself and writes nothing down first. That comparison cannot be made honestly from here.

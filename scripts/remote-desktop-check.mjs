@@ -56,7 +56,7 @@ try {
   const device = await until("the paired phone", async () => (await inside("window.xray.remoteDevices()"))?.[0]);
   console.log("paired");
   // nobody pressed anything on the computer: the scan alone gave the phone every right
-  if (!["bots", "start", "screen", "control"].every((w) => device[w] === true)) throw new Error("The phone did not get every right: " + JSON.stringify(device));
+  if (!["bots", "start", "screen", "control", "dive"].every((w) => device[w] === true)) throw new Error("The phone did not get every right: " + JSON.stringify(device));
   if (/ASKED/.test(log)) throw new Error("The computer asked something while the phone connected.");
   await wait(2000); await shot(page, "phone-home");
   for (const tab of ["Bots", "Build"]) { const t = page.getByRole("tab", { name: new RegExp("^" + tab) }).first(); if (await t.isVisible().catch(() => false)) { await t.click(); await wait(1500); await shot(page, "phone-" + tab.replace(/ /g, "-").toLowerCase()); } }

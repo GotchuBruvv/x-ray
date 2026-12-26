@@ -1,5 +1,11 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.25", items: [
+    "OpenDive listens for the languages of your region, also mixed with English. You can change them on its page.",
+    "OpenDive is on your phone: say or type it there, and see each step with a picture. For a phone you connected before, tick OpenDive under Phone.",
+    "The Agents page shows the tokens each agent used, and all together.",
+    "For languages such as Hindi, up to 1.4 GB of speech files download by themselves once.",
+  ] },
   { version: "0.1.0-alpha.24", items: [
     "OpenDive goes on until you stop it: say \"stop\", press the square, press Esc twice, or close the island.",
     "While you use the mouse it still sees the screen, answers and writes notes. Only its own clicks and typing wait.",

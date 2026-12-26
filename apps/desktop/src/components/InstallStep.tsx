@@ -32,7 +32,7 @@ export function InstallStep({ folded = false }: { /** on a page: one line that s
       const job = jobs.find((j) => j.id === a.id);
       return { id: a.id, icon: <ProviderIcon provider={a.id} size={26} />, name: a.name, about: job?.state === "failed" ? job.note : a.about, done: a.found || job?.state === "done", busy: job?.state === "working" ? "Installing..." : job?.state === "waiting" ? "Next" : "", failed: job?.state === "failed", hand: !a.canInstall, share: undefined as number | undefined };
     }),
-    ...(speech ? [{ id: "speech", icon: <LinkIcon name="providers" />, name: "Hear you speak", about: speech.phase === "error" ? speech.note || "It could not be downloaded. Try again." : "0.7 GB. What you say stays on this computer.", done: speech.phase === "ready", busy: speech.phase === "downloading" ? `${Math.round(speech.progress)}%` : "", failed: speech.phase === "error", hand: false, share: speech.phase === "downloading" ? speech.progress : undefined }] : []),
+    ...(speech ? [{ id: "speech", icon: <LinkIcon name="providers" />, name: "Hear you speak", about: speech.phase === "error" ? speech.note || "It could not be downloaded. Try again." : "0.7 GB, and up to 1.4 GB more by itself where people speak languages such as Hindi. What you say stays on this computer.", done: speech.phase === "ready", busy: speech.phase === "downloading" ? `${Math.round(speech.progress)}%` : "", failed: speech.phase === "error", hand: false, share: speech.phase === "downloading" ? speech.progress : undefined }] : []),
   ];
   const open = rows.filter((r) => !r.done && !r.busy && !r.hand && wants(r.id));
   const start = async () => {

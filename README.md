@@ -40,14 +40,14 @@
 
 | | |
 |---|---|
-| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.24/X-RAY-0.1.0-alpha.24-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
+| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.25/X-RAY-0.1.0-alpha.25-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
 | **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.23/X-RAY-0.1.0-alpha.23-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.23/X-RAY-0.1.0-alpha.23-mac-x64.dmg), macOS 13 or later, without OpenDive. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. The Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
-| **Android** | [X-RAY for Android](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.24/X-RAY-phone.apk), our own app. Open **Phone** in X-RAY, choose **Connect a phone**, and scan the code. The phone then connects by itself, with every right, until you untick one. No account is needed. On a network you do not trust, switch on **Away from home** first. |
+| **Android** | [X-RAY for Android](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.25/X-RAY-phone.apk), our own app. Open **Phone** in X-RAY, choose **Connect a phone**, and scan the code. The phone then connects by itself, with every right, until you untick one. No account is needed. On a network you do not trust, switch on **Away from home** first. |
 | **iPhone** | The same code with the camera, then **Share, Add to Home Screen** in Safari. Works on Android too. |
-| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.24/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connectors, Browser automation**. |
+| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.25/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connectors, Browser automation**. |
 | **Safari** | The same zip through **Settings, Developer, Add Temporary Extension**. It lasts a day at most, and hasn't been tested. |
 
-Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.24).
+Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.25).
 
 ## What it is
 
@@ -62,6 +62,12 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Multi-project** | Several projects build at the same time. |
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
+
+### New in alpha.25
+
+- **OpenDive speaks your region's languages.** In India: Hindi, Tamil, Telugu, Bengali and seven more, also mixed with English. Names of songs are listened to twice.
+- **OpenDive on your phone.** Say or type it there, and watch every step with a picture of the screen.
+- **Token usage of your agents,** all together or one by one, for Claude, Codex, OpenCode and Antigravity.
 
 ### New in alpha.24
 
@@ -87,6 +93,7 @@ New in alpha.23: a project is asked about its accounts only once, goals and task
 - **Or it does everything without asking,** when you switch that on. Then a mistake is a real one.
 - **Or it shows you.** "Show me how to..." points at each place, and you do it yourself.
 - **Who thinks:** your Claude, Codex or OpenCode plan; a live voice model with your own key (Gemini Live, Qwen Omni), which hears and sees all the time; or Ollama, LM Studio, vLLM and other servers with a model that understands pictures.
+- **Your languages.** It listens for the languages of the region Windows is set to, also mixed in one sentence, and you can choose others.
 - **Your voice** is written down on this computer, except with a live voice model, which hears it itself.
 
 The hands and eyes are [DeskDive](https://github.com/lymvista/DeskDive) (MIT or Apache-2.0). [How it works, and what X-RAY changed](opendive/README.md)
@@ -129,7 +136,7 @@ A team of bots that lives on your computer. Describe it once, and X-RAY names th
 <td width="50%"><img src="docs/screenshots/app-start.png" alt="The first start: use your AI apps, or start with free models" /></td>
 </tr></table>
 
-X-RAY is built on [OpenBot](https://github.com/openbot-hub/openbot). You need no account, and X-RAY talks to none of OpenBot's servers. What needs them there (its phone app, hosted servers and sharing) is not in X-RAY; the phone has an app of our own.
+You need no X-RAY account, and there are no X-RAY servers with your bots or chats on them. The phone has an app of its own.
 
 ## Build with several AIs
 
@@ -198,11 +205,12 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 
 ## Your phone
 
-Scan the code once, without an account, and the phone is connected. It may then do everything: control and start builds, use your bots, and use your desktop. On your computer you can untick any of it, for each phone. So show the code only to phones you trust. **On a network you do not trust, switch on Away from home before you connect:** otherwise the phone page comes over plain http, and somebody who controls the network could take the code ([why](docs/REMOTE.md#phone-control)).
+Scan the code once, without an account, and the phone is connected. It may then do everything: control and start builds, use your bots, use OpenDive, and use your desktop. On your computer you can untick any of it, for each phone. So show the code only to phones you trust. **On a network you do not trust, switch on Away from home before you connect:** otherwise the phone page comes over plain http, and somebody who controls the network could take the code ([why](docs/REMOTE.md#phone-control)).
 
 - **Bots:** chat with every bot as on the computer, answer its questions, allow what it asks to do, make new ones, change their model.
 - **Build:** one request, who leads, and the plan with the map or the files beside it.
-- **Remote desktop:** your computer's screen on the phone, with touch, keyboard and mouse. It is OpenBot's own (Sunshine and Moonlight), and your computer asks first only if you switch that on. The picture goes straight from the computer to the phone, so away from home it depends on both networks; on the same Wi-Fi it should work.
+- **OpenDive:** say or type what your computer should do, and follow every step with a picture of the screen after it. Confirm stays at the computer. The browser page can use the microphone only over https (Away from home); otherwise use the one on your keyboard.
+- **Remote desktop:** your computer's screen on the phone, with touch, keyboard and mouse. It runs on Sunshine and Moonlight, and your computer asks first only if you switch that on. The picture goes straight from the computer to the phone, so away from home it depends on both networks; on the same Wi-Fi it should work.
 - **Home, teams, channels, Agents map, schedule, usage, accounts** and more.
 
 <p align="center"><img src="docs/screenshots/phone.png" width="900" alt="The phone app: Home, the bots and Build" /></p>
@@ -217,7 +225,7 @@ Scan the code once, without an account, and the phone is connected. It may then 
 
 ## Privacy and security
 
-- **Local first.** X-RAY sends no telemetry; OpenBot's analytics are switched off. Bots, chats and files stay on your computer. The AI you choose gets what you send it. The bridge listens on `127.0.0.1` with a random token and rejects browser origins.
+- **Local first.** X-RAY sends no telemetry. Bots, chats and files stay on your computer. The AI you choose gets what you send it. The bridge listens on `127.0.0.1` with a random token and rejects browser origins.
 - **The map holds metadata only.** The optional "View diff" button reads one file from an authorized folder when you click it, redacts known secret patterns and stores nothing. The map contains no prompts, file contents, model output, reasoning, cookies, auth headers, keystrokes, clipboard or screenshots.
 - **OpenDive is the exception, and off until you accept it.** While it works, pictures of your screen go to the AI you chose, and the microphone stays open until you close the island.
 - **Redaction at ingest** for `sk-…`, `ghp_…`, JWTs, `Bearer …`, `--token=…`, `*_KEY=…` and query strings. `.env`, SSH keys and credential files are always excluded.
@@ -240,10 +248,9 @@ node apps/mobile/build-web.mjs                 # the phone app
 pnpm --filter @xray/extension build
 pnpm --filter @xray/desktop build              # X-RAY's own pages and engine
 cd opendive; cargo build --release --locked; cd ..   # only for OpenDive
-cd openbot                                     # the app itself, which contains all of the above
-bun install --frozen-lockfile
-bun run build
-bunx electron .
+pnpm app:install                               # the app itself, which contains all of the above
+pnpm app:build
+pnpm app:start
 ```
 
 [`scripts/release.mjs`](scripts/release.mjs) shows every step of the installer, also the parts for speech and remote desktop.
@@ -324,7 +331,7 @@ flowchart LR
 ```
 
 ```text
-apps/desktop          X-RAY's own pages and engine: Home, Build, Usage, accounts (they run inside openbot/)
+apps/desktop          X-RAY's own pages and engine: Home, Build, Usage, accounts (they run inside the app)
 apps/web              Product website (Vite, React)
 apps/mobile           Phone app (Expo), also the web app for iPhone
 apps/extension        Browser extension (Chrome, Edge)
@@ -337,7 +344,6 @@ adapters/             Claude Code hook script, Codex wrapper
 native/               .NET ETW / poll collector + xunit tests
 docs/                 Architecture, privacy, remote, benchmarks, reviews, screenshots
 opendive/             The engine of OpenDive: X-RAY's copy of DeskDive (own licence, see below)
-openbot/              The app itself: X-RAY's fork of OpenBot (own licence, see below)
 ```
 
 ## Benchmarks
@@ -358,7 +364,7 @@ X-RAY is built the way it works. **Claude Code** plans, builds and brings everyt
 ## Status and limitations
 
 X-RAY is alpha. Known limits:
-- **OpenDive** is experimental and for Windows only. We have tested it with made-up speech, and not yet with a real person speaking, a live voice model, or several screens.
+- **OpenDive** is experimental and for Windows only. We have tested it with computer voices and with recordings of people, and not yet with a person speaking into the app, a live voice model, or real work across several screens.
 - The Windows installer and the Mac app are **not signed**, so both systems warn you. The Apple silicon version has not been opened on a real Mac yet.
 - **File reads** are visible only when an agent reports them. Programs seen by Windows are linked to an agent by launch time: probable or ambiguous, never exact.
 - The **phone app** passes its automatic checks, but we have not tried all of it on a real phone, among other things touch and keyboard for the remote desktop, and remote desktop away from home.
@@ -373,12 +379,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Enable the secret-scan hook with `git co
 
 ## License
 
-The app has parts with their own licences:
-
-- **`openbot/`**, the app itself, is a changed version of [OpenBot](https://github.com/openbot-hub/openbot), Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialnością, under the [PolyForm Noncommercial License 1.0.0](openbot/LICENSE). You may use, change and share it for noncommercial purposes. For a commercial licence, contact licenses@openbot.run. This also applies to the installer, which contains it.
-- **`opendive/`** is a changed version of [DeskDive](https://github.com/lymvista/DeskDive), under MIT or Apache-2.0.
-- **Everything else** in this repository is X-RAY's own code under the [MIT licence](LICENSE), © 2026 X-RAY contributors.
-
-X-RAY is not made or endorsed by OpenBot. What was changed is listed in [openbot/X-RAY-CHANGES.md](openbot/X-RAY-CHANGES.md).
+X-RAY is free for noncommercial use: the app and its installer are under the [PolyForm Noncommercial License 1.0.0](docs/LICENSES.md). X-RAY's own code in this repository is under the [MIT licence](LICENSE), and the engine of OpenDive under MIT or Apache-2.0. [docs/LICENSES.md](docs/LICENSES.md) says which part is under which licence and who made it.
 
 Bundled icons come from [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT), [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT) and [Lucide](https://lucide.dev) (ISC); see [NOTICE](apps/desktop/src/icons/NOTICE.txt). Product names and logos are trademarks of their owners and are used only to identify the tools X-RAY observes.

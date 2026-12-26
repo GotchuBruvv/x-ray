@@ -1,7 +1,10 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { deflateSync } from "node:zlib";
+import { quickModelHears, type WhisperLanguage } from "@openbot/contracts/ipc";
+import { ENGLISH_ORDER, SHORT_COMMAND } from "@openbot/contracts/spoken-languages";
 import type {
+  SpokenLanguages,
   VoiceSpeechCheckRequest,
   VoiceTranscriptionEngine,
   VoiceTranscriptionFailure,
@@ -116,7 +119,20 @@ interface SpeechDetectorAddon {
   voiceActivityDetectorFlush(detector: unknown): void;
 }
 
+interface LanguageFinderAddon {
+  createSpokenLanguageIdentification(config: {
+    whisper: { encoder: string; decoder: string; tailPaddings: number };
+    numThreads: number;
+    provider: string;
+    debug: number;
+  }): unknown;
+  createSpokenLanguageIdentificationOfflineStream(finder: unknown): unknown;
+  acceptWaveformOffline(stream: unknown, wave: { samples: Float32Array; sampleRate: number }): void;
+  spokenLanguageIdentificationCompute(finder: unknown, stream: unknown): string;
+}
+
 interface LoadedAddon {
+  languageFinder: LanguageFinderAddon | null;
   path: string;
   recognizer: SherpaOnnxAddon;
   speechDetector: SpeechDetectorAddon | null;
@@ -149,7 +165,6 @@ class HostFailure extends Error {
   }
 }
 
-let loading: { key: string; promise: Promise<LoadedRecognizer> } | null = null;
 let queue: Promise<void> = Promise.resolve();
 let loadedAddon: LoadedAddon | null = null;
 
@@ -189,6 +204,19 @@ function isSpeechDetectorAddon(value: unknown): value is SpeechDetectorAddon {
   );
 }
 
+function isLanguageFinderAddon(value: unknown): value is LanguageFinderAddon {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "createSpokenLanguageIdentification" in value &&
+    typeof value.createSpokenLanguageIdentification === "function" &&
+    "createSpokenLanguageIdentificationOfflineStream" in value &&
+    typeof value.createSpokenLanguageIdentificationOfflineStream === "function" &&
+    "spokenLanguageIdentificationCompute" in value &&
+    typeof value.spokenLanguageIdentificationCompute === "function"
+  );
+}
+
 function loadAddon(path: string): LoadedAddon {
   if (loadedAddon?.path === path) return loadedAddon;
   const module: { exports: unknown } = { exports: {} };
@@ -202,6 +230,7 @@ function loadAddon(path: string): LoadedAddon {
     path,
     recognizer: module.exports,
     speechDetector: isSpeechDetectorAddon(module.exports) ? module.exports : null,
+    languageFinder: isLanguageFinderAddon(module.exports) ? module.exports : null,
   };
   return loadedAddon;
 }
@@ -373,13 +402,17 @@ async function createRecognizer(request: VoiceTranscriptionRequest): Promise<Loa
   }
 }
 
-function recognizerFor(request: VoiceTranscriptionRequest): Promise<LoadedRecognizer> {
+/** The models that are in memory. The second place is for the large model beside the quick one. */
+const kept: Record<"first" | "wide", { key: string; promise: Promise<LoadedRecognizer> } | null> = { first: null, wide: null };
+
+function recognizerFor(request: VoiceTranscriptionRequest, place: "first" | "wide" = "first"): Promise<LoadedRecognizer> {
   const key = recognizerKey(request);
-  if (loading?.key === key) return loading.promise;
+  const there = kept[place];
+  if (there?.key === key) return there.promise;
   const promise = createRecognizer(request);
-  loading = { key, promise };
+  kept[place] = { key, promise };
   promise.catch(() => {
-    if (loading?.promise === promise) loading = null;
+    if (kept[place]?.promise === promise) kept[place] = null;
   });
   return promise;
 }
@@ -409,7 +442,87 @@ function toSamples(pcm: Uint8Array, leadingSilence: number): Float32Array {
   return samples;
 }
 
-async function transcribe(request: VoiceTranscriptionRequest): Promise<string> {
+let finder: { directory: string; model: unknown } | null = null;
+/** More is not needed to know a language, and the model hears no more at once. */
+const FINDER_SAMPLES = 20 * SAMPLE_RATE;
+
+/** Which language is spoken, or an empty text when that cannot be told. */
+function spokenLanguage(request: VoiceTranscriptionRequest, directory: string, samples: Float32Array): string {
+  try {
+    const addon = loadAddon(request.addonPath).languageFinder;
+    if (!addon) return "";
+    if (finder?.directory !== directory) {
+      const model = addon.createSpokenLanguageIdentification({
+        whisper: {
+          encoder: join(directory, "tiny-encoder.int8.onnx"),
+          decoder: join(directory, "tiny-decoder.int8.onnx"),
+          tailPaddings: -1,
+        },
+        numThreads: Math.min(4, request.numThreads),
+        provider: "cpu",
+        debug: 0,
+      });
+      if (!model) return "";
+      finder = { directory, model };
+    }
+    const stream = addon.createSpokenLanguageIdentificationOfflineStream(finder.model);
+    addon.acceptWaveformOffline(stream, { samples: samples.subarray(0, FINDER_SAMPLES), sampleRate: SAMPLE_RATE });
+    return addon.spokenLanguageIdentificationCompute(finder.model, stream);
+  } catch {
+    return "";
+  }
+}
+
+/** Sound alike, so the small model mixes them up. The large one hears for itself which of them it is. */
+const ALIKE = new Set(["ta", "te", "kn", "ml", "bn", "gu", "mr", "pa", "ne", "si", "ur", "id", "ms", "jw", "su", "sr", "hr", "bs"]);
+
+/** The language that the person most likely spoke, of those that are spoken here. */
+export function likelyLanguage(found: string, languages: readonly string[]): string {
+  if (languages.includes(found)) return found;
+  if (found === "ur" && languages.includes("hi")) return "hi"; // the same words, in another script
+  return languages.find((language) => language !== "en") ?? "en";
+}
+
+/** three seconds of 16 bit sound */
+const LONG_ENOUGH = 3 * SAMPLE_RATE * 2;
+
+async function transcribeSpoken(
+  request: VoiceTranscriptionRequest,
+  { finder: directory, languages, wide, quick }: SpokenLanguages,
+): Promise<Omit<Extract<VoiceTranscriptionResponse, { text: string }>, "id">> {
+  const first = { ...request, language: "en" };
+  if (request.pcm.byteLength < 2) {
+    spokenLanguage(request, directory, new Float32Array(SAMPLE_RATE)); // loaded in advance
+    return { text: await transcribe(first) };
+  }
+  const found = spokenLanguage(request, directory, toSamples(request.pcm, 0));
+  if (!found) return { text: await transcribe(first) };
+  const language = likelyLanguage(found, languages);
+  if (quickModelHears(language as WhisperLanguage)) {
+    // In a longer sentence the finder is seldom wrong: then somebody really speaks a language that is not on the list.
+    const other = found !== language && request.pcm.byteLength >= LONG_ENOUGH && quickModelHears(found as WhisperLanguage);
+    return { text: await transcribe({ ...first, language: other ? found : language }) };
+  }
+  // one that nobody expects here, or one of several that sound alike: the large model finds out for itself
+  const sure = !ALIKE.has(language) && (found === language || found === "ur" || !languages.includes("hi") && languages.length === 2);
+  const english = await transcribe(first);
+  if (SHORT_COMMAND.test(english.replace(/[.!?]+$/u, ""))) return { text: english };
+  if (quick) return { text: english, unsure: true };
+  if (!wide) return { text: english };
+  let other = "";
+  try {
+    other = await transcribe(
+      { ...request, engine: "whisper", modelDirectory: wide, sessionConfig: "", language: sure ? language : "" },
+      "wide",
+    );
+  } catch {
+    return { text: english }; // not enough memory, or nothing that can be understood
+  }
+  if (!other) return { text: english };
+  return ENGLISH_ORDER.test(english) ? { text: english, also: other } : { text: other };
+}
+
+async function transcribe(request: VoiceTranscriptionRequest, place: "first" | "wide" = "first"): Promise<string> {
   const recording = toSamples(request.pcm, request.leadingSilenceSamples);
   if (
     request.pcm.byteLength >= 2 &&
@@ -417,7 +530,7 @@ async function transcribe(request: VoiceTranscriptionRequest): Promise<string> {
     !hasSpeech(request.addonPath, request.speechDetector, recording)
   )
     return "";
-  const loaded = await recognizerFor(request);
+  const loaded = await recognizerFor(request, place);
   useLanguage(loaded, request.language);
   if (request.pcm.byteLength < 2) return "";
   const speech = loaded.engine === "whisper" ? speechOnly(recording) : undefined;
@@ -581,7 +694,24 @@ function isRequest(value: unknown): value is VoiceTranscriptionRequest {
     value.numThreads <= MAXIMUM_THREADS &&
     "sessionConfig" in value &&
     typeof value.sessionConfig === "string" &&
-    SESSION_CONFIG_PATTERN.test(value.sessionConfig)
+    SESSION_CONFIG_PATTERN.test(value.sessionConfig) &&
+    (!("spoken" in value) || value.spoken === undefined || isSpoken(value.spoken))
+  );
+}
+
+function isSpoken(value: unknown): value is SpokenLanguages {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "finder" in value &&
+    typeof value.finder === "string" &&
+    "wide" in value &&
+    typeof value.wide === "string" &&
+    "quick" in value &&
+    typeof value.quick === "boolean" &&
+    "languages" in value &&
+    Array.isArray(value.languages) &&
+    value.languages.every((language) => typeof language === "string")
   );
 }
 
@@ -610,7 +740,7 @@ function accept(value: unknown, respond: (response: VoiceTranscriptionResponse) 
   }
   queue = queue.then(async () => {
     try {
-      respond({ id: value.id, text: await transcribe(value) });
+      respond({ id: value.id, ...(value.spoken ? await transcribeSpoken(value, value.spoken) : { text: await transcribe(value) }) });
     } catch (error) {
       if (!(error instanceof HostFailure)) respond({ id: value.id, error: "inference-failed" });
       else if (error.detail === undefined) respond({ id: value.id, error: error.category });

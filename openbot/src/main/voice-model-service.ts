@@ -14,6 +14,7 @@ import {
   QWEN3_ASR_MODEL_FILES,
   SENSE_VOICE_MODEL_FILES,
   SUPERTONIC_MODEL_FILES,
+  SPOKEN_LANGUAGE_MODEL_FILES,
   WHISPER_TURBO_MODEL_FILES,
   ZIPFORMER_THAI_MODEL_FILES,
 } from "@openbot/contracts/speech-models";
@@ -124,7 +125,7 @@ const COHERE_TRANSCRIBE_MODEL_FILES: readonly VoiceModelFile[] = [
   },
 ];
 
-type DownloadedModelId = LocalVoiceModelId | LocalSpeechModelId;
+type DownloadedModelId = LocalVoiceModelId | LocalSpeechModelId | "spoken-language";
 
 export {
   COHERE_NANO_MODEL_DIRECTORY,
@@ -136,6 +137,7 @@ export {
   QWEN3_ASR_MODEL_DIRECTORY,
   SENSE_VOICE_MODEL_DIRECTORY,
   SUPERTONIC_MODEL_DIRECTORY,
+  SPOKEN_LANGUAGE_MODEL_DIRECTORY,
   WHISPER_TURBO_MODEL_DIRECTORY,
   ZIPFORMER_THAI_MODEL_DIRECTORY,
 } from "@openbot/contracts/speech-models";
@@ -153,6 +155,7 @@ const VOICE_MODEL_FILES: Record<DownloadedModelId, readonly VoiceModelFile[]> = 
   "zipformer-thai": ZIPFORMER_THAI_MODEL_FILES,
   "lomasub-open": LOMASUB_OPEN_MODEL_FILES,
   "supertonic-3": SUPERTONIC_MODEL_FILES,
+  "spoken-language": SPOKEN_LANGUAGE_MODEL_FILES,
 };
 
 const RETIRED_MODEL_FILES: Partial<Record<DownloadedModelId, readonly string[]>> = {

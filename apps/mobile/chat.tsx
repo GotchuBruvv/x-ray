@@ -26,9 +26,9 @@ function ago(at: string) {
 const plain = (t: string) => t.replace(/```\w*|[*`#]+|(^|\s)-(?=\s)/g, " ").replace(/\s+/g, " ").trim();
 
 /** Shown while the person has not allowed this phone to use the bots. */
-export function NotAllowed({ what, start }: { what: string; start?: boolean }) {
+export function NotAllowed({ what, start, named }: { what: string; start?: boolean; /** the box to tick, by its name */ named?: string }) {
   return <View style={[s.card, { gap: 10 }]}><Text accessibilityRole="header" style={s.subtitle}>Allow it on your computer</Text>
-    <Text style={s.body}>{what} is off for this phone. In X-RAY on your computer, open Phone and turn on {start ? "permission to start builds" : "May use my bots"} next to this phone.</Text></View>;
+    <Text style={s.body}>{what} is off for this phone. In X-RAY on your computer, open Phone and turn on {named ?? (start ? "permission to start builds" : "May use my bots")} next to this phone.</Text></View>;
 }
 
 export function BotList({ bots, online, onOpen, onNew }: { bots: PhoneBot[] | null; online: boolean; onOpen: (id: string) => void; onNew: () => void }) {

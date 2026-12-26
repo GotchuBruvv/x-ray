@@ -30,6 +30,7 @@ import {
   type AskRequest,
   type Chat,
   chatChange,
+  isDiveAsk,
   parseAsk,
 } from "./protocol";
 import { createHash } from "node:crypto";
@@ -59,13 +60,15 @@ export type RemoteServerOptions = {
   act?: (device: TrustedDevice, action: Action) => Promise<ActionResult>;
   start?: (device: TrustedDevice, request: BuildRequest) => Promise<ActionResult>;
   /** bots and project files, for phones that may use them */
-  ask?: (device: TrustedDevice, ask: Ask) => Promise<Answer>;
+  ask?: (device: TrustedDevice, ask: Ask, /** the phone is connected and still may */ still: () => boolean) => Promise<Answer>;
+  /** the last phone that looked at OpenDive is gone */
+  diveLeft?: () => void;
   screen?: ScreenHandler;
   snapshot?: (query: Query) => XEvent[];
   log?: (reason: string) => void;
 };
 type ScreenLink = { end(): void; reply(message: ScreenReply): Promise<void>; files: Set<string> };
-type Peer = { screen?: ScreenLink; viewer?: object; pk: string; channel: Channel; subscribed: boolean; builds: Set<string>; /** has the list of bots open */ list?: string; chat?: { bot: string; had: Chat | null; busy: boolean; again: boolean } };
+type Peer = { screen?: ScreenLink; viewer?: object; pk: string; channel: Channel; subscribed: boolean; builds: Set<string>; /** has the list of bots open */ list?: string; /** has OpenDive open: what was sent last */ dive?: string; chat?: { bot: string; had: Chat | null; busy: boolean; again: boolean } };
 function clean(events: XEvent[]) {
   const out: XEvent[] = [];
   for (const event of events.slice(-5000)) {
@@ -211,8 +214,8 @@ class FarSocket extends EventEmitter {
 }
 
 /** What a paired phone may do, each switched apart from the others. */
-export type Right = "control" | "start" | "bots" | "screen";
-export const ALL_RIGHTS: Record<Right, boolean> = { control: true, start: true, bots: true, screen: true };
+export type Right = "control" | "start" | "bots" | "screen" | "dive";
+export const ALL_RIGHTS: Record<Right, boolean> = { control: true, start: true, bots: true, screen: true, dive: true };
 export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   private server?: WebSocketServer;
   private http?: HttpServer;
@@ -280,7 +283,8 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   async stop() {
     clearInterval(this.timer);
     clearTimeout(this.listTimer);
-    this.listTimer = undefined;
+    clearTimeout(this.diveTimer);
+    this.listTimer = this.diveTimer = undefined;
     this.offer = undefined;
     for (const f of [...this.far.values()]) f.terminate();
     this.room?.stop();
@@ -355,12 +359,13 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
           if (p.screen) { p.screen.end(); this.send(ws, p, { t: "screen", is: "state", state: "failed", code: "not-allowed" }); }
         }
         if (what === "bots" && !allowed) p.list = p.chat = undefined;
+        if (what === "dive" && !allowed) { p.dive = undefined; this.diveLeft(); }
         this.send(ws, p, this.rights(pk));
       }
   }
   private rights(pk: string): Reply {
     const device = this.store.list().find(d => d.pk === pk);
-    return { t: "control", allowed: device?.control === true, start: device?.start === true, bots: device?.bots === true, screen: device?.screen === true };
+    return { t: "control", allowed: device?.control === true, start: device?.start === true, bots: device?.bots === true, screen: device?.screen === true, dive: device?.dive === true };
   }
   private async act(ws: WebSocket, p: Peer, action: Action | BuildRequest, now: number) {
     const reply = (ok: boolean, message: string) => {
@@ -396,13 +401,15 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   /** Which AI can build, and its models, belongs to starting builds as well. */
   private mayAsk(pk: string, what?: Ask["what"]) {
     const d = this.store.list().find((x) => x.pk === pk);
+    if (isDiveAsk(what)) return d?.dive === true ? d : undefined;
     if (what === "plans" || what === "savePlan" || what === "removePlan") return d?.start === true ? d : undefined;
     return d && (d.bots === true || (what === "builders" && d.start === true)) ? d : undefined;
   }
   private async ask(ws: WebSocket, p: Peer, { id, ask }: AskRequest, now: number) {
     const reply = (ok: boolean, rest: { message?: string; data?: Answer }) => { if (this.peers.get(ws) === p) this.send(ws, p, { t: "answer", id, ok, ...rest }); };
-    const device = this.mayAsk(p.pk, ask.what), count = () => `${this.turns.get(p.pk + " bots") ?? 0} ${["builders", "plans", "savePlan", "removePlan"].includes(ask.what) ? this.turns.get(p.pk + " start") ?? 0 : ""}`, turn = count(), still = () => count() === turn && !!this.mayAsk(p.pk, ask.what);
-    const permission = ["builders", "plans", "savePlan", "removePlan"].includes(ask.what) ? "May start builds" : "May use my bots";
+    const device = this.mayAsk(p.pk, ask.what), count = () => isDiveAsk(ask.what) ? `${this.turns.get(p.pk + " dive") ?? 0}` : `${this.turns.get(p.pk + " bots") ?? 0} ${["builders", "plans", "savePlan", "removePlan"].includes(ask.what) ? this.turns.get(p.pk + " start") ?? 0 : ""}`, turn = count(), still = () => count() === turn && !!this.mayAsk(p.pk, ask.what);
+    const gone = isDiveAsk(ask.what) ? "This phone may not use OpenDive any more." : "This phone may not use the bots any more.";
+    const permission = isDiveAsk(ask.what) ? "OpenDive" : ["builders", "plans", "savePlan", "removePlan"].includes(ask.what) ? "May start builds" : "May use my bots";
     if (!device || !this.options.ask) return reply(false, { message: `On your computer, open Phone in X-RAY and turn on ${permission} for this phone.` });
     const load = this.load.get(p.pk) ?? { times: [], busy: 0 };
     this.load.set(p.pk, load);
@@ -410,23 +417,49 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     if (load.times.length >= 40 || load.busy >= 8) return reply(false, { message: "Please wait a moment." });
     load.times.push(now);
     if (ask.what === "leave") { p.chat = undefined; return reply(true, {}); }
+    if (ask.what === "diveLeave") { p.dive = undefined; this.diveLeft(); return reply(true, {}); }
+    if (ask.what === "dive") { p.dive ??= ""; this.looked = true; }
     // Watching begins before the answer, so that nothing in between is lost; the change is worked out from what was sent.
     const open: Peer["chat"] = ask.what === "chat" && !ask.before ? { bot: ask.bot, had: null, busy: false, again: false } : undefined;
     if (open) p.chat = open;
     load.busy++;
     try {
-      const data = await this.options.ask(device, ask);
-      if (!still()) { if (open && p.chat === open) p.chat = undefined; return reply(false, { message: "This phone may not use the bots any more." }); }
+      const data = await this.options.ask(device, ask, () => still() && this.peers.get(ws) === p);
+      if (!still()) { if (open && p.chat === open) p.chat = undefined; return reply(false, { message: gone }); }
       if (Buffer.byteLength(JSON.stringify(data)) > 190_000) throw new Error("This reply is too large for the phone.");
+      if (ask.what === "dive" && p.dive !== undefined) p.dive = JSON.stringify(data.dive);
       if (ask.what === "bots") p.list = JSON.stringify(data.bots ?? []);
       reply(true, { data });
       if (open && data.chat) { open.had = data.chat; if (open.again) this.botChanged(open.bot); }
     } catch (e) {
       if (open && p.chat === open) p.chat = undefined;
-      if (!still()) return reply(false, { message: "This phone may not use the bots any more." });
+      if (!still()) return reply(false, { message: gone });
       const text = e instanceof Error ? phoneText(e.message) : "";
       reply(false, { message: text && !/[\\/]/.test(text) ? text.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 200) : "That did not work." }); // no paths to the phone
     } finally { load.busy--; }
+  }
+  private diveTimer?: NodeJS.Timeout;
+  /** Something happened in OpenDive: phones that look at it get the new view, at most about three times a second. */
+  diveChanged() {
+    if (this.diveTimer || !this.options.ask || ![...this.peers.values()].some((p) => p.dive !== undefined)) return;
+    this.diveTimer = setTimeout(() => { this.diveTimer = undefined; void this.sendDive(); }, 300);
+  }
+  private looked = false;
+  /** Nobody looks at OpenDive any more: what was kept for the phones is dropped at once. */
+  private diveLeft() { if (this.looked && !this.divers) { this.looked = false; this.options.diveLeft?.(); } }
+  /** a phone looks at OpenDive now */
+  get divers() { return [...this.peers.values()].some((p) => p.dive !== undefined); }
+  private async sendDive() {
+    for (const [ws, p] of this.peers) {
+      const device = p.dive === undefined ? undefined : this.mayAsk(p.pk, "dive");
+      if (!device) continue;
+      try {
+        const dive = (await this.options.ask!(device, { what: "dive" }, () => true)).dive, text = JSON.stringify(dive);
+        if (!dive || this.peers.get(ws) !== p || p.dive === undefined || p.dive === text || !this.mayAsk(p.pk, "dive")) continue;
+        p.dive = text;
+        this.send(ws, p, { t: "dive", dive });
+      } catch { /* the next change tries again */ }
+    }
   }
   private listTimer?: NodeJS.Timeout;
   /** Something happened at a bot: phones that look at it get what changed, at most about twice a second. */
@@ -440,7 +473,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       const device = p.list === undefined ? undefined : this.mayAsk(p.pk);
       if (!device) continue;
       try {
-        const bots = (await this.options.ask!(device, { what: "bots" })).bots ?? [], text = JSON.stringify(bots);
+        const bots = (await this.options.ask!(device, { what: "bots" }, () => true)).bots ?? [], text = JSON.stringify(bots);
         if (this.peers.get(ws) !== p || p.list === undefined || p.list === text || !this.mayAsk(p.pk)) continue;
         p.list = text;
         this.send(ws, p, { t: "bots", bots });
@@ -456,7 +489,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
         await new Promise((r) => setTimeout(r, 450));
         const device = this.mayAsk(p.pk);
         if (!device || p.chat !== open || this.peers.get(ws) !== p) return;
-        const now = (await this.options.ask!(device, { what: "chat", bot: open.bot })).chat;
+        const now = (await this.options.ask!(device, { what: "chat", bot: open.bot }, () => true)).chat;
         if (!now || p.chat !== open || !this.mayAsk(p.pk)) return;
         const change = chatChange(open.had!, now);
         open.had = now;
@@ -467,11 +500,12 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   revoke(pk: string) {
     this.store.revoke(pk);
     this.actions.delete(pk);
-    this.turns.set(pk + " bots", (this.turns.get(pk + " bots") ?? 0) + 1);
+    for (const what of [" bots", " dive"]) this.turns.set(pk + what, (this.turns.get(pk + what) ?? 0) + 1);
     for (const [ws, p] of this.peers)
       if (p.pk === pk) {
         p.screen?.end();
         this.peers.delete(ws);
+        this.diveLeft();
         ws.terminate();
       }
   }
@@ -587,6 +621,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       clearInterval(heartbeat);
       this.peers.get(ws)?.screen?.end();
       this.peers.delete(ws);
+      this.diveLeft();
       this.pending.delete(id);
     });
     ws.send(JSON.stringify({ challenge }));
@@ -599,6 +634,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       this.peers.get(ws)?.screen?.end();
       this.pending.delete(id);
       this.peers.delete(ws);
+      this.diveLeft();
       ws.terminate();
       (this.options.log ?? console.warn)(
         "X-RAY remote rejected frame or approval",
