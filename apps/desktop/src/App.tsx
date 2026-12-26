@@ -24,20 +24,21 @@ const BotUsage = lazy(() => import("./components/BotUsage").then((m) => ({ defau
 const OpenDive = lazy(() => import("./components/OpenDive").then((m) => ({ default: m.OpenDive })));
 const PhonePage = lazy(() => import("./components/PhonePage").then((m) => ({ default: m.PhonePage })));
 const ConnectorsPage = lazy(() => import("./components/ConnectorsPage").then((m) => ({ default: m.ConnectorsPage })));
+const Machines = lazy(() => import("./components/Machines").then((m) => ({ default: m.Machines })));
 const SchedulePage = lazy(() => import("./components/SchedulePage").then((m) => ({ default: m.SchedulePage })));
 const IdeView = lazy(() => import("./components/IdeView").then((m) => ({ default: m.IdeView })));
 const Tour = lazy(() => import("./components/Tour").then((m) => ({ default: m.Tour })));
 const HardwareView = lazy(() => import("./components/Views").then((m) => ({ default: m.HardwareView })));
 const SettingsView = lazy(() => import("./components/Views").then((m) => ({ default: m.SettingsView })));
 
-type Tab = "opendive" | "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "graph" | "usage" | "connectors" | "phone" | "hardware" | "settings" | "bots" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone";
+type Tab = "opendive" | "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "machines" | "graph" | "usage" | "connectors" | "phone" | "hardware" | "settings" | "bots" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone";
 /** The pages that can stand in a menu; the setup steps are only opened by the first start. */
 type MenuTab = Exclude<Tab, "bots" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone">;
 /** Grouped navigation order. Single-digit shortcuts 1-9 follow the first nine items in visual order. */
 const OVERVIEW: [MenuTab, string][] = [["home", "Home"]];
 const HERE: [MenuTab, string][] = [["graph", "Map"]];
 const MONITOR: [MenuTab, string][] = [["usage", "Usage"], ["hardware", "AI computer use"]];
-const CONNECT: [MenuTab, string][] = [["connectors", "Connectors"], ["schedule", "Schedule"], ["phone", "Phone"]];
+const CONNECT: [MenuTab, string][] = [["connectors", "Connectors"], ["schedule", "Schedule"], ["machines", "Machines"], ["phone", "Phone"]];
 const SYSTEM: [MenuTab, string][] = [["settings", "Settings"]];
 /** pages with the details panel beside them */
 const PANEL = new Set<Tab>(["graph", "bots"]);
@@ -222,6 +223,7 @@ export default function App() {
     setTab("graph");
     setSide("build");
   };
+  useEffect(() => { if (hasBridge && !onlyMap) return api.onMachineTook(({ name }) => notify(name + " took over your build. Open its terminal under Machines.")); }, [notify]);
   const [tour, setTour] = useState<null | "news" | "all">(null);
   const version = app?.version, setUp = app?.settings.firstRunDone;
   useEffect(() => { // once after the first setup, and once after every update
@@ -344,7 +346,7 @@ export default function App() {
         aria-current={tab === t && !(t === "graph" && side === "build") ? "page" : undefined}
         onClick={() => { setTab(t); if (t === "graph") setSide("details"); }}
       >
-        <LinkIcon name={t === "auto" ? "guide" : t === "hutch" || t === "opendive" ? "screen" : t} />{!railCollapsed && <span className="nav-label">{l}</span>}
+        <LinkIcon name={t === "machines" ? "pc" : t === "auto" ? "guide" : t === "hutch" || t === "opendive" ? "screen" : t} />{!railCollapsed && <span className="nav-label">{l}</span>}
         {!railCollapsed && shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
       </button>
     );
@@ -489,6 +491,7 @@ export default function App() {
               {tab === "phone" && <PhonePage app={app} />}
               {(tab === "accounts" || tab === "auto" || tab === "profiles" || tab === "hutch") && <ConnectorsPage key={tab} only={tab} app={app} say={notify} onTerminal={openBuild} onAuto={() => setTab("auto")} />}
               {tab === "connectors" && <ConnectorsPage say={notify} onTerminal={openBuild} first={connTab} />}
+              {tab === "machines" && <Machines say={notify} onTerminal={(id) => openBuild(undefined, id)} />}
               {tab === "schedule" && <SchedulePage app={app} say={notify} />}
               {tab === "hardware" && <HardwareView app={app} events={eventsUpTo} state={fp.state} />}
               {tab === "settings" && <SettingsView app={app} refresh={refresh} events={eventsUpTo} isDemo={frec.isDemo} onTheme={onTheme} layout={layout} onLayout={updateLayout} onResetLayout={handleResetLayout} say={notify} />}

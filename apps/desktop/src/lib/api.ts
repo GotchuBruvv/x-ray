@@ -111,7 +111,8 @@ interface Bridge {
   /** what is left of each AI's limit; keeps being checked once a minute while this is called now and then */
   limits(): Promise<Limits>;
   /** Other computers that build. list, add, change, remove, here, balance, check, stop, cancel, forget, add-wish, unforward, standby and lid give the view; setup, install, signin, attach, move and back give the id of a terminal (null: the person said no); bring gives a branch; forward gives a port here. */
-  machines<T = import("../../electron/machines").MachinesView>(action: "list" | "add" | "change" | "remove" | "here" | "balance" | "check" | "setup" | "install" | "signin" | "attach" | "stop" | "bring" | "back" | "forget" | "add-wish" | "forward" | "unforward" | "standby" | "move" | "lid", input?: unknown): Promise<T>;
+  machines<T = import("../../electron/machines").MachinesView>(action: "list" | "add" | "change" | "remove" | "here" | "balance" | "check" | "setup" | "install" | "signin" | "attach" | "stop" | "bring" | "back" | "forget" | "add-wish" | "forward" | "unforward" | "standby" | "cancel" | "move" | "lid", input?: unknown): Promise<T>;
+  onMachineTook(fn: (v: { build: string; name: string }) => void): () => void;
   onMachines(fn: (v: import("../../electron/machines").MachinesView) => void): () => void;
   onLimits(fn: (l: Limits) => void): () => void;
   /** a build changed its lead by itself; `to` is null when nobody was left to take over */

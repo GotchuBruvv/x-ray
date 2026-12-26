@@ -146,6 +146,7 @@ contextBridge.exposeInMainWorld("xray", {
   },
   buildAnswer: (id: string, text: string | null) => invoke("xray:buildAnswer", { id, text }),
   machines: (action: string, input?: unknown) => invoke("xray:machines", action, input),
+  onMachineTook: (fn: (v: unknown) => void) => { const h = (_: unknown, v: unknown) => fn(v); ipcRenderer.on("xray:machineTook", h); return () => ipcRenderer.removeListener("xray:machineTook", h); },
   onMachines: (fn: (v: unknown) => void) => { const h = (_: unknown, v: unknown) => fn(v); ipcRenderer.on("xray:machinesNow", h); return () => ipcRenderer.removeListener("xray:machinesNow", h); },
   onLimits: (fn: (v: unknown) => void) => {
     if (typeof fn !== "function") throw new TypeError("listener must be a function");
