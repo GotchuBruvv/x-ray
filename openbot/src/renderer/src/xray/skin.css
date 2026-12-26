@@ -940,6 +940,33 @@ body:has(.first-run-screen) .ui-toaster {
   background: rgba(255, 255, 255, 0.3);
 }
 
+.dive-stop.dive-cross {
+  background: transparent;
+  opacity: 0.8;
+}
+
+.dive-stop.dive-cross:hover {
+  background: rgba(255, 255, 255, 0.3);
+  opacity: 1;
+}
+
+.dive-island button.dive-panel-cross {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  padding: 0;
+}
+
+.dive-close-named {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .dive-keyboard {
   flex: none;
   opacity: 0.75;

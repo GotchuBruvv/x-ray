@@ -1226,6 +1226,7 @@ impl Dispatcher<'_> {
             )
         })?;
         let limit = std::time::Duration::from_millis(chase.ms.min(5_000));
+        let epoch = self.status().await?.0.execution_epoch;
         let mut course = chase::Course::default();
         // Seconds from a look to the click on it, learned while it goes on.
         let mut late = 0.12_f32;
@@ -1235,6 +1236,10 @@ impl Dispatcher<'_> {
         let (mut looking, mut acting, mut looks) = (0.0_f32, 0.0_f32, 0);
         let mut last = json!(null);
         while began.elapsed() < limit {
+            // Stopped, also when something new was asked for since: this one is over.
+            if self.status().await?.0.execution_epoch != epoch {
+                return Err(error(-32000, "It was stopped"));
+            }
             if front().as_ref() != Some(&chase.window) {
                 over = true; // something opened over it
                 break;

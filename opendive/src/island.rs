@@ -6,7 +6,7 @@
 //! protocol can approve a review.
 use std::sync::{
     Arc, OnceLock,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 use futures::{future::BoxFuture, stream::BoxStream};
@@ -18,13 +18,13 @@ use tokio::{
 };
 
 use crate::{
-    control::{CommandOrigin, ControlError, SessionEvent, SessionState},
+    control::{Action, CommandOrigin, ControlError, Envelope, SessionEvent, SessionState, Update},
     daemon::DaemonServer,
-    desktop::NormPoint,
+    desktop::{InputSource, NormPoint},
     overlay::{
         CaptureStrategy, ConfirmPreview, FrameTapState, HudContext, HudCue, HudCueKind, HudPhase,
-        Overlay, OverlayError, OverlayEvent, PresentationSlot, PresentationTicket, Scene,
-        TrustedPresentation, panel,
+        Overlay, OverlayError, OverlayEvent, PillState, PresentationSlot, PresentationTicket,
+        Scene, TrustedPresentation, panel,
     },
     tray::TrayAvailability,
 };
@@ -110,6 +110,90 @@ fn quiet(mut context: HudContext) -> HudContext {
     context
 }
 
+/// DeskDive shows a pill that says "Stopped" even when its pill is switched off,
+/// and nothing on it can close it. The island says that, so here nothing is left.
+fn unseen(mut scene: Scene) -> Scene {
+    if scene.pill == PillState::Terminated {
+        scene.pill = PillState::Ready;
+        scene.shapes.clear();
+    }
+    MARKED.store(!scene.shapes.is_empty(), Ordering::SeqCst);
+    scene
+}
+
+/// Whether a live model has drawn something that is still there.
+static MARKED: AtomicBool = AtomicBool::new(false);
+/// So long its marks stay when the work is over. The same as in dive-canvas.ts.
+const MARKS_LAST: std::time::Duration = std::time::Duration::from_secs(12);
+
+/// Takes the marks of a request away a while after it, unless something came since.
+async fn fade(server: &DaemonServer, stops: u64, came: u64) {
+    tokio::time::sleep(MARKS_LAST).await;
+    if !MARKED.load(Ordering::SeqCst)
+        || STOPS.load(Ordering::SeqCst) != stops
+        || CAME.load(Ordering::SeqCst) != came
+    {
+        return;
+    }
+    let control = server.control();
+    let Ok(now) = control.status().await else {
+        return;
+    };
+    if matches!(now.state, SessionState::Ready | SessionState::Listening) {
+        let header = Envelope {
+            session_id: now.session_id,
+            generation_id: now.generation_id,
+            scene_revision: now.scene_revision,
+            command_id: format!("fade-{}", now.next_seq),
+            seq: now.next_seq,
+            observation_id: now.observation_id,
+        };
+        let _ = control.submit(header, Update::Ready(Action::Clear)).await;
+    }
+}
+
+static CLICKS: OnceLock<mpsc::UnboundedSender<()>> = OnceLock::new();
+
+/// A button of the person's own mouse went down, and not on a card of DeskDive.
+/// Its own clicks carry its mark, and those of other programs are injected.
+#[cfg(any(windows, test))]
+pub(crate) fn own_click(source: InputSource, pressed: bool, on_overlay: bool) -> bool {
+    source == InputSource::Physical && pressed && !on_overlay
+}
+
+/// Called where Windows tells of the click, so it must not wait for anything.
+#[cfg(windows)]
+pub(crate) fn clicked(window: windows_sys::Win32::Foundation::HWND) {
+    if let Some(clicks) = CLICKS.get()
+        && !on_island(window)
+    {
+        let _ = clicks.send(());
+    }
+}
+
+/// The island and the notes: windows of X-RAY that stay in front of all others.
+/// Its ordinary window is a program like any other.
+#[cfg(windows)]
+fn on_island(window: windows_sys::Win32::Foundation::HWND) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GA_ROOT, GWL_EXSTYLE, GetAncestor, GetWindowLongPtrW, GetWindowThreadProcessId,
+        WS_EX_TOPMOST,
+    };
+    static APP: OnceLock<u32> = OnceLock::new();
+    let app = *APP.get_or_init(|| {
+        std::env::var("OPENDIVE_APP")
+            .ok()
+            .and_then(|pid| pid.parse().ok())
+            .unwrap_or(0)
+    });
+    let root = unsafe { GetAncestor(window, GA_ROOT) };
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(root, &mut pid) };
+    app != 0
+        && pid == app
+        && unsafe { GetWindowLongPtrW(root, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST != 0
+}
+
 /// The native overlay, with everything it is told also passed to the island.
 pub struct IslandOverlay(Arc<dyn Overlay>);
 
@@ -162,10 +246,10 @@ impl Overlay for IslandOverlay {
     // The island has the settings, so the panel of the HUD stays closed.
     fn toggle_quick_panel(&self) {}
     fn present_hud(&self, scene: Scene, context: HudContext) -> Done<'_> {
-        self.0.present_hud(scene, quiet(context))
+        self.0.present_hud(unseen(scene), quiet(context))
     }
     fn finish_hud(&self, scene: Scene, context: HudContext) -> Done<'_> {
-        self.0.finish_hud(scene, quiet(context))
+        self.0.finish_hud(unseen(scene), quiet(context))
     }
     fn invalidate_feedback(&self, generation_id: u64) {
         self.0.invalidate_feedback(generation_id)
@@ -215,7 +299,7 @@ impl Overlay for IslandOverlay {
         self.0.clear_trusted(presentation_id)
     }
     fn present(&self, scene: Scene) -> Done<'_> {
-        self.0.present(scene)
+        self.0.present(unseen(scene))
     }
     fn events(&self) -> BoxStream<'static, Result<OverlayEvent, OverlayError>> {
         self.0.events()
@@ -345,6 +429,7 @@ async fn obey(server: &DaemonServer, request: Request) {
                 done["ev"] = "done".into();
                 done["id"] = id.into();
                 tell(done);
+                fade(&server, stops, place + 1).await;
             });
             return;
         }
@@ -429,15 +514,27 @@ fn wait_for_hands(server: &DaemonServer) {
     });
 }
 
-async fn state(server: &DaemonServer) {
+/// Each stop is told exactly once, from its own event: X-RAY counts them, and
+/// a second line would end what was asked for after the stop.
+fn untold(state: SessionState, click: bool) -> bool {
+    !click && state == SessionState::Terminated
+}
+
+/// `click`: told because the person clicked, and no news of the state itself.
+async fn state(server: &DaemonServer, click: bool) {
     if let Ok(status) = server.control().status().await {
+        if untold(status.state, click) {
+            return;
+        }
         #[cfg(windows)]
         if status.state == SessionState::Paused && hands(status.pause_cause) {
             wait_for_hands(server);
         }
-        tell(
-            json!({"ev":"state","state":status.state,"cause":status.pause_cause,"error":status.error_pause}),
-        );
+        let mut line = json!({"ev":"state","state":status.state,"cause":status.pause_cause,"error":status.error_pause});
+        if click {
+            line["click"] = true.into();
+        }
+        tell(line);
     }
 }
 
@@ -463,12 +560,15 @@ pub async fn serve(server: DaemonServer) {
     let Ok(mut events) = server.control().events().await else {
         return;
     };
+    let (pressed, mut clicks) = mpsc::unbounded_channel();
+    let _ = CLICKS.set(pressed);
     tell(json!({"ev":"ready"}));
-    state(&server).await;
+    state(&server, false).await;
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     loop {
         tokio::select! {
             _ = cancel.cancelled() => break,
+            Some(()) = clicks.recv() => state(&server, true).await,
             line = lines.next_line() => match line {
                 Ok(Some(line)) => match serde_json::from_str::<Request>(&line) {
                     Ok(request) => obey(&server, request).await,
@@ -477,10 +577,13 @@ pub async fn serve(server: DaemonServer) {
                 _ => break,
             },
             event = events.recv() => match event {
-                Ok(SessionEvent::State(_)) => state(&server).await,
+                Ok(SessionEvent::State(SessionState::Terminated)) => {
+                    tell(json!({"ev":"state","state":SessionState::Terminated,"cause":null,"error":false}));
+                }
+                Ok(SessionEvent::State(_)) => state(&server, false).await,
                 Ok(SessionEvent::Text(text)) => tell(json!({"ev":"text","text":text})),
                 Ok(SessionEvent::Error(text)) => tell(json!({"ev":"error","text":text})),
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => state(&server).await,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => state(&server, false).await,
                 Err(_) => break,
             },
         }
@@ -530,6 +633,45 @@ mod tests {
             ..Default::default()
         });
         assert!(saving.notice.is_some());
+    }
+
+    #[test]
+    fn each_stop_is_told_once_and_a_click_always() {
+        assert!(untold(SessionState::Terminated, false));
+        assert!(!untold(SessionState::Terminated, true));
+        assert!(!untold(SessionState::Paused, false) && !untold(SessionState::Ready, false));
+    }
+
+    #[test]
+    fn nothing_is_left_on_the_screen_after_a_stop() {
+        let scene = |pill| Scene {
+            revision: 1,
+            bounds: crate::desktop::Rect {
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 100,
+            },
+            shapes: vec![crate::overlay::OverlayShape::Circle {
+                center: NormPoint { x: 0.5, y: 0.5 },
+                radius_px: 9.0,
+            }],
+            pill,
+        };
+        let stopped = unseen(scene(PillState::Terminated));
+        assert!(stopped.pill == PillState::Ready && stopped.shapes.is_empty());
+        let works = unseen(scene(PillState::Running));
+        assert!(works.pill == PillState::Running && works.shapes.len() == 1);
+    }
+
+    #[test]
+    fn only_a_press_of_the_persons_own_mouse_is_a_click() {
+        use InputSource::*;
+        assert!(own_click(Physical, true, false));
+        assert!(!own_click(Synthetic, true, false), "its own");
+        assert!(!own_click(ExternalInjected, true, false), "of a program");
+        assert!(!own_click(Physical, false, false), "letting go");
+        assert!(!own_click(Physical, true, true), "on the Confirm card");
     }
 
     #[test]

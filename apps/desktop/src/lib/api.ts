@@ -38,7 +38,7 @@ interface Bridge {
   /** what the bots used: all of them, or one */
   botUsage(days: 1 | 7 | 30, bot: string | null): Promise<import("../../electron/embed").BotUsage>;
   firstStart(): Promise<void>;
-  opendive(action: "open" | "talk" | "listen" | "wake" | "state" | "accept" | "off" | "run" | "stop" | "resume" | "mic" | "fresh" | "speak" | "free" | "model" | "removeOld" | "options", input?: unknown): Promise<import("../../electron/opendive").DiveState>;
+  opendive(action: "open" | "talk" | "listen" | "wake" | "state" | "accept" | "off" | "run" | "stop" | "resume" | "mic" | "fresh" | "speak" | "click" | "free" | "model" | "removeOld" | "options", input?: unknown): Promise<import("../../electron/opendive").DiveState>;
   /** its settings or its model changed */
   onOpendive(fn: (e: unknown) => void): () => void;
   social(input: unknown): Promise<import("../components/Social").AccountsView>;

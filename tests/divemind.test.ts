@@ -336,3 +336,32 @@ it("gives the model no tools at all, only lines", () => {
 it("cuts a long text into pieces that are the same text again", () => {
   for (const text of ["word ".repeat(300), "x".repeat(1000), "a" + "\u{1F600}".repeat(400), "short"]) { const all = pieces(text); expect(all.join("")).toBe(text); for (const p of all) { expect(p.length).toBeLessThanOrEqual(240); expect(p).not.toMatch(/[\uD800-\uDBFF]$/); } }
 });
+
+describe("a stop does not wait for the model", () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }); }); afterEach(() => { vi.useRealTimers(); });
+  const pass = (ms = 1) => vi.advanceTimersByTimeAsync(ms), turn = () => new Promise((r) => setImmediate(r));
+  const settle = async () => { for (let i = 0; i < 5; i++) { await turn(); await pass(); } };
+  const line = (c: any, m: object) => c.stdout.write(JSON.stringify(m) + "\n"), words = (t: string) => ({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } });
+  it("goes on with a new conversation when the old answer does not end, and carries nothing of it out", async () => {
+    const trace: string[] = [], f = setup({ trace: (t: string) => trace.push(t) }); f.mind.say("one"); await settle(); line(f.children[0], words("click 1 1\n")); await settle(); expect(f.acts).toEqual(["click"]);
+    f.mind.interrupt(); f.mind.say("two"); await settle(); expect(f.children).toHaveLength(1); expect(f.sent).toHaveLength(1);
+    await pass(400); await settle(); expect(f.children).toHaveLength(2); expect(f.sent).toHaveLength(2); expect(f.sent[1]!.text).toContain("The person says: two"); expect(trace.join()).toContain("old answer does not end");
+    line(f.children[0], words("click 9 9\n")); await settle(); expect(f.acts).toEqual(["click"]);
+    line(f.children[1], words("click 2 2\n")); await settle(); expect(f.acts).toEqual(["click", "click"]); f.mind.stop();
+  });
+  it("keeps the conversation when the old answer ends in time", async () => {
+    const f = setup(); f.mind.say("one"); await settle(); f.mind.interrupt(); f.mind.say("two"); await settle(); line(f.children[0], { type: "result", subtype: "error_during_execution", is_error: true }); await settle();
+    expect(f.sent).toHaveLength(2); await pass(1000); await settle(); expect(f.children).toHaveLength(1); f.mind.stop();
+  });
+  it("does not wait for the answer to a Confirm that was stopped", async () => {
+    const f = setup(); f.hands.answered = () => new Promise(() => {}); f.act(() => ({ ok: false, why: "", front: "1", waits: true, taken: false }));
+    f.mind.say("send it"); await settle(); line(f.children[0], words("careful click 1 1\n")); await settle(); expect(f.mind.acting).toBe(false); // a click is meant for the card
+    f.mind.interrupt(); line(f.children[0], { type: "result", subtype: "success", result: "" }); f.act(() => ({ ok: true, why: "", front: "1", waits: false, taken: false }));
+    f.mind.say("two"); await settle(); line(f.children[0], words("click 2 2\n")); await settle(); expect(f.acts).toEqual(["careful click", "click"]); f.mind.stop();
+  });
+  it("knows whether it carries out steps, until two seconds after the last one", async () => {
+    const f = setup(); f.mind.say("one"); await settle(); expect(f.mind.acting).toBe(false); let end!: (d: Did) => void; f.act(() => new Promise((r) => { end = r; }));
+    line(f.children[0], words("click 1 1\n")); await settle(); await pass(9000); expect(f.mind.acting).toBe(true); end({ ok: true, why: "", front: "1", waits: false, taken: false }); await settle(); expect(f.mind.acting).toBe(true);
+    await pass(2000); expect(f.mind.acting).toBe(false); f.mind.stop();
+  });
+});

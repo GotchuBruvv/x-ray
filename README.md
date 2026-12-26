@@ -81,7 +81,7 @@ New in alpha.23: a project is asked about its accounts only once, goals and task
 **The best Skydive alternative, inside X-RAY.** Talk to it, and it uses your computer, with the AI plan you already have or a model of your own. Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> and speak. A small island at the top of your screen stays open and goes on listening: change your mind while it works, or say the next thing when it is done. It is one long conversation.
 
 > [!WARNING]
-> **OpenDive is experimental.** It can click the wrong thing or change something you did not mean, with the accounts you are signed in to. While it works, **pictures of your screen go to the AI you chose for it**. Save your work first and stay at the computer. **It does not end when a task is done, and it still sees the screen while you use the mouse. To stop it, say "stop", press the square in the island, or press Esc twice.** It is off until you accept this in the app. Windows only.
+> **OpenDive is experimental.** It can click the wrong thing or change something you did not mean, with the accounts you are signed in to. While it works, **pictures of your screen go to the AI you chose for it**. Save your work first and stay at the computer. **It does not end when a task is done, and it still sees the screen while you use the mouse. To stop it, click anywhere while it works, say "stop", press the square in the island, or press Esc twice.** It is off until you accept this in the app. Windows only.
 
 - **Short commands need no AI.** "Scroll down", "next tab", "open Notepad" and the like are carried out at once.
 - **It acts while it thinks.** Each step is carried out as soon as the AI has written it. Then OpenDive looks at the screen again, and corrects what went wrong.
