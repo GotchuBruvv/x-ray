@@ -10,7 +10,7 @@ export function phoneBuilds(terms: TermInfo[], usage: Limit[], paused = new Set<
     const share = all.length ? Math.round(100 * all.filter(x => x.state === "done").length / all.length) : 0;
     // What is being done comes first, so that a long list is cut at its finished end.
     const waits = (kind: "goal" | "task") => (t.asked ?? []).filter((x) => x?.note === kind).map(({ id, text, state }) => ({ id, text, state, who: "", waits: true }));
-    const items = (list: Item[], kind: "goal" | "task") => [...waits(kind), ...sortItems(list).map(({ id, text, state, who, note }) => ({ id, text, state, who, ...(state === "blocked" ? { note } : {}) }))].slice(0, 60);
+    const items = (list: Item[], kind: "goal" | "task") => [...waits(kind), ...sortItems(list).map(({ id, text, state, who }) => ({ id, text, state, who }))].slice(0, 60);
     const running = t.exit === null;
     return {
       id: t.id, title: t.title, name: t.name, edit: true, project: t.folder.split(/[\\/]/).filter(Boolean).pop() ?? "",

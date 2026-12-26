@@ -16,7 +16,7 @@ import { BACK, BotForm, BotList, ChatView, IconButton, NotAllowed, type AskFn } 
 import { Home, People, Team, Channels, Report } from "./phone";
 import { Planner } from "./planner";
 import { Desktop, type DesktopReply } from "./remote-desktop/desktop";
-import { BuildView, Limits } from "./build";
+import { BuildView, Limits, forgetTyped } from "./build";
 import { LiveMap } from "./map";
 import { UsageStrip } from "./usage";
 import * as Secure from "expo-secure-store";
@@ -162,8 +162,8 @@ export default function App() {
     try { client.send({ t: "ask", id, ask: question }); } catch { clearTimeout(timer); waiting.current.delete(id); fail(new Error("Not connected to your computer.")); }
   })).current;
   /** Changes the list of a build and says what became of it. */
-  const change = useRef((build: string, edit: Edit) => new Promise<string>((done, fail) => {
-    const id = token(), client = current.current;
+  const change = useRef((build: string, edit: Edit, /** the same again when the answer was lost, so that nothing is added twice */ id = token()) => new Promise<string>((done, fail) => {
+    const client = current.current;
     if (!client) return fail(new Error("Not connected to your computer."));
     const timer = setTimeout(() => { waiting.current.delete(id); fail(new Error("Your computer did not answer. Look at the list before you try again.")); }, 20_000);
     waiting.current.set(id, { done: (_, message) => done(message ?? ""), fail, timer });
@@ -175,7 +175,7 @@ export default function App() {
   /** "keep": the same computer comes back in a moment. What it showed stays, so that nothing being typed is lost. */
   const resetBuilds = (keep = false) => {
     // The rights are only what is shown: the computer checks each request, and says them again after it is back.
-    if (!keep) { setMet(false); setBuilds(null); setAllowed(false); setMayStart(false); setMayAsk(false); setMayDive(false); setDive(null); }
+    if (!keep) { forgetTyped(); setMet(false); setBuilds(null); setAllowed(false); setMayStart(false); setMayAsk(false); setMayDive(false); setDive(null); }
     forgetQuestions();
     setAnswer("");
   };
@@ -319,7 +319,7 @@ export default function App() {
           if (w) {
             waiting.current.delete(m.id);
             clearTimeout(w.timer);
-            if (m.ok) w.done({}, m.message); else w.fail(new Error(m.message || "That did not work."));
+            if (m.ok) w.done({}, m.message); else w.fail(Object.assign(new Error(m.message || "That did not work."), { refused: true }));
             break;
           }
           if (typeof m.message === "string") setAnswer(m.message.slice(0, 160));

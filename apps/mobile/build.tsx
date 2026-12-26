@@ -92,20 +92,24 @@ const rowsFor = (text: string, most: number) => Math.min(most, Math.max(1, Math.
 /** one line only: a list has no lines inside an entry */
 const oneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, " ");
 const typedAdds = new Map<string, string>(); // what was typed for the list and not sent yet, while the app is open
-type Change = (edit: Edit) => Promise<string>;
+/** additions whose answer is not known: sent again with the same id, the computer knows them */
+const unsure = new Map<string, { text: string; id: string }>();
+/** Another computer must not see, or get, what was meant for this one. */
+export const forgetTyped = () => { typedAdds.clear(); unsure.clear(); };
+type Change = (edit: Edit, id?: string) => Promise<string>;
 
 function useChange(change: Change) {
   const [busy, wait] = useState(false), [note, tell] = useState<{ text: string; bad?: boolean } | null>(null), here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
-  const run = async (edit: Edit) => {
+  const run = async (edit: Edit, id?: string) => {
     wait(true); tell(null);
-    try { const text = await change(edit); if (here.current) tell({ text }); return true; }
-    catch (e) { if (here.current) tell({ text: say(e), bad: true }); return false; } finally { if (here.current) wait(false); }
+    try { const text = await change(edit, id); if (here.current) tell({ text }); return true; }
+    catch (e) { if (here.current) tell({ text: say(e), bad: true }); return (e as { refused?: boolean })?.refused ? null : false; } finally { if (here.current) wait(false); }
   };
   return { busy, note, tell, run };
 }
 
-function EditItem({ item, kind, run, busy, close }: { item: Step & { id: string }; kind: "goal" | "task"; run: (edit: Edit) => Promise<boolean>; busy: boolean; close: () => void }) {
+function EditItem({ item, kind, run, busy, close }: { item: Step & { id: string }; kind: "goal" | "task"; run: (edit: Edit) => Promise<boolean | null>; busy: boolean; close: () => void }) {
   const [text, write] = useState(item.text), [state, choose] = useState<StepState>(item.state), [sure, confirm] = useState(false), from = useRef(item).current;
   useEffect(() => { if (!sure) return; const t = setTimeout(() => confirm(false), 5000); return () => clearTimeout(t); }, [sure]);
   const base = { kind, item: item.id } as const, next = oneLine(text).trim(), words = next !== from.text, moved = state !== from.state;
@@ -123,16 +127,23 @@ function EditItem({ item, kind, run, busy, close }: { item: Step & { id: string 
 
 /** The goals or the tasks of a build. With the right to control builds they can be added, changed and removed, as on the computer. */
 function Steps({ title, kind, list, build, may, change }: { title: string; kind: "goal" | "task"; list: Build["goals"]; build: Build; may: boolean; change: Change }) {
-  const key = `${build.id} ${kind}`, [open, setOpen] = useState(""), [text, write] = useState(typedAdds.get(key) ?? ""), { busy, note, tell, run } = useChange(change);
+  const key = `${build.id} ${build.project} ${kind}`, [open, setOpen] = useState(""), [text, write] = useState(typedAdds.get(key) ?? ""), { busy, note, tell, run } = useChange(change);
   useEffect(() => { typedAdds.set(key, text); }, [key, text]);
   const [all, showAll] = useState(false), ended = list.filter((x) => x.state === "done"), shown = all || ended.length < 6 ? list : list.filter((x) => x.state !== "done" || x.id === open);
   const adding = may && build.running;
   if (!list.length && !adding) return null;
-  const add = async () => { const t = text.trim(); if (t && !busy && await run({ what: "add", kind, text: t })) write((now) => now.trim() === t ? "" : now); };
+  const add = async () => {
+    const t = text.trim(), last = unsure.get(key);
+    if (!t || busy) return;
+    const id = last?.text === t ? last.id : token(); unsure.set(key, { text: t, id });
+    const added = await run({ what: "add", kind, text: t }, id);
+    if (added !== false) unsure.delete(key); // it was done, or refused: the next one is a new one
+    if (added) write((now) => now.trim() === t ? "" : now);
+  };
   return <View style={{ gap: 6 }}><Text accessibilityRole="header" style={{ color: white, fontSize: 16, fontWeight: "600" }}>{title} <Text style={{ color: muted, fontWeight: "400" }}>{ended.length} of {list.length}</Text></Text>
     {shown.map((x, i) => {
       const row = <><Text style={{ color: MARK[x.state][1], fontSize: 15, width: 16 }}>{MARK[x.state][0]}</Text><View style={{ flex: 1, gap: 2 }}><Text style={{ color: x.state === "done" ? muted : white, fontSize: 15, lineHeight: 21 }}>{x.text}{!!x.who && <Text style={{ color: faint }}>  {x.who}</Text>}</Text>
-        {x.waits ? <Text style={{ color: muted, fontSize: 13 }}>Waiting for the lead to pick it up</Text> : !!x.note && <Text style={{ color: warn, fontSize: 13.5, lineHeight: 19 }}>{x.note}</Text>}</View></>;
+        {x.waits ? <Text style={{ color: muted, fontSize: 13 }}>Waiting for the lead to pick it up</Text> : x.state === "blocked" && <Text style={{ color: warn, fontSize: 13.5, lineHeight: 19 }}>Stuck. The reason is on your computer.</Text>}</View></>;
       const label = `${x.text}, ${x.waits ? "waiting for the lead" : WORD[x.state].toLowerCase()}`, id = x.id;
       return !may || !id ? <View key={id ?? i} accessible accessibilityLabel={label} style={{ flexDirection: "row", gap: 10, paddingVertical: 5 }}>{row}</View>
         : <View key={id} style={open === id ? { borderWidth: 1, borderColor: line2, padding: 12, gap: 6 } : null}>
@@ -152,9 +163,9 @@ function Manage({ build, change, gone }: { build: Build; change: Change; gone: (
   const [naming, setNaming] = useState(false), [name, write] = useState(""), [sure, confirm] = useState(false), { busy, note, run } = useChange(change);
   useEffect(() => { if (!sure) return; const t = setTimeout(() => confirm(false), 5000); return () => clearTimeout(t); }, [sure]);
   return <View style={{ gap: 10 }}>
-    {naming ? <View style={{ gap: 10 }}><TextInput autoFocus accessibilityLabel="Name of this build" maxLength={60} value={name} placeholder={build.project} placeholderTextColor={faint} onChangeText={write} style={box} />
-      <View style={s.row}><Button active disabled={busy} label="Save" action={async () => { if (await run({ what: "rename", text: name.trim() })) setNaming(false); }} /><Button label="Cancel" action={() => setNaming(false)} /></View></View>
-      : <View style={s.row}><Button label="Rename" action={() => { write(build.name ?? ""); setNaming(true); }} />
+    {naming ? <View style={{ gap: 10 }}>{build.nameCut && <Text style={s.bodyMuted}>A part of its name is hidden on the phone. What you write replaces the whole name.</Text>}<TextInput autoFocus accessibilityLabel="Name of this build" maxLength={60} value={name} placeholder={build.project} placeholderTextColor={faint} onChangeText={write} style={box} />
+      <View style={s.row}><Button active disabled={busy || name.trim() === (build.nameCut ? "" : build.name ?? "")} label="Save" action={async () => { if (await run({ what: "rename", text: name.trim() })) setNaming(false); }} /><Button label="Cancel" action={() => setNaming(false)} /></View></View>
+      : <View style={s.row}><Button label="Rename" action={() => { write(build.nameCut ? "" : build.name ?? ""); setNaming(true); }} />
         {!build.running && <Button danger disabled={busy} label={sure ? "Tap again to take it off the list" : "Remove from the list"} action={async () => { if (!sure) return confirm(true); confirm(false); if (await run({ what: "close" })) gone(); }} />}</View>}
     {sure && <Text style={s.bodyMuted}>The project, its files and its list of goals stay on your computer.</Text>}
     {!!note?.bad && <Text accessibilityRole="alert" style={{ color: error, fontSize: 14 }}>{note.text}</Text>}
@@ -164,7 +175,7 @@ const status = (b: Build) => b.waitUntil !== null ? b.waitUntil > 0 ? `Waits unt
 const Bar = ({ share }: { share: number }) => <View style={{ height: 6, backgroundColor: "rgba(242,242,238,0.14)" }}><View style={{ height: 6, width: `${share}%`, backgroundColor: white }} /></View>;
 
 /** The Build pane: what is built, and the visual map or the files right beside it. */
-export function BuildView({ home, change, data, online, mayStart, allowed, mayAsk, answer, send, act, ask, events }: { /** changes when the person wants the list of builds again */ home: number; change: (build: string, edit: Edit) => Promise<string>; data: Builds | null; online: boolean; mayStart: boolean; allowed: boolean; mayAsk: boolean; answer: string; send: Send; act: (a: Action) => void; ask: AskFn; events: XEvent[] }) {
+export function BuildView({ home, change, data, online, mayStart, allowed, mayAsk, answer, send, act, ask, events }: { /** changes when the person wants the list of builds again */ home: number; change: (build: string, edit: Edit, id?: string) => Promise<string>; data: Builds | null; online: boolean; mayStart: boolean; allowed: boolean; mayAsk: boolean; answer: string; send: Send; act: (a: Action) => void; ask: AskFn; events: XEvent[] }) {
   const { width, height } = useWindowDimensions(), wide = width >= 820;
   const [open, setOpen] = useState(""), [side, setSide] = useState<"list" | "map" | "ide">("list"), [picked, setPicked] = useState("");
   const builds = data?.builds ?? [], build = builds.find((b) => b.id === open), projects = data?.projects ?? [];
@@ -177,7 +188,7 @@ export function BuildView({ home, change, data, online, mayStart, allowed, mayAs
       {!build && projects.length > 1 && <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>{projects.map((p) => <Button key={p.id} label={p.name} active={p.id === project} action={() => setPicked(p.id)} />)}</ScrollView>}
       {project ? <Ide key={project} project={project} ask={ask} height={wide ? Math.max(420, height - 210) : Math.max(280, Math.round(height * 0.44))} /> : <Text style={s.bodyMuted}>On your computer, choose a folder with projects on X-RAY's Home page.</Text>}</>}
   </View>;
-  const may = allowed && !!build?.edit, edit: Change = (e) => change(build!.id, e);
+  const may = allowed && mayStart && !!build?.edit, edit: Change = (e, id) => change(build!.id, e, id);
   const plan = <View style={wide ? { flex: 1, minWidth: 0, gap: 14 } : { gap: 14 }}>
     {build ? <>
       <View style={s.rowBetween}><Button label="‹ All builds" action={() => setOpen("")} /><Text style={{ color: white, fontSize: 28, fontFamily: s.title.fontFamily }}>{build.share}%</Text></View>
@@ -189,9 +200,9 @@ export function BuildView({ home, change, data, online, mayStart, allowed, mayAs
       {!wide && side !== "list" ? pane : <>
         <Steps key={build.id + "g"} title="Goals" kind="goal" list={build.goals} build={build} may={may} change={edit} /><Steps key={build.id + "t"} title="Tasks" kind="task" list={build.tasks} build={build} may={may} change={edit} />
         {!build.goals.length && !build.tasks.length && <Text style={s.bodyMuted}>The lead is writing its plan. It appears here.</Text>}
-        {online && !allowed && build.edit && <Text style={s.bodyMuted}>To change this list from here, open Phone in X-RAY on your computer and turn on the right to control builds for this phone.</Text>}
+        {online && (!allowed || !mayStart) && build.edit && <Text style={s.bodyMuted}>To change this list from here, open Phone in X-RAY on your computer and turn on "May control builds" and "May start builds" for this phone.</Text>}
         {online && allowed && !build.edit && <Text style={s.bodyMuted}>To change this list from here, update X-RAY on your computer.</Text>}
-        {may && <Manage key={build.id + "m"} build={build} change={edit} gone={() => setOpen("")} />}
+        {allowed && build.edit && <Manage key={build.id + "m"} build={build} change={edit} gone={() => setOpen("")} />}
       </>}
     </> : <>
       <Composer data={data} online={online} mayStart={mayStart} answer={answer} send={send} ask={ask} />

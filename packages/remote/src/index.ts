@@ -245,7 +245,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   private store: TrustedDeviceStore;
   private offer?: Offer;
   private peers = new Map<WebSocket, Peer>();
-  private actions = new Map<string, { ids: Set<string>; dispatched: Set<string>; times: number[]; edits: number[] }>();
+  private actions = new Map<string, { ids: Set<string>; dispatched: Set<string>; times: number[]; edits: number[]; /** what became of the last changes to a list */ said: Map<string, { ok: boolean; message: string }> }>();
   private pending = new Map<string, (rights: Partial<Record<Right, boolean>> | null) => void>();
   private history: XEvent[] = [];
   private queue: XEvent[] = [];
@@ -386,19 +386,26 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     return { t: "control", allowed: device?.control === true, start: device?.start === true, bots: device?.bots === true, screen: device?.screen === true, dive: device?.dive === true };
   }
   private async act(ws: WebSocket, p: Peer, action: Action | BuildRequest, now: number) {
+    const small = action.t === "act" && isEdit(action);
+    const recent = this.actions.get(p.pk) ?? { ids: new Set<string>(), dispatched: new Set<string>(), times: [], edits: [], said: new Map<string, { ok: boolean; message: string }>() };
     const reply = (ok: boolean, message: string) => {
+      if (small) { recent.said.set(action.id, { ok, message }); if (recent.said.size > 64) recent.said.delete(recent.said.keys().next().value!); }
       if (this.peers.get(ws) === p) this.send(ws, p, { t: "acted", id: action.id, ok, message });
     };
     const device = this.store.list().find(d => d.pk === p.pk);
-    const recent = this.actions.get(p.pk) ?? { ids: new Set<string>(), dispatched: new Set<string>(), times: [], edits: [] };
+    // The answer was lost with the connection and the phone asks again: it hears the same, and nothing is done twice.
+    const before = small && recent.said.get(action.id);
+    if (before) return reply(before.ok, before.message);
     if (recent.ids.has(action.id) || recent.dispatched.has(action.id)) return;
     recent.ids.add(action.id);
     if (recent.ids.size > 256) recent.ids.delete(recent.ids.values().next().value!);
     this.actions.set(p.pk, recent);
     const start = action.t === "build";
     if (device?.[start ? "start" : "control"] !== true) return reply(false, start ? "Starting builds is off for this phone." : "Control is off.");
+    // What is in the list is what the AI works on, so changing it needs the right to give it work. A name does not.
+    if (action.t === "act" && isEdit(action) && action.what !== "rename" && action.what !== "close" && device.start !== true) return reply(false, "Starting builds is off for this phone, so it cannot change what a build does.");
     // Changing a list takes many small steps; they have an allowance of their own and do not use up the one for Stop.
-    const small = action.t === "act" && isEdit(action), kept = small ? "edits" : "times";
+    const kept = small ? "edits" : "times";
     recent[kept] = recent[kept].filter(t => now - t < 60000);
     if (small ? recent.edits.length >= 40 : recent.times.length >= 10 || recent.times.some(t => now - t < 1000))
       return reply(false, "Please wait before trying again.");

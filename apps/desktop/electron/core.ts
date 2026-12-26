@@ -897,6 +897,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (again === true) choices.askAgain(root);
       return choices.get(root);
     });
+    /** folders in which a build begins right now */
+    const beginning = new Set<string>();
     const launch = async (wanted: BuildPlan, agreed = false, first = true, /** may it still start? asked at the last moment */ still = () => true): Promise<string | null> => {
       await aiUpdateEnds(); // an app that is just being replaced cannot start
       const open = (x: { agent: Builder; model: string }) => x.agent === "opencode" && !x.model;
@@ -923,6 +925,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       liveForBots = false; // a build needs it from now on
       if (service.state === "stopped") { await service.start(); refreshTray(); pushStatus(); }
       if (!still()) throw new Error("This phone may not start builds any more.");
+      const here = normPath(plan.folder); beginning.add(here); try {
       startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, plan.resume, earlierTasks(earlier));
       if (earlier.length) leaveNote(plan.folder, "earlier.md", earlierText(earlier).slice(0, 400_000));
       if (plan.autoSwitch) { limits!.want(); leaveLimits(plan.folder); }
@@ -946,6 +949,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       // this folder belongs to the new build now, so nothing that waited here may start again
       for (const t of terms.list()) if (t.id !== id && normPath(t.folder) === normPath(plan.folder)) { replaced.add(t.id); terms.set(t.id, { waitUntil: null }); terms.close(t.id); } // its last words are in the project now
       return id;
+      } finally { beginning.delete(here); }
     };
     // ---------------------------------------------------------------- other machines
     const machines = away = new Machines({
@@ -975,10 +979,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (!agreed && !await maySend(id, plan.folder, { yes: "Start building", always: plan.fullPermissions, message: plan.fullPermissions ? `Start this build on ${name} with all approvals and sandbox protections off?` : `Start this build on ${name}?`, detail: [plan.folder, sendsThere(name), `${plan.auto ? "Nobody is asked anything on the way: it decides, changes files in its copy, runs commands and uses the internet until the goal is reached." : "It asks in its terminal, as here."} It goes on when this computer is closed. You can stop it at any time.`].join("\n\n") })) return null;
       if (!still()) throw new Error("This phone may not start builds any more.");
       await free(plan.folder); await machines.able(id, there);
-      const undo = keepNotes(plan.folder); try {
+      const undo = keepNotes(plan.folder), here = normPath(plan.folder); beginning.add(here); try {
       startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, there, plan.resume);
       return machines.attach((await machines.start(id, there, NAMES[plan.lead.agent])).id);
-      } catch (e) { undo(); throw e; }
+      } catch (e) { undo(); throw e; } finally { beginning.delete(here); }
     };
     /** One build for one folder, wherever it runs. */
     /** The list and the notes of a folder as they are now, to put them back when a start does not work. */
@@ -1437,8 +1441,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const changeItem = (o: unknown, what: "edit" | "move" | "remove") => {
       const { id, kind, from, itemId, text, state } = (o ?? {}) as Record<string, unknown>, t = terms.get(termId(id)), list = what === "move" ? from : kind;
       if (!t?.plan || (list !== "goal" && list !== "task") || !isStr(itemId, 12)) throw new Error("Choose a build item.");
-      if (what === "remove" && terms.unask(t.id, itemId)) return; // the lead had not taken it into the list yet
-      const gone = [...(t.progress?.goals ?? []), ...(t.progress?.tasks ?? [])].find((x) => x.id === itemId);
+      // When another build begins or works in this folder, the list there is its own already, with the same ids.
+      if (beginning.has(normPath(t.folder)) || (t.exit !== null && (terms.busy(t.folder) || machines.busy(t.folder)))) throw new Error("Another build has begun in this folder.");
+      const now = readProgress(t.folder), gone = [...(now?.goals ?? []), ...(now?.tasks ?? [])].find((x) => x.id === itemId);
+      if (what === "remove" && !gone && terms.unask(t.id, itemId)) return; // the lead had not taken it into the list yet
       const progress = what === "move" ? moveItem(t.folder, list, itemId) : what === "remove" ? removeItem(t.folder, list, itemId) : editItem(t.folder, list, itemId, { text: text as string | undefined, state: state as ItemState | undefined });
       if (!progress) throw new Error("Could not update the item. Check the item and the progress file.");
       terms.set(t.id, { progress });
@@ -1525,18 +1531,28 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         stopped.add(id); machines.release(id); terms.close(id); buildsChanged();
         return { ok: true, message: "Taken off the list." };
       }
-      // Words typed into a question would be taken for its answer.
-      if (runs && t.asking) return { ok: false, message: "It asks something on your computer. Answer that first." };
+      // Words typed into a question would be taken for its answer, and words typed into a message would be sent with it.
+      const taken = terms.occupied(id);
+      if (taken) return { ok: false, message: taken === "asks" ? "It asks something on your computer. Answer that first." : "Something is being written in its terminal on your computer. Send that first." };
       if (edit.what === "add") { if (!runs) return { ok: false, message: "That build has ended. Start a new one for this." }; terms.add(id, edit.kind, edit.text.trim()); }
       else try {
         changeItem({ id, kind: edit.kind, from: edit.kind, itemId: edit.item, ...(edit.what === "edit" ? { text: edit.text, state: edit.state } : {}) }, edit.what);
       } catch { return { ok: false, message: "The list has just changed. Look again and retry." }; } // never the local error: it can name a path
       toWin("xray:phoneAction", told);
       if (!runs) return { ok: true, message: "Saved." };
-      return { ok: true, message: await terms.press(id) ? "Saved, and the lead knows." : "Saved. To tell the lead at once, press Enter in its terminal on your computer." };
+      const sent = await terms.press(id), list = edit.what === "remove" ? readProgress(t.folder) : null;
+      if (list && edit.what === "remove" && (edit.kind === "goal" ? list.goals : list.tasks).some((x) => x.id === edit.item)) return { ok: false, message: "The lead wrote its list at the same moment, so it is still there. Remove it again." };
+      return { ok: true, message: sent ? "Saved, and the lead knows." : "Saved. To tell the lead at once, press Enter in its terminal on your computer." };
     };
+    /** One change after the other for each build, so that no Enter is pressed for two of them. */
+    const lines = new Map<string, Promise<unknown>>();
     service.phoneAct = async (device, action) => {
-      if (isEdit(action)) return phoneEdit(action.build, action, device.deviceName);
+      if (isEdit(action)) {
+        const mine = (lines.get(action.build) ?? Promise.resolve()).then(() => phoneEdit(action.build, action, device.deviceName));
+        const over = mine.catch(() => {}).then(() => { if (lines.get(action.build) === over) lines.delete(action.build); });
+        lines.set(action.build, over);
+        return mine;
+      }
       const id = action.build, t = terms.get(id);
       if (!t?.plan || t.exit !== null || replaced.has(id) || stopped.has(id) ||
           !service.phoneBuilds().builds.some(b => b.id === id)) return { ok: false, message: "Build unavailable." };

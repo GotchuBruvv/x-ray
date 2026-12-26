@@ -36,7 +36,9 @@ Scanning the code is the permission. The code is 16 random bytes, works once, fo
 
 **On a network you do not trust, turn on Away from home too before you connect a phone.** The code then opens the phone page over https. Without it the page comes from this computer over plain http, and somebody who controls the network could change it and take the code.
 
-Anyone holding a stolen, still unlocked phone with control can pause, resume, stop or hand over a running build shown on it. Stopping interrupts workers and leaves file changes in place. A handover shares project context with another agent and keeps the build's existing permissions. A phone can only hand over to the helpers chosen for that build. It cannot start a new build, type, answer questions or grant permissions.
+Anyone holding a stolen, still unlocked phone with control can pause, resume, stop or hand over a running build shown on it. Stopping interrupts workers and leaves file changes in place. A handover shares project context with another agent and keeps the build's existing permissions. A phone can only hand over to the helpers chosen for that build. It can also rename a build and take an ended one off the list. It cannot start a new build, type, answer questions or grant permissions.
+
+A phone that may **both** control and start builds can add, change, move and remove the goals and tasks of a build. What is in that list is what the AI works on, so this is as much as starting a build. X-RAY types the change into the lead's terminal. It presses Enter only in a build that decides everything itself, and not when a question is seen there or somebody has typed in it; otherwise the message waits for you. Notes, such as why something is stuck, stay on the computer.
 
 Uncheck **May control builds** to block further actions immediately, even while connected. Choose **Revoke** to disconnect a lost phone and remove its access. Neither step undoes work already done.
 

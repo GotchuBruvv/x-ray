@@ -19,13 +19,13 @@ it("only exports build status, counting all items before clipping", () => {
   expect(data.builds[0].goals).toHaveLength(60);
   expect(JSON.stringify(data)).not.toContain("private");
   expect(phoneBuilds([], []).builds).toEqual([]);
-  // why something is stuck, what waits for the lead, and what is being done before what is finished
+  // no notes, what waits for the lead, and what is being done before what is finished
   const row = (id: string, state: string) => ({ id, text: id, state, who: "", note: `note ${id}` });
   const list = phoneBuilds([{ ...term, name: "Shop", asked: [{ ...row("U1", "todo"), note: "task" }], progress: { ...term.progress!, goals: [], tasks: [row("T1", "done"), row("T2", "blocked"), row("T3", "doing")] } } as unknown as TermInfo], []).builds[0];
   expect(list).toMatchObject({ name: "Shop", edit: true });
   expect(list.tasks.map((x) => x.id)).toEqual(["U1", "T3", "T2", "T1"]);
   expect(list.tasks[0].waits).toBe(true);
-  expect(list.tasks.map((x) => x.note)).toEqual([undefined, undefined, "note T2", undefined]);
+  expect(JSON.stringify(list)).not.toContain("note");
 });
 
 it("coalesces changes for one second", () => {
@@ -51,4 +51,10 @@ it("marks a text that was hidden or shortened, on both sides, so that it is neve
   expect(of("Make the title bigger")).toEqual([undefined, undefined]);
   expect(of("Read /home/me/notes.txt")).toEqual([true, true]);
   expect(of("x".repeat(401))).toEqual([true, true]);
+  expect(of("Look into /srv/customer/project")).toEqual([true, true]);
+  const name = (n: string) => { const once = cleanBuilds({ builds: [{ id: "t1", title: "Lead", name: n }] }); return [once, cleanBuilds(once)].map((b) => b.builds[0].nameCut); };
+  expect(name("Shop")).toEqual([undefined, undefined]);
+  expect(name("Release /home/me/shop")).toEqual([true, true]);
+  // an id that is a path stays here, and its item cannot be changed from the phone
+  expect(cleanBuilds({ builds: [{ id: "t1", title: "Lead", tasks: [{ id: "/home/alice", text: "x", state: "todo" }] }] }).builds[0].tasks[0].id).toBeUndefined();
 });

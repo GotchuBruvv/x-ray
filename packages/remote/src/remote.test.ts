@@ -325,7 +325,18 @@ it("passes on changes to goals and tasks, with an allowance of their own", async
   const no = send(edits[0]);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: no.id, ok: false, message: "Control is off." }));
   server.setControl(pk, true);
+  // the right to control builds alone does not let a phone give the AI work
+  const work = send(edits[0]);
+  await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: work.id, ok: false, message: expect.stringContaining("Starting builds is off") }));
+  expect(act).not.toHaveBeenCalled();
+  server.setControl(pk, true, "start");
   for (const e of edits) { const m = send(e); await vi.waitFor(() => expect(act).toHaveBeenLastCalledWith(expect.objectContaining({ pk }), m)); }
+  // the same request again, because its answer was lost: the same answer, and it is not done again
+  const calls = act.mock.calls.length, again = send(edits[0]);
+  await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: again.id, ok: true }));
+  replies.length = 0; client.send(again);
+  await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: again.id, ok: true }));
+  expect(act).toHaveBeenCalledTimes(calls + 1);
   const stop = { ...pause(), what: "stop" } as const; // Stop still works at once after many changes
   client.send(stop);
   await vi.waitFor(() => expect(act).toHaveBeenLastCalledWith(expect.objectContaining({ pk }), stop));

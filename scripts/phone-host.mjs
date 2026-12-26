@@ -24,12 +24,12 @@ export async function startHost(port = 0) {
     { id: "t2", folder: join(dir, "blog"), title: "Codex", exit: 0, asked: [], plan: { auto: false, lead: { agent: "codex" }, workers: [] }, waitUntil: null, asking: false, progress: { now: "", ask: "", goals: [{ id: "G1", text: "Fix the sign-in", state: "blocked", who: "", note: "Needs the password of the mail account" }], tasks: [] } },
   ];
   const seen = [], bots = [{ id: "b1", name: "Ada", title: "", about: "Writes your mails", provider: "free", model: "free/model", look: { shape: "cube", color: "#5EA0FF", expression: "happy", phase: 0 }, busy: false, doing: "", asks: false, unread: 0, preview: "Hello", at: new Date().toISOString() }];
-  let asks = 0;
+  let asks = 0, deaf = false, phone = "";
   const server = new x.RemoteServer({
     keys: x.keyPair(), host: "127.0.0.1", port, store: new x.MemoryTrustedDeviceStore(), web: join(root, "apps/desktop/dist-phone"), log: () => {},
     builds: () => x.phoneBuilds(terms.map((t) => t.id === "t1" ? { ...t, progress: x.readProgress(folder) } : t), [{ agent: "codex", name: "5 hours", used: 40, resetsAt: Date.now() + 3600e3 }], new Set(), [{ id: "0123456789abcdef", name: "shop", building: true }, { id: "fedcba9876543210", name: "garden", building: false }]),
-    act: async (_, a) => {
-      seen.push(a); const t = terms.find((y) => y.id === a.build);
+    act: async (device, a) => {
+      phone = device.pk; seen.push(a); const t = terms.find((y) => y.id === a.build);
       if (a.what === "add") t.asked.push({ id: `U${++asks}`, text: a.text, state: "todo", who: "", note: a.kind });
       else if (a.what === "edit") x.editItem(folder, a.kind, a.item, { text: a.text, state: a.state });
       else if (a.what === "move") x.moveItem(folder, a.kind, a.item);
@@ -37,6 +37,7 @@ export async function startHost(port = 0) {
       else if (a.what === "rename") t.name = a.text;
       else if (a.what === "close") terms.splice(terms.indexOf(t), 1);
       setTimeout(() => server.publishBuilds(), 50);
+      if (deaf) { deaf = false; for (const ws of server.server?.clients ?? []) ws.terminate(); } // done, but the answer never arrives
       return { ok: true, message: "Saved, and the lead knows." };
     },
     start: async (_, b) => { seen.push(b); return { ok: true, message: "Building in garden." }; },
@@ -45,7 +46,7 @@ export async function startHost(port = 0) {
   server.on("pairRequest", ({ id }) => server.approve(id, x.ALL_RIGHTS));
   await server.start();
   const link = () => { const o = server.createPairingOffer(), at = `http://127.0.0.1:${o.offer.port}`; return `${at}/phone/#${o.qrPayload}`; };
-  return { link, seen, server, progress: () => x.readProgress(folder), /** cuts every connection, as a phone in a lift would see it */ cut: () => { for (const ws of server.server?.clients ?? []) ws.terminate(); }, stop: async () => { await server.stop(); rmSync(dir, { recursive: true, force: true }); } };
+  return { link, seen, server, progress: () => x.readProgress(folder), /** cuts every connection, as a phone in a lift would see it */ cut: () => { for (const ws of server.server?.clients ?? []) ws.terminate(); }, /** the next change is done, and the connection breaks before the answer */ loseAnswer: () => { deaf = true; }, right: (name, on) => server.setControl(phone, on, name), stop: async () => { await server.stop(); rmSync(dir, { recursive: true, force: true }); } };
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const host = await startHost(Number(process.argv[2] ?? 47811)), control = createServer((q, a) => {

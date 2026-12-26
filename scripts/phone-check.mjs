@@ -55,6 +55,15 @@ async function run(name) {
       await until("the task", () => page.getByText("Waiting for the lead to pick it up").count()); if (await task.inputValue() !== "") throw new Error("the box was not emptied");
       if (!await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "New task")) throw new Error("the keyboard closed"); await page.evaluate(() => document.activeElement.blur()); await until("the bar", () => bar.count());
     });
+    await step("a task whose answer was lost is not added twice", async () => {
+      host.loseAnswer(); await task.fill("Only once"); await page.getByRole("button", { name: "Add", exact: true }).last().tap(); await until("the first try", () => host.seen.some((a) => a.text === "Only once")); await until("the message", () => page.getByText("The connection was lost. Try again.").count());
+      await until("live again", () => page.getByText("LIVE", { exact: true }).count(), 12000); if (await task.inputValue() !== "Only once") throw new Error("the text was lost"); await page.getByRole("button", { name: "Add", exact: true }).last().tap(); await until("the empty box", async () => await task.inputValue() === "");
+      if (host.seen.filter((a) => a.text === "Only once").length !== 1) throw new Error("it was added twice"); await page.evaluate(() => document.activeElement.blur());
+    });
+    await step("without the right to start builds the list can only be read", async () => {
+      host.right("start", false); await until("no box", async () => !await task.count()); if (await page.getByRole("button", { name: /Change it$/ }).count()) throw new Error("items can still be changed"); if (!await page.getByRole("button", { name: "Rename" }).count()) throw new Error("the name cannot be changed");
+      host.right("start", true); await task.waitFor();
+    });
     await step("words and state of a task are changed", async () => {
       await page.getByRole("button", { name: /^Make the title bigger/ }).tap(); const words = page.getByLabel("Words of this task"); await words.fill("Make the title much bigger"); await page.getByRole("radio", { name: "Doing" }).tap(); await shot("editing");
       await page.getByRole("button", { name: "Save", exact: true }).tap(); await until("the file", () => host.progress().tasks.some((t) => t.text === "Make the title much bigger" && t.state === "doing")); await until("the list", () => page.getByRole("button", { name: /^Make the title much bigger, being done/ }).count());
@@ -69,7 +78,7 @@ async function run(name) {
     });
     await step("the map and the files are a tap away, and Build goes back to the list", async () => { await page.getByRole("radio", { name: "Files" }).tap(); await wait(200); await shot("files"); await page.getByRole("radio", { name: "Goals and tasks" }).tap(); await tab("Build").tap(); await page.getByRole("button", { name: /^blog, / }).waitFor(); });
     await step("an ended build says why it is stuck, gets a name and leaves the list", async () => {
-      await page.getByRole("button", { name: /^blog, / }).tap(); await page.getByText("Needs the password of the mail account").waitFor(); if (await page.getByLabel("New goal").count()) throw new Error("an ended build takes new goals");
+      await page.getByRole("button", { name: /^blog, / }).tap(); await page.getByText("Stuck. The reason is on your computer.").waitFor(); if (await page.getByText("password of the mail").count()) throw new Error("a private note reached the phone"); if (await page.getByLabel("New goal").count()) throw new Error("an ended build takes new goals");
       await page.getByRole("button", { name: "Rename" }).tap(); await page.getByLabel("Name of this build").fill("My blog"); await page.getByRole("button", { name: "Save", exact: true }).tap(); await page.getByRole("heading", { name: "My blog" }).waitFor(); await shot("ended");
       await page.getByRole("button", { name: "Remove from the list" }).tap(); await page.getByRole("button", { name: /^Tap again to take/ }).tap(); await until("the list without it", async () => await page.getByLabel("What should be built").count() && !await page.getByRole("button", { name: /^My blog, / }).count());
     });

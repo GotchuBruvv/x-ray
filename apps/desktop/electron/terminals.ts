@@ -6,7 +6,7 @@ import type { IPty } from "node-pty";
 import { watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
 
 export interface TermInfo { needs?: import("@xray/engine").Service[]; id: string; title: string; agent: string | null; /** what the person calls it */ name?: string; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null }
-interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; /** the person has begun to write something there */ writing?: boolean; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
+interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; /** counts what the person typed there */ touched?: number; /** the person has begun to write something there */ writing?: boolean; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
 
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
 export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )?(reached|hit|exceeded)|(hit|reached) (your|the) [\w -]{0,24}limit|quota (exceeded|exhausted)|out of (usage|quota|credits)/i;
@@ -174,7 +174,7 @@ export class Terminals {
     };
     const hide = hider(o.secrets ?? [], show);
     pty.onData(hide);
-    if (o.agent) t.unwatch = watchProgress(o.folder, (p) => { t.progress = p; this.changed(); });
+    if (o.agent) t.unwatch = watchProgress(o.folder, (p) => { t.progress = p; const taken = new Set([...(p?.goals ?? []), ...(p?.tasks ?? [])].map((x) => x.id)); t.asked = t.asked.filter((x) => !taken.has(x.id)); /* the list has it now, and only the list */ this.changed(); });
     pty.onExit(({ exitCode }) => { t.exit = exitCode; t.asking = false; clearTimeout(t.settled); setTimeout(() => t.unwatch?.(), 2000); this.changed(); });
     this.changed();
     return t.id;
@@ -215,20 +215,27 @@ export class Terminals {
     this.changed();
     return true;
   }
+  /** Whether words typed into this terminal now could answer a question, or end up in something the person is writing there. */
+  occupied(id: string): "asks" | "writes" | null {
+    const t = this.all.get(id);
+    if (!t || t.exit !== null) return null;
+    return t.asking || ASKING.test(plainText(t.text.slice(-1800))) || this.privatePrompt(id) ? "asks" : t.writing ? "writes" : null;
+  }
   /**
    * Presses Enter after tell(), for a change made on the phone, where nobody sits at the terminal. Only in a build that works on
-   * its own, never while it seems to ask something, and never when the person has begun to write there.
+   * its own, and never when a question came up or anybody touched that terminal in the meantime. One at a time: the caller waits for it.
    */
   press(id: string): Promise<boolean> {
+    const touched = this.all.get(id)?.touched;
     return new Promise((done) => setTimeout(() => {
       const t = this.all.get(id);
-      if (!t || t.exit !== null || this.closing || !t.plan?.auto || t.asking || t.writing || ASKING.test(plainText(t.text.slice(-1800))) || this.privatePrompt(id)) return done(false);
+      if (!t || t.exit !== null || this.closing || !t.plan?.auto || t.touched !== touched || this.occupied(id)) return done(false);
       try { t.pty.write("\r"); done(true); } catch { done(false); }
     }, 400));
   }
   drop(id: string, item: Item) { this.tell(id, `Please drop ${item.id} (${item.text}). Stop any work on it, leave the rest as it is, and take it out of the progress file.`); }
 
-  write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { clearTimeout(t.settled); t.keys?.forEach(clearTimeout); /* the person answers */ if (/[\r\n]/.test(data)) t.answered = t.end; if (/[\r\n]\s*$|^[\x03\x15]$/.test(data)) t.writing = false; else if (/^[^\x00-\x1f\x7f]|^\x1b\[200~/.test(data)) t.writing = true; t.pty.write(data); } }
+  write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { clearTimeout(t.settled); t.keys?.forEach(clearTimeout); /* the person answers */ if (!/^\x1b(?!\[200~)/.test(data)) t.touched = (t.touched ?? 0) + 1; if (/[\r\n]/.test(data)) t.answered = t.end; if (/[\r\n]\s*$|^[\x03\x15]$/.test(data)) t.writing = false; else if (/^[^\x00-\x1f\x7f]|^\x1b\[200~/.test(data)) t.writing = true; t.pty.write(data); } }
   resize(id: string, cols: number, rows: number) { const t = this.all.get(id); if (t && t.exit === null) try { t.pty.resize(cols, rows); } catch { /* it is just closing */ } }
   get(id: string) { return this.list().find((t) => t.id === id) ?? null; }
   kill(id: string) {
