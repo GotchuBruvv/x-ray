@@ -1036,14 +1036,15 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: ["Go on here", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: "Go on with this build on this computer?", detail: `It stops on ${name}. Its work comes back as a branch of its own, and the lead here first joins that with what is in ${b.folder}, then goes on with the list and the notes from ${name}.` });
         if (response !== 0) return null;
         const plan = planIn({ ...b.first, folder: b.folder, resume: true, machine: "here", sessions: [] });
-        const undo = keepNotes(plan.folder); let went: string | null = null;
+        let undo: (() => boolean) | null = null, went: string | null = null;
         try { await alone(plan.folder, async () => {
           ready(plan); if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Stop it first.");
           const other = machines.busy(plan.folder, b.id); if (other) throw new Error(`A newer build of this project runs on ${machines.name(other.machine)}. Stop that first.`);
           if (b.phase === "running") await machines.stop(b.id);
-          await machines.refresh(b); const branch = await machines.bring(b.id), old = b.progress ?? startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, true), { at: _at, ...p } = old;
+          await machines.refresh(b); const branch = await machines.bring(b.id); undo = keepNotes(plan.folder);
+          const old = b.progress ?? startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, true), { at: _at, ...p } = old;
           leaveNote(plan.folder, "progress.json", JSON.stringify({ ...p, notes: `${branch ? `This build ran on another machine. Its work is on the branch ${branch}${branch.endsWith("/branches") ? "/..." : ""}: merge that first, and keep what was changed here meanwhile. ` : ""}${p.notes}` }, null, 2)); went = await launch(plan);
-        }); } finally { if (!went) undo(); }
+        }); } finally { if (!went && undo) putBack(plan.folder, undo); }
         return went; // asked as for every build here: what is agreed there says nothing about this computer
       }
       if (action === "lid") { if (process.platform === "win32") await shell.openExternal("ms-settings:powersleep"); else if (process.platform === "darwin") await shell.openExternal("x-apple.systempreferences:com.apple.Battery-Settings.extension"); return null; }
@@ -1319,6 +1320,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const handOver = (id: string, next: Builder, agreed = false, change: Partial<BuildPlan> = {}, byItself = false, model?: string, accounts = false) => {
       const t = terms.get(id);
       if (!t?.plan) throw new Error("That build cannot be continued.");
+      if (lost.has(id)) throw new Error("The goals of this build could not be put back after another start failed. Start a new build in this folder.");
       const old = t.plan.lead;
       const chosen = model ?? (next === old.agent ? old.model : t.plan.workers.find(w => w.agent === next)?.model ?? "");
       const begun = t.progress?.tasks.some((x) => x.state !== "todo" && !/^E\d/.test(x.id)); // work on the agreed plan has started
@@ -1406,14 +1408,14 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
           const plan = t.plan;
           if (!plan?.autoSwitch || (t.exit !== null && t.waitUntil === null && (!plan.auto || replaced.has(t.id))) || (failed.get(t.id) ?? 0) > Date.now()) continue;
           const now = limits!.now, all = [plan.lead, ...plan.workers];
-          if (stopped.has(t.id) || paused.has(t.id)) continue;
+          if (stopped.has(t.id) || paused.has(t.id) || lost.has(t.id)) continue;
           if (t.waitUntil === null && !usedUp(now, plan.lead, t.startedAt)) { await keepGoing(t).catch(() => { failed.set(t.id, Date.now() + 5 * 60_000); }); continue; }
           const items = t.progress ? [...t.progress.goals, ...t.progress.tasks] : [];
           if (items.length && items.every((x) => x.state === "done")) continue; // nothing is left to do
           const next = nextModel(now, plan.workers.filter(w => w.agent !== plan.lead.agent || w.model !== plan.lead.model)) ?? (t.waitUntil !== null && (worst(now, plan.lead.agent, plan.lead.model) ?? (t.waitUntil > 0 && Date.now() > t.waitUntil ? 0 : 100)) < FULL - 3 ? plan.lead : null);
           if (!next) { const at = freeAgain(now, all) || Math.max(0, t.waitUntil ?? 0); if (t.waitUntil === null) toWin("xray:switched", { from: t.title, to: null, id: null, at }); terms.set(t.id, { waitUntil: at }); continue; }
           try { const id = await handOver(t.id, next.agent, true, {}, true, next.model); toWin("xray:switched", { from: t.title, to: terms.get(id ?? "")?.title ?? null, id, at: 0 }); }
-          catch (e) { failed.set(t.id, Date.now() + 5 * 60_000); terms.set(t.id, { waitUntil: -1 }); toWin("xray:switched", { from: t.title, to: null, id: null, at: 0, problem: (e as Error).message }); }
+          catch (e) { failed.set(t.id, Date.now() + 5 * 60_000); terms.set(t.id, { waitUntil: lost.has(t.id) ? null : -1 }); toWin("xray:switched", { from: t.title, to: null, id: null, at: 0, problem: (e as Error).message }); }
         }
       } finally { watching = false; }
     };
