@@ -198,9 +198,28 @@ const STUCK = 6;
 const FINISH_MS = 700;
 /** So long an answer that was asked for early waits for the words it belongs to, and so old may a picture be that was taken while they were said. */
 const GUESS_MS = 5000, FRESH_MS = 1200;
-const AGAINST = /^(?:(?:please|okay|ok|hey|oh|um|uh|and|but|so|well)[\s,.]+)*(?:no|nope|nah|not|don'?t|do not|stop|wait|hold on|sorry|never ?mind|forget|undo|cancel|leave|wrong|change|make (?:it|that|this|them)|use|back)\b|\b(?:instead|actually|rather|i mean|i meant)\b/i;
+/** A replacement in dictation or a song title is for the model to interpret. */
+export function latest(text: string): { now: string; before: string } {
+  const all = text.trim();
+  if (/[\r\n]|^(?:type|write|dictate|say|search for the words)\b/iu.test(all)) return { now: all, before: "" };
+  const change = [...all.matchAll(/(?:^|[,\s]+)(?:no|sorry|actually|i mean|nahi|matlab|नहीं|मतलब)(?=[,\s])/giu)].at(-1);
+  if (change) {
+    const now = all.slice(change.index + change[0].length).replace(/^[,\s]+/, "");
+    const before = all.slice(0, change.index).trim();
+    const title = /^(?:play|search|find)\b/i.test(before) && !change[0].includes(",") && !/^(?:play|search|find) /i.test(now);
+    if (now && !title && (before || !/^no\s/i.test(all))) return { now, before };
+  }
+  const repeat = /^(play|scroll|open|search|switch|zoom|go|page|next|previous|refresh|reload|undo|redo|press)\b/iu.exec(all);
+  if (repeat && !/\b(?:and|then|aur|phir)\b/iu.test(all)) {
+    const at = [...all.matchAll(/(?:^|(?<=[,\s]))[a-z]+\b/giu)].filter((m) => m[0].toLowerCase() === repeat[1]!.toLowerCase()).at(-1)?.index;
+    if (at) return { now: all.slice(at), before: all.slice(0, at).replace(/[,\s]+$/, "") };
+  }
+  return { now: all, before: "" };
+}
+const priority = (text: string) => "What counts now: " + latest(text).now + "\nDo this first. Continue only unfinished requests that still fit. Never repeat a step already done.";
+const AGAINST = /^(?:(?:please|okay|ok|hey|oh|um|uh|and|but|so|well)[\s,.]+)*(?:no|nope|nah|nahi|matlab|not|don'?t|do not|stop|wait|hold on|sorry|never ?mind|forget|undo|cancel|leave|wrong|change|make (?:it|that|this|them)|use|back)\b|\b(?:instead|actually|rather|i mean|i meant)\b/i;
 /** Whether what was planned before may be wrong now. */
-export const against = (text: string) => AGAINST.test(text.trim().replace(/[\u2019]/g, "'"));
+export const against = (text: string) => /(?:^|[ ,])(?:नहीं|मतलब|nahi|matlab|sorry|no)(?:[ ,.!]|$)/iu.test(text) || AGAINST.test(text.trim().replace(/[\u2019]/g, "'"));
 const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** Whether an answer to `a` is one to `b` too: all the same but the end of the sentence. "A-B" is not "A B". */
 const alike = (text: string) => text.trim().replace(/\s+/g, " ").replace(/[\s.,!?]+$/, "");
@@ -237,15 +256,20 @@ export function openMind(d: MindSetup): Mind {
   let resting = -1, lulls = 0, tries = 0, falls = 0, proven = false, heard = "", prose: string[] = [], thinking = false;
   type Todo = Extract<Line, { is: "act" | "wait" | "watch" }>;
   /** short commands that the model has not heard of yet */
-  const quick: string[] = []; let queue: Todo[] = [], news: string[] = [], waiting: string[] = [], front = "", planned = "";
+  const quick: string[] = []; let queue: Todo[] = [], news: string[] = [], waiting: { text: string; message: string }[] = [], front = "", planned = "";
   const story = d.past ?? [], tell = (n: DriverNews) => { if (!over) d.tell(n); };
   const open_ = BRAINS[d.app]; if (!open_) throw new Error("That app cannot use the computer yet.");
-  const wake = (): Brain => {
+  // A busy conversation cannot accept a second answer. Keep its draft separate until the words match.
+  type Draft = { words: string; held: string; over?: string; model?: Brain; seen?: Seen; at: number };
+  let draft: Draft | undefined;
+  function discard() { const old = draft; draft = undefined; void old?.model?.stop(); }
+  const wake = (prep?: Draft): Brain => {
     let mine: Brain | undefined; const current = () => mine !== undefined && mine === brain;
     mine = open_({ program: d.program, model: d.model, effort: d.effort, dir: d.dir, rules: (d.trusted ? FREE : LINES) + (d.speaks ? `\n${d.speaks}` : ""), server: d.server, ...(d.launch ? { launch: d.launch } : {}),
-      text: (n, t) => { if (current() && n === asked) read(t); },
-      over: (n, problem) => { if (current() && n === asked) ended(problem); },
+      text: (n, t) => { if (prep && draft === prep) prep.held += t; else if (current() && n === asked) read(t); },
+      over: (n, problem) => { if (prep && draft === prep) prep.over = problem; else if (current() && n === asked) ended(problem); },
       gone: (note) => {
+        if (prep && draft === prep) { draft = undefined; return; }
         if (mine === spare) { spare = undefined; return; } if (!current()) return;
         guess = undefined;
         if (++falls > 3 || !proven && Date.now() - born < 20_000) { busy = false; work++; queue = []; tell({ is: "gone", note }); over = true; return; }
@@ -258,6 +282,13 @@ export function openMind(d: MindSetup): Mind {
   type Guess = { words: string; sent: boolean; held: string; over?: string }; let guess: Guess | undefined, sight: { seen: Seen; at: number } | undefined, peeking = false;
   /** new words wait until the steps that were written already are done */
   let hold: (() => void) | undefined;
+  let frozen = false, thaw: ReturnType<typeof setTimeout> | undefined;
+  function resume() {
+    clearTimeout(thaw);
+    if (!frozen) return;
+    frozen = false;
+    if (queue.length) void carry(); else settle();
+  }
   brain = wake();
   /** The next message begins a new conversation, which has to know what was said and done. */
   let retell = story.length > 0; const fresh = () => { asked = sentTo = 0; pictures = 0; open = 0; retell = true; };
@@ -298,6 +329,7 @@ export function openMind(d: MindSetup): Mind {
   /** One step on the screen. Until it is over, and answered when the person has to confirm it, nothing else begins and no new
    *  picture is taken. Whoever comes next hears what became of it, also when the plan was given up meanwhile. */
   async function step(line: string, args: Record<string, unknown>, mine: number): Promise<Did> {
+    discard(); sight = undefined;
     const stopped = cut, whole = (async () => {
       const r = await d.hands.act(args, () => mine !== work || !free);
       if (r.waits) { asking = true; news.push(`The person was asked to confirm: ${line}.${r.why ? ` ${r.why}.` : ""} See in the picture whether it was done, and do not do it twice.`); await d.hands.answered(() => over || stopped !== cut || !free); asking = false; }
@@ -309,9 +341,9 @@ export function openMind(d: MindSetup): Mind {
 
   /** Carries the planned steps out, one after the other, also while more of them are being written. */
   async function carry() {
-    if (running) return; running = true;
+    if (running || frozen) return; running = true;
     try {
-      while (queue.length && !over) {
+      while (queue.length && !over && !frozen) {
         const l = queue.shift()!, mine = work;
         if (!free && l.is !== "watch") { put(l); continue; }
         if (l.is === "wait") { acted = true; const after = did; // at the end of an answer that did something, the next picture waits for a still screen anyway
@@ -369,6 +401,7 @@ export function openMind(d: MindSetup): Mind {
   }
   /** After the answer and its steps: the next picture, or the end. */
   function settle() {
+    if (frozen) return;
     if (hold && !running && !queue.length && !flight) return hold();
     if (taking || over || !busy || open || running || flight || short === work || resting === work || queue.length || !free && kept && !watched) return;
     // It has seen the result, or there was nothing to do. After steps it always looks once more: so it finds its own mistakes.
@@ -381,7 +414,7 @@ export function openMind(d: MindSetup): Mind {
     }
     void round("Screen now.");
   }
-  function finish(ok: boolean, note: string) { busy = kept = false; stuck = lulls = 0; waiting = []; later = []; unheard = []; remember("The task was over."); tell({ is: "done", ok, note }); }
+  function finish(ok: boolean, note: string) { discard(); busy = kept = false; stuck = lulls = 0; waiting = []; later = []; unheard = []; remember("The task was over."); tell({ is: "done", ok, note }); }
 
   /** `watched`: it waited for a change; `vain`: so many times in a row there was nothing to do then */
   let watched = false, vain = 0, looking = 0, cut = 0, asking = false, flight: Promise<void> | undefined;
@@ -409,7 +442,8 @@ export function openMind(d: MindSetup): Mind {
     // A clock or a video on the screen hides that nothing comes of it.
     if (row.length) { const now = row.join("\n"); row = []; same = rows.includes(now) ? same + 1 : 0; rows = [...rows, now].slice(-4); if (same >= SAME) return void linger("I do the same again and again. Tell me when it is enough, or how to go on."); }
     d.trace?.(`picture after ${since(began)}, ${Math.round(seen.data.length / 1366)} kB`); lastSight = seen.data; planned = seen.front; front = seen.front;
-    const told = [...(quick.length ? [`Already done since your last answer, without you: ${quick.splice(0).join("; ")}`] : []), ...(later.length ? [`Not carried out, because the person had the mouse: ${later.splice(0).join("; ")}`] : []), ...news.splice(0), ...waiting.splice(0)];
+    const newest = waiting.at(-1)?.text;
+    const told = [...(quick.length ? [`Already done since your last answer, without you: ${quick.splice(0).join("; ")}`] : []), ...(later.length ? [`Not carried out, because the person had the mouse: ${later.splice(0).join("; ")}`] : []), ...news.splice(0), ...waiting.splice(0).map((x) => x.message), ...(newest ? [priority(newest)] : [])];
     ask([...told, text, ...(free ? [] : ["The person has the mouse right now. say, notes, marks and watch work at once. Write the steps as well, if any are needed: they wait, and you get a new picture when the person lets go. Until those are done, do not write done."]), clock()].join("\n"), seen.data); unheard = told;
   }
   function ask(text: string, picture?: string) {
@@ -420,20 +454,21 @@ export function openMind(d: MindSetup): Mind {
     asked = ++sentTo; open = 1; partial = ""; prose = []; thinking = away = false; acted = did = finished = talked = false; unheard = []; meanwhile = !free; sentAt = Date.now(); listen(); brain.send(text, picture);
   }
   /** What was planned does not count any more. Returns what was not done of it. */
-  function halt(): string[] { hold = undefined; work++; looking++; taking = 0; const rest = queue.map((x) => x.line); queue = []; quit(); return rest; }
+  function halt(): string[] { discard(); frozen = false; clearTimeout(thaw); hold = undefined; work++; looking++; taking = 0; const rest = queue.map((x) => x.line); queue = []; quit(); return rest; }
 
   /** A short command, without asking the model. When it cannot be carried out like that, the model does it. */
   let last: Last | undefined, arrows = 0, short = -1; // `short`: the plan that is such a command right now
-  async function atOnce(text: string): Promise<void> {
+  async function atOnce(text: string, more = false): Promise<void> {
     const mine = work; short = mine; let left: { seen?: Seen | undefined } | undefined;
-    try { left = await direct(text, mine); } finally { if (short === mine) short = -1; }
+    try { left = await direct(text, mine, more); } finally { if (short === mine) short = -1; }
     if (left && !over && mine === work && busy && free) return round("Screen now.", left.seen);
   }
   /** Gives something back when it is left to the model. */
-  async function direct(text: string, mine: number): Promise<{ seen?: Seen | undefined } | undefined> {
+  async function direct(text: string, mine: number, more: boolean): Promise<{ seen?: Seen | undefined } | undefined> {
     const began = Date.now(), given = () => over || mine !== work || !busy || !free;
     await flight; if (given()) return;
     const seen = await d.hands.settled(false); if (given()) return;
+    if (frozen) return { seen }; // carry will wait for the final words
     const line = seen ? instant(text, seen.app ?? "", last, Date.now(), arrows) : null, l = line ? readLine(line) : null; if (!line || l?.is !== "act") return { seen };
     tell({ is: "step", text: l.text });
     const r = await step(line, l.args, mine);
@@ -446,6 +481,12 @@ export function openMind(d: MindSetup): Mind {
       return {};
     }
     last = { line, at: Date.now() }; if (arrows || /^key (?:left|right|up|down)$/.test(line)) arrows = Date.now(); remember(`Done at once, without you: ${line}`); quick.push(`"${text}" (${line})`); if (quick.length > 12) quick.shift();
+    if (more) {
+      waiting.pop(); // the newest request just ran
+      acted = did = true;
+      news.push("The latest request is done. Continue only earlier work that still fits.");
+      return {};
+    }
     waiting = []; finish(true, ""); return;
   }
 
@@ -456,49 +497,99 @@ export function openMind(d: MindSetup): Mind {
     get busy() { return busy; },
     say(text, picture) {
       remember(`The person said: ${text}`); stuck = idle = vain = lulls = tries = same = 0; heard = text;
-      const early = guess; guess = undefined;
+      const early = guess, { now } = latest(text); guess = undefined;
+      const paused = frozen;
+      frozen = false; clearTimeout(thaw);
+      if (busy && draft?.model && draft.seen && draft.words === alike(text) && !draft.over && free && !flight && Date.now() - draft.at < FRESH_MS && (!paused || against(text))) {
+        const ready = draft, next = draft.model, seen = draft.seen;
+        draft = undefined; halt(); void brain.stop(); brain = next; fresh(); retell = false;
+        waiting = []; news = []; later = []; quick.length = 0;
+        lastSight = seen.data; planned = front = seen.front; last = undefined;
+        asked = sentTo = open = pictures = 1; said = ""; prose = []; thinking = away = meanwhile = acted = did = finished = talked = false;
+        read(ready.held); if (ready.over !== undefined) ended(ready.over); return;
+      }
+      discard();
       if (!busy && early?.sent && early.words === alike(text) && free) { // the answer is on its way already, or here
         said = ""; busy = true; work++; read(early.held); if (early.over !== undefined) ended(early.over); return;
       }
       if (!busy && early?.sent) withdraw();
       if (!busy) {
-        said = ""; busy = true; acted = did = finished = talked = false; work++; waiting.push(`The person says: ${text}`);
-        const brief = instant(text, "chrome", last, Date.now(), arrows); if (!brief) last = undefined;
-        if (!brief) void round("Screen now.", picture); else if (free) void atOnce(text); else kept = true; // "chrome": whether it can be one at all
+        said = ""; busy = true; acted = did = finished = talked = false; work++; waiting.push({ text, message: `The person says: ${text}` });
+        const brief = instant(now, "chrome", last, Date.now(), arrows); if (!brief) last = undefined;
+        if (!brief) void round("Screen now.", picture); else if (free) void atOnce(now); else kept = true; // "chrome": whether it can be one at all
         return;
       }
-      last = undefined; waiting.push(`While you work, the person says: ${text}`);
+      last = undefined;
+      if (against(text)) {
+        // A correction replaces the last wish. Other unfinished wishes still belong to the conversation.
+        if (waiting.length) waiting.pop();
+        else {
+          const at = unheard.findLastIndex((line) => line.includes("person says:"));
+          if (at >= 0) unheard.splice(at, 1);
+        }
+        later = [];
+        unheard = unheard.filter((line) => !line.includes("What counts now:"));
+      }
+      const verb = /^(play|scroll|search)\b/i.exec(now)?.[1]?.toLowerCase();
+      waiting = waiting.filter((x) => plain(x.text) !== plain(text) && (!verb || x.text.toLowerCase().split(" ")[0] !== verb));
+      waiting.push({ text, message: `While you work, the person says: ${text}` });
       if (asking) tell({ is: "status", text: "Press Confirm or Cancel first, then I go on." }); // the engine shows nobody the screen until then
-      const turn = () => { const rest = halt(); if (rest.length) news.push(`Not carried out yet: ${rest.join("; ")}`); void round("Screen now. First what was said last, then everything else that is still to be done."); };
-      if (against(text) || asking || !free || !queue.length) return turn();
+      const turn = () => {
+        const rest = halt();
+        if (rest.length) news.push(`Not carried out yet: ${rest.join("; ")}.${against(text) ? " Discard this plan. Follow the correction." : ""}`);
+        if (free && !asking && instant(now, "chrome", last, Date.now(), arrows)) void atOnce(now, true);
+        else void round("Screen now. First what was said last, then everything else that is still to be done.");
+      };
+      if (against(text) || asking || !free || !queue.length || !paused && !/^(?:and|also|then|plus)\b/i.test(text)) return turn();
       // Without a Confirm, what may send or save it all waits for the new words: Enter, and the last click of the plan.
       if (d.trusted) { const click = queue.findLastIndex((x) => x.is === "act" && x.place && !queue.slice(queue.indexOf(x) + 1).some((y) => y.is === "act")), at = queue.findIndex((x, i) => i === click || x.is === "act" && ((x.args.action as { key?: { chord?: string[] } } | undefined)?.key?.chord ?? []).some((k) => /^(?:kp_)?(?:enter|return|del|delete)$/i.test(k))); if (at >= 0) news.push(`Not carried out yet: ${queue.splice(at).map((x) => x.line).join("; ")}`); if (!queue.length) return turn(); }
       // The words only add to it: what is written already is right, and quicker done than written again.
       quit();
-      if (hold) return; // the ones before wait for the same steps
-      hold = turn; const mine = work; setTimeout(() => { if (!over && mine === work && hold === turn) turn(); }, FINISH_MS);
+      if (hold) { if (paused) void carry(); return; }
+      hold = turn; const mine = work;
+      if (paused) void carry();
+      setTimeout(() => { if (!over && mine === work && hold === turn && !frozen) turn(); }, FINISH_MS);
     },
     ahead(text, rests) {
-      if (over || busy || !free) return;
+      if (over || !free) return;
+      if (busy && against(text)) {
+        frozen = true; clearTimeout(thaw);
+        thaw = setTimeout(resume, SILENT_MS); thaw.unref?.();
+      }
+      if (!text) { discard(); resume(); return; }
       const words = alike(text); if (!plain(text) || guess?.words === words) return;
       if (!rests) { // so that a picture is there when they are done
-        if (peeking || sight && Date.now() - sight.at < FRESH_MS / 2) return;
+        if (flight || peeking || sight && Date.now() - sight.at < FRESH_MS / 2) return;
         peeking = true; void d.hands.settled(false).then((seen) => { sight = seen && { seen, at: Date.now() }; }, () => {}).finally(() => { peeking = false; }); return;
       }
+      if (busy) {
+        if (asking || draft?.words === words || instant(latest(text).now, "chrome", last, Date.now(), arrows)) return;
+        discard();
+        const prep: Draft = { words, held: "", at: Date.now() }; draft = prep;
+        setTimeout(() => { if (draft === prep) discard(); }, GUESS_MS).unref?.();
+        void (async () => {
+          await flight;
+          const seen = sight && Date.now() - sight.at < FRESH_MS ? sight.seen : await d.hands.settled(false);
+          if (draft !== prep || !busy || !free || !seen || flight || asking) return;
+          prep.seen = seen; prep.model = wake(prep);
+          prep.model.send([...story, ...news, ...quick, `While you work, the person says: ${text}`, priority(text), "Screen now.", clock()].join("\n"), seen.data);
+        })().catch(() => { if (draft === prep) discard(); });
+        return;
+      }
       if (guess?.sent) withdraw(); guess = undefined;
-      if (instant(text, "chrome", last, Date.now(), arrows)) return; // needs no model
+      if (instant(latest(text).now, "chrome", last, Date.now(), arrows)) return; // needs no model
       const mine: Guess = { words, sent: false, held: "" }, still = () => (guess as Guess | undefined) === mine; guess = mine;
       setTimeout(() => { if (still()) { guess = undefined; if (mine.sent && !busy) withdraw(); } }, GUESS_MS).unref?.();
       void (async () => {
         await flight; const seen = sight && Date.now() - sight.at < FRESH_MS ? sight.seen : await d.hands.settled(false); sight = undefined;
         if (!still() || over || busy || !free || !seen) return;
         mine.sent = true; lastSight = seen.data; planned = front = seen.front; const again = last;
-        ask([...(quick.length ? [`Already done since your last answer, without you: ${quick.splice(0).join("; ")}`] : []), ...news.splice(0), `The person says: ${text}`, "Screen now.", clock()].join("\n"), seen.data); last = again;
+        ask([...(quick.length ? [`Already done since your last answer, without you: ${quick.splice(0).join("; ")}`] : []), ...news.splice(0), `The person says: ${text}`, priority(text), "Screen now.", clock()].join("\n"), seen.data); last = again;
       })();
     },
     free(on, why) {
       if (on === free) return; free = on;
-      if (!on) { // it goes on seeing, thinking and speaking; only the steps wait
+      if (!on) { discard(); // it goes on seeing, thinking and speaking; only the steps wait
         if (!busy) return; if (open) away = true; if (short === work) kept = true;
         const rest = queue; queue = rest.filter((x) => x.is === "watch"); for (const x of rest) put(x); return;
       }

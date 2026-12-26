@@ -6,7 +6,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pieces } from "../apps/desktop/electron/diveDriver";
 import type { Did, DriverNews, Hands, Seen } from "../apps/desktop/electron/diveDriver";
-import { against, BRAINS, claudeLineArgs, codexLineThread, FREE, LINES, openMind, readLine, theirs } from "../apps/desktop/electron/diveMind";
+import { against, latest, BRAINS, claudeLineArgs, codexLineThread, FREE, LINES, openMind, readLine, theirs } from "../apps/desktop/electron/diveMind";
 
 let dir = "";
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "mind-")); });
@@ -275,9 +275,9 @@ describe("OpenDive's mind", () => {
     for (const why of ["Claude usage limit reached", "Free usage limit reached. Connect a provider", "Please sign in", "The server answered 401."]) { const f = setup(); f.mind.say("x"); await soon(); await f.write("click 1 1\n"); await f.over(); broke(f, why); await soon(); expect(f.mind.busy, why).toBe(false); f.mind.stop(); }
     for (const why of ["Overloaded", "Rate limited, try again", "The server answered 503."]) expect(theirs(why), why).toBe(false);
   });
-  it("loses no words when several corrections come quickly", async () => {
+  it("drops superseded words when several corrections come quickly", async () => {
     const f = setup(); f.mind.say("one"); await soon(); await f.write("click 1 1\n"); f.mind.say("no, two"); await soon(); f.mind.say("no, three"); await soon(); f.mind.say("no, four"); await soon(); await f.over(); await soon();
-    const last = f.sent.at(-1)!.text; expect(last).toMatch(/no, two[\s\S]*no, three[\s\S]*no, four/); expect(last.match(/Told before/g)!.length).toBeGreaterThan(0); f.mind.stop();
+    const last = f.sent.at(-1)!.text; expect(last).not.toMatch(/no, two|no, three/); expect(last).toContain("What counts now: four"); f.mind.stop();
   });
   it("tells the model how much of a text was typed before the person took the mouse", async () => {
     const f = setup(); let go!: (d: Did) => void; f.act(() => new Promise((r) => { go = r; })); f.mind.say("x"); await soon(); await f.write("type a long text\n"); f.mind.free(false);
@@ -335,4 +335,78 @@ it("gives the model no tools at all, only lines", () => {
 });
 it("cuts a long text into pieces that are the same text again", () => {
   for (const text of ["word ".repeat(300), "x".repeat(1000), "a" + "\u{1F600}".repeat(400), "short"]) { const all = pieces(text); expect(all.join("")).toBe(text); for (const p of all) { expect(p.length).toBeLessThanOrEqual(240); expect(p).not.toMatch(/[\uD800-\uDBFF]$/); } }
+});
+
+it("takes the last correction or repeated request once", async () => {
+  for (const marker of ["no", "actually", "nahi", "matlab", "I mean", "नहीं"]) {
+    expect(latest(`open YouTube, ${marker}, open Spotify`)).toEqual({ before: "open YouTube", now: "open Spotify" });
+  }
+  expect(latest("Tuesday, sorry, Wednesday")).toEqual({ before: "Tuesday", now: "Wednesday" });
+  expect(latest("play the song, play Kesariya").now).toBe("play Kesariya");
+  for (const text of ["play No Woman No Cry", "play Tum Hi Ho", "type no, open Mail", "open Music and open Notes"]) expect(latest(text).now).toBe(text);
+  const f = setup();
+  f.mind.say("scroll down scroll down"); await soon();
+  f.mind.say("open YouTube, no, open Spotify"); await soon();
+  expect(f.acts).toEqual(["scroll", "semantic_action"]); expect(f.sent).toHaveLength(0);
+  f.mind.say("Tuesday, sorry, Wednesday"); await soon();
+  expect(f.sent[0]?.text).toContain("What counts now: Wednesday"); f.mind.stop();
+});
+
+it("freezes on a preview and drops or releases the queue on the final words", async () => {
+  vi.useFakeTimers();
+  try {
+    for (const changed of [true, false]) {
+      const f = setup();
+      f.act(() => new Promise((resolve) => setTimeout(() => resolve({ ok: true, why: "", front: "1", waits: false, taken: false }), 100)));
+      f.mind.say("fill the form"); await vi.advanceTimersByTimeAsync(1);
+      void f.write("click 1 1\ntype red\n");
+      await vi.advanceTimersByTimeAsync(20); f.mind.ahead("no", false);
+      await vi.advanceTimersByTimeAsync(150); expect(f.acts).toEqual(["click"]);
+      expect(f.children[0].controls).toHaveLength(0);
+      f.mind.say(changed ? "no, green" : "and add a title");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(f.acts).toEqual(changed ? ["click"] : ["click", "text"]);
+      f.mind.stop();
+    }
+  } finally { vi.useRealTimers(); }
+});
+
+it("prepares a separate answer while working and uses it only after the matching final words", async () => {
+  const f = setup(); f.mind.say("edit the file"); await soon();
+  f.mind.ahead("actually use green", true); await soon();
+  expect(f.sent[1]).toMatchObject({ picture: true, text: expect.stringContaining("What counts now: use green") });
+  await f.write("click 5 5\n"); expect(f.acts).toEqual([]); expect(f.children[0].controls).toHaveLength(0);
+  f.mind.say("actually use green"); await soon();
+  expect(f.acts).toEqual(["click"]); expect(f.sent).toHaveLength(2);
+  f.mind.stop();
+});
+
+it("drops a replaced request still waiting for its picture", async () => {
+  const f = setup(); f.mind.say("choose Tuesday"); f.mind.say("no, Wednesday"); await soon();
+  expect(f.sent[0]?.text).not.toContain("choose Tuesday");
+  expect(f.sent[0]?.text).toContain("What counts now: Wednesday"); f.mind.stop();
+});
+
+it("runs the latest short command first while a model is still working", async () => {
+  const f = setup(); f.mind.say("fill the form"); await soon();
+  f.mind.say("open YouTube, no, scroll down"); await soon();
+  expect(f.acts).toEqual(["scroll"]);
+  await f.over(); expect(f.sent.at(-1)?.text).toContain("The latest request is done");
+  f.mind.stop();
+});
+
+it("throws away the busy draft if the words change", async () => {
+  const f = setup(); f.mind.say("edit the file"); await soon();
+  f.mind.ahead("actually use red", true); await soon(); await f.write("type red\n");
+  f.mind.say("actually use blue"); await soon();
+  expect(f.acts).toEqual([]); expect(f.children[0].controls).toHaveLength(1);
+  f.mind.stop();
+});
+
+it("keeps unrelated waiting work but replaces the song", async () => {
+  const f = setup();
+  f.mind.say("show the calendar"); f.mind.say("play the song"); f.mind.say("play Kesariya"); await soon();
+  expect(f.sent[0]?.text).toContain("show the calendar");
+  expect(f.sent[0]?.text).not.toContain("play the song");
+  expect(f.sent[0]?.text).toContain("What counts now: play Kesariya"); f.mind.stop();
 });

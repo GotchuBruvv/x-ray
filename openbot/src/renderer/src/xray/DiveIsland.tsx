@@ -63,17 +63,19 @@ export function createDive(island: { open: () => void; small: () => void; expand
   const hearing = createHearing(
     (text, also) => {
       setProblem("");
-      if (busy() ? meansStop(text) : meansBye(text)) {
+      if (busy() ? meansStop(text) : meansBye(text) || meansStop(text) && !meansThanks(text)) {
         if (!busy()) return close();
         spoken = performance.now();
         void act("stop");
-      } else if (busy() ? !meansNothing(text) : !meansThanks(text)) run(text, also); // "left" or "bigger" is a whole request, "okay" is not
+      } else if (!meansNothing(text) && !meansThanks(text)) run(text, also);
+      else ahead("", false); // "left" or "bigger" is a whole request, "okay" is not
     },
-    (text, rests) => {
-      if (busy() || asking() === false || showing() || wantsToLearn(text) || meansBye(text) || meansNothing(text) || meansThanks(text)) return;
-      void window.xrayHost?.dive("ahead", { text, rests }).catch(() => undefined); // it only saves time
-    },
+    ahead, quiet, () => !showing() && !task()?.ask && state()?.running === "ready",
   );
+  function ahead(text: string, rests: boolean) {
+    if (!asking() || showing() || wantsToLearn(text) || meansBye(text) || meansNothing(text) || meansThanks(text)) return;
+    void window.xrayHost?.dive("ahead", { text, rests }).catch(() => undefined); // it only saves time
+  }
   /** The microphone is open for the whole conversation, which ends only when the person ends it. */
   function talk(download = false): void {
     setTalking(true);

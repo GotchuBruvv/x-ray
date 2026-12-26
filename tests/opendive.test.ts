@@ -128,12 +128,12 @@ windows("does everything without asking only after the person switched that on, 
   expect((await f.dive.handle("off", null)).free).toBe(false); // whoever switches it on again reads the warning first, and begins with the careful way
   f.dive.stop();
 });
-windows("takes words that are still being said only while nothing goes on", async () => {
+windows("takes words that are still being said also while working", async () => {
   const f = fake({ accepted: 2, model: { kind: "app", app: "claude-code", appModel: "", effort: "low" } }), ahead = vi.fn();
   await f.dive.handle("ahead", { text: "a", rests: true }); await f.engine({ ev: "ready" });
   f.driver.mockImplementationOnce((() => ({ busy: false, say: vi.fn(), interrupt: vi.fn(), stop: vi.fn(), free: vi.fn(), ahead })) as never);
   await f.dive.handle("ahead", { text: "save it", rests: true }); expect(ahead).toHaveBeenCalledWith("save it", true); expect(f.told).toEqual([]);
-  await f.dive.handle("run", { goal: "save it" }); await f.dive.handle("ahead", { text: "and close", rests: true }); expect(ahead).toHaveBeenCalledOnce(); f.dive.stop();
+  await f.dive.handle("run", { goal: "save it" }); await f.dive.handle("ahead", { text: "and close", rests: true }); expect(ahead).toHaveBeenLastCalledWith("and close", true); f.dive.stop();
 });
 describe("the apps that think", () => {
   const setup = (app: any, sent: any[], news: DriverNews[]) => { let child: any; const d = openDriver({ app, program: { file: "x", before: [] }, model: "", effort: "low", dir, tools: { command: "deskdive.exe", args: ["mcp"], env: {} }, tell: (n) => news.push(n), launch: (() => child = process_(sent)) as never }); return { d, hear: async (m: object) => { child.stdout.write(JSON.stringify(m) + "\n"); await soon(); } }; };
