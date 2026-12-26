@@ -120,3 +120,34 @@ const r = spawnSync(${JSON.stringify(sh)}, ["-c", process.argv.at(-1)], { stdio:
 it("writes an archive that tar can read", () => {
   const b = tar({ "a.txt": "hello" }); expect(b.length % 512).toBe(0); expect(b.toString("latin1", 257, 262)).toBe("ustar"); expect(b.toString("utf8", 512, 517)).toBe("hello");
 });
+
+/** A real machine: real ssh, tmux and Git. Only where XRAY_SSH_BOX names one that is made for tests; see the job "machines" in .github/workflows/ci.yml. */
+const box = process.env.XRAY_SSH_BOX;
+describe.skipIf(!box)("a real machine", () => {
+  const dir = mkdtempSync(join(tmpdir(), "xray-box-")), work = join(dir, "p"), git = (...a: string[]) => execFileSync("git", a, { cwd: work, encoding: "utf8" }).trim();
+  const taken: Away[] = []; let m: Machines, id = ""; const opened: { file: string; args: string[] }[] = [];
+  const phase = async (b: string, want: string, seconds: number) => { for (let i = 0; i < seconds; i++) { await m.check(id); if (m.found(b).phase === want) return; await new Promise((r) => setTimeout(r, 1000)); } expect(m.found(b).phase).toBe(want); };
+  beforeAll(async () => {
+    mkdirSync(work); git("init", "-q", "-b", "main"); git("config", "user.email", "t@t"); git("config", "user.name", "t"); writeFileSync(join(work, "a.txt"), "one\n"); git("add", "-A"); git("commit", "-qm", "first"); writeFileSync(join(work, "a.txt"), "two\n");
+    m = new Machines({ dir: join(dir, "data"), changed: () => {}, terminal: (o) => { opened.push(o); return "t"; }, taken: (b) => taken.push(b), ended: () => {}, beatMs: 1_000_000 });
+    id = (await m.handle("add", { target: box }) as MachinesView).machines[0]!.id; const h = await m.check(id, true); expect(h, m.view().machines[0]!.note).not.toBeNull(); expect(h!.cpu).not.toBeNull(); expect(h!.memory).toBeGreaterThan(1e8); expect(h!.free).toBeGreaterThan(0);
+  }, 60_000);
+  afterAll(async () => { await m?.close(false); rmSync(dir, { recursive: true, force: true }); });
+  it("runs a build in tmux, lets the person look in, and gives the work back", async () => {
+    startProgress(work, ["It ticks"], [], plan({ folder: work })); const b = await m.start(id, plan({ folder: work }), "Claude Code"); m.attach(b.id); expect(opened[0]!.args.join(" ")).toContain("tmux attach");
+    await phase(b.id, "done", 40); const branch = await m.bring(b.id); expect(git("show", `${branch}:made.txt`)).toBe("done"); expect(git("show", `${branch}:a.txt`)).toBe("two");
+  }, 90_000);
+  it("can be stopped, with everything it started", async () => {
+    startProgress(work, ["wait here"], [], plan({ folder: work })); const b = await m.start(id, plan({ folder: work, goal: "SLEEP" }), "Claude Code"); await new Promise((r) => setTimeout(r, 4000)); await m.stop(b.id);
+    const left = execFileSync("ssh", ["-o", "BatchMode=yes", box!, "pgrep -f 'sleep 987' || true"], { encoding: "utf8" }).trim(); expect(left).toBe(""); expect(m.found(b.id).phase).toBe("stopped");
+  }, 60_000);
+  it("takes over by itself when this computer is silent", async () => {
+    startProgress(work, ["It ticks"], [], plan({ folder: work })); const b = await m.start(id, plan({ folder: work }), "Claude Code", "term-9");
+    // as if the last sign of life was four minutes ago
+    execFileSync("ssh", ["-o", "BatchMode=yes", box!, `echo $(( $(date +%s) - 240 )) > ~/.xray/builds/${b.id}/beat`]); await phase(b.id, "done", 90);
+    expect(m.standing("term-9")).toBeUndefined();
+  }, 120_000);
+  it("opens a page of it here", async () => {
+    const port = await m.forward(id, 8765) as number; expect(await (await fetch(`http://127.0.0.1:${port}/hello.txt`)).text()).toContain("hello");
+  }, 30_000);
+});
