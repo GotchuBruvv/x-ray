@@ -52,7 +52,7 @@ export async function machineAction({ say, onTerminal }: Props, setBusy: (busy: 
   setBusy(true);
   try {
     const result = await api.machines<unknown>(action, input);
-    if (action === "bring") say("The work is on branch " + result + ".");
+    if (action === "bring") say(result ? "The work is on branch " + result + "." : "Nothing was changed there yet.");
     else if (typeof result === "string" && result) onTerminal(result);
     else if (action === "cancel" && result === false) say("That machine has already taken over.");
     done?.();
@@ -95,14 +95,16 @@ export function Machines(props: Props) {
 }
 
 export function MachineList({ view, ...props }: Props & { view: MachinesView }) {
-  const { busy, run } = useAction(props), { here, builds, machines, found } = view;
+  const { here, builds, machines, found } = view, [works, setWorks] = useState<Record<string, boolean>>({});
+  // each card by itself: while the work of one build comes back, another can be stopped
+  const run = (action: Action, input?: { id?: string; [more: string]: unknown }, done?: () => void) => { const key = input?.id ?? action; return machineAction(props, (on) => setWorks((w) => ({ ...w, [key]: on })), action, input, done); };
   const button = (label: string, action: Action, id?: string, extra?: object) =>
     <button type="button" className="btn small" onClick={() => run(action, { id, ...extra })}>{label}</button>;
   const mode = (value: MachineMode, id?: string) => <label>Use for new builds <select className="btn small" value={value} onChange={e => run(id ? "change" : "here", { id, mode: e.target.value })}>
     {Object.entries(modes).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
   </select></label>;
   return <div className="machines">
-    <fieldset className="card" disabled={busy} aria-label="This computer">
+    <fieldset className="card" disabled={works.here || works.balance} aria-label="This computer">
       <h3>This computer</h3><Load h={here.health} />
       {here.laptop && <p>{here.lid === "sleeps" ? "Closing the lid puts it to sleep, and builds here wait until you open it again." : here.lid === "nothing" ? "Closing the lid keeps builds running." : "Check what happens when you close the lid."} {button("Open lid settings", "lid")}</p>}
       {mode(here.mode)}
@@ -110,7 +112,7 @@ export function MachineList({ view, ...props }: Props & { view: MachinesView }) 
     </fieldset>
     {!machines.length && <p>Add another machine to keep building while this computer sleeps.</p>}
     {machines.map(({ id, name, target, port, health: h, state, note, stays, ports, mode: setting }) =>
-      <fieldset className="card" disabled={busy} key={id} aria-label={name}>
+      <fieldset className="card" disabled={works[id]} key={id} aria-label={name}>
         <h3>{name}</h3><div className="muted">{target}{port && ":" + port}</div>
         <div role="status">{{ new: "Not checked yet", checking: "Checking", ready: "Ready", away: "Does not answer" }[state]} {note}</div>
         <div className="actions">{button("Check", "check", id)}{button("Set up", "setup", id)}{button("Remove", "remove", id)}</div>
@@ -129,8 +131,8 @@ export function MachineList({ view, ...props }: Props & { view: MachinesView }) 
         </form>
         {ports.map(p => <div key={p.there}>Port {p.there} opens here at localhost:{p.here} {button("Close port", "unforward", id, { port: p.there })}</div>)}
       </fieldset>)}
-    <form onSubmit={e => { e.preventDefault(); const form = e.currentTarget; void run("add", Object.fromEntries(new FormData(form)), () => form.reset()); }}>
-      <fieldset className="card" disabled={busy} aria-label="Add a machine">
+    <form onSubmit={e => { e.preventDefault(); const form = e.currentTarget; void run("add", { ...Object.fromEntries(new FormData(form)) }, () => form.reset()); }}>
+      <fieldset className="card" disabled={works.add} aria-label="Add a machine">
         <h3>Add a machine</h3>
         <p>Use a computer at home or one you rent. It needs Linux or macOS and must be reachable over ssh. X-RAY rents nothing and has no servers of its own.</p>
         {!view.ssh && <p role="alert">Install ssh on this computer first.</p>}
@@ -145,7 +147,7 @@ export function MachineList({ view, ...props }: Props & { view: MachinesView }) 
     </form>
     {!!builds.length && <h2>Builds on machines</h2>}
     {builds.map(({ id, machine, title, folder, goal, phase, progress: p, branch }) =>
-      <fieldset className="card" disabled={busy} key={id} aria-label={title}>
+      <fieldset className="card" disabled={works[id]} key={id} aria-label={title}>
         <h3>{title} on {machines.find(m => m.id === machine)?.name}</h3><div className="muted">{folder}</div><p>{goal}</p>
         <div role="status">{phases[phase]}{p && <>. {p.goals.filter(g => g.state === "done").length} of {p.goals.length} goals done. {p.now}</>}</div>
         {branch && <div>The work is on branch {branch}.</div>}
@@ -153,12 +155,12 @@ export function MachineList({ view, ...props }: Props & { view: MachinesView }) 
           <input aria-label="What to add" name="text" required maxLength={2000} /><button className="btn small">Add something</button>
         </form>}
         <div className="actions">
-          {(phase === "running" || phase === "standby") && button("Open terminal", "attach", id)}
+          {phase !== "cancelled" && button("Open terminal", "attach", id)}
           {phase === "standby" ? button("Stop standing by", "cancel", id) : <>
             {phase === "running" && button("Stop", "stop", id)}
             {button("Bring the work back", "bring", id)}{button("Go on here", "back", id)}
-            {phase !== "running" && button("Remove from the list", "forget", id)}
-          </>}
+            </>}
+          {(phase !== "running" && phase !== "standby" || machines.find(m => m.id === machine)?.state === "away") && button("Remove from the list", "forget", id)}
         </div>
       </fieldset>)}
   </div>;

@@ -51,7 +51,8 @@ it("shows progress, the returned branch and actions for each phase", () => {
   expect(running).toMatch(/Website on Office.*1 of 1 goals done. Testing links.*xray\/work.*Add something.*Open terminal.*Stop.*Bring the work back.*Go on here/);
   expect(running).not.toContain("Remove from the list");
   expect(done).toContain("Remove from the list");
-  expect(done).not.toMatch(/Open terminal|Add something/);
+  expect(done).toContain("Open terminal"); // it says why it ended
+  expect(done).not.toContain("Add something");
   expect(standby).toContain("Stop standing by");
   expect(standby).not.toMatch(/Bring the work back|Go on here|Remove from the list/);
 });

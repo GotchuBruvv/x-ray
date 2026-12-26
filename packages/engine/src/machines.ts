@@ -64,17 +64,17 @@ const PATHS = `own=$("\${SHELL:-/bin/sh}" -ilc 'printf "<<%s>>" "$PATH"' 2>/dev/
 PATH="\${own:+$own:}$PATH:$HOME/.local/bin:$HOME/bin:/usr/local/bin:/opt/homebrew/bin"; export PATH
 R="$HOME/.xray/builds"
 `;
-const LISTED = `for d in "$R"/b*; do [ -f "$d/state" ] || continue
+const listed = (ids: readonly string[]) => !ids.length ? "" : `for i in ${ids.map((i) => { dir(i); return i; }).join(" ")}; do d="$R/$i"; [ -f "$d/state" ] || continue
   f="$d/work/.xray/progress.json"; [ -f "$f" ] || f="$d/notes/progress.json"
   printf 'build %s %s ' "\${d##*/}" "$(head -c 20 "$d/state")"; { [ -f "$f" ] && head -c 200000 "$f"; } | base64 | tr -d '\\n'; echo
 done
 `;
-/** How the machine is, in lines of words. `full`: also whether the apps are signed in, which takes a second or two. */
-export const probeScript = (full: boolean) => `${PATHS}echo xray 1
+/** How the machine is, in lines of words. `full`: also whether the apps are signed in, which takes a second or two. `ids`: the builds to look at. */
+export const probeScript = (full: boolean, ids: readonly string[] = []) => `${PATHS}echo xray 1
 echo os "$(uname -s)"
 echo cpus "$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"
 if [ -r /proc/stat ]; then
-  a=$(sed -n '1s/^cpu *//p' /proc/stat); sleep 0.4; b=$(sed -n '1s/^cpu *//p' /proc/stat)
+  a=$(sed -n '1s/^cpu *//p' /proc/stat); sleep 1; b=$(sed -n '1s/^cpu *//p' /proc/stat)
   echo "$a $b" | awk '{n=NF/2; for(i=1;i<=n;i++){d=$(i+n)-$i; t+=d; if(i==4||i==5)idle+=d} if(t>0)printf "cpu %.3f\\n",1-idle/t}'
   awk '/^MemTotal/{t=$2}/^MemAvailable/{a=$2}END{printf "memory %.0f %.0f\\n",t*1024,a*1024}' /proc/meminfo
 else
@@ -85,7 +85,8 @@ mkdir -p "$R" && chmod 700 "$HOME/.xray" "$R" && df -Pk "$R" | awk 'NR==2{printf
 for t in ${TOOLS.join(" ")}; do command -v "$t" >/dev/null 2>&1 && echo tool "$t"; done
 ${full ? `if command -v claude >/dev/null 2>&1; then claude auth status </dev/null 2>/dev/null | grep -Eq '"loggedIn" *: *false' && echo out claude; fi
 if command -v codex >/dev/null 2>&1; then codex login status </dev/null 2>&1 | grep -iq 'not logged in' && echo out codex; fi
-` : ""}${LISTED}`;
+` : ""}${listed(ids)}exit 0
+`;
 export function readProbe(out: string, at: number): Health | null {
   const h: Health = { at, os: "", cpus: 0, cpu: null, memory: 0, free: 0, disk: 0, tools: [], out: [], builds: [] }; let ours = false;
   for (const l of out.split(/\r?\n/)) {
@@ -101,21 +102,24 @@ export function readProbe(out: string, at: number): Health | null {
 
 const dir = (id: string) => { if (!isBuildId(id)) throw new Error("Unknown build."); return `B="$HOME/.xray/builds/${id}"\n`; };
 /** Takes a Git bundle and the notes. `base`: the commit the person was on; what they had not committed is uncommitted there too. */
-export const receiveScript = (id: string, name: "bundle" | "notes") => `set -e
+export const receiveScript = (id: string, name: "bundle" | "notes") => `${PATHS}set -e
 ${dir(id)}umask 077; mkdir -p "$B/notes"
 ${name === "notes" ? 'rm -rf "$B/notes.new"; mkdir "$B/notes.new"; tar -xf - -C "$B/notes.new"; rm -rf "$B/notes.old"; mv "$B/notes" "$B/notes.old"; mv "$B/notes.new" "$B/notes"; rm -rf "$B/notes.old"' : 'cat > "$B/in.bundle"; [ -d "$B/repo.git" ] || git init -q --bare "$B/repo.git"; git --git-dir="$B/repo.git" fetch -q "$B/in.bundle" "+refs/xray/*:refs/xray/*"; rm -f "$B/in.bundle"'}
 echo received
 `;
 const SHA = /^[0-9a-f]{40,64}$/;
+/** What was sent: `commit` holds everything, `base` is the commit the person was on. */
+export interface Moved { commit: string; base: string }
 /** Lays the project out, once, as it was on the other computer. */
-const unpack = (id: string, o: { commit: string; base: string; origin: string }) => {
+const unpack = (id: string, o: Moved) => {
   if (!SHA.test(o.commit) || !SHA.test(o.base)) throw new Error("The copy of the project is not complete.");
   return `if [ ! -d "$B/work" ]; then
   git clone -q --no-checkout "$B/repo.git" "$B/work.new" 2>/dev/null || exit 3
   cd "$B/work.new" || exit 3
   git fetch -q origin '+refs/xray/*:refs/xray/*' && git checkout -q -b ${quote(`xray/${id}`)} ${o.commit} && git reset -q ${o.base} || exit 3
-  ${o.origin ? `git remote set-url origin ${quote(o.origin)}` : "git remote remove origin"}
-  mkdir -p .xray && cp "$B"/notes/* .xray/ 2>/dev/null; printf '*\\n' > .xray/.gitignore
+  git remote remove origin
+  if [ -L .xray ]; then echo "The .xray folder in this project is a link."; exit 3; fi
+  mkdir -p .xray; for f in "$B"/notes/*; do [ -f "$f" ] && rm -rf ".xray/\${f##*/}" && cp "$f" .xray/; done; rm -rf .xray/.gitignore; printf '*\\n' > .xray/.gitignore
   cd "$B" && mv work.new work || exit 3
 fi
 `;
@@ -126,16 +130,17 @@ export function runners(p: BuildPlan): string[] {
   return all.map((w) => { const c = workerCommand(w, { claudeSettings: null, codexWrapper: null, programs: {} }, true, p.fullPermissions === true); return c.replace('"<worktree>"', '"$B/work"').replace('"<task>"', '"$(cat "$B/work/.xray/brief.md")"'); });
 }
 /** Runs the build in the folder `work`. It ends when nothing in the list is left, when it gets no further, or when it is stopped. */
-export function runScript(id: string, p: BuildPlan, at: { commit: string; base: string; origin: string }, interactive: string | null): string {
+export function runScript(id: string, p: BuildPlan, at: Moved, interactive: string | null): string {
   const list = runners(p);
   return `#!/bin/sh
 ${PATHS}${dir(id)}mkdir "$B/lock" 2>/dev/null || exit 0
 say() { echo "$1" > "$B/state.new" && mv "$B/state.new" "$B/state"; }
-say running
-( ${"\n"}${unpack(id, at)}) || { say failed; echo "The project could not be unpacked."; exit 3; }
+${"" /* only what is unpacked counts as running: until then the build on the other computer goes on */}( ${"\n"}${unpack(id, at)}) || { say failed; echo "The project could not be unpacked."; exit 3; }
 cd "$B/work" || { say failed; exit 3; }
+say running
 P=.xray/progress.json
-open() { grep -Eq '"state" *: *"(todo|doing)"' "$P" 2>/dev/null || [ ! -s "$P" ] || [ -s .xray/inbox.md ]; }
+whole() { grep -q '"goals"' "$P" 2>/dev/null && [ "$(tr -d ' \\t\\r\\n' < "$P" | tail -c 1)" = "}" ]; }
+open() { ! whole || grep -Eq '"state" *: *"(todo|doing)"' "$P" || [ -s .xray/inbox.md ]; }
 count() { grep -Eo '"state" *: *"done"' "$P" 2>/dev/null | wc -l | tr -d ' '; }
 end() { if open; then say "$1"; elif grep -Eq '"state" *: *"blocked"' "$P"; then say blocked; else say done; fi; }
 ${interactive ? `${interactive}
@@ -165,34 +170,36 @@ end stuck
 `;
 }
 /** A machine that stands by looks whether this computer still says that it is there. */
-export const GONE_S = 180;
-export const standScript = (id: string) => `#!/bin/sh
-${dir(id)}old() { [ $(( $(date +%s) - $(cat "$B/beat" 2>/dev/null || echo 0) )) -gt ${GONE_S} ]; }
-while :; do
+export const GONE_S = 200;
+/** It counts its own looks at a sign that has to change, and no clock: so neither a clock that is set nor its own sleep looks like silence. */
+export const standScript = (id: string, gone = GONE_S) => `#!/bin/sh
+${dir(id)}n=0; was=
+while [ $n -lt ${Math.ceil(gone / 5)} ]; do
   [ "$(cat "$B/state" 2>/dev/null)" = standby ] || exit 0
   [ -f "$B/go" ] && break
-  if old; then sleep 45; old && break; fi # it may only have been this machine that slept
-  sleep 10
+  now=$(cat "$B/beat" 2>/dev/null); if [ "$now" = "$was" ]; then n=$((n + 1)); else n=0; was=$now; fi
+  sleep 5
 done
 exec sh "$B/run.sh"
 `;
+const BEAT = `date +%s-$$ > "$B/beat.$$" && mv "$B/beat.$$" "$B/beat"`;
 const session = (id: string) => `xray-${id}`;
 export type Files = { "run.sh": string; "stand.sh"?: string };
 /** Puts the scripts there and starts them in tmux. */
 export function startScript(id: string, files: Files): string {
-  const put = Object.entries(files).map(([name, text]) => `printf %s ${quote(Buffer.from(text!).toString("base64"))} | base64 $D > "$B/${name}.new" && mv "$B/${name}.new" "$B/${name}"`).join("\n");
+  const put = Object.entries(files).map(([name, text]) => `printf %s ${quote(Buffer.from(text!).toString("base64"))} | base64 $D > "$B/${name}.new" && sh -n "$B/${name}.new" && mv "$B/${name}.new" "$B/${name}" || exit 4`).join("\n");
   const first = files["stand.sh"] ? "stand.sh" : "run.sh";
-  return `${PATHS}${dir(id)}umask 077; mkdir -p "$B"; if echo eA== | base64 -d >/dev/null 2>&1; then D=-d; else D=-D; fi
+  return `${PATHS}${dir(id)}umask 077; mkdir -p "$B" || exit 4; if echo eA== | base64 -d >/dev/null 2>&1; then D=-d; else D=-D; fi
 if [ -d "$B/lock" ]; then echo taken; exit 0; fi
 ${put}
-date +%s > "$B/beat"; ${files["stand.sh"] ? '[ -f "$B/state" ] || echo standby > "$B/state"' : 'echo running > "$B/state"'}
-tmux has-session -t ${session(id)} 2>/dev/null || tmux new-session -d -s ${session(id)} -x 160 -y 48 "sh '$B/${first}'; exec sh" || { echo failed > "$B/state"; exit 4; }
+${BEAT}; ${files["stand.sh"] ? '[ -f "$B/state" ] || echo standby > "$B/state"' : 'echo running > "$B/state"'}
+tmux has-session -t ${session(id)} 2>/dev/null || tmux new-session -d -s ${session(id)} -x 160 -y 48 ${quote(`sh "$HOME/.xray/builds/${id}/${first}"; exec sh`)} || { echo failed > "$B/state"; exit 4; }
 tmux set-option -t ${session(id)} status off >/dev/null 2>&1
 echo started
 `;
 }
-/** "taken" when the machine has begun meanwhile: then the build is there, and the one here has to end. */
-export const beatScript = (id: string) => `${dir(id)}if [ -d "$B/lock" ]; then echo taken; elif [ "$(cat "$B/state" 2>/dev/null)" = standby ]; then date +%s > "$B/beat"; echo waiting; else echo gone; fi
+/** Tells how that build is: "standby" while it only waits. Anything it became by itself since, it did because this computer was silent. */
+export const beatScript = (id: string) => `${dir(id)}s=$(cat "$B/state" 2>/dev/null); [ "$s" = standby ] && { ${BEAT}; }; echo "\${s:-gone}"
 `;
 export const goScript = (id: string) => `${dir(id)}touch "$B/go"; echo going\n`;
 /** Only one of both can have the lock: whoever makes that folder decides. */
@@ -200,10 +207,14 @@ export const cancelScript = (id: string) => `${PATHS}${dir(id)}if mkdir "$B/lock
 `;
 export const stopScript = (id: string) => `${PATHS}${dir(id)}for p in $(tmux list-panes -s -t ${session(id)} -F '#{pane_pid}' 2>/dev/null); do
   all=$p; next=$p
-  while [ -n "$next" ]; do next=$(for q in $next; do ps -A -o pid= -o ppid= | awk -v p="$q" '$2==p{print $1}'; done); all="$all $next"; done
-  kill $all 2>/dev/null; sleep 1; kill -9 $all 2>/dev/null
+  while [ -n "$next" ]; do next=$(for q in $next; do { ps -A -o pid= -o ppid= 2>/dev/null || ps -o pid,ppid; } | awk -v p="$q" '$2==p{print $1}'; done); all="$all $next"; done
+  kill $all 2>/dev/null; sleep 1; kill -9 $all 2>/dev/null; sleep 1
+  for q in $all; do if kill -0 $q 2>/dev/null; then echo "Something of that build still runs there."; exit 6; fi; done
 done
 tmux kill-session -t ${session(id)} 2>/dev/null; echo stopped > "$B/state"; echo stopped
+`;
+/** A build that has ended keeps its terminal until the person takes it from the list. Its files stay. */
+export const endScript = (id: string) => `${PATHS}${dir(id)}tmux kill-session -t ${session(id)} 2>/dev/null; echo ended
 `;
 export const inboxScript = (id: string, text: string) => `set -e
 ${dir(id)}mkdir -p "$B/work/.xray"; printf '%s\\n' ${quote(text)} >> "$B/work/.xray/inbox.md"; echo added
@@ -217,7 +228,8 @@ git read-tree HEAD && git add -A >&2 && tree=$(git write-tree) || exit 3
 c=$(git rev-parse HEAD)
 if [ "$tree" != "$(git rev-parse 'HEAD^{tree}')" ]; then c=$(git -c user.name=X-RAY -c user.email=x-ray@localhost commit-tree "$tree" -p HEAD -m "Not committed yet on the other machine") || exit 3; fi
 rm -f "$B/index"; unset GIT_INDEX_FILE
-git update-ref refs/xray/back "$c" && git bundle create - refs/xray/back --branches ^${base} || exit 5 # nothing new
+[ -n "$(git rev-list -n 1 "$c" --branches ^${base})" ] || exit 5 # nothing new
+if [ "$c" = ${base} ]; then git bundle create -q - --branches ^${base}; else git update-ref refs/xray/back "$c" && git bundle create -q - refs/xray/back --branches ^${base}; fi
 `;
 }
 export const attachCommand = (id: string) => { if (!isBuildId(id)) throw new Error("Unknown build."); return `sh -c ${quote(`${PATHS}exec tmux attach-session -t ${session(id)}`)}`; };

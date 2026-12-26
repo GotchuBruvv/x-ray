@@ -50,9 +50,9 @@ describe("addresses and answers", () => {
   });
   it("puts no name of the person's into a command unquoted", () => {
     expect(quote("a'b")).toBe("'a'\\''b'"); expect(() => beatScript("b1; rm -rf /")).toThrow();
-    const s = runScript("b0123456789ab", plan({ goal: "$(touch /tmp/x)" }), { commit: "a".repeat(40), base: "b".repeat(40), origin: "https://x.example/'; rm" }, null);
-    expect(s).not.toContain("touch /tmp/x"); expect(s).toContain("'https://x.example/'\\''; rm'");
-    expect(() => runScript("b0123456789ab", plan(), { commit: "HEAD", base: "b".repeat(40), origin: "" }, null)).toThrow();
+    const s = runScript("b0123456789ab", plan({ goal: "$(touch /tmp/x)" }), { commit: "a".repeat(40), base: "b".repeat(40) }, null);
+    expect(s).not.toContain("touch /tmp/x");
+    expect(() => runScript("b0123456789ab", plan(), { commit: "HEAD", base: "b".repeat(40) }, null)).toThrow();
     expect(runners(plan({ workers: [{ agent: "codex", model: "", job: "any" }, { agent: "antigravity", model: "", job: "check" }] }))).toHaveLength(2);
   });
 });
@@ -76,9 +76,9 @@ const r = spawnSync(${JSON.stringify(sh)}, ["-c", process.argv.at(-1)], { stdio:
     git("init", "-q", "-b", "main"); git("config", "user.email", "t@t"); git("config", "user.name", "t"); git("config", "core.autocrlf", "false");
     writeFileSync(join(work, "a.txt"), "one\n"); writeFileSync(join(work, ".gitignore"), ".env\n"); git("add", "-A"); git("commit", "-qm", "first"); git("remote", "add", "origin", "https://user:secret@example.com/x.git");
     writeFileSync(join(work, "a.txt"), "two\n"); writeFileSync(join(work, "new.txt"), "new\n"); writeFileSync(join(work, ".env"), "KEY=1\n");
-    m = new Machines({ dir: join(top, "data"), changed: (v) => { seen = v; }, terminal: () => "t1", taken: (b) => taken.push(b), ended: (b) => ended.push(b), ssh: { file: process.execPath, before: [join(top, "ssh.mjs")] }, beatMs: 1_000_000 });
+    m = new Machines({ dir: join(top, "data"), changed: (v) => { seen = v; }, terminal: () => "t1", taken: (b) => taken.push(b), works: (t) => t !== "term-gone", ended: (b) => ended.push(b), ssh: { file: process.execPath, before: [join(top, "ssh.mjs")] }, beatMs: 1_000_000 });
   });
-  afterAll(async () => { await m?.close(false); rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
+  afterAll(async () => { await m?.close(); rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
   const at = (b: string, ...p: string[]) => join(home, ".xray", "builds", b, ...p);
 
   it("looks at the machine first", async () => {
@@ -93,9 +93,10 @@ const r = spawnSync(${JSON.stringify(sh)}, ["-c", process.argv.at(-1)], { stdio:
     expect(git("status", "--porcelain")).toBe(before); expect(readFileSync(join(work, ".git", "index")).equals(index)).toBe(true); expect(git("for-each-ref", "refs/xray")).toBe("");
     await until(() => existsSync(at(b.id, "state")) && readFileSync(at(b.id, "state"), "utf8").trim() === "done");
     expect(readFileSync(at(b.id, "work", "a.txt"), "utf8")).toBe("two\n"); expect(existsSync(at(b.id, "work", "new.txt"))).toBe(true); expect(existsSync(at(b.id, "work", ".env"))).toBe(false);
-    expect(readFileSync(at(b.id, "work", ".git", "config"), "utf8")).not.toContain("secret"); expect(readFileSync(join(home, "asked"), "utf8")).toContain("WHERE YOU ARE");
+    expect(readFileSync(at(b.id, "work", ".git", "config"), "utf8")).not.toMatch(/secret|example/); expect(readFileSync(join(home, "asked"), "utf8")).toContain("WHERE YOU ARE");
     await m.check(id); expect(ended.map((x) => x.id)).toEqual([b.id]); expect(m.view().builds[0]).toMatchObject({ phase: "done", progress: { goals: [{ state: "done" }] } });
     const branch = await m.bring(b.id); expect(git("show", `${branch}:made.txt`)).toBe("done"); expect(git("show", `${branch}:half.txt`)).toBe("half"); expect(git("show", `${branch}:a.txt`)).toBe("two");
+    const again = await m.bring(b.id); expect(again).not.toBe(branch); expect(again.replace("/2/", "/1/")).toBe(branch); // nothing is written over
     expect(git("branch", "--show-current")).toBe("main"); expect(git("status", "--porcelain")).toBe(before);
   }, 60_000);
 
@@ -104,11 +105,23 @@ const r = spawnSync(${JSON.stringify(sh)}, ["-c", process.argv.at(-1)], { stdio:
     await m.back(); expect(taken).toHaveLength(0);
     expect(await m.cancel(b.id)).toBe(true); expect(readFileSync(at(b.id, "state"), "utf8").trim()).toBe("cancelled");
     startProgress(work, ["It ticks"], [], plan({ folder: work }));
-    const c = await m.start(id, plan({ folder: work }), "Claude Code", "term-2"); await m.leave();
-    await until(() => existsSync(at(c.id, "lock"))); await m.back();
-    expect(taken.map((x) => [x.id, x.stands])).toEqual([[c.id, "term-2"]]); expect(m.standing("term-2")).toBeUndefined();
+    const c = await m.start(id, plan({ folder: work }), "Claude Code", "term-2"); expect(m.leaving()).toEqual([c.id]); await m.hand(c.id).catch(() => {}); // no terminal waits for it now
+    expect(existsSync(at(c.id, "lock"))).toBe(true); expect(m.standing("term-2")).toBeUndefined(); expect(taken).toHaveLength(0);
     await until(() => readFileSync(at(c.id, "state"), "utf8").trim() === "done");
   }, 60_000);
+
+  it("tells the build here to end only when the one there really runs", async () => {
+    startProgress(work, ["It ticks"], [], plan({ folder: work })); const b = await m.start(id, plan({ folder: work }), "Claude Code", "term-3"), n = ended.length;
+    writeFileSync(at(b.id, "state"), "failed\n"); await m.back(); expect(taken).toHaveLength(0); expect(ended).toHaveLength(n + 1);
+    const c = await m.start(id, plan({ folder: work }), "Claude Code", "term-4"); writeFileSync(at(c.id, "state"), "running\n"); await m.back(); expect(taken.map((x) => [x.id, x.stands])).toEqual([[c.id, "term-4"]]);
+    m.follow("term-4", "term-5"); expect(taken.at(-1)).toMatchObject({ id: c.id, stands: "term-5" }); // a new lead that was just starting here ends as well
+    writeFileSync(at(c.id, "state"), "stopped\n"); await m.check(id); for (const x of [b, c]) mkdirSync(at(x.id, "lock"), { recursive: true });
+  }, 60_000);
+
+  it("sends no part of a larger project, no link as a note, and agrees for each machine alone", async () => {
+    mkdirSync(join(work, "sub"), { recursive: true }); await expect(m.start(id, plan({ folder: join(work, "sub") }), "x")).rejects.toThrow(/part of the project/); rmSync(join(work, "sub"), { recursive: true });
+    expect(m.agreed(id, work)).toBe(false); m.agree(id, work); expect(m.agreed(id, work)).toBe(true); expect(m.agreed("m00000000", work)).toBe(false);
+  }, 30_000);
 
   it("says when the machine does not answer, and keeps the build in the list", async () => {
     writeFileSync(join(top, "offline"), ""); online = false;
@@ -129,10 +142,10 @@ describe.skipIf(!box)("a real machine", () => {
   const phase = async (b: string, want: string, seconds: number) => { for (let i = 0; i < seconds; i++) { await m.check(id); if (m.found(b).phase === want) return; await new Promise((r) => setTimeout(r, 1000)); } expect(m.found(b).phase).toBe(want); };
   beforeAll(async () => {
     mkdirSync(work); git("init", "-q", "-b", "main"); git("config", "user.email", "t@t"); git("config", "user.name", "t"); writeFileSync(join(work, "a.txt"), "one\n"); git("add", "-A"); git("commit", "-qm", "first"); writeFileSync(join(work, "a.txt"), "two\n");
-    m = new Machines({ dir: join(dir, "data"), changed: () => {}, terminal: (o) => { opened.push(o); return "t"; }, taken: (b) => taken.push(b), ended: () => {}, beatMs: 1_000_000 });
+    m = new Machines({ dir: join(dir, "data"), changed: () => {}, terminal: (o) => { opened.push(o); return "t"; }, taken: (b) => taken.push(b), works: () => true, ended: () => {}, beatMs: 1_000_000, goneS: 20 });
     id = (await m.handle("add", { target: box }) as MachinesView).machines[0]!.id; const h = await m.check(id, true); expect(h, m.view().machines[0]!.note).not.toBeNull(); expect(h!.cpu).not.toBeNull(); expect(h!.memory).toBeGreaterThan(1e8); expect(h!.free).toBeGreaterThan(0);
   }, 60_000);
-  afterAll(async () => { await m?.close(false); rmSync(dir, { recursive: true, force: true }); });
+  afterAll(async () => { await m?.close(); rmSync(dir, { recursive: true, force: true }); });
   it("runs a build in tmux, lets the person look in, and gives the work back", async () => {
     startProgress(work, ["It ticks"], [], plan({ folder: work })); const b = await m.start(id, plan({ folder: work }), "Claude Code"); m.attach(b.id); expect(opened[0]!.args.join(" ")).toContain("tmux attach");
     await phase(b.id, "done", 40); const branch = await m.bring(b.id); expect(git("show", `${branch}:made.txt`)).toBe("done"); expect(git("show", `${branch}:a.txt`)).toBe("two");
@@ -143,8 +156,7 @@ describe.skipIf(!box)("a real machine", () => {
   }, 60_000);
   it("takes over by itself when this computer is silent", async () => {
     startProgress(work, ["It ticks"], [], plan({ folder: work })); const b = await m.start(id, plan({ folder: work }), "Claude Code", "term-9");
-    // as if the last sign of life was four minutes ago
-    execFileSync("ssh", ["-o", "BatchMode=yes", box!, `echo $(( $(date +%s) - 240 )) > ~/.xray/builds/${b.id}/beat`]); await phase(b.id, "done", 90);
+    await phase(b.id, "done", 90);
     expect(m.standing("term-9")).toBeUndefined();
   }, 120_000);
   it("opens a page of it here", async () => {

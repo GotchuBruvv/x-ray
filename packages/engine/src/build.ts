@@ -67,7 +67,7 @@ export interface BuildParts {
 }
 
 const isBuilder = (x: unknown): x is Builder => BUILDERS.includes(x as Builder);
-export const isModel = (x: unknown): x is string => typeof x === "string" && /^(?![-/])[\w.:/#@+-]{0,120}$/.test(x) && !x.includes("..");
+export const isModel = (x: unknown): x is string => typeof x === "string" && /^(?![-/#])[\w.:/#@+-]{0,120}$/.test(x) && !x.includes("..");
 
 const lines = (l: string[] = []) => l.map((g) => g.replace(/[\0-\x1f\x7f]+/g, " ").trim()).filter(Boolean);
 
