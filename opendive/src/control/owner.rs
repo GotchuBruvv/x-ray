@@ -115,6 +115,8 @@ pub(super) struct Owner {
     hint_repaint: Option<BoxFuture<'static, Result<(), OverlayError>>>,
     f8_down: bool,
     review_ctrl: bool,
+    /// X-RAY: the pause is a no to one step, and not a Pause
+    refused: bool,
     status: ControlStatus,
     events: broadcast::Sender<SessionEvent>,
     job: Option<Job>,
@@ -295,6 +297,7 @@ impl Owner {
             hint_repaint: None,
             f8_down: false,
             review_ctrl: false,
+            refused: false,
             events,
             status: ControlStatus {
                 supervision: None,
@@ -662,7 +665,7 @@ impl Owner {
                         self.submit(envelope, update, reply).await;
                     }
                     Some(Request::Observe(request, roi, reply)) => {
-                        if blocked(self.status.state) {
+                        if unseen(self.status.state, self.status.pause_cause) {
                             let _ = reply.send(Err(ControlError::Blocked(self.status.state)));
                             continue;
                         }
@@ -826,6 +829,9 @@ impl Owner {
             Control::Resume(reply) => {
                 let _ = reply.send(self.resume().await);
             }
+            Control::Recover(refused, reply) => {
+                let _ = reply.send(self.recover(refused).await);
+            }
             Control::ResumeAfterHands(reply) => {
                 let _ = reply.send(self.resume_after_hands().await);
             }
@@ -847,6 +853,8 @@ impl Owner {
                     // Asked for while the person has the mouse: it stays paused after that.
                     if cause == PauseCause::Operator {
                         self.status.pause_cause = Some(cause);
+                        self.refused = false;
+                        self.repeat();
                     }
                     Ok(())
                 } else {
@@ -1311,6 +1319,12 @@ impl Owner {
                 self.finish_step(reply, approval, result);
             }
             Completion::Observed(reply, result) => {
+                // A Pause may have come while the picture was taken.
+                let result = if unseen(self.status.state, self.status.pause_cause) {
+                    Err(ControlError::Blocked(self.status.state))
+                } else {
+                    result
+                };
                 let _ = reply.send(result);
             }
             Completion::Annotated(reply, result, receipt) => {

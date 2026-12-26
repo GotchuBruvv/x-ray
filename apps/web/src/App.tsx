@@ -16,10 +16,10 @@ const NAV = [['bots', 'Bots'], ['agents', 'Agents'], ['graph', 'Graph'], ['dive'
 type Points = [string, string][];
 
 const NEW: [SceneId, string, string][] = [
-  ['modal', 'OpenDive keeps up with you', 'Old and new requests stay open together, and the newest comes first. It starts to think while you still speak. Experimental.'],
+  ['modal', 'OpenDive goes on until you stop it', 'It no longer ends by itself. While you use the mouse it still sees the screen, answers and writes notes. Experimental.'],
+  ['agent', 'Text boxes with every AI', 'OpenDive writes on your screen with Claude, Codex, OpenCode, your own server and live voice models.'],
   ['account', 'Asked once per project', 'X-RAY remembers the accounts and what you agreed to, for the project and its worktrees.'],
   ['project', 'Goals and tasks first', 'A running build shows its goals and tasks at the top again, and below them who is working.'],
-  ['agent', 'Hears English better', 'A new speech model on your own computer. In our tests it got fewer words wrong, also with an accent.'],
   ['bot', 'A new Mac version', 'Today’s X-RAY with the bots, for Apple silicon and Intel. OpenDive is only for Windows.'],
 ];
 
@@ -39,7 +39,7 @@ const BUILD: Points = [
 
 const DIVE: Points = [
   ['It goes on', 'It acts while it is still thinking, listens the whole time, and changes its plan when you say so.'],
-  ['You are in charge', 'Use the mouse and it waits, then goes on by itself. Say “stop”, press the square or press Esc twice to stop it.'],
+  ['You are in charge', 'It goes on until you stop it. Use the mouse whenever you like: its own clicks wait, and it still helps with words and notes. Say “stop”, press the square or press Esc twice to stop it.'],
   ['Your plan, or a live model', 'Use your Claude, Codex or OpenCode plan. Or a live voice model with your key, which hears and sees all the time. Or a server of your own.'],
   ['It asks first', 'Risky steps, such as sending or deleting, wait for a real click on a card on your screen. No AI can press it. It knows them by their names, so it can miss one. Or switch the questions off.'],
 ];

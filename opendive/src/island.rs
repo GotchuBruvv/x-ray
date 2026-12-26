@@ -238,6 +238,11 @@ enum Request {
     },
     /// Get ready to act again after a stop or after the person took over.
     Resume,
+    /// Go on after a fault. `refused`: the person said no to one step.
+    Recover {
+        #[serde(default)]
+        refused: bool,
+    },
     Pause,
     Stop,
     Mute {
@@ -249,11 +254,19 @@ enum Request {
 
 /// Goes up with every stop. A request from before it must not begin after it.
 static STOPS: AtomicU64 = AtomicU64::new(0);
+/// The requests that came, and those that had their turn.
+static CAME: AtomicU64 = AtomicU64::new(0);
+static SERVED: AtomicU64 = AtomicU64::new(0);
 
 async fn ready(server: &DaemonServer) -> Result<(), ControlError> {
     let control = server.control();
+    let now = control.status().await?;
+    #[cfg(windows)]
+    if now.state == SessionState::Paused && hands(now.pause_cause) {
+        return Ok(()); // the mouse stays theirs: see `let_go`
+    }
     if matches!(
-        control.status().await?.state,
+        now.state,
         SessionState::Paused | SessionState::Terminated | SessionState::Editing
     ) {
         control.resume().await?;
@@ -261,10 +274,34 @@ async fn ready(server: &DaemonServer) -> Result<(), ControlError> {
     Ok(())
 }
 
-async fn say(server: &DaemonServer, text: String, stops: u64) -> Result<Value, ControlError> {
-    if STOPS.load(Ordering::SeqCst) != stops {
-        return Ok(json!({"outcome":"stopped"}));
+/// New words do not take the mouse from the person: the request waits for it.
+#[cfg(windows)]
+async fn let_go(server: &DaemonServer, stops: u64, place: u64) {
+    // In the order in which they were said.
+    while SERVED.load(Ordering::SeqCst) != place {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
+    while STOPS.load(Ordering::SeqCst) == stops
+        && !server.cancellation_token().is_cancelled()
+        && server
+            .control()
+            .status()
+            .await
+            .is_ok_and(|now| now.state == SessionState::Paused && hands(now.pause_cause))
+    {
+        wait_for_hands(server);
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+}
+
+/// Not when it was stopped, or paused by the person, while the request waited.
+async fn admitted(server: &DaemonServer, stops: u64) -> Result<bool, ControlError> {
+    let state = server.control().status().await?.state;
+    Ok(STOPS.load(Ordering::SeqCst) == stops
+        && !matches!(state, SessionState::Paused | SessionState::Terminated))
+}
+
+async fn say(server: &DaemonServer, text: String) -> Result<Value, ControlError> {
     let control = server.control();
     let report = control
         .command_report(CommandOrigin::LocalText, text)
@@ -278,15 +315,33 @@ async fn obey(server: &DaemonServer, request: Request) {
     let result = match request {
         Request::Say { id, text } => {
             let stops = STOPS.load(Ordering::SeqCst);
+            let place = CAME.fetch_add(1, Ordering::SeqCst);
             let ready = ready(server).await;
             let server = server.clone();
             tokio::spawn(async move {
-                let result = match ready {
-                    Ok(()) => say(&server, text, stops).await,
+                #[cfg(windows)]
+                let_go(&server, stops, place).await;
+                #[cfg(not(windows))]
+                let _ = place;
+                let admitted = match ready {
+                    Ok(()) => admitted(&server, stops).await,
+                    Err(error) => Err(error),
+                };
+                // Nothing may wait between this and the request itself: the next one comes after it.
+                SERVED.fetch_add(1, Ordering::SeqCst);
+                let result = match admitted {
+                    Ok(true) => say(&server, text).await,
+                    Ok(false) => Ok(json!({"outcome":"stopped"})),
                     Err(error) => Err(error),
                 };
                 let mut done = result
                     .unwrap_or_else(|error| json!({"outcome":"failed","text":error.to_string()}));
+                #[cfg(windows)]
+                if let Ok(now) = server.control().status().await {
+                    // cut off by the person's hands, and not by a stop
+                    done["hands"] =
+                        (now.state == SessionState::Paused && hands(now.pause_cause)).into();
+                }
                 done["ev"] = "done".into();
                 done["id"] = id.into();
                 tell(done);
@@ -294,6 +349,7 @@ async fn obey(server: &DaemonServer, request: Request) {
             return;
         }
         Request::Resume => control.resume().await,
+        Request::Recover { refused } => control.recover(refused).await,
         Request::Pause => control.pause().await,
         Request::Stop => {
             STOPS.fetch_add(1, Ordering::SeqCst);
@@ -319,8 +375,15 @@ const HANDS_OFF: u32 = 900;
 fn idle_ms() -> u32 {
     use windows_sys::Win32::{
         System::SystemInformation::GetTickCount,
-        UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
+        UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO},
     };
+    // A button that is held down and does not move is still in use.
+    if [1, 2, 4, 5, 6]
+        .into_iter()
+        .any(|button| unsafe { GetAsyncKeyState(button) } < 0)
+    {
+        return 0;
+    }
     let mut last = LASTINPUTINFO {
         cbSize: size_of::<LASTINPUTINFO>() as u32,
         dwTime: 0,
@@ -480,6 +543,30 @@ mod tests {
 }
 
 #[cfg(test)]
+mod hands_tests {
+    use crate::control::{PauseCause, SessionState::*, blocked, unseen};
+
+    #[test]
+    fn only_the_hands_of_the_person_leave_the_screen_to_be_seen() {
+        // Without a folder of X-RAY it is DeskDive as it was.
+        let ours = crate::island::home().is_some();
+        for cause in [PauseCause::PhysicalTakeover, PauseCause::ExternalInput] {
+            assert_eq!(unseen(Paused, Some(cause)), !ours);
+            assert!(blocked(Paused), "nothing is pressed meanwhile");
+            assert!(unseen(Terminated, Some(cause)) && unseen(Reviewing, Some(cause)));
+        }
+        for cause in [
+            None,
+            Some(PauseCause::Operator),
+            Some(PauseCause::MonitorLost),
+        ] {
+            assert!(unseen(Paused, cause));
+        }
+        assert!(!unseen(Ready, None));
+    }
+}
+
+#[cfg(test)]
 mod stroke_tests {
     use super::*;
 
@@ -489,7 +576,10 @@ mod stroke_tests {
         let line = || vec![p(0.1, 0.1), p(0.5, 0.2), p(0.9, 0.9)];
         stroke(line());
         assert!(between(p(0.2, 0.1), p(0.9, 0.9)).is_empty());
-        assert!(between(p(0.1, 0.1), p(0.9, 0.9)).is_empty(), "gone after the first drag");
+        assert!(
+            between(p(0.1, 0.1), p(0.9, 0.9)).is_empty(),
+            "gone after the first drag"
+        );
         stroke(line());
         let middle = between(p(0.1, 0.1), p(0.9, 0.9));
         assert_eq!(middle.len(), 1);

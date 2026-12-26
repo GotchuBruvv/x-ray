@@ -237,6 +237,8 @@ async fn client_managed_review_keeps_its_pin_and_deadline_after_the_caller_leave
                     count: 1,
                 }),
                 SubmitOptions {
+                    careful: false,
+                    stroke: Vec::new(),
                     post_action: PostAction::ClientManaged,
                     return_observation: true,
                 },

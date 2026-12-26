@@ -6,7 +6,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pieces } from "../apps/desktop/electron/diveDriver";
 import type { Did, DriverNews, Hands, Seen } from "../apps/desktop/electron/diveDriver";
-import { against, BRAINS, claudeLineArgs, codexLineThread, FREE, LINES, openMind, readLine } from "../apps/desktop/electron/diveMind";
+import { against, BRAINS, claudeLineArgs, codexLineThread, FREE, LINES, openMind, readLine, theirs } from "../apps/desktop/electron/diveMind";
 
 let dir = "";
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "mind-")); });
@@ -106,8 +106,12 @@ describe("OpenDive's mind", () => {
   it("goes on when the engine says that the person has the mouse but no such news comes", async () => {
     const f = setup(); f.act(() => ({ ok: false, why: "", front: "1", waits: false, taken: true })); f.mind.say("scroll down"); await soon(); await new Promise((r) => setTimeout(r, 600)); expect(f.sent).toHaveLength(1); f.mind.stop();
   });
-  it("does not keep a request that failed for the next one", async () => {
-    const f = setup(); const look = await f.hands.settled(false); f.see(() => undefined as any); f.mind.say("delete the draft"); await soon(); expect(f.mind.busy).toBe(false);
+  it("does not end when it cannot see the screen, and goes on as soon as it can", async () => {
+    const f = setup(); const look = await f.hands.settled(false); f.see(() => undefined as any); f.mind.say("delete the draft"); await soon(40); expect(f.mind.busy).toBe(true); expect(f.sent).toHaveLength(0);
+    f.see(() => look as any); await soon(30); expect(f.sent).toHaveLength(1); expect(f.sent[0]!.text).toContain("The person says: delete the draft"); f.mind.stop();
+  });
+  it("does not keep a request that was stopped for the next one", async () => {
+    const f = setup(); const look = await f.hands.settled(false); f.see(() => undefined as any); f.mind.say("delete the draft"); await soon(); f.mind.interrupt(); await soon(); expect(f.mind.busy).toBe(false);
     f.see(() => look as any); f.mind.say("what is this"); await soon(); expect(f.sent).toHaveLength(1); expect(f.sent[0]!.text).not.toContain("The person says: delete the draft"); f.mind.stop();
   });
   it("does nothing again that was stopped or is long over", async () => {
@@ -195,9 +199,26 @@ describe("OpenDive's mind", () => {
     expect(f.acts).toEqual(["click"]); expect(f.sent).toHaveLength(1); expect(f.mind.busy).toBe(true);
     f.mind.free(true, "The person used the mouse."); await soon(); expect(f.sent[1]!.text).toContain("The person used the mouse."); f.mind.stop();
   });
-  it("keeps what is said while the person has the mouse", async () => {
-    const f = setup(); f.mind.free(false); f.mind.say("hello"); await soon(); expect(f.sent).toHaveLength(0);
-    f.mind.free(true); await soon(); expect(f.sent[0]!.text).toContain("The person says: hello"); f.mind.stop();
+  it("answers and shows notes while the person has the mouse, and keeps the steps for later", async () => {
+    const f = setup(); f.mind.say("fill in the form"); await soon(); f.mind.free(false); await f.write("click 1 1\n"); await f.over(); expect(f.acts).toEqual([]); expect(f.mind.busy).toBe(true);
+    f.mind.say("what is this field for?"); await soon(); expect(f.sent).toHaveLength(2); expect(f.sent[1]!.text).toMatch(/because the person had the mouse: click 1 1[\s\S]*what is this field for\?[\s\S]*has the mouse right now/);
+    await f.write("note 10 10 Your name\ndone\n"); await f.over(); expect(f.news.some((n) => n.is === "draw")).toBe(true); expect(f.mind.busy).toBe(true); expect(f.sent).toHaveLength(2); // the form is still open
+    f.mind.free(true, "They let go."); await soon(); expect(f.sent[2]!.text).toContain("They let go."); await f.write("click 2 2\n"); expect(f.acts).toEqual(["click"]); f.mind.stop();
+  });
+  it("ends a question that was asked while the person has the mouse, when no step waits", async () => {
+    const f = setup(); f.mind.say("hello"); await soon(); f.mind.free(false); await f.write("say Hello.\ndone\n"); await f.over(); expect(f.mind.busy).toBe(false); expect(f.news.at(-1)).toEqual({ is: "done", ok: true, note: "Hello." }); f.mind.free(true); f.mind.stop();
+  });
+  it("goes on watching while the person uses the computer", async () => {
+    const f = setup(); let changed!: () => void; f.change((enough) => new Promise((r) => { changed = r; const t = setInterval(() => { if (enough()) { clearInterval(t); r(); } }, 2); }));
+    f.mind.say("tell me when I make a mistake"); await soon(); await f.write("watch\n"); await f.over(); f.mind.free(false); await soon(); expect(f.sent).toHaveLength(1);
+    changed(); await soon(30); expect(f.sent).toHaveLength(2); await f.write("note 5 5 That is spelled wrong\nwatch\n"); await f.over(); await soon(); expect(f.mind.busy).toBe(true);
+    f.mind.free(true, "They let go."); await soon(); expect(f.sent).toHaveLength(3); expect(f.sent[2]!.text).toContain("They let go."); // it may have put a step off
+    await f.write("watch\n"); await f.over(); await soon(); f.mind.free(false); f.mind.free(true, "They let go."); await soon(); expect(f.sent).toHaveLength(3); f.mind.stop(); // otherwise letting go alone is no reason to ask
+  });
+  it("plans a step again that the person's hands cut off", async () => {
+    const f = setup(); let go!: (d: Did) => void; f.act(() => new Promise((r) => { go = r; })); f.mind.say("x"); await soon(); await f.write("click 1 1\nclick 2 2\n"); f.mind.free(false);
+    go({ ok: false, why: "", front: "1", waits: false, taken: true }); await soon(); await f.over(); expect(f.sent).toHaveLength(1);
+    f.mind.free(true, "They let go."); await soon(); expect(f.sent[1]!.text).toMatch(/had the mouse: click 2 2; click 1 1/); f.mind.stop();
   });
   it("leaves out a wait at the end of an answer, but not between two steps", async () => {
     const f = setup(); const rests: boolean[] = []; f.hands.rest = async (_ms, enough) => { await soon(40); rests.push(enough()); };
@@ -241,19 +262,50 @@ describe("OpenDive's mind", () => {
     f.mind.say("x"); await soon(); await f.write("type hello\\\\n\ntype :important\ntype     return x\ntype: plain\ntype C:\\Users\\n\n");
     expect(seen.map((a) => a.action.text ?? a.action.key.chord.join())).toEqual(["hello\\n", ":important", "    return x", "plain", "C:\\Users", "enter"]); f.mind.stop();
   });
-  it("does not carry out half a line when the answer breaks off", async () => {
-    const f = setup(); f.mind.say("x"); await soon(); await f.write("click 1 1\ntype 10"); f.children[0].stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: true, result: "Overloaded" }) + "\n"); await soon();
-    expect(f.acts).toEqual(["click"]); expect(f.news.at(-1)).toMatchObject({ is: "done", ok: false, note: "Overloaded" }); f.mind.stop();
+  const broke = (f: ReturnType<typeof setup>, why: string) => { f.children[0].stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: true, result: why }) + "\n"); };
+  it("tries again when an answer breaks off, without half a line of it", async () => {
+    const f = setup(); f.mind.say("x"); await soon(); await f.write("click 1 1\ntype 10"); broke(f, "Overloaded"); await soon();
+    expect(f.acts).toEqual(["click"]); expect(f.mind.busy).toBe(true); expect(f.sent).toHaveLength(2); expect(f.sent[1]!.text).toMatch(/broke off[\s\S]*last: x/); f.mind.stop();
   });
-  it("does not wait for ever", async () => {
-    const f = setup(); f.see(() => ({ data: "same", id: 1, front: "1" })); f.mind.say("x"); await soon(5);
-    for (let i = 0; i < 60 && f.mind.busy; i++) { f.children[0].stdout.write(JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "wait 1\n" } } }) + "\n"); f.children[0].stdout.write(JSON.stringify({ type: "result", subtype: "success", result: "" }) + "\n"); await soon(8); }
-    expect(f.mind.busy).toBe(false); expect(f.news.at(-1)).toMatchObject({ is: "done", ok: false }); f.mind.stop();
+  it("tries as often as it takes once the model has worked, but not a model that never did", async () => {
+    const f = setup(); f.mind.say("x"); await soon(); await f.write("click 1 1\n"); await f.over(); for (let i = 0; i < 8; i++) { broke(f, "Overloaded"); await soon(); } expect(f.mind.busy).toBe(true); expect(f.sent).toHaveLength(10); f.mind.stop();
+    const g = setup(); g.mind.say("x"); await soon(); for (let i = 0; i < 4; i++) { broke(g, "Overloaded"); await soon(); } expect(g.mind.busy).toBe(false); expect(g.news.at(-1)).toMatchObject({ is: "done", ok: false, note: "Overloaded" }); g.mind.stop();
   });
-  it("gives up when nothing changes, instead of going on for ever", async () => {
-    const f = setup(); f.see(() => ({ data: "same", id: 1, front: "1" })); f.mind.say("x"); await soon();
-    for (let i = 0; i < 10 && f.mind.busy; i++) { await f.write("click 1 1\n"); await f.over(); }
-    expect(f.news.at(-1)).toMatchObject({ is: "done", ok: false }); expect(f.acts.length).toBeLessThan(9); f.mind.stop();
+  it("does not go on asking when a limit is used up or nobody is signed in", async () => {
+    for (const why of ["Claude usage limit reached", "Free usage limit reached. Connect a provider", "Please sign in", "The server answered 401."]) { const f = setup(); f.mind.say("x"); await soon(); await f.write("click 1 1\n"); await f.over(); broke(f, why); await soon(); expect(f.mind.busy, why).toBe(false); f.mind.stop(); }
+    for (const why of ["Overloaded", "Rate limited, try again", "The server answered 503."]) expect(theirs(why), why).toBe(false);
+  });
+  it("loses no words when several corrections come quickly", async () => {
+    const f = setup(); f.mind.say("one"); await soon(); await f.write("click 1 1\n"); f.mind.say("no, two"); await soon(); f.mind.say("no, three"); await soon(); f.mind.say("no, four"); await soon(); await f.over(); await soon();
+    const last = f.sent.at(-1)!.text; expect(last).toMatch(/no, two[\s\S]*no, three[\s\S]*no, four/); expect(last.match(/Told before/g)!.length).toBeGreaterThan(0); f.mind.stop();
+  });
+  it("tells the model how much of a text was typed before the person took the mouse", async () => {
+    const f = setup(); let go!: (d: Did) => void; f.act(() => new Promise((r) => { go = r; })); f.mind.say("x"); await soon(); await f.write("type a long text\n"); f.mind.free(false);
+    go({ ok: false, why: "interrupted; 7 of 11 characters were typed before that, and the rest was not", front: "1", waits: false, taken: false, part: 7 }); await soon(); await f.over(); f.mind.free(true, "They let go."); await soon();
+    expect(f.sent[1]!.text).toContain("Only partly done: type a long text (interrupted; 7 of 11"); expect(f.sent[1]!.text).not.toContain("Not carried out, because"); f.mind.stop();
+  });
+  it("asks again when a model says nothing for minutes", async () => {
+    vi.useFakeTimers(); try { const f = setup(); f.mind.say("x"); await vi.advanceTimersByTimeAsync(50); expect(f.sent).toHaveLength(1); await vi.advanceTimersByTimeAsync(5 * 60_000 + 50); expect(f.mind.busy).toBe(true); expect(f.news.some((n) => n.is === "status" && n.text === "Trying again")).toBe(true); f.mind.stop(); } finally { vi.useRealTimers(); }
+  });
+  it("slows down when it does the same for ever before a picture that always moves", async () => {
+    const f = setup(); let n = 0; f.see(() => ({ data: `moving ${++n}`, id: n, front: "1" })); f.change((enough) => new Promise((r) => { const t = setInterval(() => { if (enough()) { clearInterval(t); r(); } }, 2); })); f.mind.say("x"); await soon();
+    for (let i = 0; i < 40; i++) { await f.write("click 1 1\n"); await f.over(); } expect(f.acts.length).toBeGreaterThan(25); expect(f.acts.length).toBeLessThan(35); expect(f.mind.busy).toBe(true); expect(f.news.filter((x) => x.is === "said")).toHaveLength(1); f.mind.stop();
+  });
+  it("shows what a model answers in plain sentences, but asks it once for lines first", async () => {
+    const f = setup(); f.mind.say("what is the total?"); await soon(); await f.write("<think>\nThe total, hm.\n</think>\nThe total is 42.\n"); await f.over(); expect(f.sent).toHaveLength(2); await f.write("The total is 42."); await f.over();
+    expect(f.news.filter((n) => n.is === "said")).toEqual([{ is: "said", text: "The total is 42." }]); expect(f.mind.busy).toBe(false); f.mind.stop();
+  });
+  it("waits without the model when nothing changes any more, and goes on when something does", async () => {
+    const f = setup(); let changed!: () => void; f.change((enough) => new Promise((r) => { changed = r; const t = setInterval(() => { if (enough()) { clearInterval(t); r(); } }, 2); })); f.see(() => ({ data: "same", id: 1, front: "1" })); f.mind.say("x"); await soon(5);
+    for (let i = 0; i < 60 && !changed; i++) { f.children[0].stdout.write(JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "wait 1\n" } } }) + "\n"); f.children[0].stdout.write(JSON.stringify({ type: "result", subtype: "success", result: "" }) + "\n"); await soon(8); }
+    const asked = f.sent.length; expect(f.mind.busy).toBe(true); expect(f.news.some((n) => n.is === "done")).toBe(false); await soon(40); expect(f.sent).toHaveLength(asked);
+    f.see(() => ({ data: "other", id: 2, front: "1" })); changed(); await soon(); expect(f.sent).toHaveLength(asked + 1); f.mind.interrupt(); expect(f.mind.busy).toBe(false); f.mind.stop();
+  });
+  it("says that it is stuck and waits, instead of trying for ever or ending", async () => {
+    const f = setup(); let changed!: () => void; f.change((enough) => new Promise((r) => { changed = r; const t = setInterval(() => { if (enough()) { clearInterval(t); r(); } }, 2); })); f.see(() => ({ data: "same", id: 1, front: "1" })); f.mind.say("x"); await soon(5);
+    for (let i = 0; i < 12 && !changed; i++) { await f.write("click 1 1\n"); await f.over(); }
+    expect(f.acts.length).toBeLessThan(9); expect(f.mind.busy).toBe(true); expect(f.news.filter((n) => n.is === "said")).toHaveLength(1); const asked = f.sent.length; await soon(40); expect(f.sent).toHaveLength(asked);
+    f.mind.say("try the other button"); await soon(); expect(f.sent).toHaveLength(asked + 1); f.mind.stop();
   });
   it("answers a question without touching anything", async () => {
     const f = setup(); f.mind.say("where is save?"); await soon(); await f.write("circle 500 500 40\nnote 520 520 Here"); await f.over();

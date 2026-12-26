@@ -3,13 +3,11 @@ import { DynamicIsland } from "@openbot/ui";
 import { BlockBot } from "@openbot/ui/block-bot";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import type { DiveNews, DiveState } from "../../../xray-pages";
-import { type DiveTask, follow, meansBye, meansNothing, outcome, wantsToLearn } from "./dive";
+import { type DiveTask, follow, meansBye, meansNothing, meansThanks, outcome, wantsToLearn } from "./dive";
 import { createHearing, meansStop } from "./hearing";
 
 /** How long a result stays before the island is small again. */
 const REST_MS = 6_000;
-/** Nobody said anything for this long: the microphone is shut again. */
-const ALONE_MS = 5 * 60_000;
 const TEXT = {
   label: "OpenDive",
   tag: "Experimental",
@@ -19,7 +17,7 @@ const TEXT = {
   stop: "Stop",
   close: "Close",
   thinking: "Thinking...",
-  how: "Use the mouse whenever you like: it waits and goes on. Esc twice stops it.",
+  how: "Use the mouse whenever you like: it goes on by itself. Only you stop it: Stop, or Esc twice.",
   yours: "You have the mouse",
   starting: "OpenDive is starting...",
   failed: "OpenDive did not start. Open its page in X-RAY and press Start again.",
@@ -53,33 +51,30 @@ export function createDive(island: { open: () => void; small: () => void; expand
   /** what a live model heard so far, which listens by itself */
   const [heard, setHeard] = createSignal("");
   const [talking, setTalking] = createSignal(false);
-  let lastWord = 0;
   let speaking: SpeechSynthesisUtterance | null = null;
   let tooLong: ReturnType<typeof setTimeout> | undefined;
   let rest: ReturnType<typeof setTimeout> | undefined;
+  /** when the person last said stop: what they say after it still counts */
+  let spoken = -10_000;
   const busy = () => task() !== null && task()?.end === null;
   const ownEars = () => state()?.ears === "model";
 
   const hearing = createHearing(
     (text) => {
-      lastWord = Date.now();
       setProblem("");
       if (busy() ? meansStop(text) : meansBye(text)) {
         if (!busy()) return close();
+        spoken = performance.now();
         void act("stop");
-      } else if (!busy() || !meansNothing(text)) run(text); // "left" or "bigger" is a whole request, "okay" is not
+      } else if (busy() ? !meansNothing(text) : !meansThanks(text)) run(text); // "left" or "bigger" is a whole request, "okay" is not
     },
     (text, rests) => {
-      if (busy() || asking() === false || showing() || wantsToLearn(text) || meansBye(text) || meansNothing(text)) return;
+      if (busy() || asking() === false || showing() || wantsToLearn(text) || meansBye(text) || meansNothing(text) || meansThanks(text)) return;
       void window.xrayHost?.dive("ahead", { text, rests }).catch(() => undefined); // it only saves time
     },
   );
-  /** The microphone is open for the whole conversation. Left alone, it is shut after a while. */
-  const alone = setInterval(() => {
-    if (talking() && !busy() && !speaking && Date.now() - lastWord > ALONE_MS) close();
-  }, 10_000);
+  /** The microphone is open for the whole conversation, which ends only when the person ends it. */
   function talk(download = false): void {
-    lastWord = Date.now();
     setTalking(true);
     clearTimeout(rest);
     if (ownEars()) return void act("mic", true);
@@ -115,7 +110,6 @@ export function createDive(island: { open: () => void; small: () => void; expand
       speaking = null;
       clearTimeout(tooLong);
       window.speechSynthesis.cancel(); // a slow voice that was still at it
-      lastWord = Date.now();
       setTimeout(() => {
         if (!speaking) hearing.cover(false);
       }, 250); // the last sound of the answer is still in the room
@@ -144,15 +138,12 @@ export function createDive(island: { open: () => void; small: () => void; expand
     if (!busy()) setTask(null);
     island.close();
   }
-  /** The island got small. A conversation goes on in it; only Esc ends it. */
+  /** The island got small. The conversation goes on in it, typed or spoken; only Esc in the island ends it. */
   function leave(ended = false): void {
-    if (ended) {
-      hush();
-      quiet();
-    }
-    if (talking()) return;
+    if (!ended) return;
+    hush();
+    quiet();
     setAsking(false);
-    if (!busy() && !task()?.paused) hearing.off();
   }
 
   /** Opens small and listening. The large form with the field is for who presses the keyboard, or has a request in it already. */
@@ -184,10 +175,10 @@ export function createDive(island: { open: () => void; small: () => void; expand
     }
     const { event } = next;
     if (event.ev === "heard") {
-      lastWord = Date.now();
       setHeard(event.text ?? "");
       return;
     }
+    if (performance.now() - spoken > 1_500 && (event.ev === "stopped" || event.ev === "paused" || event.verdict === "cancelled")) hearing.forget();
     setTask((current) => follow(current, event));
     if (event.ev === "task_started") {
       clearTimeout(rest);
@@ -209,16 +200,14 @@ export function createDive(island: { open: () => void; small: () => void; expand
         return;
       }
       setTask(null);
-      if (talking()) island.small();
-      else {
-        setAsking(false);
-        island.close();
-      }
+      if (asking()) island.small(); // it stays there for the next wish, until the person closes it
+      else island.close();
     };
     rest = setTimeout(end, talking() ? 1_500 : REST_MS); // who talks sees at once that it listens
   }
   async function act(action: "run" | "stop" | "resume" | "mic" | "setup" | "free", input?: unknown): Promise<boolean> {
     setProblem("");
+    if (action === "stop" && performance.now() - spoken > 1_500) hearing.forget();
     try {
       await window.xrayHost?.dive(action, input);
       return true;
@@ -246,7 +235,6 @@ export function createDive(island: { open: () => void; small: () => void; expand
   });
   onCleanup(() => {
     clearTimeout(rest);
-    clearInterval(alone);
     quiet();
     hearing.off();
   });

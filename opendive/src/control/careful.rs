@@ -269,7 +269,11 @@ mod tests {
         assert!(risky(&on(Kind::Link, long, "chrome.exe")));
         assert!(risky(&on(Kind::Pick, "Delete", "chrome.exe")));
         assert!(risky(&on(Kind::Pick, "Delete account", "chrome.exe")));
-        for name in ["I agree", "Agree to the terms", "I accept the License Agreement"] {
+        for name in [
+            "I agree",
+            "Agree to the terms",
+            "I accept the License Agreement",
+        ] {
             assert!(risky(&on(Kind::Press, name, "chrome.exe")), "{name}");
             assert!(risky(&on(Kind::Tick, name, "chrome.exe")), "{name}");
         }

@@ -159,7 +159,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
 
   let aiTimers: NodeJS.Timeout[] = [];
   let stopHub: () => Promise<unknown> = async () => {};
-  let stopDive = () => {};
+  let stopDive: () => unknown = () => {};
   let diveAct: import("./embed.ts").EmbeddedXray["dive"] = async () => { throw new Error("X-RAY is still starting."); };
   let stopSetup: () => Promise<unknown> = async () => {};
 
@@ -1436,8 +1436,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     await endTerminals();
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise(resolve => { timer = setTimeout(resolve, 60_000); });
-    stopDive();
-    await Promise.allSettled([service.shutdown(), Promise.race([stopSetup(), timeout])]);
+    const dive = Promise.race([stopDive(), new Promise((r) => setTimeout(r, 2000))]);
+    await Promise.allSettled([dive, service.shutdown(), Promise.race([stopSetup(), timeout])]);
     clearTimeout(timer);
   }
   const stop = () => stopping ??= shutdown();

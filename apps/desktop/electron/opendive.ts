@@ -68,7 +68,7 @@ export function diveModel(raw: unknown): DiveModel {
 /** DeskDive's settings. The key is not in it: it goes to the program in its environment. */
 export function engineConfig(s: Pick<Saved, "model" | "pace" | "blocked">, hasKey: boolean): string {
   const q = JSON.stringify, m = s.model, key = hasKey ? '\napi_key_env = "OPENDIVE_KEY"' : "";
-  const provider = m.kind === "live" ? `[providers.brain]\nkind = ${q(LIVE[m.live].kind)}${key}\n` : m.kind === "http" ? `[providers.brain]\nkind = "openai-compat"\nendpoint = ${q(m.url)}\nmodel = ${q(m.model)}${key}\n` : "";
+  const provider = m.kind === "live" ? `[providers.brain]\nkind = ${q(LIVE[m.live].kind)}${key}\n` : "";
   return `version = 1
 ${provider}
 [routing]
@@ -87,7 +87,8 @@ excluded_apps = ${JSON.stringify([...new Set(s.blocked.map((b) => b.toLowerCase(
 
 const size = (dir: string): number => { try { return readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? size(join(dir, e.name)) : e.isFile() ? statSync(join(dir, e.name)).size : 0), 0); } catch { return 0; } };
 /** What the model is told when it may go on by itself. Anything else that pauses the engine waits for the person. */
-const AGAIN = { hands: "The person used the mouse or the keyboard meanwhile. Go on from what the screen shows now.", stuck: "Three steps one after the other changed nothing, so they were stopped. Look closely and do it in another way.", no: "The person did not allow the step that had to be confirmed. Do not try it again: go on without it, or say so.", late: "The step that had to be confirmed was not carried out: the time was over, or the screen had changed." };
+const AGAIN = { hands: "The person used the mouse or the keyboard meanwhile. Go on from what the screen shows now.", stuck: "Three steps one after the other changed nothing, so they were stopped. Look closely and do it in another way.", no: "The person did not allow the step that had to be confirmed. Do not try it again: go on without it, or say so.", eyes: "You could not see what the person does for a moment. Go on from what the screen shows now.", error: "Something went wrong for a moment. Go on from what the screen shows now.", late: "The step that had to be confirmed was not carried out: the time was over, or the screen had changed." };
+const ONWARD = "Go on with what you were doing. The picture shows the screen now.";
 const PAUSED: Record<string, string> = { physical_takeover: "You took over. Say or type what to do next, or press Go on.", monitor_lost: "Move the mouse once, then press Go on.", no_progress: "It got nowhere, so it stopped. Say it in another way." };
 
 export function openDive(o: { dir: string; exe: string; lock: (s: string) => string; unlock: (s: string) => string; tell: (event: unknown) => void; /** gets the state itself: this can come before openDive has returned */ change: (state: DiveState) => void; needsPerson: (text: string) => void; launch?: typeof spawn; driver?: typeof openDriver; eyes?: typeof openEyes; find?: typeof findProgram; trace?: (text: string) => void }) {
@@ -114,6 +115,16 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
   /** What was said and done, for the app that comes next: one that slept or was changed knows it all. Only in memory, and gone with "fresh". */
   const past: string[] = [];
   let again = "", place: object | undefined;
+  /** the engine ended in the middle of the work, which goes on when it is there again */
+  let onward = false, steady: ReturnType<typeof setTimeout> | undefined;
+  /** who thinks here and not in the engine */
+  /** the person has the mouse, as the engine sees it */
+  let hands = false;
+  /** a request went to a live model, and its result has not come */
+  /** Stop was pressed or said in X-RAY, and the engine has not answered yet */
+  let bidden = false;
+  let awaited = false, settled: ReturnType<typeof setTimeout> | undefined;
+  const ours = () => saved.model.kind === "app" || saved.model.kind === "http";
   let engine = "ready", working = false, goal = "", began = 0, said = "", lastSay = 0, stepOpen = false, muted = true;
   const available = process.platform === "win32" && existsSync(o.exe), agreed = () => saved.accepted >= AGREED;
   const here = () => BUILDERS.filter((a) => DRIVERS[a] && !!find(APPS[a].program));
@@ -130,9 +141,12 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
   // ---- what the island sees of one request
   const begin = (text: string) => { working = true; goal = text; began = Date.now(); said = ""; stepOpen = false; o.tell({ ev: "task_started", goal: text }); };
   const step = (text: string, at?: object) => { if (stepOpen) o.tell({ ev: "acted", verdict: "verified" }); stepOpen = true; o.tell({ ev: "acting", text, ...(at ? { at, ...(place ? { bounds: place } : {}) } : {}) }); };
+  /** What a live model says stands on the screen too, as with the others. */
+  let written = ""; const write = () => { const text = said.trim().slice(-1200); if (!driver && text && text !== written) o.tell({ ev: "said", text: written = text }); };
   const finish = (verdict: "verified" | "unknown" | "failed" | "cancelled", text: string) => {
     if (!working) return;
-    working = stepOpen = false;
+    if (verdict === "verified") write(); written = "";
+    working = stepOpen = false; onward = awaited = false; clearTimeout(settled);
     o.tell({ ev: "task_done", verdict, note: text.trim().slice(0, 2000), ms: Date.now() - began });
   };
   /** One that acts while it thinks. It is never ended by a pause, only by the person. */
@@ -147,32 +161,43 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
     else if (n.is === "done") finish(n.ok ? "verified" : "failed", n.note || (n.ok ? "Done." : "It did not work."));
     else if (n.is === "gone") { driver = undefined; note = n.note; finish("failed", n.note); changed(); }
   }
+  /** Asks the engine to go on until it does. The engine refuses after a Pause, a Stop or Esc, and when the person has the mouse. */
+  const rise = (n = 0) => { if (!again || engine !== "paused" || !child) return; send({ cmd: "recover", ...(again === AGAIN.no ? { refused: true } : {}) }); if (again === AGAIN.no) return; setTimeout(() => rise(n + 1), Math.min(10_000, 500 * 2 ** n)).unref(); };
   function hear(line: string) {
-    let e: { ev?: string; text?: string; state?: string; cause?: string | null; error?: boolean; id?: number; outcome?: string };
+    let e: { ev?: string; text?: string; state?: string; cause?: string | null; error?: boolean; id?: number; outcome?: string; hands?: boolean };
     try { e = JSON.parse(line); } catch { return; }
-    if (e.ev === "ready") { running = "ready"; failures = 0; note = ""; send({ cmd: "mute", on: muted }); changed(); }
+    if (e.ev === "ready") { running = "ready"; note = ""; send({ cmd: "mute", on: muted }); clearTimeout(steady); steady = setTimeout(() => { failures = 0; }, 30_000); steady.unref(); changed();
+      if (onward) { onward = false; wake(); if (mind()) mind()!.say(ONWARD); else finish("failed", note || "OpenDive ended unexpectedly."); } }
     else if (e.ev === "review") { o.tell({ ev: "approval_needed", why: e.text ?? "" }); o.needsPerson(`${e.text ?? "Something"}? Press Confirm on the screen, or Cancel.`); }
     else if (e.ev === "heard") o.tell({ ev: "heard", text: e.text ?? "" });
     else if (e.ev === "state") {
-      const before = engine; engine = e.state ?? "";
+      const before = engine; engine = e.state ?? ""; hands = engine === "paused" && (e.cause === "physical_takeover" || e.cause === "external_input"); clearTimeout(settled);
       if (before === "reviewing" && engine !== "reviewing") o.tell({ ev: "approval_over" });
       if (engine === "running" && !driver && !working) begin("");
-      if (engine === "paused" && mind() && !working && e.cause === "physical_takeover") return; // nothing to give up, and the engine goes on by itself
+      if (hands && !working) { again = AGAIN.hands; mind()?.free(false); return; } // nothing to give up, and the engine goes on by itself
+      // Pause was pressed while it waited for something else: that is the person's word, and nothing goes on by itself after it.
+      if (engine === "paused" && before === "paused" && (again || awaited) && e.cause === "operator") { again = ""; stops++; driver?.interrupt(); finish("unknown", "Paused."); o.tell({ ev: "paused", why: "Paused." }); return; }
       if (engine === "paused" && before !== "paused" && mind() && working) {
-        const cause = e.cause as unknown, by = cause === "physical_takeover" || cause === "external_input" ? "hands" : cause === "no_progress" ? "stuck" : cause === "operator" && before === "reviewing" ? "no" : cause && typeof cause === "object" ? "late" : "";
-        if (by) { again = AGAIN[by]; mind()!.free(false); if (by === "hands") o.tell({ ev: "yours" }); else send({ cmd: "resume" }); return; }
+        const cause = e.cause as unknown, by = hands ? "hands" : cause === "no_progress" ? "stuck" : cause === "operator" && before === "reviewing" ? "no" : cause && typeof cause === "object" ? "late" : cause === "monitor_lost" ? "eyes" : e.error ? "error" : "";
+        if (by) { again = AGAIN[by]; mind()!.free(false); if (by === "hands") o.tell({ ev: "yours" }); else rise(); return; }
       }
-      if (engine !== "paused" && engine !== "terminated" && before === "paused" && again) { const why = again; again = ""; o.tell({ ev: "back" }); mind()?.free(true, why); }
+      // A live model is cut off by the hands of the person, and is asked to go on when they let go.
+      if (engine === "paused" && before !== "paused" && !driver && working && hands) { again = AGAIN.hands; o.tell({ ev: "yours" }); return; }
+      if (engine !== "paused" && engine !== "terminated" && before === "paused" && again) { const why = again; again = ""; if (working) o.tell({ ev: "back" }); if (driver) mind()?.free(true, why); else if (working) { awaited = true; send({ cmd: "say", id: ++lastSay, text: `${why} What the person wants: ${goal || "what they said last"}`.slice(0, 4000) }); } }
       if (engine === "terminated") again = "";
-      if (engine === "terminated" && before !== "terminated") { stops++; driver?.interrupt(); finish("cancelled", "Stopped."); }
+      const bid = engine === "terminated" && bidden; if (bid) bidden = false; // the island knows of its own stop
+      if (engine === "terminated" && before === "terminated" && !bid) o.tell({ ev: "stopped" });
+      if (engine === "terminated" && before !== "terminated") { stops++; driver?.interrupt(); if (!working && !bid) o.tell({ ev: "stopped" }); finish("cancelled", "Stopped."); }
       // the person moved the mouse: the app's turn is over as well, and the conversation waits
       if (engine === "paused" && before !== "paused") { stops++; driver?.interrupt(); const why = PAUSED[e.cause ?? ""] ?? (e.error ? said || "Something went wrong. Try again." : "Paused."); if (working) finish("unknown", why); o.tell({ ev: "paused", why }); }
-      if ((engine === "listening" || engine === "ready") && !driver && working && saved.model.kind === "live") finish("verified", said || "Done.");
+      else if ((engine === "listening" || engine === "ready") && !driver && working && saved.model.kind === "live") { const id = lastSay, end = () => { if (id === lastSay && !again) finish("verified", said || "Done."); }; if (!awaited) end(); else if (before === "running") { settled = setTimeout(end, 3000); settled.unref(); } } // the result of a request comes beside this, and knows better
     } else if (!driver) { // the engine's own model speaks
-      if (e.ev === "text") said += e.text ?? "";
+      if (e.ev === "text") { said += e.text ?? ""; if (/[.!?]\s*$/.test(said)) write(); }
       else if (e.ev === "step" && e.text !== "Thinking") { if (!working) begin(""); step(e.text ?? ""); }
       else if (e.ev === "stepped" && stepOpen) { stepOpen = false; o.tell({ ev: "acted", verdict: "verified" }); }
       else if (e.ev === "error") said = e.text ?? "";
+      else if (e.ev === "done" && e.hands) { awaited = false; /* cut off by the hands of the person: the state of the engine says when it goes on */ }
+      else if (e.ev === "done" && e.id === lastSay && again) awaited = false;
       else if (e.ev === "done" && e.id === lastSay) finish(e.outcome === "completed" ? "verified" : e.outcome === "cancelled" || e.outcome === "stopped" ? "cancelled" : e.outcome === "failed" ? "failed" : "unknown", said || (e.outcome === "failed" ? e.text || "It did not work." : "Done."));
     }
   }
@@ -180,23 +205,25 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
   function wake() {
     const m = saved.model;
     rest();
-    if (driver || m.kind !== "app" || !m.app || running !== "ready") return;
-    const program = find(APPS[m.app].program);
-    if (!program) { note = `${APPS[m.app].name} is not installed any more. Choose another one.`; return; }
+    if (driver || !ours() || m.kind === "app" && !m.app || running !== "ready") return;
+    const program = m.kind === "app" ? find(APPS[m.app as Builder].program) : { file: "", before: [] };
+    if (!program) { note = `${APPS[m.app as Builder].name} is not installed any more. Choose another one.`; return; }
+    let key = ""; if (m.kind === "http" && m.lockedKey) try { key = o.unlock(m.lockedKey); } catch { note = "The saved key cannot be read. Enter it again."; return; }
     note = "";
     const tools = { command: o.exe, args: ["--config", config, "mcp"], env: { OPENDIVE_HOME: home } };
     eyes ??= (o.eyes ?? openEyes)(tools);
-    const mine: Driver = driver = (o.driver ?? openDriver)({ app: m.app, program, model: m.appModel, effort: m.effort, dir: join(dir, "work"), tools, trusted: saved.free, past, hands: { ...eyes, settled: async (moved) => { const s = await eyes?.settled(moved); place = s?.bounds ?? place; return s; } }, trace: o.trace, tell: (n) => { if (driver === mine || n.is === "gone" && !driver) fromDriver(n); } });
+    const mine: Driver = driver = (o.driver ?? openDriver)({ ...(m.kind === "http" ? { app: "http", server: { url: m.url, key }, model: m.model, effort: "" } : { app: m.app as Builder, model: m.appModel, effort: m.effort }), program, dir: join(dir, "work"), tools, trusted: saved.free, past, hands: { ...eyes, settled: async (moved) => { const s = await eyes?.settled(moved); place = s?.bounds ?? place; return s; } }, trace: o.trace, tell: (n) => { if (driver === mine || n.is === "gone" && !driver) fromDriver(n); } });
+    if (hands) { again = AGAIN.hands; mind()?.free(false); }
   }
-  const sleep = () => { clearTimeout(tired); const d = driver; driver = undefined; d?.stop(); eyes?.stop(); eyes = undefined; };
+  const sleep = () => { clearTimeout(tired); const d = driver; driver = undefined; eyes?.stop(); eyes = undefined; return d?.stop(); };
   /** An app that nobody talks to any more is closed, and its conversation with it. */
   const rest = () => { clearTimeout(tired); tired = setTimeout(() => working ? rest() : sleep(), IDLE); tired.unref(); };
 
   function start() {
     if (child || !available || !agreed()) return;
-    running = "starting"; note = ""; engine = "ready";
+    running = "starting"; note = ""; engine = "ready"; bidden = false;
     let key = "";
-    try { key = saved.model.lockedKey ? o.unlock(saved.model.lockedKey) : ""; } catch { note = "The saved key cannot be read. Enter it again."; }
+    try { key = saved.model.kind === "live" && saved.model.lockedKey ? o.unlock(saved.model.lockedKey) : ""; } catch { note = "The saved key cannot be read. Enter it again."; }
     mkdirSync(home, { recursive: true }); writeFileSync(config, engineConfig(saved, !!key), { mode: 0o600 });
     const env: Record<string, string | undefined> = { ...process.env, OPENDIVE_HOME: home, OPENDIVE_ISLAND: "1", OPENDIVE_FREE: saved.free ? "1" : "" };
     if (key) env.OPENDIVE_KEY = key;
@@ -205,16 +232,17 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
     c.stdin!.on("error", () => {});
     const ended = () => {
       if (child !== c) return;
-      child = undefined; muted = true; sleep();
+      clearTimeout(steady); const lost = working && !!mind() && failures < 2;
+      child = undefined; muted = true; void sleep(); again = ""; hands = awaited = false;
       running = "failed"; note = "OpenDive ended unexpectedly.";
-      finish("failed", note);
+      if (lost) { onward = true; o.tell({ ev: "status", text: "Starting again" }); } else finish("failed", note);
       changed();
       if (++failures < 3) setTimeout(start, 1000);
     };
     c.once("error", ended).once("exit", ended);
     changed();
   }
-  function stop() { const c = child; child = undefined; muted = true; sleep(); running = "off"; working = false; if (c) { c.stdin?.end(); setTimeout(() => c.kill(), 2500).unref(); } }
+  function stop() { const c = child; child = undefined; muted = true; const over = sleep(); running = "off"; working = onward = hands = awaited = false; again = ""; clearTimeout(steady); if (c) { c.stdin?.end(); setTimeout(() => c.kill(), 2500).unref(); } return over; }
   const restart = () => { if (child) stop(); failures = 0; start(); };
 
   /** The first app that is here, so that nobody has to choose before it works. */
@@ -229,11 +257,12 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
     if (saved.model.kind === "none") throw new Error("Choose who thinks first, on OpenDive's page in X-RAY.");
     wake();
     const wish = show ? `${text}\n(Do not do it for me. Mark each place on the screen and tell me what to do there.)` : text;
-    if (saved.model.kind === "app") {
+    if (ours()) {
       if (!driver) throw new Error(note || "The app did not start.");
-      if (engine === "paused" || engine === "terminated") send({ cmd: "resume" }); // the person asks for more, so it may go on
+      const theirs = hands && !!mind(); // they have the mouse: it answers at once, and steps go on when they let go
+      if (!theirs && (engine === "paused" || engine === "terminated")) send({ cmd: "resume" }); // the person asks for more, so it may go on
       if (working) { goal = `${goal}\n${text}`.slice(-4000); o.tell({ ev: "added", text }); } else begin(text);
-      if (mind()) { again = ""; mind()!.free(true); mind()!.say(wish); return; }
+      if (mind()) { if (!theirs) { again = ""; mind()!.free(true); } mind()!.say(wish); return; }
       const before = stops, whom = driver, mine = order.then(async () => {
       if (driver !== whom || stops !== before) return;
       if (whom.busy) return whom.say(wish);
@@ -245,7 +274,7 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
       await mine;
     } else {
       if (working) o.tell({ ev: "added", text }); else begin(text);
-      send({ cmd: "say", id: ++lastSay, text: wish });
+      again = ""; awaited = true; send({ cmd: "say", id: ++lastSay, text: wish }); // the engine waits with it while they have the mouse
     }
   }
 
@@ -257,15 +286,15 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
       if (action === "accept") { saved.accepted = AGREED; failures = 0; usual(); save(); restart(); }
       else if (action === "off") { saved.accepted = 0; saved.free = false; past.length = 0; save(); stop(); }
       else if (action === "listen" || action === "speak") { if (typeof input !== "boolean") throw new Error("Invalid setting"); saved[action] = input; save(); }
-      else if (action === "stop") { stops++; driver?.interrupt(); send({ cmd: "stop" }); finish("cancelled", "Stopped."); }
+      else if (action === "stop") { stops++; bidden = !!child; onward = false; again = ""; driver?.interrupt(); send({ cmd: "stop" }); finish("cancelled", "Stopped."); }
       else if (action === "free") { if (typeof input !== "boolean") throw new Error("Invalid setting"); if (input && working) throw new Error("Press Stop first, then switch this on. OpenDive must not do it itself."); if (input !== saved.free) { saved.free = input; save(); if (agreed()) { if (working) { stops++; driver?.interrupt(); finish("cancelled", "Stopped."); } restart(); } } }
       else if (action === "ahead") { // words that are still being said; nothing is carried out for them
         const { text, rests } = (input ?? {}) as { text?: unknown; rests?: unknown };
-        if (typeof text === "string" && text.length <= 4000 && agreed() && running === "ready" && !working && engine !== "paused" && engine !== "terminated" && saved.model.kind === "app") { wake(); mind()?.ahead(text, rests === true); }
+        if (typeof text === "string" && text.length <= 4000 && agreed() && running === "ready" && !working && engine !== "paused" && engine !== "terminated" && ours()) { wake(); mind()?.ahead(text, rests === true); }
       }
       else if (action === "wake") { if (running === "ready") wake(); }
-      else if (action === "mic") { muted = input !== true; send({ cmd: "mute", on: muted }); if (!muted && (engine === "paused" || engine === "terminated")) send({ cmd: "resume" }); }
-      else if (action === "resume") { if (again) return state(); if (engine === "paused" || engine === "terminated") { if (saved.model.kind === "app") await say("Go on with what you were doing. The picture shows the screen now.", false); else send({ cmd: "resume" }); } }
+      else if (action === "mic") { muted = input !== true; send({ cmd: "mute", on: muted }); if (!muted && !hands && (engine === "paused" || engine === "terminated")) send({ cmd: "resume" }); }
+      else if (action === "resume") { if (again) return state(); if (engine === "paused" || engine === "terminated") { if (ours()) await say(ONWARD, false); else send({ cmd: "resume" }); } }
       else if (action === "fresh") { past.length = 0; sleep(); send({ cmd: "reset" }); wake(); }
       else if (action === "run") {
         const { goal: text, show } = (input ?? {}) as { goal?: unknown; show?: unknown };

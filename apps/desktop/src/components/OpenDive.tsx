@@ -13,7 +13,7 @@ export function OpenDiveSetup() {
   useEffect(() => { if (!hasBridge) return; void run("state"); return api.onOpendive(() => void run("state")); }, []);
   if (!s?.available) return error ? <p className="callout err" role="alert">{error}</p> : null;
   return <section className="dive dive-setup">{error && <p className="callout err" role="alert">{error}</p>}
-    {!s.accepted ? <><p><b>It can make mistakes,</b> such as clicking the wrong thing. It asks before it sends, buys or deletes what it knows by name, but it can miss one. While it works, pictures of your screen go to the AI you use for it. Move the mouse and it waits, then goes on by itself. Say "stop" or press Esc twice to stop it.</p><button className="btn primary dive-big" onClick={() => void run("accept")}>I understand, switch it on</button></>
+    {!s.accepted ? <><p><b>It can make mistakes,</b> such as clicking the wrong thing. It asks before it sends, buys or deletes what it knows by name, but it can miss one. While it works, pictures of your screen go to the AI you use for it. Use the mouse and its own clicks wait, but it still sees the screen. It goes on until you say "stop" or press Esc twice.</p><button className="btn primary dive-big" onClick={() => void run("accept")}>I understand, switch it on</button></>
       : <><p role="status"><b>OpenDive is on.</b> Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> anywhere.</p><p role="status">{s.model.name ? `It thinks with ${s.model.name}.` : "Install Claude Code or Codex first, then choose it on OpenDive's page."}</p></>}
   </section>;
 }
@@ -42,10 +42,10 @@ export function OpenDive() {
       <h3 id="dive-warn">{s.again ? "OpenDive is new. Please look again" : "Before you switch it on"}</h3>
       <p>This is experimental. It can make mistakes, such as clicking the wrong thing or changing something you did not mean.</p>
       <ul>
-        <li><b>It sees your screen</b><span>While it works, pictures of your screen go to the AI you use for it, such as Claude or Codex. Close what it should not see.</span></li>
+        <li><b>It sees your screen</b><span>While it works, also while you use the mouse yourself, pictures of your screen go to the AI you use for it, such as Claude or Codex. Close what it should not see.</span></li>
         <li><b>It uses your computer</b><span>Your mouse, your keyboard and your open programs, with the accounts you are signed in to.</span></li>
         <li><b>It asks first</b><span>Before it sends, buys or deletes something. You press Confirm on the screen, nobody else can. It finds such buttons by their names, so it can miss one. You can switch this off on the next page.</span></li>
-        <li><b>You are in charge</b><span>Use the mouse or keyboard and it waits. When you let go, it looks again and goes on by itself. To stop it, say "stop", press the square in the island or press Esc twice. Stay at the computer while it runs.</span></li>
+        <li><b>You are in charge</b><span>Use the mouse or keyboard whenever you like: its own clicks and typing wait until you let go. It never ends by itself. To stop it, say "stop", press the square in the island or press Esc twice. Stay at the computer while it runs.</span></li>
       </ul>
       <button className="btn primary dive-big" onClick={() => void run("accept")}>I understand, switch it on</button>
     </section>{error && <p className="callout err" role="alert">{error}</p>}</div>;
@@ -57,7 +57,7 @@ export function OpenDive() {
       <button className="btn primary dive-big" disabled={s.running !== "ready"} onClick={() => void run("talk")}>{s.running === "starting" ? "Starting..." : "Talk to it"}</button>
       <button className="btn dive-big" disabled={s.running !== "ready"} onClick={() => void run("open", "")}>Type instead</button>
       <span>or press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> anywhere</span></div>
-    <p className="muted">It stays open at the top of your screen and listens until you close it. Change your mind while it works, or just say the next thing. While you use the mouse it waits, and then it goes on. To stop it, say "stop", press the square or press Esc twice.</p>
+    <p className="muted">It stays open at the top of your screen and listens until you close it. Change your mind while it works, or just say the next thing. While you use the mouse it still sees the screen, answers and writes notes, and its own clicks wait. It never ends by itself. To stop it, say "stop", press the square or press Esc twice.</p>
     <label className="dive-row dive-free"><input type="checkbox" checked={s.free} onChange={(e) => void run("free", e.target.checked)} /><span><b>Do everything without asking</b> <small className="muted">No Confirm any more, also before it sends, closes, buys or deletes something. It does only what you asked for, but a mistake is then a real one. It still leaves passwords to you, and "stop" and Esc twice always work.</small></span></label>
     <div className="dive-try"><span className="muted">Try</span>{TRY.map((t) => <button key={t} className="btn small" disabled={s.running !== "ready"} onClick={() => void run("open", t)}>{t}</button>)}</div></section>
     <Model s={s} run={run} />

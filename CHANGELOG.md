@@ -4,6 +4,20 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.24] - 2026-12-26
+### Changed
+- **OpenDive goes on until you stop it.** It no longer ends or closes by itself: not after a task, not after some quiet minutes, not when you click somewhere else, not after an answer that broke off, and not when it is stuck. Then it says so once, waits, and looks again when the screen changes. Say "stop", press the square, press Esc twice, or close the island.
+- **It keeps helping while you use the mouse and keyboard.** It still sees the screen, answers you and writes notes. Only its own clicks and typing wait, and they are planned again when you let go.
+- **The text boxes on the screen come with every AI,** not only with Claude and Codex: also with OpenCode, with your own server (Ollama, LM Studio, vLLM and others), and with what a live voice model says. When a model answers in plain sentences, these are shown too.
+- Wishes without an end, such as "play this" or "help me with this", stay open until you end them.
+- "No, the other one", "wait" and "stop scrolling" change the work and no longer end it. "Thanks" and "never mind" no longer close the island.
+### Fixed
+- When OpenDive's engine stops unexpectedly, it starts again and the work goes on.
+- A live voice model goes on after you used the mouse.
+### Good to know
+- While OpenDive works, pictures of your screen go to the AI you chose, now also while you use the mouse yourself. The microphone stays open until you close the island.
+- It still ends when the limit of your plan is used up, when you have to sign in, when an AI has never answered at all, or when it fails several times in a row.
+
 ## [0.1.0-alpha.23] - 2026-12-26
 ### Added
 - **A Mac version of today's X-RAY,** for Apple silicon and Intel, with the bots. The last one was alpha.9. OpenDive is Windows only. A new version is announced, and you download it from the release page.
