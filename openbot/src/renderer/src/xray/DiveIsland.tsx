@@ -4,7 +4,7 @@ import { DynamicIsland } from "@openbot/ui";
 import { BlockBot } from "@openbot/ui/block-bot";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import type { DiveNews, DiveState } from "../../../xray-pages";
-import { type DiveTask, follow, meansBye, meansNothing, meansThanks, outcome, scriptLanguage, wantsToLearn } from "./dive";
+import { type DiveTask, follow, isEcho, meansBye, meansNothing, meansThanks, outcome, scriptLanguage, wantsToLearn } from "./dive";
 import { createHearing } from "./hearing";
 
 /** How long a result stays before the island is small again. */
@@ -53,6 +53,8 @@ export function createDive(island: { open: () => void; small: () => void; expand
   const [heard, setHeard] = createSignal("");
   const [talking, setTalking] = createSignal(false);
   let speaking: SpeechSynthesisUtterance | null = null;
+  /** the answer that a voice cut off: the first words heard then may still be its own */
+  let echo: { text: string; at: number } | null = null;
   let tooLong: ReturnType<typeof setTimeout> | undefined;
   let rest: ReturnType<typeof setTimeout> | undefined;
   /** when the person last said stop: what they say after it still counts */
@@ -63,17 +65,22 @@ export function createDive(island: { open: () => void; small: () => void; expand
   const hearing = createHearing(
     (text, also) => {
       setProblem("");
-      if (busy() ? meansStop(text) : meansBye(text)) {
-        if (!busy()) return close();
+      const own = echo;
+      echo = null;
+      if (own && performance.now() - own.at < 5_000 && !meansStop(text) && isEcho(text, own.text)) return; // the loudspeaker, not the person
+      if (busy() ? meansStop(text) : meansBye(text) || meansStop(text) && !meansThanks(text)) {
+        if (!busy() && meansBye(text)) return close();
         spoken = performance.now();
         void act("stop");
-      } else if (busy() ? !meansNothing(text) : !meansThanks(text)) run(text, also); // "left" or "bigger" is a whole request, "okay" is not
+      } else if (!meansNothing(text) && !meansThanks(text)) run(text, also);
+      else ahead("", false); // "left" or "bigger" is a whole request, "okay" is not
     },
-    (text, rests) => {
-      if (busy() || asking() === false || showing() || wantsToLearn(text) || meansBye(text) || meansNothing(text) || meansThanks(text)) return;
-      void window.xrayHost?.dive("ahead", { text, rests }).catch(() => undefined); // it only saves time
-    },
+    ahead, () => { if (speaking) echo = { text: speaking.text, at: performance.now() }; quiet(); }, () => !showing() && !task()?.ask && state()?.running === "ready",
   );
+  function ahead(text: string, rests: boolean) {
+    if (!asking() || showing() || wantsToLearn(text) || meansBye(text) || meansNothing(text) || meansThanks(text)) return;
+    void window.xrayHost?.dive("ahead", { text, rests }).catch(() => undefined); // it only saves time
+  }
   /** The microphone is open for the whole conversation, which ends only when the person ends it. */
   function talk(download = false): void {
     setTalking(true);

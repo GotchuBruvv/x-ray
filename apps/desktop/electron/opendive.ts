@@ -298,7 +298,7 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
       else if (action === "free") { if (typeof input !== "boolean") throw new Error("Invalid setting"); if (input && working) throw new Error("Press Stop first, then switch this on. OpenDive must not do it itself."); if (input !== saved.free) { saved.free = input; save(); if (agreed()) { if (working) { stops++; driver?.interrupt(); finish("cancelled", "Stopped."); } restart(); } } }
       else if (action === "ahead") { // words that are still being said; nothing is carried out for them
         const { text, rests } = (input ?? {}) as { text?: unknown; rests?: unknown };
-        if (typeof text === "string" && text.length <= 4000 && agreed() && running === "ready" && !working && engine !== "paused" && engine !== "terminated" && ours()) { wake(); mind()?.ahead(text, rests === true); }
+        if (typeof text === "string" && text.length <= 4000 && agreed() && running === "ready" && engine !== "paused" && engine !== "terminated" && ours()) { wake(); mind()?.ahead(text, rests === true); }
       }
       else if (action === "wake") { if (running === "ready") wake(); }
       else if (action === "mic") { muted = input !== true; send({ cmd: "mute", on: muted }); if (!muted && !hands && (engine === "paused" || engine === "terminated")) send({ cmd: "resume" }); }

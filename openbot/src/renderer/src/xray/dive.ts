@@ -56,6 +56,12 @@ export function wantsToLearn(text: string): boolean {
   return /^(?:(?:hey|okay|ok|please|now|so|um|uh|can you|could you|would you)[ ,]+)*(?:teach me|(?:show|tell) me (?:how|where)|how (?:do|can|would) (?:i|you|we)|where (?:is|are|do|can))\b/iu.test(text.trim());
 }
 
+/** Whether the words are a piece of the answer that was just read aloud. */
+export function isEcho(heard: string, answer: string): boolean {
+  const plain = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim()} `;
+  return plain(heard).length > 2 && plain(answer).includes(plain(heard));
+}
+
 /** Said beside the work and not meant for it: a sound, a thank you, or talk about how it goes. */
 export function meansNothing(text: string): boolean {
   if (/^right[.!]?$/iu.test(text.trim())) return false; // the way, in a game or a menu
