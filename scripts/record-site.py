@@ -23,11 +23,15 @@ async def main(url):
         s = await (pool.get(name, launch=True, headless=True) if name in pool else pool.create(name, headless=True))
         size = lambda w, h, scale=1: s.cdp_send("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": scale, "mobile": False})
         async def page(code):  # Hutch's own evaluate runs beside the page, where its clock cannot be replaced
-            return (await s.cdp_send("Runtime.evaluate", {"expression": code, "awaitPromise": True, "returnByValue": True}))["result"].get("value")
+            answer = await s.cdp_send("Runtime.evaluate", {"expression": code, "awaitPromise": True, "returnByValue": True})
+            if "exceptionDetails" in answer:
+                raise RuntimeError(answer["result"].get("description", "The page failed."))
+            return answer["result"].get("value")
         async def picture(path):
             shot = await s.cdp_send("Page.captureScreenshot", {"format": "png"})
             pathlib.Path(path).write_bytes(base64.b64decode(shot["data"]))
         try:
+            await s.cdp_send("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": "no-preference"}]})
             await size(1280, 790)
             await s.goto(url)
             await s.cdp_send("Emulation.setScrollbarsHidden", {"hidden": True})
@@ -35,9 +39,11 @@ async def main(url):
             await page(CLOCK)
             await asyncio.sleep(0.5)  # the last real frame hands over to the clock
             with tempfile.TemporaryDirectory() as folder:
-                before, starts, since, frames = await page(f"forward({STEP})"), 0, 0, 0
+                before, starts, since, frames, steps = await page(f"forward({STEP})"), 0, 0, 0, 0
                 while starts < 2 or since < INTO:  # one whole round, from the middle of the first view
-                    view = await page(f"forward({STEP})")
+                    view, steps = await page(f"forward({STEP})"), steps + 1
+                    if steps > 3000:
+                        raise RuntimeError("The top of the website does not go around.")
                     if view != before and view == "Multi-agent":
                         starts, since = starts + 1, 0
                     before, since = view, since + 1

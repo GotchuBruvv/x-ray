@@ -269,7 +269,7 @@ footer a:hover { color: var(--bone); }
   .team-body { grid-template-columns: 1fr; } .team-body > * + * { border-left: 0; border-top: 1px solid var(--line); } .team-bots { grid-template-columns: 1fr 1fr; } .team-prompt p { min-height: 110px; } .team-chat { min-height: 300px; }
 }
 @media (max-width: 520px) {
-  .news, .duo { grid-template-columns: 1fr; } .hero-title { font-size: 21vw; } .hero-dive { font-size: 10px; letter-spacing: 0; } .hero-dive > * { white-space: nowrap; }
+  .news, .duo { grid-template-columns: 1fr; } .hero-title { font-size: 21vw; } .hero-dive { font-size: 10px; letter-spacing: 0; } .hero-dive > * { white-space: nowrap; } .hero-dive > :is(b, span) { padding: 8px clamp(3px, 2vw, 11px); }
   .hero-steps { flex-direction: column; } .hero-steps ol { flex-wrap: wrap; } .hero-steps li { flex: 1 0 25%; border-bottom: 1px solid var(--line); } .hero-steps .hero-play { width: 100%; }
   .hero-show figcaption { flex-direction: column; min-height: 104px; } .strip { grid-template-columns: 1fr; gap: 8px; }
   .demo figcaption { flex-direction: column; } .team-bots li { gap: 10px; } .bot-face { width: 52px; height: 52px; } .team-bots strong { font-size: 1.4rem; }

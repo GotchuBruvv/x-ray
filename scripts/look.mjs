@@ -47,7 +47,7 @@ try {
   console.log("page", await inside("innerWidth"), "window", await x.evaluate(() => { const r = (s) => { const e = document.querySelector(s)?.getBoundingClientRect(); return e && [e.x, e.width]; }; return JSON.stringify({ inner: innerWidth, rail: r(".window-rail"), frame: r(".xray-frame"), place: r(".xray-frame-place"), view: r("webview"), cols: getComputedStyle(document.querySelector(".xray-frame").parentElement).gridTemplateColumns }); }));
   if (!process.env.LOOK_FAST) { // the map with the made-up example
     await x.locator('.window-rail-button[aria-label="Build"]').first().click(); await wait(1200);
-    const press = (name) => inside(`[...document.querySelectorAll("button")].find((b) => b.innerText.trim().toLowerCase() === "${name}")?.click()`);
+    const press = async (name) => { if (!await inside(`(() => { const b = [...document.querySelectorAll("button")].find((b) => b.innerText.trim().toLowerCase() === "${name}"); b?.click(); return !!b; })()`)) throw new Error(`Build has no button "${name}".`); };
     await press("try the demo"); await wait(4500); await press("fit"); await wait(1500); await shot("map");
   }
   await x.locator('.window-rail-button[aria-label="More"], .window-rail-button[aria-haspopup]').first().click(); await wait(700); await shot("more"); await x.keyboard.press("Escape");

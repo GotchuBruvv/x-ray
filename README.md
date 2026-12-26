@@ -42,7 +42,7 @@
 |---|---|
 | **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.24/X-RAY-0.1.0-alpha.24-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
 | **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.23/X-RAY-0.1.0-alpha.23-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.23/X-RAY-0.1.0-alpha.23-mac-x64.dmg), macOS 13 or later, without OpenDive. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. The Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
-| **Android** | [X-RAY for Android](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.24/X-RAY-phone.apk), our own app. Open **Phone** in X-RAY, choose **Connect a phone**, and scan the code. The phone then connects by itself, with every right, until you untick one. No account is needed. |
+| **Android** | [X-RAY for Android](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.24/X-RAY-phone.apk), our own app. Open **Phone** in X-RAY, choose **Connect a phone**, and scan the code. The phone then connects by itself, with every right, until you untick one. No account is needed. On a network you do not trust, switch on **Away from home** first. |
 | **iPhone** | The same code with the camera, then **Share, Add to Home Screen** in Safari. Works on Android too. |
 | **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.24/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connectors, Browser automation**. |
 | **Safari** | The same zip through **Settings, Developer, Add Temporary Extension**. It lasts a day at most, and hasn't been tested. |
@@ -65,7 +65,7 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 
 ### New in alpha.24
 
-- **OpenDive goes on until you stop it.** It no longer ends by itself, and it still helps with words and notes while you use the mouse.
+- **OpenDive goes on until you stop it.** It no longer ends after a task or a quiet minute, and it still helps with words and notes while you use the mouse.
 - **Text boxes with every AI.** OpenDive writes on your screen with Claude, Codex, OpenCode, your own server and live voice models.
 
 New in alpha.23: a project is asked about its accounts only once, goals and tasks come first in a running build, better speech to text for English, and a Mac version with the bots. Everything else is in the [changelog](CHANGELOG.md).
@@ -75,13 +75,13 @@ New in alpha.23: a project is asked about its accounts only once, goals and task
 **The best Skydive alternative, inside X-RAY.** Talk to it, and it uses your computer, with the AI plan you already have or a model of your own. Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> and speak. A small island at the top of your screen stays open and goes on listening: change your mind while it works, or say the next thing when it is done. It is one long conversation.
 
 > [!WARNING]
-> **OpenDive is experimental.** It can click the wrong thing or change something you did not mean, with the accounts you are signed in to. While it works, **pictures of your screen go to the AI you chose for it**. Save your work first and stay at the computer. **It never ends by itself, and it still sees the screen while you use the mouse. To stop it, say "stop", press the square in the island, or press Esc twice.** It is off until you accept this in the app. Windows only.
+> **OpenDive is experimental.** It can click the wrong thing or change something you did not mean, with the accounts you are signed in to. While it works, **pictures of your screen go to the AI you chose for it**. Save your work first and stay at the computer. **It does not end when a task is done, and it still sees the screen while you use the mouse. To stop it, say "stop", press the square in the island, or press Esc twice.** It is off until you accept this in the app. Windows only.
 
 - **Short commands need no AI.** "Scroll down", "next tab", "open Notepad" and the like are carried out at once.
 - **It acts while it thinks.** Each step is carried out as soon as the AI has written it. Then OpenDive looks at the screen again, and corrects what went wrong.
 - **It follows the whole conversation.** It listens the whole time and keeps every request in mind. What you say while it works comes first, and then it finishes the rest. It starts to think while you still speak.
 - **It watches.** "Every time a mail comes, ..." or "press it when it turns green" goes on until you stop it.
-- **It goes on until you stop it.** Your mouse and keyboard always win: its own clicks wait until you let go. Meanwhile it still sees the screen, answers you and writes notes.
+- **It goes on until you stop it.** Your mouse and keyboard always win: its own clicks wait until you let go. Meanwhile it still sees the screen, answers you and writes notes. It ends by itself only when your plan's limit is used up, when you have to sign in, or when the AI does not answer or fails several times in a row.
 - **It writes on the screen,** with every AI. Short notes, circles and arrows appear beside what they are about. They do not catch your clicks. Reading aloud is an option, and off at first.
 - **It asks first.** Steps that it knows as risky, such as sending, buying or deleting, wait for a real click on a card on your screen. No AI can press it. It knows them by their names, so it can miss one. Passwords stay with you.
 - **Or it does everything without asking,** when you switch that on. Then a mistake is a real one.
@@ -97,7 +97,7 @@ The hands and eyes are [DeskDive](https://github.com/lymvista/DeskDive) (MIT or 
 
 | Task | Time |
 | --- | --- |
-| First step after the request | 1.1 to 1.8 s |
+| First step after the request | 1.1 to 1.8 s, up to 3.4 s for a drawing |
 | A form on two pages, 14 steps | 3.6 to 5.2 s |
 | Eight people get a job, and "switch on dark mode" in the middle | 4.1 to 5.3 s, dark mode 2 to 3 s after the words |
 | Six files dragged into three folders | 3.4 s |
@@ -116,7 +116,7 @@ A team of bots that lives on your computer. Describe it once, and X-RAY names th
 - **Bots with a memory.** Each has its own face, model, instructions, files and chats. Use your Claude, ChatGPT, Gemini or Grok plan, free models, or a model on your computer.
 - **They talk to each other.** Channels, messages between bots, threads, and one owner for each task.
 - **Many apps.** Connectors with skills and ready-made agents in the Marketplace, and your own MCP servers.
-- **Work that repeats.** Workflows and a schedule run while X-RAY is open. There is a library for files and a page for email.
+- **Work that repeats.** Workflows and a schedule run while X-RAY is open. There is a library for files and a page for email. A right click on the menu brings up the pages that are not in it.
 - **Accounts for your bots.** Sign in once to WhatsApp, Instagram, Reddit, X, Gmail, Facebook, LinkedIn, Discord and more, or any other site, under **Accounts**. Your bots use them when you ask for something, and one switch keeps them out of a site.
 - **A browser** that a bot can drive while you watch.
 - **Agents map** shows every bot as itself, live: what it reads, writes, searches and asks the others.
@@ -136,7 +136,7 @@ X-RAY is built on [OpenBot](https://github.com/openbot-hub/openbot). You need no
 1. **Open a project.** X-RAY finds what Claude Code, Codex, Antigravity or Gemini CLI already did there, even halfway through, and you pick the sessions to carry on from.
 2. **Agree on the plan.** One AI leads. It writes goals and tasks, changes nothing, and waits. Start it, add something, or ask for another plan.
 3. **Let them work side by side.** The lead gives each task to the AI that suits it, and a different one checks it. Everything runs in a real terminal beside the map, on your own accounts. Add goals and tasks at any time, and see who is working on what.
-4. **It passes the work on.** X-RAY checks every limit every 20 seconds, and every 5 seconds once one is 80% used. When the lead has used 95%, the helper with the most left takes over with the goals, tasks, notes and the end of the terminal. When nobody has any left, the build waits for the first limit to start again.
+4. **It passes the work on.** X-RAY checks the limits of Claude Code, Codex and Antigravity at least every 20 seconds, and every 5 seconds once one is 80% used or while you look at them. When the lead has used 95%, the helper that seems to have the most left takes over (OpenCode does not tell its limit) with the goals, tasks, notes and the end of the terminal. When nobody has any left, the build waits for the first limit to start again.
 
 - **You choose how much you decide.** Leave the team to the lead, choose the models yourself, give certain tasks to a certain model, or **share the work equally** among up to 12.
 - **Work on its own** goes on without asking you. **Yes mode** answers ordinary questions such as folder trust, and still stops for passwords, sign-ins, codes, CAPTCHAs, `sudo` and deleting. **Full permissions** is a switch of its own for each build, behind a confirmation.
@@ -198,7 +198,7 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 
 ## Your phone
 
-Scan the code once, without an account, and the phone is connected. It may then do everything: control and start builds, use your bots, and use your desktop. On your computer you can untick any of it, for each phone. So show the code only to phones you trust.
+Scan the code once, without an account, and the phone is connected. It may then do everything: control and start builds, use your bots, and use your desktop. On your computer you can untick any of it, for each phone. So show the code only to phones you trust. **On a network you do not trust, switch on Away from home before you connect:** otherwise the phone page comes over plain http, and somebody who controls the network could take the code ([why](docs/REMOTE.md#phone-control)).
 
 - **Bots:** chat with every bot as on the computer, answer its questions, allow what it asks to do, make new ones, change their model.
 - **Build:** one request, who leads, and the plan with the map or the files beside it.
@@ -211,7 +211,7 @@ Scan the code once, without an account, and the phone is connected. It may then 
 
 - **Signed updates.** X-RAY installs an update only when you say so, and only with its own signature. On a Mac you download it from the release page.
 - **Schedule** for builds: once, hourly, daily, weekly or monthly while X-RAY is open.
-- **Your layout.** Drag the panels to any size, fold the menu, and choose what Home shows. Light, high-contrast and reduced-motion looks, and a command palette (`Ctrl K`).
+- **Your layout.** Drag the panels to any size, and fold the menu. `Ctrl K` in Build finds every page and command.
 - **Browser extension** ([apps/extension](apps/extension)). See which pages your AI opens in Chrome or Edge, only in tabs you switch on. Addresses, titles and search words only, never page content.
 - **Exports** of the map as JSON or a standalone HTML report, always previewed before saving.
 
@@ -230,15 +230,23 @@ More detail: [PRIVACY.md](docs/PRIVACY.md) · [SECURITY.md](SECURITY.md) · [REM
 
 Installers are under [Get it](#get-it).
 
-**Requires:** Windows 10 or 11, or macOS 13+, Node 24+, pnpm 11. For the native helpers on Windows, also the .NET 8 SDK. You can also build the installer yourself with `pnpm --filter @xray/desktop dist`, which writes `apps/desktop/release/X-RAY-<version>-win-x64.exe`.
+**Requires:** Windows 10 or 11, or macOS 13+, Node 24+, pnpm 11 and Bun 1.4.2. For OpenDive also Rust, and for the native helpers on Windows the .NET 8 SDK.
 
 ```powershell
 git clone https://github.com/GotchuBruvv/x-ray.git
 cd x-ray
 pnpm install
-pnpm --filter @xray/desktop build
-pnpm --filter @xray/desktop start
+node apps/mobile/build-web.mjs                 # the phone app
+pnpm --filter @xray/extension build
+pnpm --filter @xray/desktop build              # X-RAY's own pages and engine
+cd opendive; cargo build --release --locked; cd ..   # only for OpenDive
+cd openbot                                     # the app itself, which contains all of the above
+bun install --frozen-lockfile
+bun run build
+bunx electron .
 ```
+
+[`scripts/release.mjs`](scripts/release.mjs) shows every step of the installer, also the parts for speech and remote desktop.
 
 On first launch, choose free models or your own AI plan, then your project folders, and connect accounts if you want. **Try the demo** in Build shows made-up activity, labelled as such.
 
@@ -283,7 +291,7 @@ dotnet run --project native/windows-collector/XRay.Collector -- --mode poll --ro
 <summary><b>Mobile companion and website</b></summary>
 
 ```powershell
-cd apps/mobile; npx expo start                # pair from Phone on the desktop
+cd apps/mobile; npx expo start; cd ../..      # pair from Phone on the desktop
 pnpm --filter ./apps/web dev                  # this website
 python scripts/record-site.py http://127.0.0.1:5173   # its loop for this README (needs Hutch and ffmpeg)
 ```
@@ -339,7 +347,7 @@ Measured on an i7-13700HX (24 threads, 16 GB RAM) with Node 26. Full method in [
 | Measure | Result |
 |---|---|
 | Ingest, validate and redact | ~3,060 events/s |
-| Sustained 200 events/s for 10 s | none dropped, p50 80 ms, p95 151 ms until it is shown |
+| Sustained 200 events/s for 10 s | none dropped, p50 80 ms, p95 151 ms until it is passed on to the map |
 | Burst of 1,000 events/s for 3 s | none dropped, p50 76 ms, p95 153 ms |
 | Map with 400 visible nodes | p50 0.53 ms to work out |
 
@@ -353,6 +361,7 @@ X-RAY is alpha. Known limits:
 - **OpenDive** is experimental and for Windows only. We have tested it with made-up speech, and not yet with a real person speaking, a live voice model, or several screens.
 - The Windows installer and the Mac app are **not signed**, so both systems warn you. The Apple silicon version has not been opened on a real Mac yet.
 - **File reads** are visible only when an agent reports them. Programs seen by Windows are linked to an agent by launch time: probable or ambiguous, never exact.
+- The **phone app** passes its automatic checks, but we have not tried all of it on a real phone, among other things touch and keyboard for the remote desktop, and remote desktop away from home.
 - The administrator view of Windows (**ETW**) is built but not yet verified.
 - On a **Mac** there is no administrator view (bytes per site, site names, files in use), file changes are linked to an agent less often, services can be seen but not changed, and updates are downloaded from the release page.
 
