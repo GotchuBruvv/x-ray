@@ -1,6 +1,6 @@
 name: Mac app
 # Tests X-RAY on a real Mac, builds the app for each kind of Mac, opens it, uses it with the mouse and takes pictures.
-# Both are built with Intel, because GitHub often has no free Mac with an Apple chip. That one is opened too as soon as there is one.
+# Both are built with Intel, because GitHub often has no free Mac with an Apple chip. macos-15-intel had none for hours on 2026-12-26, macos-26-intel had one in seconds. That one is opened too as soon as there is one.
 # scripts/release-mac.mjs puts the files of a finished run on the release of the same version.
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ jobs:
         include:
           - { arch: arm64, app: mac-arm64, other: x64 }
           - { arch: x64, app: mac, other: arm64 }
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 90
     env:
       XRAY_ARCH: ${{ matrix.arch }}
@@ -69,6 +69,8 @@ jobs:
           test ! -e "$res/xray/opendive"
           want=${{ matrix.arch == 'arm64' && 'arm64' || 'x86_64' }}; [ "$(lipo -archs "$app/Contents/MacOS/X-RAY")" = "$want" ]
           find "$res" -name "*.node" -path "*darwin*" -o -path "*voice/runtime*" -name "*.dylib" | while read f; do lipo -archs "$f" | grep -qw "$want" || { echo "wrong chip: $f"; exit 1; }; done
+          # the oldest macOS each native part runs on, newest first: the app promises 13.0
+          find "$app" -type f \( -name "*.node" -o -name "*.dylib" -o -path "*/MacOS/*" \) | while read f; do v=$(otool -l "$f" 2>/dev/null | awk '/minos|LC_VERSION_MIN_MACOSX/{m=1} $1=="minos"{print $2} $1=="version"&&m{print $2; m=0}' | sort -rV | head -1); echo "needs macOS ${v:-?} ${f#$app/}"; done | sort -k3 -rV | head -25
           du -sm "$app" "$res"/* | sort -rn | head -15
           size=$(du -m *.dmg | cut -f1); echo "dmg: $size MB"; [ "$size" -lt 450 ]
       - name: Open the finished app and use it
@@ -97,7 +99,7 @@ jobs:
   builds-on-machines:
     uses: ./.github/workflows/machines.yml
     with:
-      os: macos-15-intel
+      os: macos-26-intel
   # Nothing waits for this: when no such Mac is free, the app for Apple chips counts as built but not opened.
   open-arm64:
     needs: mac
