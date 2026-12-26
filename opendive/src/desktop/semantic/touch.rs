@@ -249,6 +249,7 @@ fn touched(element: &IUIAutomationElement) -> Option<Touched> {
         name,
         app,
         in_page: false,
-        secret: unsafe { element.CurrentIsPassword() }.is_ok_and(|on| on.as_bool()),
+        // Not known counts as one.
+        secret: unsafe { element.CurrentIsPassword() }.map_or(true, |on| on.as_bool()),
     })
 }

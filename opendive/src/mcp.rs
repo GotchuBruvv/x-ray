@@ -555,7 +555,7 @@ fn tools() -> Value {
                 "path":{"type":"array","items":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2},"minItems":2,"maxItems":200,"description":"Instead of an action: draw one line with the left button held through these places, x and y from 0 to 1."},
                 "chase":{"type":"object","description":"Instead of an action: click a thing of one colour that moves, again and again for up to 5000 ms. x and y from 0 to 1 on the JPEG in picture (base64), bounds of that monitor, window in front on it."},
                 "when":{"type":"object","description":"Instead of an action: look at 1 to 4 places, many times a second for ms (up to 5000), and click as soon as one of them has about its color [r,g,b], or without one is not as it was. x, y and click from 0 to 1 of bounds, only while window is in front, at most left clicks. first: the first of several calls. The answer has the places for the next call."},
-                "unasked":{"type":"boolean","default":false,"description":"true: do not make this click when the person would have to confirm it or it is on a password field."},
+                "unasked":{"type":"string","description":"The id of a window: make this click only while it is in front, and not when the person would have to confirm it or it is on a password field."},
                 "careful":{"type":"boolean","default":false,"description":"true: the person has to press Confirm for this step."},
                 "return_observation":{"type":"boolean","default":false,"description":"Return a fresh JPEG after applying a point move, click or scroll. A missing image does not undo the action."}
             },"additionalProperties":false}},
@@ -590,7 +590,7 @@ struct Act {
     #[serde(default)]
     careful: bool,
     #[serde(default)]
-    unasked: bool,
+    unasked: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1101,6 +1101,9 @@ struct When {
     #[serde(default)]
     first: bool,
     bounds: crate::desktop::Rect,
+    /// Where the pointer was at the end of the call before, so that no move between two calls is missed.
+    #[serde(default)]
+    hand: Option<(i32, i32)>,
     /// The window in front on the picture. In another one nothing is clicked.
     window: String,
     places: Vec<crate::when::Place>,
@@ -1389,6 +1392,10 @@ impl Dispatcher<'_> {
         let hand = || Hand::now().ok_or_else(taken); // another desktop is shown, such as the lock screen
         let front = || crate::desktop::win32::title_in_front().map(|(id, _)| id);
         let epoch = self.status().await?.0.execution_epoch;
+        let mut at = match when.hand {
+            Some(at) => Hand { at, down: false },
+            None => hand()?,
+        };
         // A click that will not be made is told before the waiting and not after it.
         if when.first {
             let free = std::env::var_os("OPENDIVE_FREE").is_some_and(|v| v == "1");
@@ -1404,7 +1411,6 @@ impl Dispatcher<'_> {
                 }
             }
         }
-        let mut at = hand()?;
         let (mut looks, mut why, mut looking, mut longest) = (0, None, 0.0_f32, 0.0_f32);
         let mut acts = Vec::new();
         let mut failed = false;
@@ -1453,7 +1459,15 @@ impl Dispatcher<'_> {
                 }
                 let mut step = args.clone();
                 let (x, y) = place.click;
-                step["unasked"] = json!(true);
+                step["unasked"] = json!(when.window);
+                // The header belongs to this very run: after a stop, also one with a new start, the Owner refuses it.
+                let now = self.status().await?.0;
+                if now.execution_epoch != epoch {
+                    return Err(error(-32000, "It was stopped"));
+                }
+                let mut header = envelope(&now);
+                header.observation_id = None;
+                step["envelope"] = json!(header);
                 step["action"] =
                     json!({"click":{"target":{"point":{"x":x,"y":y}},"button":"left","count":1}});
                 let pressed = Instant::now();
@@ -1464,7 +1478,10 @@ impl Dispatcher<'_> {
                     .and_then(|text| serde_json::from_str::<Value>(text).ok())
                     .unwrap_or_default();
                 if done["isError"] == true
-                    || matches!(said["status"].as_str(), Some("reviewing" | "cancelled"))
+                    || matches!(
+                        said["status"].as_str(),
+                        Some("reviewing" | "cancelled" | "planned")
+                    )
                 {
                     failed = true;
                     let reason = said["reason"].as_str().unwrap_or("the click was refused");
@@ -1486,7 +1503,7 @@ impl Dispatcher<'_> {
         let data = json!({
             "status": if failed { "failed" } else { "executed" },
             "reason": why,
-            "when": {"acted":acted,"over":why.is_some(),"places":when.places,"looks":looks,"ms":began.elapsed().as_millis() as u64,"looking":looking,"longest":longest,"acts":acts},
+            "when": {"acted":acted,"over":why.is_some(),"places":when.places,"hand":[at.at.0, at.at.1],"looks":looks,"ms":began.elapsed().as_millis() as u64,"looking":looking,"longest":longest,"acts":acts},
         });
         let mut result = tool_result(data, failed);
         if let Some((id, title)) = crate::desktop::win32::title_in_front()

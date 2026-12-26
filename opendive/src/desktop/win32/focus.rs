@@ -129,6 +129,21 @@ pub(crate) fn title_in_front() -> Option<(String, String)> {
     (!hwnd.is_null()).then(|| (format!("{hwnd:p}"), window_title(hwnd)))
 }
 
+/// X-RAY: whether that window is in front and is, with its own menus, what a click there meets.
+pub(crate) fn in_front_at(id: &str, x: i32, y: i32) -> bool {
+    use windows_sys::Win32::{
+        Foundation::POINT,
+        UI::WindowsAndMessaging::{GA_ROOTOWNER, GetAncestor, WindowFromPoint},
+    };
+    let front = unsafe { GetForegroundWindow() };
+    if front.is_null() || format!("{front:p}") != id {
+        return false;
+    }
+    let under = unsafe { WindowFromPoint(POINT { x, y }) };
+    !under.is_null()
+        && unsafe { GetAncestor(under, GA_ROOTOWNER) == GetAncestor(front, GA_ROOTOWNER) }
+}
+
 /// X-RAY: the field that has the keyboard right now, 0 when there is none.
 pub(super) fn field_in_front() -> usize {
     use windows_sys::Win32::UI::WindowsAndMessaging::{GUITHREADINFO, GetGUIThreadInfo};

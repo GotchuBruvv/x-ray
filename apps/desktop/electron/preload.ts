@@ -132,6 +132,7 @@ contextBridge.exposeInMainWorld("xray", {
   termResize: (id: string, cols: number, rows: number) => invoke("xray:termResize", { id, cols, rows }),
   termAct: (id: string, what: string) => invoke("xray:termAct", { id, what }),
   termClose: (id: string) => invoke("xray:termClose", id),
+  termRename: (id: string, name: string) => invoke("xray:termRename", { id, name }),
   usage: (since: number) => invoke("xray:usage", since),
   limits: () => invoke("xray:limits"),
   sessions: (folder: string) => invoke("xray:sessions", folder),

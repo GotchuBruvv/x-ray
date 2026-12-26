@@ -66,7 +66,7 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 ### New in alpha.26
 
 - **Build on any machine.** Add Linux or macOS computers over ssh, at home or rented. Let new builds go to the one with the most free room, move a running build over, or keep a standby copy that takes over if this computer is gone.
-- **Changes view.** A third view beside Visual map and IDE mode with every changed file, line comments for the lead, commit, push, pull request checks, and checkpoints. It never forces a push.
+- **Changes view.** A third view beside Visual map and IDE mode with every changed file, line comments for the lead, commit, push, pull request checks, and checkpoints. It never forces a push. Every tab in Build has a cross now, and a right click changes its name.
 - **OpenDive listens better.** It acts on the first part of a sentence while you still speak, what you said last counts first ("open Chrome, no, Spotify"), a stop inside a sentence works, and your voice interrupts reading aloud.
 - **OpenDive stops better.** A click of yours stops it while it clicks and types (you can switch that off), nothing stays on the screen after a stop, and every card and the island have an X.
 - **OpenDive waits for a change on the screen** and clicks without asking the AI.

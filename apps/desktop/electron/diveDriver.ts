@@ -236,8 +236,8 @@ export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spa
     return image && typeof number === "number" ? { data: image.data, id: number, front: String(meta.active_window?.id ?? ""), app: String(meta.active_window?.app ?? ""), ...(meta.bounds ? { bounds: meta.bounds } : {}) } : undefined;
   }
   /** `when`: what the engine says about places that it looks at. `acted`: the clicks of a call that ended with an error. */
-  async function one(args: Record<string, unknown>): Promise<Did & { when?: Json; acted?: number }> {
-    const m = await call("desktop_act", { ...args, look: false }, 45_000), [first, after] = parts(m), status = String(first?.status ?? "");
+  async function one(args: Record<string, unknown>, ms = 45_000): Promise<Did & { when?: Json; acted?: number }> {
+    const m = await call("desktop_act", { ...args, look: false }, ms), [first, after] = parts(m), status = String(first?.status ?? "");
     if ((args.update as Json | undefined)?.semantic_action) opened = true;
     const said = String(m?.error?.message ?? first?.reason ?? first?.said ?? status), ok = !!m?.result && !m.result.isError && status !== "reviewing";
     return { ok, why: ok ? "" : m ? said.slice(0, 200) : "no answer came, so it may have been done: look before you do it again", front: String(after?.front ?? ""), ...(m ? {} : { unsure: true }), waits: status === "reviewing", taken: m?.error?.code === -32001, ...(parts(m).some((x) => x.over === true) ? { over: true } : {}), ...(first?.when ? { when: first.when } : {}), ...(m?.error?.data?.acted ? { acted: m.error.data.acted } : {}) };
@@ -268,16 +268,17 @@ export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spa
       const when = args.when as When | undefined;
       if (when) {
         const from = shown, began = Date.now(), until = began + when.seconds * 1000; if (!from?.bounds) return { ok: false, why: "there is no picture yet", front: "", waits: false, taken: false };
-        let r: Awaited<ReturnType<typeof one>>, places: unknown = when.places, clicks = 0, first = true;
+        let r: Awaited<ReturnType<typeof one>>, places: unknown = when.places, hand: unknown, clicks = 0, first = true;
         do {
-          r = await one({ when: { ms: Math.max(50, Math.min(500, until - Date.now())), left: when.times - clicks, first, bounds: from.bounds, window: from.front, places } });
-          clicks += r.when?.acted ?? r.acted ?? 0; places = r.when?.places ?? places; first = false;
+          r = await one({ when: { ms: Math.max(50, Math.min(500, until - Date.now())), left: when.times - clicks, first, bounds: from.bounds, window: from.front, places, ...(hand ? { hand } : {}) } }, 4000); // a program that hangs must not hold up new words
+          clicks += r.when?.acted ?? r.acted ?? 0; places = r.when?.places ?? places; hand = r.when?.hand ?? hand; first = false;
         } while (r.ok && r.when && !r.when.over && clicks < when.times && Date.now() < until && !enough?.());
         const { when: last, acted: _, ...did } = r, seconds = Math.round((Date.now() - began) / 100) / 10;
         const why = !r.ok ? r.taken ? "the person had the mouse" : r.why : last?.over ? "another window came to the front" : clicks >= when.times ? "that was all it had to do" : Date.now() >= until ? "the time was over" : "something new was said";
         const told = `clicked ${clicks} ${clicks === 1 ? "time" : "times"} in ${seconds} s, and ended because ${why}`;
         // Without a click the steps after it do not fit.
-        return { ...did, ok: r.ok && clicks > 0, why: r.ok && clicks ? "" : told, told, ...(!r.ok && clicks ? { part: clicks } : {}) };
+        const fits = r.ok && clicks > 0 && !last?.over; // nor in another window
+        return { ...did, ok: fits, why: fits ? "" : told, told, ...(!fits && clicks ? { part: clicks } : {}) };
       }
       // A circle: only here it is known how wide and high the screen is.
       const ring = args.ring as { x: number; y: number; r: number } | undefined;

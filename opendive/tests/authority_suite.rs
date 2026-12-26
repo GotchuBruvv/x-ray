@@ -238,7 +238,7 @@ async fn client_managed_review_keeps_its_pin_and_deadline_after_the_caller_leave
                 }),
                 SubmitOptions {
                     careful: false,
-                    unasked: false,
+                    unasked: None,
                     stroke: Vec::new(),
                     post_action: PostAction::ClientManaged,
                     return_observation: true,
@@ -299,7 +299,7 @@ async fn an_unasked_click_that_needs_a_confirm_is_refused_without_a_card() {
                 count: 1,
             }),
             SubmitOptions {
-                unasked: true,
+                unasked: Some("0x1".into()),
                 ..Default::default()
             },
         )

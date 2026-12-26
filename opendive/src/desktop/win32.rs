@@ -29,7 +29,7 @@ use windows_sys::{
 
 use super::*;
 pub(super) use focus::{excluded_class, foreground_identity};
-pub(crate) use focus::{process_name, title_in_front};
+pub(crate) use focus::{in_front_at, process_name, title_in_front};
 use gdi::{Dib, PhysicalPixels};
 pub(crate) use input::{ReviewScrollHit, is_own_input, take_overlay_press, take_overlay_wheel};
 

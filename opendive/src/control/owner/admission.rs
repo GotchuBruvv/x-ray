@@ -81,13 +81,13 @@ impl SafetyAdmission {
         work: &mut Work,
     ) -> Result<AdmissionDecision, ControlError> {
         let nodes = update.node_ids().next().is_some();
-        if work.unasked
+        if work.unasked.is_some()
             && let Some(why) = crate::control::careful::left_alone(update, work).await?
         {
             return Ok(AdmissionDecision::Block(why.into()));
         }
         let mut base = self.safety(update, work, nodes).await?;
-        if work.unasked && matches!(base, AdmissionDecision::Review { .. }) {
+        if work.unasked.is_some() && matches!(base, AdmissionDecision::Review { .. }) {
             return Ok(AdmissionDecision::Block(
                 crate::control::careful::CONFIRM.into(),
             ));
@@ -145,6 +145,10 @@ impl SafetyAdmission {
                 .supports_confirmation()
                 .then_some(self.review_id),
         ) {
+            // A rule of the person's own may ask for a card as well.
+            Ok(AdmissionDecision::Review { .. }) if work.unasked.is_some() => Ok(
+                AdmissionDecision::Block(crate::control::careful::CONFIRM.into()),
+            ),
             Ok(admission) => Ok(admission),
             Err(code) => {
                 attempt.refuse(code);

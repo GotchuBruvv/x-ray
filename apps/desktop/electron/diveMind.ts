@@ -75,8 +75,8 @@ const typed = (s: string) => /(?:^|[\s"'(=])(?:[a-z]:\\(?!\\)|\\\\[\w.-]+\\\w)/i
 export interface When { places: { x: number; y: number; color?: [number, number, number]; click: [number, number] }[]; seconds: number; times: number }
 const WATCHED = new RegExp(`^(?:when\\s+)?${NUMBER}[\\s,]+${NUMBER}\\s+(?:(?:is\\s+)?#([0-9a-f]{6})|(changes))\\s*,?\\s*(?:then\\s+)?click\\s+${NUMBER}[\\s,]+${NUMBER}$`, "i");
 function when(text: string): When | null {
-  let rest = text.trim(), seconds = 20, times = 1;
-  for (let m; (m = /[\s,]+(for|times)\s+(\d+(?:\.\d+)?)\s*(?:s|sec|seconds)?$/i.exec(rest)); rest = rest.slice(0, m.index)) if (m[1]!.toLowerCase() === "for") seconds = Math.max(1, Math.min(60, +m[2]!)); else times = Math.max(1, Math.min(500, Math.round(+m[2]!)));
+  let rest = text.trim(), seconds = 20, times = 1; const had = new Set<string>();
+  for (let m; (m = /[\s,]+(for|times)\s+(\d+(?:\.\d+)?)\s*(?:s|sec|seconds)?$/i.exec(rest)); rest = rest.slice(0, m.index)) if (had.has(m[1]!.toLowerCase())) return null; else if (had.add(m[1]!.toLowerCase()), m[1]!.toLowerCase() === "for") seconds = Math.max(1, Math.min(60, +m[2]!)); else times = Math.max(1, Math.min(500, Math.round(+m[2]!)));
   const places: When["places"] = [];
   for (const part of rest.split(/\s+or\s+/i)) {
     const m = WATCHED.exec(part.trim()), v = m && [m[1], m[2], m[5], m[6]].map(Number); if (!m || !v!.every((n) => n >= 0 && n <= 1000)) return null;

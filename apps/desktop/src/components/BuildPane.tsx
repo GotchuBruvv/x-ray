@@ -94,13 +94,29 @@ export function BuildPane({ live, beat, app, terms, say, onStarted, folder, open
     <div className="build">
       <div className="build-tabs" role="tablist" aria-label="Builds">
         <button role="tab" aria-selected={shown === "new"} onClick={() => setOpen("new")}>New build</button>
-        {terms.map((t) => <button key={t.id} role="tab" aria-selected={shown === t.id} onClick={() => setOpen(t.id)}><span className={"dot " + (t.exit === null ? "live" : "")} />{t.title}{t.asking && <small className="asks">asks you</small>}</button>)}
+        {terms.map((t) => <BuildTab key={t.id} t={t} on={shown === t.id} say={say} onOpen={() => setOpen(t.id)} />)}
       </div>
       {shown === "new"
         ? <Plan key={folder} chosen={folder} busyIn={terms.filter((t) => t.exit === null || t.waitUntil !== null).map((t) => t.folder).join("|")} app={app} say={say} onOpen={(id, build) => { setOpen(id); if (build) onStarted(); }} />
         : <Term key={shown} info={terms.find((t) => t.id === shown)!} live={live} beat={beat} say={say} onOpen={setOpen} onClose={() => setOpen("new")} planHeightPct={planHeightPct} onResizePlan={onResizePlan} />}
     </div>
   );
+}
+
+/** One build or terminal: a cross closes it, a right click changes its name. */
+export function BuildTab({ t, on, say, onOpen }: { t: TermInfo; on: boolean; say: (m: string) => void; onOpen: () => void }) {
+  const [naming, setNaming] = useState(false), [closing, setClosing] = useState(false), dropped = useRef(false);
+  const name = t.name || t.title;
+  const close = async () => { if (closing) return; setClosing(true); try { await api.termClose(t.id); } catch (e) { say(plain(e)); } setClosing(false); };
+  const rename = () => { dropped.current = false; setNaming(true); };
+  const keep = (text: string) => { setNaming(false); if (!dropped.current && text.trim() !== name) void api.termRename(t.id, text.trim() === t.title ? "" : text).catch((e) => say(plain(e))); };
+  return <div className="build-tab" role="presentation" data-on={on || undefined} onContextMenu={(e) => { e.preventDefault(); rename(); }} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void close(); } }}>
+    {naming
+      ? <input autoFocus aria-label="Name of this build" defaultValue={name} maxLength={60} onFocus={(e) => e.target.select()} onBlur={(e) => keep(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { dropped.current = true; e.currentTarget.blur(); } }} />
+      : <button type="button" role="tab" aria-selected={on} title={`${t.folder}\nRight click to change the name`} onClick={onOpen} onKeyDown={(e) => { if (e.key === "F2") rename(); if (e.key === "Delete") void close(); }}><span className={"dot " + (t.exit === null ? "live" : "")} />{name}{t.asking && <small className="asks">asks you</small>}</button>}
+    <button type="button" className="tab-close" aria-label={`Close ${name}`} title="Close" disabled={closing} onClick={() => void close()}>×</button>
+  </div>;
 }
 
 function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the folders where something is being built */ busyIn: string; app: AppState | null; say: (m: string) => void; onOpen: (id: string, build: boolean) => void }) {
@@ -355,7 +371,7 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
     >
       <div className="term-head"><span className="mono muted">{info.folder}</span>
         {on ? <div className="actions"><button className="btn small" onClick={() => void act(paused ? "resume" : "pause")}>{paused ? "Resume" : "Pause"}</button><button className="btn small danger" onClick={() => void act("stop")}>Stop</button></div>
-          : <div className="actions"><span className="muted">Ended</span><button className="btn small" onClick={() => { void api.termClose(info.id); onClose(); }}>Close</button></div>}</div>
+          : <div className="actions"><span className="muted">Ended</span><button className="btn small" onClick={() => { void api.termClose(info.id).then((gone) => { if (gone) onClose(); }); }}>Close</button></div>}</div>
       {builds && <section className="plan-pane" aria-label="Progress">
         <div className="plan-now">
           <b>{share}%</b>

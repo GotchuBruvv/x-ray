@@ -1404,7 +1404,7 @@ impl Owner {
             pacing: self.config.pacing,
             post_action: PostAction::Automatic,
             careful: false,
-            unasked: false,
+            unasked: None,
             entry: None,
             verify: self.models.verify.clone(),
             motor: self.models.motor.clone(),
@@ -1784,7 +1784,7 @@ impl Owner {
         };
         let mut work = self.work_for(&reply);
         work.careful = reply.options.careful;
-        work.unasked = reply.options.unasked;
+        work.unasked = reply.options.unasked.clone();
         let outstanding = self.progress.awaiting_capture();
         let reconcile = self.reconcile_after.is_some() && effect(&update).is_actuation();
         self.job = Some(Box::pin(async move {

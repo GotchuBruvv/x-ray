@@ -25,12 +25,18 @@ pub(super) async fn left_alone(
         return Ok(Some("only a click on a place can be made like that"));
     };
     let bounds = work.before().await?.bounds;
-    let hit = match point.to_pixel(bounds) {
-        Ok((x, y)) => touch::at(x, y).await,
-        Err(_) => None,
+    let place = point.to_pixel(bounds).ok();
+    let hit = match place {
+        Some((x, y)) => touch::at(x, y).await,
+        None => None,
     };
     Ok(match hit {
-        Some(hit) => refused(&hit, crate::island::free()),
+        // The last thing before the click: the window that was meant is in front, and at that place.
+        Some(hit) => refused(&hit, crate::island::free()).or_else(|| {
+            let (x, y) = place?;
+            (!crate::desktop::win32::in_front_at(work.unasked.as_deref()?, x, y))
+                .then_some("another window is at that place now")
+        }),
         None => Some("Windows did not say what is at that place, so it was not clicked"),
     })
 }

@@ -28,6 +28,7 @@ describe("a line of the model", () => {
     expect(readLine("chase 600 400 9999")).toMatchObject({ args: { chase: { seconds: 60 } } });
     expect(readLine("when 300 400 #22bb44 click 500 800")).toMatchObject({ is: "act", place: true, args: { when: { places: [{ x: 0.3, y: 0.4, color: [0x22, 0xbb, 0x44], click: [0.5, 0.8] }], seconds: 20, times: 1 } } });
     expect((readLine("when 300 400 changes click 500 800 times 5 for 9999 seconds") as any).args.when).toEqual({ places: [{ x: 0.3, y: 0.4, click: [0.5, 0.8] }], seconds: 60, times: 5 });
+    expect(readLine("when 100 100 changes click 200 200 times 50 times 1")).toBeNull();
     expect((readLine("when 1 2 #22bb44 click 3 4 or 5 6 #ff0000 click 7 8 for 30 times 5") as any).args.when).toMatchObject({ places: [{ click: [0.003, 0.004] }, { x: 0.005, color: [255, 0, 0], click: [0.007, 0.008] }], seconds: 30, times: 5 });
     // what is not whole does nothing, and nobody waits for a click that has to be confirmed
     for (const x of ["when 1 2 green click 3 4", "when 1 2 #22bb44", "when 1 2 #22bb44 click 3 1200", "when 1 2 changes click 3 4 or 5 6", "careful when 1 2 changes click 3 4", `when ${Array(5).fill("1 2 changes click 3 4").join(" or ")}`]) expect(readLine(x), x).toBeNull();

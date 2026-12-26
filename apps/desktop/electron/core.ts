@@ -1322,7 +1322,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         }
         try { leaveNote(t.folder, "last-terminal.txt", redactString(plainText(terms.text(t.id).text)).slice(-20_000)); } catch { /* the progress file is enough */ }
         still();
-        const now = await launch(plan, agreed, false); if (now) machines.follow(t.id, now);
+        const now = await launch(plan, agreed, false); if (now) { machines.follow(t.id, now); if (t.name) terms.rename(now, t.name); }
         return now;
       });
     };
@@ -1483,12 +1483,11 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       handle("xray:updateInstall", async () => { if (await confirmClose("Updating")) { await endTerminals(); shellApp.installing(); updates!.install(); } });
       handle("xray:updateAuto", (on: unknown) => { if (!isBool(on)) throw new Error("Invalid setting"); service.saveSettings({ autoUpdate: on }); updates!.automatic(on); pushStatus(); });
     }
-    handle("xray:termClose", (id: unknown) => terms.close(termId(id)));
     const termAct = async (o: unknown, phone: boolean) => {
       const { id, what } = (o ?? {}) as { id?: unknown; what?: unknown }, t = terms.get(termId(id));
       if (!t || t.exit !== null || (!phone && !parent()) || (what !== "stop" && what !== "pause" && what !== "resume")) return "gone";
       if (!phone && parent() && what === "stop") {
-        const { response } = await dialog.showMessageBox(owner(), { type: "warning", title: "X-RAY", buttons: ["Stop it", "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: `Stop ${t.title}?`, detail: `It closes at once, with every worker it started. Files it already changed stay as they are.\n\n${t.folder}` });
+        const { response } = await dialog.showMessageBox(owner(), { type: "warning", title: "X-RAY", buttons: ["Stop it", "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: `Stop ${t.name ?? t.title}?`, detail: `It closes at once, with every worker it started. Files it already changed stay as they are.\n\n${t.folder}` });
         if (response !== 0) return "cancelled";
       }
       if (what === "stop") { stopped.add(t.id); machines.release(t.id); }
@@ -1500,6 +1499,20 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return what === "stop" ? "ok" : r;
     };
     handle("xray:termAct", (o: unknown) => termAct(o, false));
+    /** The cross on a tab. What still runs is asked about and stopped first. */
+    handle("xray:termClose", async (id: unknown) => {
+      const t = terms.get(termId(id)); if (!t) return true;
+      if (t.exit === null) {
+        if (await termAct({ id: t.id, what: "stop" }, false) !== "ok") return false;
+        for (let i = 0; i < 50 && terms.get(t.id)?.exit === null; i++) await new Promise((r) => setTimeout(r, 100));
+        if (terms.get(t.id)?.exit === null) throw new Error("It has not ended yet. Try again in a moment.");
+      } else if (t.waitUntil !== null && parent()) {
+        const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: ["Close it", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Close ${t.name ?? t.title}?`, detail: "It waits for a limit to end and would then go on by itself. When you close it, it does not. Its list and its files stay, so you can continue it later." });
+        if (response !== 0) return false;
+      }
+      stopped.add(t.id); machines.release(t.id); terms.close(t.id); buildsChanged(); return true;
+    });
+    handle("xray:termRename", (o: unknown) => { const { id, name } = (o ?? {}) as { id?: unknown; name?: unknown }; if (typeof name !== "string" || name.length > 200) throw new Error("Invalid name"); terms.rename(termId(id), name); });
     service.phoneAct = async (device, action) => {
       const id = action.build, t = terms.get(id);
       if (!t?.plan || t.exit !== null || replaced.has(id) || stopped.has(id) ||

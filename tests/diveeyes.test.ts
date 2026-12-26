@@ -35,7 +35,9 @@ it("ends the looking on new words, another window, a click that is not made, and
   const run = async (reply: (n: number) => object, enough?: () => boolean) => { const f = engine((_, n) => reply(n)); await f.eyes.look(); const r = await f.eyes.act(lamp, enough); f.eyes.stop(); return { r, calls: f.calls.length }; };
   const one = { acted: 1, over: false, places: [] }, none = { ...one, acted: 0 };
   expect(await run(() => looked(none), () => true)).toMatchObject({ calls: 1, r: { ok: false, told: expect.stringMatching(/^clicked 0 times .*something new was said$/) } });
-  expect(await run(() => looked({ ...one, over: true }))).toMatchObject({ calls: 1, r: { ok: true, told: expect.stringContaining("clicked 1 time in") } });
+  expect(await run(() => looked({ ...one, over: true }))).toMatchObject({ calls: 1, r: { ok: false, part: 1, told: expect.stringMatching(/^clicked 1 time in .*another window came to the front$/) } }); // the next lines do not fit there
   expect(await run(() => looked({ ...none, over: true }, "failed", { reason: "the person has to confirm that click" }))).toMatchObject({ calls: 1, r: { ok: false, waits: false, why: expect.stringContaining("has to confirm that click") } });
+  const f = engine((_, n) => looked({ ...none, hand: [n, 5], over: n === 2 })); await f.eyes.look(); await f.eyes.act(lamp); f.eyes.stop();
+  expect(f.calls.map((c: any) => (c.when ?? c.arguments?.when ?? c.params?.arguments?.when)?.hand)).toEqual([undefined, [1, 5]]); // a move between two calls is seen
   expect(await run((n) => n === 1 ? looked(one) : { error: { code: -32001, message: "x", data: { acted: 1 } } })).toMatchObject({ calls: 2, r: { ok: false, taken: true, part: 2, told: expect.stringMatching(/^clicked 2 times .*the person had the mouse$/) } });
 });

@@ -421,6 +421,9 @@ table.pc tr.pc-more td { padding: 16px 10px 24px; background: var(--surface); cu
 .build { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; min-width: 0; }
 .build-tabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--line); }
 .build-tabs button { white-space: nowrap; border-right: 1px solid var(--line); }
+.build-tab { display: flex; flex: none; border-right: 1px solid var(--line); } .build-tab > button { border-right: 0; } .build-tab > button[role="tab"] { padding-right: 6px; }
+.build-tab .tab-close { padding: 0 12px 0 6px; font-size: 15px; } .build-tab .tab-close:hover, .build-tab .tab-close:focus-visible { color: var(--text); }
+.build-tab[data-on] { box-shadow: inset 0 -1px var(--text); } .build-tab > input:focus { outline: 0; border-color: var(--text); } .build-tab > input { width: 220px; margin: 5px 4px 5px 8px; padding: 4px 6px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text); font: 450 12px/1.2 var(--mono); }
 .build-tabs button[aria-selected="true"] { color: var(--text); box-shadow: inset 0 -1px var(--text); }
 .build-form { overflow: auto; padding: 22px 22px 32px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; }
 .build-form h2 { margin: 0; font: 300 46px/.95 var(--display); text-transform: uppercase; }

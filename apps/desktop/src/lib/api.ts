@@ -26,7 +26,7 @@ export type { RunningAgent } from "@xray/engine";
 export interface Limit { agent: import("@xray/engine").Builder; name: string; used: number; resetsAt: number; seenAt: number }
 export interface Limits { list: Limit[]; at: number; checking: boolean; silent: import("@xray/engine").Builder[] }
 export interface Account { id: string; name: string; found: boolean; signedIn: boolean | null; plan: string; canLead: boolean }
-export interface TermInfo { needs?: import("@xray/engine").Service[]; plan: import("@xray/engine").BuildPlan | null; spent: boolean; asking: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
+export interface TermInfo { /** what the person calls it */ name?: string; needs?: import("@xray/engine").Service[]; plan: import("@xray/engine").BuildPlan | null; spent: boolean; asking: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
 
 export type Connectors = import("../../electron/connectors").ConnectorView & { browser: boolean };
 
@@ -104,7 +104,9 @@ interface Bridge {
   termWrite(id: string, data: string): Promise<void>;
   termResize(id: string, cols: number, rows: number): Promise<void>;
   termAct(id: string, what: "stop" | "pause" | "resume"): Promise<string>;
-  termClose(id: string): Promise<void>;
+  /** False: the person chose not to. What still runs is stopped first. */
+  termClose(id: string): Promise<boolean>;
+  termRename(id: string, name: string): Promise<void>;
   onTerm(fn: (id: string, data: string, end: number) => void): () => void;
   onTerms(fn: (t: TermInfo[]) => void): () => void;
   usage(since: number): Promise<import("@xray/engine").UsageReport>;
