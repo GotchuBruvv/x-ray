@@ -1,5 +1,13 @@
 # Progress log (orchestrator)
 
+## 2026-12-27: words for v0.1.0-alpha.26
+
+Updated `README.md`, `CHANGELOG.md` (under `[Unreleased]`), `docs/LICENSES.md`, and the website (`apps/web/src/App.tsx`, `apps/web/src/index.css`) for v0.1.0-alpha.26. Left version numbers and download links to the release script. Did not create `docs/DECISIONS.md` since it does not exist.
+
+Covered: building on other machines over ssh (with the three user questions and limits: Linux/macOS only, tested on Linux at GitHub, not on a rented cloud computer), the Changes view beside Visual map and IDE mode, OpenDive listening and stopping improvements, and OpenDive waiting for screen changes (no number written and no placeholder left). Noted T3 Code MIT attribution in `docs/LICENSES.md`.
+
+Verified wording against `packages/engine/src/machines.ts`, `apps/desktop/electron/machines.ts`, `apps/desktop/src/components/Machines.tsx`, `apps/desktop/electron/core.ts`, `apps/desktop/electron/gitWork.ts`, `apps/desktop/src/components/ChangesPanel.tsx`, `openbot/src/renderer/src/xray/clauses.ts`, `openbot/src/renderer/src/xray/DiveIsland.tsx`, and `openbot/src/main/xray/dive-canvas.ts`. Exact button label in the app for moving a build is "Go on on another machine" (and "Go on here" for bringing it back).
+
 ## 2026-12-21: overnight build
 
 | Time (local) | Event |

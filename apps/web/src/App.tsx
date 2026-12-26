@@ -16,11 +16,17 @@ const NAV = [['bots', 'Bots'], ['agents', 'Agents'], ['graph', 'Graph'], ['dive'
 type Points = [string, string][];
 
 const NEW: [SceneId, string, string][] = [
-  ['modal', 'OpenDive speaks your language', 'It listens for the languages of your region, also mixed with English. In India that is Hindi, Tamil, Telugu, Bengali and seven more.'],
-  ['project', 'OpenDive on your phone', 'Say or type what your computer should do, and follow every step with a picture of the screen.'],
-  ['agent', 'Tokens of every agent', 'The Agents page shows what all your agents used, or one of them, for Claude, Codex, OpenCode and Antigravity.'],
-  ['account', 'It goes on until you stop it', 'OpenDive no longer ends after a task or a quiet minute, and it still helps while you use the mouse. Experimental.'],
-  ['bot', 'A new Mac version', 'Today’s X-RAY with the bots, for Apple silicon and Intel. OpenDive is only for Windows.'],
+  ['project', 'Build on any machine', 'Add Linux or macOS computers over ssh, at home or rented. Send new builds to the one with the most room, or move one while it runs.'],
+  ['ide', 'Changes view', 'A third view beside Visual map and IDE mode. See every changed file, send line comments to the lead, commit, push, check pull requests, and restore checkpoints.'],
+  ['modal', 'OpenDive listens better', 'It acts on the first part of a sentence while you still speak, puts what you said last first, stops inside a sentence, and lets your voice interrupt reading aloud.'],
+  ['account', 'OpenDive stops better', 'A click of yours stops it while it clicks and types (you can switch that off), nothing stays on the screen after a stop, and every card and the island have an X.'],
+  ['agent', 'OpenDive waits for changes', 'It waits for a change on the screen and clicks without asking the AI.'],
+];
+
+const MACHINES_FAQ: [string, string][] = [
+  ['Is there a load balancer between machines?', 'Yes. Add computers you reach with ssh (Linux or macOS), at home or rented. With the switch on, a new build goes to the one with the most free processors and memory. Each can be Prefer, Normal, Less often, or Only when I choose it. A build runs whole on one machine; it is not split over several.'],
+  ['What happens when I close my laptop?', 'A build on this computer waits while it sleeps, and goes on after you open it. A build on another machine goes on. Or let a machine stand by: it gets a copy every two minutes and takes over by itself about four minutes after this computer is gone; when you are back, the build here ends and you see the one there. If only the connection breaks, both computers may work for a while on their own copies.'],
+  ['Can it balance to the cloud?', 'Yes, to a cloud computer you rent and can reach with ssh. X-RAY rents nothing, has no servers of its own and never sends your sign-ins or ssh keys there. The AI apps there need their own sign-in, once.'],
 ];
 
 const BOTS: Points = [
@@ -38,8 +44,8 @@ const BUILD: Points = [
 ];
 
 const DIVE: Points = [
-  ['It goes on', 'It acts while it is still thinking, listens the whole time, and changes its plan when you say so.'],
-  ['You are in charge', 'It goes on until you stop it. Move the mouse whenever you like: its own clicks wait, and it still helps with words and notes. Click anywhere while it works, say “stop”, press the square or press Esc twice to stop it.'],
+  ['It listens as you speak', 'It acts on the first part of a sentence while you still say the rest, puts what you said last first (“open Chrome, no, Spotify”), and stops inside a sentence. Your voice interrupts it while it reads aloud.'],
+  ['You are in charge', 'Moving the mouse makes its clicks wait while it still helps. A click of yours stops it while it clicks and types (you can switch that off), nothing stays on the screen after a stop, and every card and the island have an X.'],
   ['Your plan, or a live model', 'Use your Claude, Codex or OpenCode plan. Or a live voice model with your key, which hears and sees all the time. Or a server of your own.'],
   ['It asks first', 'Risky steps, such as sending or deleting, wait for a real click on a card on your screen. No AI can press it. It knows them by their names, so it can miss one. Or switch the questions off.'],
 ];
@@ -84,7 +90,7 @@ const AGENTS = [
 const KEPT = ['Files read and changed', 'Programs and commands run', 'Addresses connected to', 'Searches and pages opened', 'Plans an agent shares'];
 const NEVER = ['What your files say', 'Your full prompts', 'Full web pages', 'Hidden model reasoning'];
 
-const TOTAL = 10;
+const TOTAL = 11;
 /** Every section is built the same way: number, title, one sentence, then what there is to see. */
 function Section({ id, n, tag, title, lead, children, last }: { id: string; n: number; tag: string; title: ReactNode; lead: string; children: ReactNode; last?: boolean }) {
   const box = useRef<HTMLElement>(null), seen = useSeen(box);
@@ -157,7 +163,7 @@ export function App() {
       <main>
         <Hero />
 
-        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="OpenDive understands the languages of your region and comes to your phone, and you see what every agent uses.">
+        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="Build on any Linux or macOS machine over ssh, review every change in a new Changes view, and get faster listening and stopping in OpenDive.">
           <ul className="news">{NEW.map(([id, t, d]) => <li key={t}><Scene id={id} /><strong>{t}</strong><p>{d}</p></li>)}</ul>
           <p className="fine"><a href={`${REPO}/blob/main/CHANGELOG.md`}>Everything that changed</a></p>
         </Section>
@@ -174,7 +180,14 @@ export function App() {
           <p className="fine">It uses the AI apps and accounts you already have, and never goes around a limit. The lead can be Claude Code, Codex, Antigravity or OpenCode. X-RAY has to stay open while they work.</p>
         </Section>
 
-        <Section id="graph" n={4} tag="Graph" title={<>See every <span className="outline">step</span></>} lead="Files, programs and websites as one graph that grows while your agents work. Scroll to play a minute of three agents.">{null}</Section>
+        <Section id="machines" n={4} tag="Machines" title={<>Build on <span className="outline">any machine</span></>} lead="Add Linux or macOS computers you reach with ssh, at home or rented, and X-RAY sends work where there is room.">
+          <dl className="faq">
+            {MACHINES_FAQ.map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}
+          </dl>
+          <p className="fine">What Git ignores, such as .env, stays here. X-RAY asks once for each project and machine before anything is sent, and the whole Git history goes along. Unmerged helper branches stay behind on a move. Work comes back as branches of its own, and your open files are not touched. Each machine needs Git, tmux and an AI app; X-RAY offers to install them. Windows machines cannot be such a machine yet. Tested with real ssh and tmux on Linux at GitHub, not with a rented cloud computer.</p>
+        </Section>
+
+        <Section id="graph" n={5} tag="Graph" title={<>See every <span className="outline">step</span></>} lead="Files, programs and websites as one graph that grows while your agents work. Scroll to play a minute of three agents.">{null}</Section>
         <Replay />
         <div className="sec after">
           <h3 className="sub">How it knows</h3>
@@ -189,26 +202,26 @@ export function App() {
           <p className="fine">Tested in real sessions: Claude Code, Codex, Antigravity and OpenCode. Logos belong to their owners, who don’t endorse X-RAY.</p>
         </div>
 
-        <Section id="ide" n={5} tag="IDE" title={<>Read it as it’s <span className="outline">written</span></>} lead="Switch from the map to a coloured code view: your files, tabs and what changed in Git, while the agents write.">
+        <Section id="ide" n={6} tag="IDE & Changes" title={<>Read it as it’s <span className="outline">written</span></>} lead="Switch from the map to a coloured code view, or open Changes to review every line, send comments to the lead, commit, push, check pull requests, and go back to a checkpoint. It never forces a push.">
           <IdeDemo />
         </Section>
 
-        <Section id="dive" n={6} tag="OpenDive" title={<>It uses your <span className="outline">computer</span><span className="exp">Experimental</span></>} lead="Talk to the island at the top of your screen. OpenDive sees the screen, clicks and types for you, and listens the whole time.">
+        <Section id="dive" n={7} tag="OpenDive" title={<>It uses your <span className="outline">computer</span><span className="exp">Experimental</span></>} lead="Talk to the island at the top of your screen. OpenDive sees the screen, clicks and types for you, and listens the whole time.">
           <DiveDemo />
           <Four points={DIVE} />
-          <p className="fine">Experimental: it can click the wrong thing, so stay at the computer. It ends by itself only when your plan’s limit is used up, when you have to sign in, or when the AI does not answer or keeps failing. While it works, pictures of your screen go to the AI you chose. For Windows only. In our own trials with Claude Sonnet the first step came 1.1 to 1.8 seconds after the request, and a form of 14 steps took 4 to 5 seconds. The hands and eyes are <a href="https://github.com/lymvista/DeskDive">DeskDive</a>, open source. Skydive belongs to OpenAI, which has nothing to do with X-RAY. <a href={`${REPO}/blob/main/opendive/README.md`}>How it works</a></p>
+          <p className="fine">Experimental: it can click the wrong thing, so stay at the computer. It ends by itself only when your plan’s limit is used up, when you have to sign in, or when the AI does not answer or keeps failing. While it works, pictures of your screen go to the AI you chose. For Windows only. In a simulation without a model, acting on the first part of a sentence took 0.55 seconds instead of 1.9 seconds. It also waits for a change on the screen and clicks without asking the AI. In our own trials with Claude Sonnet the first step came 1.1 to 1.8 seconds after the request, and a form of 14 steps took 4 to 5 seconds. The hands and eyes are <a href="https://github.com/lymvista/DeskDive">DeskDive</a>, open source. Skydive belongs to OpenAI, which has nothing to do with X-RAY. <a href={`${REPO}/blob/main/opendive/README.md`}>How it works</a></p>
         </Section>
 
-        <Section id="harness" n={7} tag="Harness" title={<>One harness, <span className="outline">all your AIs</span></>} lead="Made to be the best multimodal, multi-agent, multi-bot tool for efficient coding and automation.">
+        <Section id="harness" n={8} tag="Harness" title={<>One harness, <span className="outline">all your AIs</span></>} lead="Made to be the best multimodal, multi-agent, multi-bot tool for efficient coding and automation.">
           <ul className="duo">{HARNESS.map((x) => <li key={x.title}><Scene id={x.id} /><div><strong>{x.title}</strong><p>{x.text}</p></div></li>)}</ul>
           <ul className="cells more">{MORE.map(([t, d], i) => <li key={t}><small>{String(i + 1).padStart(2, '0')}</small><strong>{t}</strong><p>{d}</p></li>)}</ul>
         </Section>
 
-        <Section id="app" n={8} tag="The app" title="Seen for real" lead="Pictures of the version you download.">
+        <Section id="app" n={9} tag="The app" title="Seen for real" lead="Pictures of the version you download.">
           <Shots />
         </Section>
 
-        <Section id="privacy" n={9} tag="Privacy" title={<>It stays <span className="outline">here</span></>} lead="No X-RAY account, no name and no tracking. Live activity is shown and not saved. Your bots, chats and files are kept on your computer.">
+        <Section id="privacy" n={10} tag="Privacy" title={<>It stays <span className="outline">here</span></>} lead="No X-RAY account, no name and no tracking. Live activity is shown and not saved. Your bots, chats and files are kept on your computer.">
           <div className="two">
             <div><h3>On the map</h3><ul>{KEPT.map((x) => <li key={x}>{x}</li>)}</ul></div>
             <div><h3 className="outline">Never on the map</h3><ul>{NEVER.map((x) => <li key={x}>{x}</li>)}</ul></div>
@@ -216,7 +229,7 @@ export function App() {
           <p className="fine">The AI services you sign in to get what you send them, and know the account you have with them. Passwords and keys X-RAY recognises are blanked out. It can miss unusual ones, so check a report before you share it. <a href={`${REPO}/blob/main/docs/PRIVACY.md`}>Full privacy notes</a></p>
         </Section>
 
-        <Section id="download" n={10} tag="Download" title={<>Get it on <span className="outline">everything</span></>} lead="The app runs on your computer. Your phone and your browser connect to it." last>
+        <Section id="download" n={11} tag="Download" title={<>Get it on <span className="outline">everything</span></>} lead="The app runs on your computer. Your phone and your browser connect to it." last>
           <Get />
         </Section>
       </main>
