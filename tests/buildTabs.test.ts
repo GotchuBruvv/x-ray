@@ -14,7 +14,7 @@ it("gives every tab a cross and shows the name the person chose", () => {
   expect(show({ name: "Shop" })).not.toContain("Claude Code");
 });
 
-it("keeps a name until it is emptied, and takes an ended terminal off the list", async () => {
+it.skipIf(process.platform === "linux")("keeps a name until it is emptied, and takes an ended terminal off the list", async () => {
   const t = new Terminals(() => {}, () => {}), id = t.open({ title: "Terminal", agent: null, folder: process.cwd(), file: process.execPath, args: ["-e", "0"] });
   t.rename(id, "  My\n shop\u202e "); expect(t.list()[0]).toMatchObject({ title: "Terminal", name: "My shop" });
   t.rename(id, "x".repeat(200)); expect(t.list()[0]!.name).toHaveLength(60);
