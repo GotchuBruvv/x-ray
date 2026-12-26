@@ -32,8 +32,8 @@ function line(value: unknown, max: number) {
   return redactString(value).replace(/[\x00-\x1f\x7f]/g, " ")
     // full paths tell too much about a computer; "read/write" and "/health" do not
     .replace(/(?:\b[a-z]:[\\/]|\\\\|~[\\/]|\/(?:users|home|root|private|var|tmp|mnt|volumes|opt|srv|etc|usr|media|workspaces?|applications|library)\/).*?(?=["'),;]|$)/gi, "[path]")
-    // any other path of two parts and more, unless it looks like one of a website
-    .replace(/(^|[\s"'(=:,])\/(?!(?:api|v\d+|auth|admin|docs|blog|app|pages|static|assets|public|images|img)\/)[\w.@~+-]+\/[^\s"'),;]+/gi, "$1[path]")
+    // any other path of two parts and more, except the usual ones of a web service
+    .replace(/(^|[^\w./:~-]|:(?!\/\/))\/(?!(?:api|v\d+)\/)[\w.@~+-]+\/[^\s"'`),;\]}>]+/gi, "$1[path]")
     .replace(/(^|\s)[^\s@]+@\S+/g, "$1[account]").trim().slice(0, max);
 }
 const percent = (n: unknown) => typeof n === "number" && Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0;

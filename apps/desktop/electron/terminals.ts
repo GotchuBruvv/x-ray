@@ -3,10 +3,10 @@ import { accessSync, constants, existsSync, readFileSync, statSync } from "node:
 import { homedir } from "node:os";
 import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import type { IPty } from "node-pty";
-import { removeItem, watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
+import { watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
 
 export interface TermInfo { needs?: import("@xray/engine").Service[]; id: string; title: string; agent: string | null; /** what the person calls it */ name?: string; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null }
-interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; /** counts what the person did there */ touched?: number; /** taken out by the person: a list the lead wrote from an older copy must not bring it back */ removed?: Map<string, { kind: "goal" | "task"; text: string; until: number }>; /** the person has begun to write something there */ writing?: boolean; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
+interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; /** counts what the person did there */ touched?: number; /** the person has begun to write something there */ writing?: boolean; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
 
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
 export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )?(reached|hit|exceeded)|(hit|reached) (your|the) [\w -]{0,24}limit|quota (exceeded|exhausted)|out of (usage|quota|credits)/i;
@@ -178,7 +178,7 @@ export class Terminals {
     };
     const hide = hider(o.secrets ?? [], show);
     pty.onData(hide);
-    if (o.agent) t.unwatch = watchProgress(o.folder, (p) => { t.progress = this.settleList(t, p); this.changed(); });
+    if (o.agent) t.unwatch = watchProgress(o.folder, (p) => { t.progress = p; this.accept(t.id, p); this.changed(); });
     pty.onExit(({ exitCode }) => { t.exit = exitCode; t.asking = false; clearTimeout(t.settled); setTimeout(() => t.unwatch?.(), 2000); this.changed(); });
     this.changed();
     return t.id;
@@ -219,20 +219,11 @@ export class Terminals {
     this.changed();
     return true;
   }
-  /** Brings what was asked for and taken out together with a list that was just read. */
-  private settleList(t: Term, p: Progress): Progress {
-    for (const [id, gone] of t.removed ?? []) {
-      if (Date.now() > gone.until) { t.removed!.delete(id); continue; }
-      if ((gone.kind === "goal" ? p.goals : p.tasks).some((x) => x.id === id && x.text === gone.text)) p = removeItem(t.folder, gone.kind, id) ?? p;
-    }
-    const taken = new Set([...p.goals, ...p.tasks].map((x) => x.id));
-    t.asked = t.asked.filter((x) => !taken.has(x.id)); // the list has it now, and only the list
-    return p;
+  /** What was asked for and is in the list of the lead now is only there from now on. */
+  accept(id: string, p: Progress) {
+    const t = this.all.get(id), taken = new Set([...p.goals, ...p.tasks].map((x) => x.id));
+    if (t) t.asked = t.asked.filter((x) => !taken.has(x.id));
   }
-  /** The list as it is on the disk now, before something in it is changed. */
-  accept(id: string, p: Progress) { const t = this.all.get(id); if (t) this.settleList(t, p); }
-  /** Keeps an item out for two minutes, until the lead has read the new list. */
-  keepOut(id: string, kind: "goal" | "task", item: Item) { const t = this.all.get(id); if (t && t.exit === null) (t.removed ??= new Map()).set(item.id, { kind, text: item.text, until: Date.now() + 120_000 }); }
   /** Whether words typed into this terminal now could answer a question, or end up in something the person is writing there. */
   occupied(id: string): "asks" | "writes" | null {
     const t = this.all.get(id);

@@ -51,7 +51,7 @@ it("marks a text that was hidden or shortened, on both sides, so that it is neve
   expect(of("Make the title bigger")).toEqual([undefined, undefined]);
   expect(of("Read /home/me/notes.txt")).toEqual([true, true]);
   expect(of("x".repeat(401))).toEqual([true, true]);
-  for (const path of ["/srv/customer/project", "/data/customer/private", "/projects/alice/internal", "/run/user/1000/private"]) expect(of(`Look into ${path}`)).toEqual([true, true]);
+  for (const path of ["/srv/customer/project", "/data/customer/private", "/projects/alice/internal", "/run/user/1000/private", "`/app/customer/acme/private.key`", "[/data/x/y]", "at:/data/x/y"]) expect(of(`Look into ${path}`)).toEqual([true, true]);
   for (const web of ["Repair /api/login", "Move /health", "Test read/write and 1/2", "See https://example.com/a/b"]) expect(of(web)).toEqual([undefined, undefined]);
   const name = (n: string) => { const once = cleanBuilds({ builds: [{ id: "t1", title: "Lead", name: n }] }); return [once, cleanBuilds(once)].map((b) => b.builds[0].nameCut); };
   expect(name("Shop")).toEqual([undefined, undefined]);

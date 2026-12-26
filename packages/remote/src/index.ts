@@ -397,7 +397,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     // The answer was lost with the connection and the phone asks again: it hears the same, and nothing is done twice.
     const before = small && recent.said.get(action.id);
     if (before) { const { ok, message } = await before; return reply(ok, message); }
-    if (recent.ids.has(action.id) || recent.dispatched.has(action.id)) return;
+    if (recent.ids.has(action.id) || recent.dispatched.has(action.id)) return small ? reply(false, "This was sent before. Look at the list first.") : undefined;
     recent.ids.add(action.id);
     if (small) { recent.said.set(action.id, new Promise((done) => { settle = done; })); if (recent.said.size > 256) recent.said.delete(recent.said.keys().next().value!); }
     if (recent.ids.size > 256) recent.ids.delete(recent.ids.values().next().value!);

@@ -12,7 +12,7 @@ import { openDive, speaking } from "./opendive.ts";
 import { phoneDive } from "./phoneDive.ts";
 import { app, nativeImage, Notification, safeStorage, ipcMain, dialog, shell, type WebContents } from "electron";
 import { join, relative, resolve, isAbsolute, extname, sep, dirname, basename } from "node:path";
-import { existsSync, rmdirSync, writeFileSync, statSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, rmSync, rmdirSync, writeFileSync, statSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { open, lstat } from "node:fs/promises";
 import { importArtifacts, IMPORT_EXTENSIONS, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, type ArtifactFile } from "@xray/engine";
 import QRCode from "qrcode";
@@ -899,6 +899,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     });
     /** folders in which a build begins right now */
     const beginning = new Set<string>();
+    /** ended builds whose list could not be put back after another start failed */
+    const lost = new Set<string>();
+    const putBack = (folder: string, undo: () => boolean) => { if (!undo()) for (const t of terms.list()) if (normPath(t.folder) === normPath(folder)) lost.add(t.id); };
     const launch = async (wanted: BuildPlan, agreed = false, first = true, /** may it still start? asked at the last moment */ still = () => true): Promise<string | null> => {
       await aiUpdateEnds(); // an app that is just being replaced cannot start
       const open = (x: { agent: Builder; model: string }) => x.agent === "opencode" && !x.model;
@@ -949,7 +952,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       // this folder belongs to the new build now, so nothing that waited here may start again
       for (const t of terms.list()) if (t.id !== id && normPath(t.folder) === normPath(plan.folder)) { replaced.add(t.id); terms.set(t.id, { waitUntil: null }); terms.close(t.id); } // its last words are in the project now
       return id;
-      } catch (e) { undo(); throw e; } finally { beginning.delete(here); } // the build before keeps its own list
+      } catch (e) { putBack(plan.folder, undo); throw e; } finally { beginning.delete(here); } // the build before keeps its own list
     };
     // ---------------------------------------------------------------- other machines
     const machines = away = new Machines({
@@ -982,14 +985,15 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const undo = keepNotes(plan.folder), here = normPath(plan.folder); beginning.add(here); try {
       startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, there, plan.resume);
       return machines.attach((await machines.start(id, there, NAMES[plan.lead.agent])).id);
-      } catch (e) { undo(); throw e; } finally { beginning.delete(here); }
+      } catch (e) { putBack(plan.folder, undo); throw e; } finally { beginning.delete(here); }
     };
     /** One build for one folder, wherever it runs. */
     /** The list and the notes of a folder as they are now, to put them back when a start does not work. */
     const keepNotes = (folder: string) => {
-      const dir = join(folder, ".xray"), kept = new Map<string, Buffer | null>();
-      for (const f of ["progress.json", "build.json", "team.md", "earlier.md", "last-terminal.txt"]) { const p = join(dir, f); try { kept.set(p, lstatSync(p).isFile() ? readFileSync(p) : null); } catch { kept.set(p, null); } }
-      return () => { for (const [p, text] of kept) try { if (text) writeFileSync(p, text); } catch { /* the folder is gone */ } };
+      const dir = join(folder, ".xray"), kept = new Map<string, Buffer | "none" | "unknown">();
+      for (const f of ["progress.json", "build.json", "team.md", "earlier.md", "last-terminal.txt"]) { const p = join(dir, f); try { kept.set(p, lstatSync(p).isFile() ? readFileSync(p) : "unknown"); } catch (e) { kept.set(p, (e as NodeJS.ErrnoException).code === "ENOENT" ? "none" : "unknown"); } }
+      /** false: something could not be put back */
+      return () => { let all = true; for (const [p, text] of kept) try { if (text === "none") rmSync(p, { force: true }); else if (text === "unknown") all = false; else writeFileSync(p, text); } catch { all = false; } return all; };
     };
     const free = async (folder: string) => {
       if (terms.busy(folder)) throw new Error("Something is already being built in that folder. Stop it first.");
@@ -1442,13 +1446,12 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const { id, kind, from, itemId, text, state } = (o ?? {}) as Record<string, unknown>, t = terms.get(termId(id)), list = what === "move" ? from : kind;
       if (!t?.plan || (list !== "goal" && list !== "task") || !isStr(itemId, 12)) throw new Error("Choose a build item.");
       // When another build begins or works in this folder, the list there is its own already, with the same ids.
-      if (beginning.has(normPath(t.folder)) || (t.exit !== null && (terms.busy(t.folder) || machines.busy(t.folder)))) throw new Error("Another build has begun in this folder.");
+      if (lost.has(t.id) || beginning.has(normPath(t.folder)) || (t.exit !== null && (terms.busy(t.folder) || machines.busy(t.folder)))) throw new Error("Another build has begun in this folder.");
       const now = readProgress(t.folder); if (now) terms.accept(t.id, now);
       const gone = [...(now?.goals ?? []), ...(now?.tasks ?? [])].find((x) => x.id === itemId);
       if (what === "remove" && !gone && terms.unask(t.id, itemId)) return; // the lead had not taken it into the list yet
       const progress = what === "move" ? moveItem(t.folder, list, itemId) : what === "remove" ? removeItem(t.folder, list, itemId) : editItem(t.folder, list, itemId, { text: text as string | undefined, state: state as ItemState | undefined });
       if (!progress) throw new Error("Could not update the item. Check the item and the progress file.");
-      if (what === "remove" && gone) terms.keepOut(t.id, list, gone);
       terms.set(t.id, { progress });
       if (t.exit !== null) return;
       if (what === "remove" && gone && gone.state !== "done") terms.drop(t.id, gone);
@@ -1530,7 +1533,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const t = terms.get(id);
       if (!t?.plan || !service.phoneBuilds().builds.some((b) => b.id === id)) return { ok: false, message: "That build is not on the list any more." };
       // Such a build may do anything on this computer. Only a phone that may as well, with the remote desktop, gives it work.
-      if (!name && t.exit === null && t.plan.fullPermissions && !phone.screen) return { ok: false, message: "This build has full permissions. Turn on the remote desktop for this phone, or change it on your computer." };
+      if (!name && t.plan.fullPermissions && !phone.screen) return { ok: false, message: "This build has full permissions. Turn on the remote desktop for this phone, or change it on your computer." };
       const runs = t.exit === null, told = `${phone.deviceName} changed the list of ${basename(t.folder)}.`;
       if (edit.what === "rename") { terms.rename(id, edit.text); return { ok: true, message: "Renamed." }; }
       if (edit.what === "close") {
