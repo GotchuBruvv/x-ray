@@ -129,10 +129,40 @@ pub(crate) fn title_in_front() -> Option<(String, String)> {
     (!hwnd.is_null()).then(|| (format!("{hwnd:p}"), window_title(hwnd)))
 }
 
+/// X-RAY: whether that window is in front and is, with its own menus, what a click there meets.
+pub(crate) fn in_front_at(id: &str, x: i32, y: i32) -> bool {
+    use windows_sys::Win32::{
+        Foundation::POINT,
+        UI::WindowsAndMessaging::{GA_ROOTOWNER, GetAncestor, WindowFromPoint},
+    };
+    let front = unsafe { GetForegroundWindow() };
+    if front.is_null() || format!("{front:p}") != id {
+        return false;
+    }
+    let under = unsafe { WindowFromPoint(POINT { x, y }) };
+    !under.is_null()
+        && unsafe { GetAncestor(under, GA_ROOTOWNER) == GetAncestor(front, GA_ROOTOWNER) }
+}
+
+/// X-RAY: the field that has the keyboard right now, 0 when there is none.
+pub(super) fn field_in_front() -> usize {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GUITHREADINFO, GetGUIThreadInfo};
+    let mut info = GUITHREADINFO {
+        cbSize: size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    let thread = unsafe { GetWindowThreadProcessId(GetForegroundWindow(), std::ptr::null_mut()) };
+    if thread == 0 || unsafe { GetGUIThreadInfo(thread, &mut info) } == 0 {
+        return 0;
+    }
+    info.hwndFocus as usize
+}
+
 /// X-RAY: the text fields of Windows itself take a text at the caret in one go.
 /// Letter by letter Notepad loses some of them, or needs half a minute for a page.
 /// None: this is not such a field, and nothing was written.
-pub(super) fn insert_at_caret(text: &str) -> Option<Result<(), DesktopError>> {
+/// `field`: where the keyboard was when the step began. Another one by now gets nothing.
+pub(super) fn insert_at_caret(text: &str, field: usize) -> Option<Result<(), DesktopError>> {
     const EM_REPLACESEL: u32 = 0x00c2;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         ES_PASSWORD, ES_READONLY, GUITHREADINFO, GWL_STYLE, GetClassNameW, GetGUIThreadInfo,
@@ -148,6 +178,11 @@ pub(super) fn insert_at_caret(text: &str) -> Option<Result<(), DesktopError>> {
         || info.hwndFocus.is_null()
     {
         return None;
+    }
+    if info.hwndFocus as usize != field {
+        return Some(Err(DesktopError::Backend(
+            "the keyboard moved to another field".into(),
+        )));
     }
     let field = info.hwndFocus;
     let mut class = [0u16; 64];

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { DiveEvent } from "../../../xray-pages";
-import { type DiveTask, follow, meansBye, meansNothing, meansThanks, outcome, wantsToLearn } from "./dive";
+import { type DiveTask, follow, isEcho, meansBye, meansNothing, meansThanks, outcome, wantsToLearn } from "./dive";
 
 const play = (events: DiveEvent[]) => events.reduce<DiveTask | null>(follow, null);
 
@@ -45,4 +45,10 @@ it("knows a wish to be shown from a wish to have it done", () => {
 it("knows a sound beside the work from a request of one word", () => {
   for (const text of ["Okay.", "Um", "Yeah, nice", "Thank you.", "Oh, okay, cool", "Hmm", "There we go."]) expect(meansNothing(text), text).toBe(true);
   for (const text of ["Left", "Bigger", "Faster.", "Send", "Okay, now close it", "Yes, press send", "Good morning in Spanish"]) expect(meansNothing(text), text).toBe(false);
+});
+
+it("knows its own voice from the person's", () => {
+  expect(isEcho("Chrome is open now", "Done. Chrome is open now, and the mail is sent.")).toBe(true);
+  expect(isEcho("open the second one", "Shall I open Chrome?")).toBe(false);
+  expect(isEcho(" . ", "Shall I open Chrome?")).toBe(false);
 });

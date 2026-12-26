@@ -4,6 +4,23 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.26] - 2026-12-27
+### Added
+- **Build on any machine.** Add Linux or macOS computers you reach with ssh, at home or rented. With the switch on, new builds go to the one with the most free processors and memory. Set each machine to Prefer, Normal, Less often, or Only when I choose it. A build runs whole on one machine. Windows machines cannot be such a machine yet.
+- **Standby and moving builds.** Keep a machine standing by: it gets a copy every two minutes and takes over by itself about four minutes after this computer is gone; when you are back, the build here ends and you see the one there (if only the connection breaks, both may work for a while on their own copies). You can also move a running build with "Go on on another machine" and bring it back with "Go on here". X-RAY offers to install missing Git, tmux and AI apps, and asks once for each project and machine before sending. The whole Git history goes along, while what Git ignores (such as `.env`) stays here; unmerged helper branches stay behind on a move. Work comes back as branches of its own without touching your open files. X-RAY rents nothing, has no servers of its own, and never sends your sign-ins or ssh keys.
+- **Changes view** beside Visual map and IDE mode. See every changed file with its lines, add line comments to send to the lead, commit, push, and open or inspect pull requests with their checks. X-RAY saves a checkpoint before each build and each hand-over, and you can go back to one. It never forces a push.
+- **OpenDive reacts at once to what it waits for.** "Press the button as soon as the lamp is green": it looks at that place many times a second on your computer and clicks without asking the AI each time. Moving the mouse, a key or Stop ends it. It never clicks what you have to confirm.
+- **Tabs in Build can be closed and named.** Every build and terminal has a cross. What still runs is asked about and stopped first. A right click on the tab changes its name, and the name stays when another AI takes over.
+- **A click of yours stops OpenDive** while it clicks and types for you. It goes on listening. Moving the mouse or typing still only makes it wait. You can switch this off on OpenDive's page, under Options.
+- Every card that OpenDive writes on the screen has an X when the work is over, and one "Clear" button takes all of them away. The island has an X in every state.
+### Changed
+- **OpenDive listens better.** It acts on the first part of a sentence while you still say the rest, what you said last counts first ("open Chrome, no, Spotify"), a stop inside a sentence works, and your voice interrupts it while it reads an answer aloud. In a simulation without a model: 0.55 s instead of 1.9 s from the last sound of a first part to its first step.
+- Boxes, circles, arrows and labels fade 12 seconds after the work is done.
+- Closing the island stops the work too.
+### Fixed
+- A stop takes everything off the screen at once, also when nothing was running, and nothing from before it is drawn afterwards. "Stopped." is gone after a moment.
+- A request right after a stop no longer waits for the old answer of the AI to end.
+
 ## [0.1.0-alpha.25] - 2026-12-26
 ### Added
 - **OpenDive understands the languages of your region.** In India it listens for English, Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi and Urdu, also mixed in one sentence, such as "YouTube par Kesariya gaana chalao". The list comes from the region Windows is set to, for every country. You can change it on OpenDive's page.

@@ -84,6 +84,19 @@ contextBridge.exposeInMainWorld("xray", {
   projectTree: (folder: string, sub?: string) => invoke("xray:projectTree", { folder, sub }),
   projectFile: (folder: string, rel: string) => invoke("xray:projectFile", { folder, rel }),
   openInVsCode: (folder: string) => invoke("xray:openInVsCode", folder),
+  gitStatus: (folder: string) => invoke("xray:gitStatus", folder),
+  gitInit: (folder: string) => invoke("xray:gitInit", folder),
+  gitDiff: (o: { folder: string; path: string; mode: string; ref?: string }) => invoke("xray:gitDiff", o),
+  gitCheckpoints: (folder: string) => invoke("xray:gitCheckpoints", folder),
+  gitCheckpoint: (o: { folder: string; label?: string }) => invoke("xray:gitCheckpoint", o),
+  gitBaseDiff: (folder: string) => invoke("xray:gitBaseDiff", folder),
+  gitCheckpointDiff: (o: { folder: string; ref: string }) => invoke("xray:gitCheckpointDiff", o),
+  gitRestore: (o: { folder: string; ref: string }) => invoke("xray:gitRestore", o),
+  gitCommit: (o: { folder: string; files: string[]; message: string }) => invoke("xray:gitCommit", o),
+  gitPush: (o: { folder: string }) => invoke("xray:gitPush", o),
+  gitPrCreate: (o: { folder: string; title: string; body?: string; draft?: boolean }) => invoke("xray:gitPrCreate", o),
+  gitPrState: (o: { folder: string }) => invoke("xray:gitPrState", o),
+  gitComment: (o: { id: string; message: string }) => invoke("xray:gitComment", o),
   stopCapture: () => invoke("xray:stopCapture"),
   captures: () => invoke("xray:captures"),
   loadCapture: (id: string) => invoke("xray:loadCapture", id),
@@ -119,6 +132,7 @@ contextBridge.exposeInMainWorld("xray", {
   termResize: (id: string, cols: number, rows: number) => invoke("xray:termResize", { id, cols, rows }),
   termAct: (id: string, what: string) => invoke("xray:termAct", { id, what }),
   termClose: (id: string) => invoke("xray:termClose", id),
+  termRename: (id: string, name: string) => invoke("xray:termRename", { id, name }),
   usage: (since: number) => invoke("xray:usage", since),
   limits: () => invoke("xray:limits"),
   sessions: (folder: string) => invoke("xray:sessions", folder),
@@ -145,6 +159,9 @@ contextBridge.exposeInMainWorld("xray", {
     return () => ipcRenderer.removeListener("xray:goal", h);
   },
   buildAnswer: (id: string, text: string | null) => invoke("xray:buildAnswer", { id, text }),
+  machines: (action: string, input?: unknown) => invoke("xray:machines", action, input),
+  onMachineTook: (fn: (v: unknown) => void) => { const h = (_: unknown, v: unknown) => fn(v); ipcRenderer.on("xray:machineTook", h); return () => ipcRenderer.removeListener("xray:machineTook", h); },
+  onMachines: (fn: (v: unknown) => void) => { const h = (_: unknown, v: unknown) => fn(v); ipcRenderer.on("xray:machinesNow", h); return () => ipcRenderer.removeListener("xray:machinesNow", h); },
   onLimits: (fn: (v: unknown) => void) => {
     if (typeof fn !== "function") throw new TypeError("listener must be a function");
     const h = (_: unknown, v: unknown) => fn(v);

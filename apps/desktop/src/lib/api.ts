@@ -26,7 +26,7 @@ export type { RunningAgent } from "@xray/engine";
 export interface Limit { agent: import("@xray/engine").Builder; name: string; used: number; resetsAt: number; seenAt: number }
 export interface Limits { list: Limit[]; at: number; checking: boolean; silent: import("@xray/engine").Builder[] }
 export interface Account { id: string; name: string; found: boolean; signedIn: boolean | null; plan: string; canLead: boolean }
-export interface TermInfo { needs?: import("@xray/engine").Service[]; plan: import("@xray/engine").BuildPlan | null; spent: boolean; asking: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
+export interface TermInfo { /** what the person calls it */ name?: string; needs?: import("@xray/engine").Service[]; plan: import("@xray/engine").BuildPlan | null; spent: boolean; asking: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
 
 export type Connectors = import("../../electron/connectors").ConnectorView & { browser: boolean };
 
@@ -38,7 +38,7 @@ interface Bridge {
   /** what the bots used: all of them, or one */
   botUsage(days: 1 | 7 | 30, bot: string | null): Promise<import("../../electron/embed").BotUsage>;
   firstStart(): Promise<void>;
-  opendive(action: "open" | "talk" | "listen" | "wake" | "state" | "accept" | "off" | "run" | "stop" | "resume" | "mic" | "fresh" | "speak" | "free" | "model" | "removeOld" | "options", input?: unknown): Promise<import("../../electron/opendive").DiveState>;
+  opendive(action: "open" | "talk" | "listen" | "wake" | "state" | "accept" | "off" | "run" | "stop" | "resume" | "mic" | "fresh" | "speak" | "click" | "free" | "model" | "removeOld" | "options", input?: unknown): Promise<import("../../electron/opendive").DiveState>;
   /** its settings or its model changed */
   onOpendive(fn: (e: unknown) => void): () => void;
   social(input: unknown): Promise<import("../components/Social").AccountsView>;
@@ -104,12 +104,18 @@ interface Bridge {
   termWrite(id: string, data: string): Promise<void>;
   termResize(id: string, cols: number, rows: number): Promise<void>;
   termAct(id: string, what: "stop" | "pause" | "resume"): Promise<string>;
-  termClose(id: string): Promise<void>;
+  /** False: the person chose not to. What still runs is stopped first. */
+  termClose(id: string): Promise<boolean>;
+  termRename(id: string, name: string): Promise<void>;
   onTerm(fn: (id: string, data: string, end: number) => void): () => void;
   onTerms(fn: (t: TermInfo[]) => void): () => void;
   usage(since: number): Promise<import("@xray/engine").UsageReport>;
   /** what is left of each AI's limit; keeps being checked once a minute while this is called now and then */
   limits(): Promise<Limits>;
+  /** Other computers that build. list, add, change, remove, here, balance, check, stop, cancel, forget, add-wish, unforward, standby and lid give the view; setup, install, signin, attach, move and back give the id of a terminal (null: the person said no); bring gives a branch; forward gives a port here. */
+  machines<T = import("../../electron/machines").MachinesView>(action: "list" | "add" | "change" | "remove" | "here" | "balance" | "check" | "setup" | "install" | "signin" | "attach" | "stop" | "bring" | "back" | "forget" | "add-wish" | "forward" | "unforward" | "standby" | "cancel" | "move" | "lid", input?: unknown): Promise<T>;
+  onMachineTook(fn: (v: { build: string; name: string }) => void): () => void;
+  onMachines(fn: (v: import("../../electron/machines").MachinesView) => void): () => void;
   onLimits(fn: (l: Limits) => void): () => void;
   /** a build changed its lead by itself; `to` is null when nobody was left to take over */
   onSwitched(fn: (s: { from: string; to: string | null; id: string | null; /** when it goes on by itself, 0 when not known */ at: number; problem?: string }) => void): () => void;
@@ -146,6 +152,19 @@ interface Bridge {
   projectTree(folder: string, sub?: string): Promise<{ name: string; rel: string; dir: boolean }[]>;
   projectFile(folder: string, rel: string): Promise<{ rel: string; content: string; truncated: boolean; size: number }>;
   openInVsCode(folder: string): Promise<boolean>;
+  gitStatus(folder: string): Promise<import("../../electron/gitWork").GitStatusResult>;
+  gitInit(folder: string): Promise<void>;
+  gitDiff(o: { folder: string; path: string; mode: import("../../electron/gitWork").DiffMode; ref?: string }): Promise<import("./diff").FileDiff>;
+  gitCheckpoints(folder: string): Promise<import("../../electron/gitWork").CheckpointInfo[]>;
+  gitCheckpoint(o: { folder: string; label?: string }): Promise<import("../../electron/gitWork").CheckpointInfo>;
+  gitBaseDiff(folder: string): Promise<import("../../electron/gitWork").BaseDiff>;
+  gitCheckpointDiff(o: { folder: string; ref: string }): Promise<import("../../electron/gitWork").CheckpointDiff>;
+  gitRestore(o: { folder: string; ref: string }): Promise<import("../../electron/gitWork").RestoreResult | null>;
+  gitCommit(o: { folder: string; files: string[]; message: string }): Promise<{ commit: string; branch: string | null; files: string[] }>;
+  gitPush(o: { folder: string }): Promise<{ branch: string; remote: string } | null>;
+  gitPrCreate(o: { folder: string; title: string; body?: string; draft?: boolean }): Promise<{ url: string }>;
+  gitPrState(o: { folder: string }): Promise<import("../../electron/gitWork").PrState | null>;
+  gitComment(o: { id: string; message: string }): Promise<void>;
   stopCapture(): Promise<AppState>;
   captures(): Promise<CaptureRow[]>;
   loadCapture(id: string): Promise<XEvent[]>;

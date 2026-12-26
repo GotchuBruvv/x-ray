@@ -7,6 +7,64 @@ use super::{Action, ControlError, Target, Update, work::Work};
 #[cfg(windows)]
 use crate::desktop::semantic::touch::{self, Kind, Touched};
 
+pub(crate) const CONFIRM: &str =
+    "the person has to confirm that click, so it was not made: use watch, then careful click";
+
+/// Why a click that nobody looks at before is not made, see when.rs. Unlike an
+/// ordinary click it is not made either when nobody knows what is there.
+#[cfg(windows)]
+pub(super) async fn left_alone(
+    update: &Update,
+    work: &mut Work,
+) -> Result<Option<&'static str>, ControlError> {
+    let Update::Ready(Action::Click {
+        target: Target::Point(point),
+        ..
+    }) = update
+    else {
+        return Ok(Some("only a click on a place can be made like that"));
+    };
+    let bounds = work.before().await?.bounds;
+    let place = point.to_pixel(bounds).ok();
+    let hit = match place {
+        Some((x, y)) => touch::at(x, y).await,
+        None => None,
+    };
+    Ok(match hit {
+        // The last thing before the click: the window that was meant is in front, and at that place.
+        Some(hit) => refused(&hit, crate::island::free()).or_else(|| {
+            let (x, y) = place?;
+            (!crate::desktop::win32::in_front_at(work.unasked.as_deref()?, x, y))
+                .then_some("another window is at that place now")
+        }),
+        None => Some("Windows did not say what is at that place, so it was not clicked"),
+    })
+}
+#[cfg(not(windows))]
+pub(super) async fn left_alone(
+    _: &Update,
+    _: &mut Work,
+) -> Result<Option<&'static str>, ControlError> {
+    Ok(Some("Not on this system"))
+}
+
+/// `free`: the person wants everything done without a Confirm.
+#[cfg(windows)]
+fn refused(hit: &Touched, free: bool) -> Option<&'static str> {
+    if hit.secret {
+        Some("that is a field for a password, which is only for the person")
+    } else {
+        (!free && risky(hit)).then_some(CONFIRM)
+    }
+}
+
+/// The same before the waiting begins, so that the model hears of it at once.
+/// What is not known yet is judged when the click comes.
+#[cfg(windows)]
+pub(crate) async fn refuses(x: i32, y: i32, free: bool) -> Option<&'static str> {
+    refused(&touch::at(x, y).await?, free)
+}
+
 /// None: DeskDive decides.
 #[cfg(not(windows))]
 pub(super) async fn judge(_: &Update, _: &mut Work) -> Result<Option<bool>, ControlError> {
@@ -234,7 +292,21 @@ mod tests {
             name: name.into(),
             app: app.into(),
             in_page: false,
+            secret: false,
         }
+    }
+
+    #[test]
+    fn a_click_that_nobody_looks_at_is_never_one_to_confirm_or_on_a_password() {
+        let send = on(Kind::Press, "Send", "chrome.exe");
+        assert_eq!(refused(&send, false), Some(CONFIRM));
+        assert_eq!(refused(&send, true), None, "they want no questions");
+        let secret = Touched {
+            secret: true,
+            ..on(Kind::Field, "Password", "chrome.exe")
+        };
+        assert!(refused(&secret, false).is_some() && refused(&secret, true).is_some());
+        assert_eq!(refused(&on(Kind::Press, "Go", "chrome.exe"), false), None);
     }
 
     #[test]

@@ -18,7 +18,7 @@ async function events(body: ReadableStream<Uint8Array>, hear: (m: Json) => void)
 /** OpenCode as a server of its own, only for this conversation and only on this computer, with a password that nobody else gets.
  *  It gets no tools, ends when X-RAY ends (`--stdio`), and its record of the talk is deleted at the end. */
 export function openCodeBrain(b: BrainSetup): Brain {
-  let over = false, answered = 0, busy = false, session = "", url = "", slow: ReturnType<typeof setTimeout> | undefined; const later: Json[] = [];
+  let over = false, answered = 0, busy = false, dropped = false, session = "", url = "", slow: ReturnType<typeof setTimeout> | undefined; const later: Json[] = [];
   const word = randomBytes(24).toString("hex"), key = `Basic ${Buffer.from(`opencode:${word}`).toString("base64")}`, late = setTimeout(() => gone("OpenCode did not start in time."), 60_000); late.unref();
   const agent = "opendive", none = { "*": "deny" }, settings = { share: "disabled", autoupdate: false, instructions: [], permission: none, agent: { [agent]: { mode: "primary", prompt: b.rules, permission: none } } };
   const c = (b.launch ?? spawn)(b.program.file, [...b.program.before, "serve", "--hostname", "127.0.0.1", "--port", "0", "--stdio"], { cwd: b.dir, windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(settings), OPENCODE_SERVER_PASSWORD: word } });
@@ -30,7 +30,7 @@ export function openCodeBrain(b: BrainSetup): Brain {
     if (!r.ok) throw new Error(String(m.message ?? m.error?.message ?? `OpenCode answered ${r.status}.`)); return m;
   };
   const finish = (problem: string) => { if (!busy || over) return; busy = false; clearTimeout(slow); b.over(++answered, problem); next(); };
-  const next = () => { if (busy || over || !session) return; const m = later.shift(); if (!m) return; busy = true; const mine = answered; void ask(`/api/session/${session}/prompt`, m).catch((e) => { if (mine === answered) finish((e as Error).message); }); };
+  const next = () => { if (busy || over || !session) return; const m = later.shift(); if (!m) return; busy = true; dropped = false; const mine = answered; void ask(`/api/session/${session}/prompt`, m).catch((e) => { if (mine === answered) finish((e as Error).message); }); };
   const hear = (m: Json) => {
     if (over || m.data?.sessionID !== session) return;
     if (m.type === "session.text.delta" && busy) b.text(answered + 1, String(m.data.delta ?? ""));
@@ -49,9 +49,10 @@ export function openCodeBrain(b: BrainSetup): Brain {
     send(text, picture) { later.push({ text, ...(picture ? { files: [{ uri: `data:image/jpeg;base64,${picture}`, name: "screen.jpg" }] } : {}) }); next(); },
     cancel() {
       while (later.length) { later.pop(); answered++; }
-      if (!busy) return; void ask(`/api/session/${session}/interrupt`, {}).catch(() => {});
+      if (!busy) return; dropped = true; void ask(`/api/session/${session}/interrupt`, {}).catch(() => {});
       clearTimeout(slow); slow = setTimeout(() => gone(), 4000);
     },
+    late: () => busy && dropped,
     stop() { if (over) return; over = true; clearTimeout(slow); clearTimeout(late); if (!session) return end(c); return Promise.race([ask(`/api/session/${session}`, undefined, "DELETE").catch(() => {}), new Promise((r) => setTimeout(r, 1500))]).then(() => end(c)); },
   };
 }
@@ -81,6 +82,7 @@ export function serverBrain(b: BrainSetup): Brain {
   return {
     send(text, picture) { later.push({ role: "user", content: picture ? [{ type: "text", text }, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${picture}` } }] : text }); next(); },
     cancel() { while (later.length) { later.pop(); answered++; } stop?.abort(); },
+    late: () => !!stop?.signal.aborted,
     stop() { over = true; stop?.abort(); },
   };
 }

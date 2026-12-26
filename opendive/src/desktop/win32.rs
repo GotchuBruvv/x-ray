@@ -29,7 +29,7 @@ use windows_sys::{
 
 use super::*;
 pub(super) use focus::{excluded_class, foreground_identity};
-pub(crate) use focus::{process_name, title_in_front};
+pub(crate) use focus::{in_front_at, process_name, title_in_front};
 use gdi::{Dib, PhysicalPixels};
 pub(crate) use input::{ReviewScrollHit, is_own_input, take_overlay_press, take_overlay_wheel};
 
@@ -489,10 +489,16 @@ impl Driver for Win32Desktop {
             ];
             let quick = focus::program_in_front()
                 .is_some_and(|name| QUICK.contains(&name.to_lowercase().as_str()));
-            if text.len() > 12
-                && let Some(done) = focus::insert_at_caret(text)
-            {
-                return done;
+            // Beside the Owner, which has to hear a stop while a slow program takes it.
+            if text.len() > 12 {
+                let (whole, field) = (text.to_owned(), focus::field_in_front());
+                if let Some(done) =
+                    tokio::task::spawn_blocking(move || focus::insert_at_caret(&whole, field))
+                        .await
+                        .map_err(|e| DesktopError::Backend(e.to_string()))?
+                {
+                    return done;
+                }
             }
             let letters = text.chars().collect::<Vec<_>>();
             for (index, part) in letters.chunks(8).enumerate() {

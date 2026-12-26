@@ -554,6 +554,8 @@ fn tools() -> Value {
                 "look":{"type":"boolean","default":true,"description":"false: do not answer with the screen, because another step follows at once."},
                 "path":{"type":"array","items":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2},"minItems":2,"maxItems":200,"description":"Instead of an action: draw one line with the left button held through these places, x and y from 0 to 1."},
                 "chase":{"type":"object","description":"Instead of an action: click a thing of one colour that moves, again and again for up to 5000 ms. x and y from 0 to 1 on the JPEG in picture (base64), bounds of that monitor, window in front on it."},
+                "when":{"type":"object","description":"Instead of an action: look at 1 to 4 places, many times a second for ms (up to 5000), and click as soon as one of them has about its color [r,g,b], or without one is not as it was. x, y and click from 0 to 1 of bounds, only while window is in front, at most left clicks. first: the first of several calls. The answer has the places for the next call."},
+                "unasked":{"type":"string","description":"The id of a window: make this click only while it is in front, and not when the person would have to confirm it or it is on a password field."},
                 "careful":{"type":"boolean","default":false,"description":"true: the person has to press Confirm for this step."},
                 "return_observation":{"type":"boolean","default":false,"description":"Return a fresh JPEG after applying a point move, click or scroll. A missing image does not undo the action."}
             },"additionalProperties":false}},
@@ -587,6 +589,8 @@ struct Act {
     return_observation: bool,
     #[serde(default)]
     careful: bool,
+    #[serde(default)]
+    unasked: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1085,6 +1089,26 @@ struct Chase {
     window: String,
 }
 
+/// X-RAY: places to look at, and what to click when one of them changes.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(not(windows), allow(dead_code))]
+struct When {
+    ms: u64,
+    /// How many clicks at most.
+    left: u32,
+    /// The first of several calls for the same thing.
+    #[serde(default)]
+    first: bool,
+    bounds: crate::desktop::Rect,
+    /// Where the pointer was at the end of the call before, so that no move between two calls is missed.
+    #[serde(default)]
+    hand: Option<(i32, i32)>,
+    /// The window in front on the picture. In another one nothing is clicked.
+    window: String,
+    places: Vec<crate::when::Place>,
+}
+
 fn looks_after(args: &Value) -> bool {
     args.get("request_id").is_none()
         && !["hold", "release", "release_all", "begin_turn", "finish"]
@@ -1119,6 +1143,9 @@ impl Dispatcher<'_> {
         }
         if let Some(chase) = args.as_object_mut().and_then(|f| f.remove("chase")) {
             return self.chase(params(chase)?, args).await;
+        }
+        if let Some(when) = args.as_object_mut().and_then(|f| f.remove("when")) {
+            return self.when(params(when)?, args).await;
         }
         if let Some(path) = args.as_object_mut().and_then(|f| f.remove("path")) {
             return self.stroke(params(path)?, args).await;
@@ -1226,6 +1253,7 @@ impl Dispatcher<'_> {
             )
         })?;
         let limit = std::time::Duration::from_millis(chase.ms.min(5_000));
+        let epoch = self.status().await?.0.execution_epoch;
         let mut course = chase::Course::default();
         // Seconds from a look to the click on it, learned while it goes on.
         let mut late = 0.12_f32;
@@ -1235,6 +1263,10 @@ impl Dispatcher<'_> {
         let (mut looking, mut acting, mut looks) = (0.0_f32, 0.0_f32, 0);
         let mut last = json!(null);
         while began.elapsed() < limit {
+            // Stopped, also when something new was asked for since: this one is over.
+            if self.status().await?.0.execution_epoch != epoch {
+                return Err(error(-32000, "It was stopped"));
+            }
             if front().as_ref() != Some(&chase.window) {
                 over = true; // something opened over it
                 break;
@@ -1324,11 +1356,176 @@ impl Dispatcher<'_> {
         Err(error(-32000, "Not on this system"))
     }
 
+    /// Looks at a few places and clicks as soon as one of them changes, see
+    /// when.rs. Like `chase`, whatever is not simply done ends it.
+    #[cfg(windows)]
+    async fn when(&self, mut when: When, args: Value) -> Result<Value, Value> {
+        let mut acted = 0;
+        self.look_and_click(&mut when, args, &mut acted)
+            .await
+            .map_err(|mut error| {
+                error["data"]["acted"] = json!(acted); // what was done before that still counts
+                error
+            })
+    }
+
+    #[cfg(windows)]
+    async fn look_and_click(
+        &self,
+        when: &mut When,
+        args: Value,
+        acted: &mut u32,
+    ) -> Result<Value, Value> {
+        use crate::{desktop::win32::gdi::Dib, when::Hand};
+        let whole = when.bounds;
+        if when.places.is_empty()
+            || when.places.len() > crate::when::MOST
+            || !when.places.iter().all(crate::when::Place::valid)
+            || whole.width == 0
+            || whole.height == 0
+        {
+            return Err(error(-32602, "when has 1 to 4 places from 0 to 1"));
+        }
+        let began = Instant::now();
+        let limit = std::time::Duration::from_millis(when.ms.min(5_000));
+        let taken = || json!({"code":-32001,"message":"the person has the mouse"});
+        let hand = || Hand::now().ok_or_else(taken); // another desktop is shown, such as the lock screen
+        let front = || crate::desktop::win32::title_in_front().map(|(id, _)| id);
+        let epoch = self.status().await?.0.execution_epoch;
+        let mut at = match when.hand {
+            Some(at) => Hand { at, down: false },
+            None => hand()?,
+        };
+        // A click that will not be made is told before the waiting and not after it.
+        if when.first {
+            let free = std::env::var_os("OPENDIVE_FREE").is_some_and(|v| v == "1");
+            for (x, y) in when.places.iter().map(|place| place.click) {
+                let point = crate::desktop::NormPoint {
+                    x: x.into(),
+                    y: y.into(),
+                };
+                if let Ok((x, y)) = point.to_pixel(whole)
+                    && let Some(why) = control::careful::refuses(x, y, free).await
+                {
+                    return Ok(tool_result(json!({"status":"failed","reason":why}), true));
+                }
+            }
+        }
+        let (mut looks, mut why, mut looking, mut longest) = (0, None, 0.0_f32, 0.0_f32);
+        let mut acts = Vec::new();
+        let mut failed = false;
+        let mut before = Instant::now();
+        'look: while began.elapsed() < limit && *acted < when.left {
+            // Stopped, also when something new was asked for since: this one is over.
+            if self.status().await?.0.execution_epoch != epoch {
+                return Err(error(-32000, "It was stopped"));
+            }
+            if at.taken(hand()?) {
+                return Err(taken());
+            }
+            if front().as_ref() != Some(&when.window) {
+                why = Some("window".to_owned());
+                break;
+            }
+            let looked = Instant::now();
+            let areas = when
+                .places
+                .iter()
+                .map(|place| place.area(whole))
+                .collect::<Vec<_>>();
+            let pieces = tokio::task::spawn_blocking(move || {
+                areas
+                    .into_iter()
+                    .map(Dib::capture)
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .await
+            .map_err(|e| error(-32000, e.to_string()))?
+            .map_err(|e| error(-32000, e.to_string()))?;
+            looking += looked.elapsed().as_secs_f32();
+            longest = longest.max(before.elapsed().as_secs_f32());
+            before = Instant::now();
+            looks += 1;
+            for (place, piece) in when.places.iter_mut().zip(&pieces) {
+                if !place.saw(piece) {
+                    continue;
+                }
+                if front().as_ref() != Some(&when.window) {
+                    why = Some("window".to_owned());
+                    break 'look;
+                }
+                if at.taken(hand()?) {
+                    return Err(taken());
+                }
+                let mut step = args.clone();
+                let (x, y) = place.click;
+                step["unasked"] = json!(when.window);
+                // The header belongs to this very run: after a stop, also one with a new start, the Owner refuses it.
+                let now = self.status().await?.0;
+                if now.execution_epoch != epoch {
+                    return Err(error(-32000, "It was stopped"));
+                }
+                let mut header = envelope(&now);
+                header.observation_id = None;
+                step["envelope"] = json!(header);
+                step["action"] =
+                    json!({"click":{"target":{"point":{"x":x,"y":y}},"button":"left","count":1}});
+                let pressed = Instant::now();
+                let done = self.act_blind(step).await?;
+                acts.push(pressed.elapsed().as_millis() as u64);
+                let said = done["content"][0]["text"]
+                    .as_str()
+                    .and_then(|text| serde_json::from_str::<Value>(text).ok())
+                    .unwrap_or_default();
+                if done["isError"] == true
+                    || matches!(
+                        said["status"].as_str(),
+                        Some("reviewing" | "cancelled" | "planned")
+                    )
+                {
+                    failed = true;
+                    let reason = said["reason"].as_str().unwrap_or("the click was refused");
+                    why = Some(reason.to_owned());
+                    break 'look;
+                }
+                *acted += 1;
+                at = hand()?;
+                before = Instant::now();
+                if *acted >= when.left {
+                    break 'look;
+                }
+                // What the screen shows now was seen before the click.
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(4)).await;
+        }
+        tracing::debug!(acted, looks, looking, longest, "when");
+        let data = json!({
+            "status": if failed { "failed" } else { "executed" },
+            "reason": why,
+            "when": {"acted":acted,"over":why.is_some(),"places":when.places,"hand":[at.at.0, at.at.1],"looks":looks,"ms":began.elapsed().as_millis() as u64,"looking":looking,"longest":longest,"acts":acts},
+        });
+        let mut result = tool_result(data, failed);
+        if let Some((id, title)) = crate::desktop::win32::title_in_front()
+            && let Some(content) = result["content"].as_array_mut()
+        {
+            content
+                .push(json!({"type":"text","text":json!({"front":id,"title":title}).to_string()}));
+        }
+        Ok(result)
+    }
+
+    #[cfg(not(windows))]
+    async fn when(&self, _: When, _: Value) -> Result<Value, Value> {
+        Err(error(-32000, "Not on this system"))
+    }
+
     async fn act(&self, act: Act) -> Result<Value, Value> {
         let options = SubmitOptions {
             post_action: act.post_action,
             return_observation: act.return_observation,
             careful: act.careful,
+            unasked: act.unasked,
             stroke: act.stroke,
         };
         let action = match (act.action, act.update) {
@@ -1753,6 +1950,76 @@ mod tests {
         );
         dispatcher.retire().await;
         host.stop().await.unwrap();
+    }
+
+    /// Reads small pieces of the real screen, but the clicks go to a made-up
+    /// desktop: nothing on this computer is moved or pressed.
+    /// cargo test --lib -- --ignored --nocapture looks_at_the_real_screen
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a screen, and nobody at the mouse for a second"]
+    async fn looks_at_the_real_screen_often_enough() {
+        use crate::desktop::win32::{gdi, title_in_front};
+        let (host, desktop) = test_host().await;
+        let dispatcher = Dispatcher::new(&host);
+        let bounds = gdi::PhysicalPixels::enter().unwrap().workspace().unwrap();
+        let front = || title_in_front().unwrap().0;
+        let ask = async |window: String, left: u32, places: &Value| {
+            let args = json!({"when":{"ms":1000,"left":left,"bounds":bounds,"window":window,"places":places}});
+            dispatcher.act_and_look(args).await
+        };
+        // Somebody may be at the mouse: then once more.
+        let until = async |left: u32, places: Value, good: fn(&Value) -> bool| {
+            for _ in 0..30 {
+                match ask(front(), left, &places).await {
+                    Ok(answer) if good(&answer["structuredContent"]) => {
+                        return answer["structuredContent"].clone();
+                    }
+                    other => println!("again: {other:?}"),
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+            panic!("never undisturbed for a second");
+        };
+        let spots = [(0.2, 0.2), (0.8, 0.2), (0.2, 0.8), (0.8, 0.8)];
+        for count in [1, 4] {
+            let places = spots[..count]
+                .iter()
+                .map(|(x, y)| json!({"x":x,"y":y,"click":[0.5, 0.5]}))
+                .collect::<Vec<_>>();
+            let seen = until(1, json!(places), |seen| {
+                seen["when"]["ms"].as_u64().is_some_and(|ms| ms >= 950)
+            })
+            .await;
+            println!("{count} places: {}", seen["when"]);
+            assert!(seen["when"]["looks"].as_u64().unwrap() >= 30, "{seen}");
+        }
+        assert!(desktop.recorded().is_empty());
+
+        // The colour that is there now counts at once, and is clicked once.
+        let mut place = json!({"x":0.2,"y":0.2,"click":[0.5, 0.5]});
+        let area = params::<crate::when::Place>(place.clone())
+            .unwrap()
+            .area(bounds);
+        let pixel = gdi::Dib::capture(area).unwrap().get_pixel(12, 12).0;
+        place["color"] = json!([pixel[0], pixel[1], pixel[2]]);
+        let done = until(1, json!([place]), |seen| {
+            seen["status"] == "failed" || seen["when"]["acted"] == 1
+        })
+        .await;
+        println!("a click: {done}, {:?}", desktop.recorded());
+        assert_eq!(desktop.recorded().is_empty(), done["status"] == "failed");
+
+        let place = json!([{"x":0.5,"y":0.5,"click":[0.5, 0.5]}]);
+        let other = ask("0x0".into(), 1, &place).await;
+        assert!(
+            other.is_err_and(|e| e["code"] == -32001) || {
+                let again = ask("0x0".into(), 1, &place).await.unwrap();
+                again["structuredContent"]["reason"] == "window"
+            }
+        );
+        host.stop().await.unwrap();
+        assert!(ask(front(), 1, &place).await.is_err(), "it was stopped");
     }
 
     #[tokio::test]

@@ -11,6 +11,7 @@ export const XRAY_PAGES = [
   "settings",
   "build-schedule",
   "bots",
+  "machines",
   "phone",
   "setup-install",
   "setup-build",
@@ -40,6 +41,8 @@ export interface DiveState {
   listen: boolean;
   /** reads its answers aloud */
   speak: boolean;
+  /** a click of the person's own mouse ends the work while it carries out steps */
+  click: boolean;
   /** everything is done without a Confirm */
   free: boolean;
   /** who listens: this app, or a live model that hears by itself */

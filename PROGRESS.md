@@ -1,5 +1,15 @@
 # Progress log (orchestrator)
 
+## 2026-12-27: v0.1.0-alpha.26, builds on other machines
+
+**Who did what.** Claude Code: builds on machines (engine, app, tests over real ssh), the merge and the tabs of Build. Claude Opus: the stop of OpenDive and the waiting line `when`. Codex: listening within the sentence, the Machines page, and all reviews of work it did not write. Antigravity: the Changes panel and the words. Every review found real faults; the repairs are in the history of `feat/machines`.
+
+**Decisions.** Machines are reached over the person's own ssh, X-RAY has no server. A build there runs in tmux. A machine that stands by counts missed signs of life and no clock. Only a folder made by one of both sides decides who runs. When only the connection breaks, both may work on their own copies; the build here then ends. A move stages the copy first and the copy never begins by itself. Consent is kept for each project and machine. A click of the person stops OpenDive while it carries out steps; this replaces a part of the decision of alpha.24.
+
+**Tested.** All tests on Windows and Linux. Builds over real ssh and tmux on Linux at GitHub: start, look in, stop, bring back, silent takeover, port. The new pages, naming and closing a tab in the running app with an empty profile.
+
+**Not tested.** A rented cloud computer. A laptop that is really closed. OpenDive with a real microphone and loudspeaker. The parts of `scripts/dive-bench.mjs` that move the mouse: they need a computer with one screen. The job on macOS waits for a free machine at GitHub.
+
 ## 2026-12-21: overnight build
 
 | Time (local) | Event |

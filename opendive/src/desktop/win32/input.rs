@@ -632,12 +632,14 @@ mod native {
                             },
                         );
                     }
+                    let pressed =
+                        matches!(message, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN);
+                    if crate::island::own_click(origin, pressed, on_overlay) {
+                        crate::island::clicked(window);
+                    }
                     InputKind::Button {
                         button,
-                        pressed: matches!(
-                            message,
-                            WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN
-                        ),
+                        pressed,
                         on_overlay,
                     }
                 }

@@ -217,6 +217,11 @@ footer a:hover { color: var(--bone); }
 .steps li { padding: 22px 0; border-bottom: 1px solid var(--line); }
 .steps strong { display: block; font: 400 clamp(1.7rem, 2.4vw, 2.5rem)/1.05 var(--display); }
 .steps p, .more p { margin-top: 8px; color: var(--b80); max-width: 46ch; }
+.faq { margin-top: clamp(32px, 4vw, 64px); border: 1px solid var(--line); }
+.faq > div { display: grid; grid-template-columns: minmax(0, .75fr) minmax(0, 1fr); gap: 10px clamp(20px, 3vw, 56px); padding: 22px; border-top: 1px solid var(--line); }
+.faq > div:first-child { border-top: 0; }
+.faq dt { font: 400 clamp(1.5rem, 2.2vw, 2.2rem)/1.08 var(--display); }
+.faq dd { color: var(--b80); max-width: 58ch; }
 .cells.more { grid-template-columns: repeat(3, 1fr); }
 .cells.more li { align-content: start; } .cells.more strong { margin-top: 26px; }
 
@@ -260,6 +265,7 @@ footer a:hover { color: var(--bone); }
   .way { grid-template-columns: minmax(0, 1fr); } .steps.four { grid-template-columns: 1fr 1fr; } .cells.more { grid-template-columns: 1fr 1fr; }
   .nav { grid-template-columns: 1fr auto; } .nav nav { display: none; }
   .shots, .two { grid-template-columns: 1fr; }
+  .faq > div { grid-template-columns: 1fr; }
   .cells, .watch { grid-template-columns: 1fr 1fr; }
   .levels li { grid-template-columns: 1fr; gap: 10px; } .levels i { height: 32px; }
   .stage { grid-template-columns: 1fr; align-content: center; gap: 24px; }
@@ -278,6 +284,7 @@ footer a:hover { color: var(--bone); }
   .relay-row { grid-template-columns: 26px 1fr auto; padding: 14px 16px; } .relay-lane { grid-row: 2; grid-column: 1 / -1; height: 40px; } .relay-lane i { top: 13px; height: 14px; } .relay-lane .lead-part { top: 7px; height: 26px; } .relay-foot { flex-wrap: wrap; }
   .relay-top p { min-height: 4.7em; } .how li { grid-template-columns: 44px 1fr; }
   .strip { font-size: 11px; }
+  .faq > div { padding: 18px 16px; }
   .outline { -webkit-text-stroke-width: 1px; }
   .lane { grid-template-columns: 92px 1fr; }
 }

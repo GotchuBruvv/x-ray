@@ -238,6 +238,7 @@ async fn client_managed_review_keeps_its_pin_and_deadline_after_the_caller_leave
                 }),
                 SubmitOptions {
                     careful: false,
+                    unasked: None,
                     stroke: Vec::new(),
                     post_action: PostAction::ClientManaged,
                     return_observation: true,
@@ -274,6 +275,46 @@ async fn client_managed_review_keeps_its_pin_and_deadline_after_the_caller_leave
         assert_eq!(paused.review_id, None);
         assert!(io.applied.lock().unwrap().is_empty());
     }
+}
+
+/// X-RAY: `when` clicks without anybody looking first. What has to be confirmed
+/// is refused then, and no card comes up for it.
+#[tokio::test]
+async fn an_unasked_click_that_needs_a_confirm_is_refused_without_a_card() {
+    use deskdive::host::{Host, LocalHost, Rejection, SubmissionOutcome, SubmitOptions};
+    let io = Arc::new(Harness::default());
+    let owner = io
+        .start_with_config(ControlConfig {
+            execution_mode: ExecutionMode::StepConfirm,
+            ..config()
+        })
+        .await;
+    let reply = LocalHost::new(owner.clone())
+        .submit_with_options(
+            Some(GrantOwner::Mcp),
+            envelope(&owner.status().await.unwrap()),
+            Update::Ready(Action::Click {
+                target: Target::Point(NormPoint { x: 0.5, y: 0.5 }),
+                button: MouseButton::Left,
+                count: 1,
+            }),
+            SubmitOptions {
+                unasked: Some("0x1".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            reply.outcome,
+            SubmissionOutcome::Rejected(Rejection::Failed(_))
+        ),
+        "{:?}",
+        reply.outcome
+    );
+    assert_eq!(owner.status().await.unwrap().review_id, None);
+    assert!(io.applied.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

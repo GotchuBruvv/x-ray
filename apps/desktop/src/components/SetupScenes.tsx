@@ -82,7 +82,7 @@ export function DiveScene() {
       <div className="scene-calc" data-in={on(open)}><strong>{hit ? 7 : 0}</strong><div>{KEYS.map((k) => <span key={k} data-hit={on(k === "7" && t > 4.6 && t < 5.2)}>{k}</span>)}</div></div>
       <svg className="scene-cursor" data-at={open ? "key" : "rest"} width="22" height="22" viewBox="0 0 24 24"><path d="M4 2l7 19 3-8 8-3z" fill="#fff" stroke="#050505" strokeWidth="1.500" /></svg>
     </div>
-    <Says now={t < 2.8 ? 0 : t < 6 ? 1 : 2} items={[["Say it in the island", "Ctrl+Alt+Space, at the top of your screen."], ["It clicks and types", "In your own programs, on this computer."], ["You keep control", "It asks before it sends, buys or deletes. Esc twice stops it."]]} />
+    <Says now={t < 2.8 ? 0 : t < 6 ? 1 : 2} items={[["Say it in the island", "Ctrl+Alt+Space, at the top of your screen."], ["It clicks and types", "In your own programs, on this computer."], ["You keep control", "It asks before it sends, buys or deletes. A click of yours or Esc twice stops it."]]} />
   </figure>;
 }
 

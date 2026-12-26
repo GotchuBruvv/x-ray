@@ -1,5 +1,6 @@
 import { planWhen, phoneWhen } from "./phone-plan";
 import { projectGit } from "./projectGit.ts";
+import { commitFiles, createPullRequest, diffBase, diffCheckpoint, diffFile, gitStatus, initRepo, listCheckpoints, makeCheckpoint, pullRequestState, pushBranch, pushInfo, restoreCheckpoint, safeRelPath, type DiffMode, type GitOpts } from "./gitWork.ts";
 import { askModel, setupGuide, type SetupHost } from "./setupGuide.ts";
 import { createHub } from "./hub.ts";
 import { aiApps, aiUpdateEnds, connectCommand, installAiApps, installs, updateAiApps } from "./aiApps.ts";
@@ -21,8 +22,9 @@ import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { revealTarget } from "./fileReveal.ts";
 import { hideFields, SECRET_FILE, skipped } from "./hidden.ts";
 import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
+import { Machines } from "./machines.ts";
 import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, Terminals } from "./terminals.ts";
-import { earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, savePlan, editItem, moveItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
+import { isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, savePlan, editItem, moveItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
@@ -139,6 +141,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
   const appRoot = resources ?? resolve(__dirname, "..");
   const monitorExe = resources ? join(resources, "monitor", "xray-monitor.exe") : resolve(appRoot, "../../native/windows-monitor/bin/Release/net48/xray-monitor.exe");
   let terminals: Terminals | null = null;
+  let away: Machines | null = null;
+  let unawake = () => {};
   let updates: Updates | null = null;
   let limits: LimitWatch | null = null;
   let searcher: Worker | null = null, searches = 0;
@@ -339,7 +343,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
 
   function registerIpc() {
     if (!shellApp) handle("xray:hostPage", (name: unknown) => {
-      if (!isStr(name, 32) || !["home", "build", "usage", "accounts", "auto", "profiles", "hutch", "settings", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "opendive", "chat"].includes(name)) throw new Error("Invalid page");
+      if (!isStr(name, 32) || !["home", "build", "usage", "accounts", "auto", "profiles", "hutch", "settings", "machines", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "opendive", "chat"].includes(name)) throw new Error("Invalid page");
       host.onNavigate(name);
     });
     handle("xray:mapWindow", (kind: unknown) => { if ((kind !== "build" && kind !== "bots") || !host.onMapWindow) throw new Error("Maps cannot open in their own window here."); host.onMapWindow(kind); });
@@ -685,6 +689,139 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return true;
     });
     handle("xray:browserInstall", async () => { await hub.install(); return null; });
+    // ---------------------------------------------------------------- Changes panel (Git, checkpoints, PRs)
+    const visibleGitPath = (p: string) => !p.split("/").some((part) => skipped(part) || SECRET_FILE.test(part));
+    const GITHUB_ENV_KEYS = /^(GH_TOKEN|GITHUB_TOKEN|GH_CONFIG_DIR|GIT_TERMINAL_PROMPT|GCM_INTERACTIVE|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_\d+|GIT_CONFIG_VALUE_\d+)$/;
+    const gitEnv = async (folder: string): Promise<GitOpts> => {
+      let mine: Awaited<ReturnType<typeof connectors.envFor>>;
+      try {
+        mine = await connectors.envFor(folder);
+      } catch {
+        throw new Error("Could not read the GitHub account for this project.");
+      }
+      const env: Record<string, string> = {};
+      for (const [k, v] of Object.entries(mine.env)) {
+        if (GITHUB_ENV_KEYS.test(k)) env[k] = v;
+      }
+      return { env: { env, clear: [...new Set([...mine.clear, ...Connectors.KEYS])], secrets: mine.secrets } };
+    };
+    handle("xray:gitStatus", async (folder: unknown) => {
+      const root = authorizedRoot(folder);
+      return gitStatus(root, { filterPath: visibleGitPath });
+    });
+    handle("xray:gitInit", async (folder: unknown) => {
+      const root = authorizedRoot(folder);
+      owner();
+      await initRepo(root);
+    });
+    handle("xray:gitDiff", async (o: unknown) => {
+      const { folder, path, mode, ref } = (o ?? {}) as { folder?: unknown; path?: unknown; mode?: unknown; ref?: unknown };
+      const root = authorizedRoot(folder);
+      const rel = safeRelPath(root, path);
+      if (!visibleGitPath(rel)) throw new Error("Sensitive files are hidden in Changes.");
+      const target = join(realpathSync.native(root), ...rel.split("/"));
+      if (existsSync(target) && lstatSync(target).isDirectory()) throw new Error("Choose a file, not a folder.");
+      const m: DiffMode = mode === "base" || mode === "checkpoint" ? mode : "head";
+      const d = await diffFile(root, rel, m, m === "checkpoint" && isStr(ref, 120) ? { ref } : undefined);
+      const name = basename(rel);
+      return {
+        ...d,
+        hunks: d.hunks.map((h) => ({
+          ...h,
+          lines: h.lines.map((l) => ({ ...l, text: hideFields(l.text, name) })),
+        })),
+      };
+    });
+    handle("xray:gitCheckpoints", (folder: unknown) => listCheckpoints(authorizedRoot(folder)));
+    handle("xray:gitCheckpoint", (o: unknown) => {
+      const { folder, label } = (o ?? {}) as { folder?: unknown; label?: unknown };
+      return makeCheckpoint(authorizedRoot(folder), { label: isStr(label, 120) ? label : "Saved by you" });
+    });
+    handle("xray:gitBaseDiff", async (folder: unknown) => {
+      const root = authorizedRoot(folder);
+      const d = await diffBase(root);
+      const files = d.files.filter((f) => visibleGitPath(f.path));
+      return { ...d, files, added: files.reduce((n, f) => n + f.added, 0), removed: files.reduce((n, f) => n + f.removed, 0) };
+    });
+    handle("xray:gitCheckpointDiff", async (o: unknown) => {
+      const { folder, ref } = (o ?? {}) as { folder?: unknown; ref?: unknown };
+      if (!isStr(ref, 120)) throw new Error("Invalid checkpoint.");
+      const root = authorizedRoot(folder);
+      const d = await diffCheckpoint(root, ref);
+      const files = d.files.filter((f) => visibleGitPath(f.path));
+      return { ...d, files, added: files.reduce((n, f) => n + f.added, 0), removed: files.reduce((n, f) => n + f.removed, 0) };
+    });
+    handle("xray:gitRestore", async (o: unknown) => {
+      const { folder, ref } = (o ?? {}) as { folder?: unknown; ref?: unknown };
+      if (!isStr(ref, 120)) throw new Error("Invalid checkpoint.");
+      const root = authorizedRoot(folder);
+      const buildRunning = () => starting.has(normPath(root)) || terms.list().some((t) => t.plan && t.exit === null && normPath(canonicalizePath(t.folder)) === normPath(root));
+      if (buildRunning()) throw new Error("Stop the build first.");
+      const { response } = await dialog.showMessageBox(owner(), {
+        type: "warning",
+        title: "X-RAY",
+        buttons: ["Go back", "Cancel"],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+        message: "Go back to this checkpoint?",
+        detail: "X-RAY saves your current files as a new checkpoint first. Only files that differ will change. Your branch and staged index stay as they are.",
+      });
+      if (response !== 0) return null;
+      if (buildRunning()) throw new Error("Stop the build first.");
+      return restoreCheckpoint(root, ref);
+    });
+    handle("xray:gitCommit", (o: unknown) => {
+      const { folder, files, message } = (o ?? {}) as { folder?: unknown; files?: unknown; message?: unknown };
+      const root = authorizedRoot(folder);
+      owner();
+      if (!Array.isArray(files) || !files.every((f) => isStr(f, 500))) throw new Error("Choose the files to commit.");
+      const safeList = (files as string[]).map((f) => safeRelPath(root, f));
+      if (!safeList.every(visibleGitPath)) throw new Error("Sensitive files cannot be committed from Changes.");
+      if (!isStr(message, 4000)) throw new Error("Write a short commit message first.");
+      return commitFiles(root, safeList, message, { filterPath: visibleGitPath });
+    });
+    handle("xray:gitPush", async (o: unknown) => {
+      const { folder } = (o ?? {}) as { folder?: unknown };
+      const root = authorizedRoot(folder);
+      const win = owner();
+      const info = await pushInfo(root);
+      if (info.mainBranch) {
+        const { response } = await dialog.showMessageBox(win, {
+          type: "warning",
+          title: "X-RAY",
+          buttons: ["Push", "Cancel"],
+          defaultId: 1,
+          cancelId: 1,
+          noLink: true,
+          message: `Push ${info.branch} to ${info.remote}?`,
+          detail: "This is the main branch of the project. X-RAY never forces a push.",
+        });
+        if (response !== 0) return null;
+      }
+      const env = await gitEnv(root);
+      return pushBranch(root, { ...env, expectedBranch: info.branch, expectedCommit: info.commit, expectedRemote: info.remote });
+    });
+    handle("xray:gitPrCreate", async (o: unknown) => {
+      const { folder, title, body, draft } = (o ?? {}) as { folder?: unknown; title?: unknown; body?: unknown; draft?: unknown };
+      const root = authorizedRoot(folder);
+      owner();
+      if (!isStr(title, 256)) throw new Error("Write a title for the pull request.");
+      if (body !== undefined && (typeof body !== "string" || body.length > 16_000)) throw new Error("Pull request description is too long.");
+      return createPullRequest(root, { title, body: body as string | undefined, draft: draft === true }, await gitEnv(root));
+    });
+    handle("xray:gitPrState", async (o: unknown) => {
+      const { folder } = (o ?? {}) as { folder?: unknown };
+      const root = authorizedRoot(folder);
+      return pullRequestState(root, await gitEnv(root));
+    });
+    handle("xray:gitComment", (o: unknown) => {
+      const { id, message } = (o ?? {}) as { id?: unknown; message?: unknown };
+      const t = terms.get(termId(id));
+      if (!t || !t.agent || t.exit !== null) throw new Error("No build is running in this project.");
+      if (!isStr(message, 8000)) throw new Error("Write a comment first.");
+      terms.tell(t.id, message);
+    });
     const parts = (): BuildParts => {
       const file = join(service.dataDir, "build-hooks.json"), node = findProgram("node"), programs: BuildParts["programs"] = {};
       for (const n of ["claude", "codex", "agy", "opencode", "node"] as const) { const p = findProgram(n); if (p) programs[n] = [p.file, ...p.before]; }
@@ -765,6 +902,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const open = (x: { agent: Builder; model: string }) => x.agent === "opencode" && !x.model;
       const usual = open(wanted.lead) || wanted.workers.some(open) || wanted.owners?.some(open) ? openCodeUsual(await openCodeModels()) : "";
       const plan: BuildPlan = usual ? { ...wanted, lead: open(wanted.lead) ? { ...wanted.lead, model: usual } : wanted.lead, workers: wanted.workers.map((w) => open(w) ? { ...w, model: usual } : w), ...(wanted.owners ? { owners: wanted.owners.map((w) => open(w) ? { ...w, model: usual } : w) } : {}) } : wanted;
+      const there = first ? await machines.choose(plan.machine, plan) : null; // a build that is handed over stays where it is
+      const asked = !!plan.machine && plan.machine !== "auto"; // a phone or a schedule sends nothing where the person never agreed to it: then it is built here
+      if (there && (!agreed || asked || machines.agreed(there, plan.folder))) return launchAway(plan, there, agreed, still);
+      if (first) await free(plan.folder); else { const b = machines.busy(plan.folder); if (b) throw new Error(`This build runs on ${machines.name(b.machine)} now.`); }
       const mine = plan.outside ? await connectors.envFor(plan.folder) : { env: {}, words: [], secrets: [], clear: Connectors.KEYS, missing: [] }, { found, args, env: own } = ready(plan, mine.words, mine.missing);
       terms.room();
       if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
@@ -785,6 +926,16 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, plan.resume, earlierTasks(earlier));
       if (earlier.length) leaveNote(plan.folder, "earlier.md", earlierText(earlier).slice(0, 400_000));
       if (plan.autoSwitch) { limits!.want(); leaveLimits(plan.folder); }
+      // Save a checkpoint before the lead starts or takes over, capped at 8 seconds so launch never stalls.
+      let cpTimer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          makeCheckpoint(plan.folder, { label: first ? "Before build" : "Before hand-over" }).catch(() => {}),
+          new Promise<void>((done) => { cpTimer = setTimeout(done, 8000); }),
+        ]);
+      } finally {
+        if (cpTimer) clearTimeout(cpTimer);
+      }
       const extra = hub.environment(plan);
       const id = terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]), ...own, ...mine.env, ...extra.env }, clear: mine.clear, secrets: [...mine.secrets, ...extra.secrets] });
       if (plan.outside) {
@@ -796,6 +947,110 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       for (const t of terms.list()) if (t.id !== id && normPath(t.folder) === normPath(plan.folder)) { replaced.add(t.id); terms.set(t.id, { waitUntil: null }); terms.close(t.id); } // its last words are in the project now
       return id;
     };
+    // ---------------------------------------------------------------- other machines
+    const machines = away = new Machines({
+      dir: service.dataDir, changed: (v) => toWin("xray:machinesNow", v),
+      terminal: (o) => terms.open({ agent: null, ...o }),
+      works: (id) => { const t = terms.get(id); return !!t && t.exit === null && !stopped.has(id); },
+      taken: (b) => {
+        const t = b.stands ? terms.get(b.stands) : null, name = machines.name(b.machine);
+        notify(`${name} went on with ${basename(b.folder)} while this computer was away.`); toWin("xray:machineTook", { build: b.id, name });
+        if (t?.exit === null) { stopped.add(t.id); void endLead(t).catch((e) => notify(`${(e as Error).message} The build runs on ${name} now, so stop it here yourself.`)); }
+      },
+      ended: (b) => { const name = machines.name(b.machine); notify({ done: `The build of ${basename(b.folder)} on ${name} says that it is finished. Bring the work back under Machines.`, blocked: `The build of ${basename(b.folder)} on ${name} did what it could. The rest needs you.` }[b.phase as string] ?? `The build of ${basename(b.folder)} on ${name} has ended.`); },
+    });
+    /** What the person agrees to before their project goes to another machine. */
+    const sendsThere = (name: string) => `The project goes to ${name} over ssh, with its whole Git history, the changes that are not committed yet and the notes of the build. A key that was ever committed goes along as well. Branches of helpers that are not merged yet stay here. Files that Git ignores, such as .env, stay here. The AI apps there work with the accounts they are signed in to on that machine. X-RAY sends no password and no key, and that build may not push or publish.`;
+    /** Asked once for each project and machine, and never by a phone or a schedule. */
+    const maySend = async (id: string, folder: string, ask: { message: string; detail: string; yes: string; always?: boolean }): Promise<boolean> => {
+      const known = machines.agreed(id, folder); if (known && !ask.always) return true;
+      if (!parent()) throw new Error(`Open X-RAY once and allow that this project goes to ${machines.name(id)}.`);
+      const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: [ask.yes, "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: ask.message, detail: ask.detail });
+      if (response === 0) machines.agree(id, folder); return response === 0;
+    };
+    /** A build that runs on another machine from its beginning. `agreed`: nobody is at the window to ask. */
+    const launchAway = async (plan: BuildPlan, id: string, agreed: boolean, still: () => boolean): Promise<string | null> => {
+      const name = machines.name(id), there = { ...plan, machine: id, outside: false, sessions: [] as string[] };
+      if (agreed && !machines.agreed(id, plan.folder)) throw new Error(`Start a build of this project on ${name} once in X-RAY. After that it can go there by itself.`);
+      if (!agreed && !await maySend(id, plan.folder, { yes: "Start building", always: plan.fullPermissions, message: plan.fullPermissions ? `Start this build on ${name} with all approvals and sandbox protections off?` : `Start this build on ${name}?`, detail: [plan.folder, sendsThere(name), `${plan.auto ? "Nobody is asked anything on the way: it decides, changes files in its copy, runs commands and uses the internet until the goal is reached." : "It asks in its terminal, as here."} It goes on when this computer is closed. You can stop it at any time.`].join("\n\n") })) return null;
+      if (!still()) throw new Error("This phone may not start builds any more.");
+      await free(plan.folder); await machines.able(id, there);
+      const undo = keepNotes(plan.folder); try {
+      startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, there, plan.resume);
+      return machines.attach((await machines.start(id, there, NAMES[plan.lead.agent])).id);
+      } catch (e) { undo(); throw e; }
+    };
+    /** One build for one folder, wherever it runs. */
+    /** The list and the notes of a folder as they are now, to put them back when a start does not work. */
+    const keepNotes = (folder: string) => {
+      const dir = join(folder, ".xray"), kept = new Map<string, Buffer | null>();
+      for (const f of ["progress.json", "build.json", "team.md", "earlier.md", "last-terminal.txt"]) { const p = join(dir, f); try { kept.set(p, lstatSync(p).isFile() ? readFileSync(p) : null); } catch { kept.set(p, null); } }
+      return () => { for (const [p, text] of kept) try { if (text) writeFileSync(p, text); } catch { /* the folder is gone */ } };
+    };
+    const free = async (folder: string) => {
+      if (terms.busy(folder)) throw new Error("Something is already being built in that folder. Stop it first.");
+      const b = machines.busy(folder); if (b) throw new Error(`This project is being built on ${machines.name(b.machine)}. Stop that first, or bring it back under Machines.`);
+      for (const w of machines.waits(folder)) { // a copy that still waits could begin beside the new build
+        const name = machines.name(w.machine), gone = await machines.cancel(w.id).catch(() => { throw new Error(`${name} stands by for this project and does not answer. Take that build off the list under Machines to build here anyway.`); });
+        if (!gone) throw new Error(`${name} has taken over the last build of this project. See Machines.`);
+      }
+    };
+    const running = (id: unknown) => { const t = terms.get(termId(id)); if (!t?.plan || t.exit !== null) throw new Error("That build has ended."); return { ...t, plan: t.plan }; };
+    handle("xray:machines", async (action: unknown, input: unknown) => {
+      const o = (input ?? {}) as { id?: unknown; machine?: unknown };
+      if (action === "standby") { // a copy that takes over when this computer is gone
+        const t = running(o.id); if (!isMachineId(o.machine)) throw new Error("Choose a machine.");
+        const target = o.machine, name = machines.name(target);
+        if (!await maySend(target, t.folder, { yes: "Let it stand by", always: true, message: `Let ${name} take over when this computer is closed?`, detail: `${sendsThere(name)}\n\nThe copy is kept up to date every two minutes. When this computer sleeps, loses its network or X-RAY is closed, ${name} goes on after about four minutes. It then works on its own: it decides, changes files in its copy and runs commands without asking anybody${t.plan.fullPermissions ? ", with full permissions" : ""}, and uses the limits of the accounts there.\n\nWhen you are back, the build here ends and you see the one on ${name}. If only the connection breaks, both may work for a while, each on its own copy.` })) return machines.view();
+        return alone(t.folder, async () => {
+          const now = running(t.id), old = machines.standing(now.id);
+          if (old && !await machines.cancel(old.id)) throw new Error("A machine has taken over already.");
+          await machines.start(target, now.plan, NAMES[now.plan.lead.agent], now.id); return machines.view();
+        });
+      }
+      if (action === "move") { // it ends here and goes on over there
+        const t = running(o.id); if (!isMachineId(o.machine)) throw new Error("Choose a machine.");
+        const target = o.machine, name = machines.name(target);
+        if (!await maySend(target, t.folder, { yes: "Move it", always: true, message: `Go on with this build on ${name}?`, detail: `${NAMES[t.plan.lead.agent]} stops here, with every worker it started, and goes on there from the same list.${t.plan.fullPermissions ? " Full permissions stay on." : ""}\n\n${sendsThere(name)}` })) return null;
+        return alone(t.folder, async () => {
+          const now = running(t.id), old = machines.standing(now.id);
+          if (old && !await machines.cancel(old.id)) throw new Error("A machine has taken over already.");
+          // everything is there before anything stops here
+          const b = await machines.start(target, { ...now.plan, resume: true }, NAMES[now.plan.lead.agent], now.id, true);
+          stopped.add(now.id); try { await endLead(now); } catch (e) { stopped.delete(now.id); await machines.cancel(b.id).catch(() => {}); throw e; } // it runs on here, and the copy there never begins by itself
+          leaveNote(now.folder, "last-terminal.txt", redactString(plainText(terms.text(now.id).text)).slice(-20_000));
+          try { await machines.hand(b.id); return machines.attach(b.id); } catch (e) { await machines.cancel(b.id).catch(() => {}); throw new Error(`${(e as Error).message} The build was stopped here. Continue it from the list of builds, or look under Machines.`); }
+        });
+      }
+      if (action === "back") { // its work comes here, and the build goes on in this folder
+        const b = machines.found(o.id), name = machines.name(b.machine); if (!parent()) throw new Error("Open X-RAY first.");
+        const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: ["Go on here", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: "Go on with this build on this computer?", detail: `It stops on ${name}. Its work comes back as a branch of its own, and the lead here first joins that with what is in ${b.folder}, then goes on with the list and the notes from ${name}.` });
+        if (response !== 0) return null;
+        const plan = planIn({ ...b.first, folder: b.folder, resume: true, machine: "here", sessions: [] });
+        const undo = keepNotes(plan.folder); let went: string | null = null;
+        try { await alone(plan.folder, async () => {
+          ready(plan); if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Stop it first.");
+          const other = machines.busy(plan.folder, b.id); if (other) throw new Error(`A newer build of this project runs on ${machines.name(other.machine)}. Stop that first.`);
+          if (b.phase === "running") await machines.stop(b.id);
+          await machines.refresh(b); const branch = await machines.bring(b.id), old = b.progress ?? startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, true), { at: _at, ...p } = old;
+          leaveNote(plan.folder, "progress.json", JSON.stringify({ ...p, notes: `${branch ? `This build ran on another machine. Its work is on the branch ${branch}${branch.endsWith("/branches") ? "/..." : ""}: merge that first, and keep what was changed here meanwhile. ` : ""}${p.notes}` }, null, 2)); went = await launch(plan);
+        }); } finally { if (!went) undo(); }
+        return went; // asked as for every build here: what is agreed there says nothing about this computer
+      }
+      if (action === "lid") { if (process.platform === "win32") await shell.openExternal("ms-settings:powersleep"); else if (process.platform === "darwin") await shell.openExternal("x-apple.systempreferences:com.apple.Battery-Settings.extension"); return null; }
+      if (action === "forget") { // it cannot be reached, so nobody can say whether it still runs
+        const b = machines.found(o.id), name = machines.name(b.machine);
+        if (b.phase === "running" || b.phase === "standby") {
+          if (!parent()) throw new Error("Open X-RAY first.");
+          const { response } = await dialog.showMessageBox(owner(), { type: "warning", title: "X-RAY", buttons: ["Take it off the list", "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: `Take this build off the list although ${name} does not answer?`, detail: `It may still run there, or begin when it stands by, and X-RAY can then no longer stop it or bring its work back. Its files stay on ${name} in ~/.xray/builds/${b.id}, and its terminal is the tmux session xray-${b.id}.` });
+          if (response !== 0) return machines.view();
+        }
+      }
+      return machines.handle(action, input);
+    });
+    // a machine may have taken over while this computer slept: the build here must not go on beside it
+    const checks: NodeJS.Timeout[] = [], awake = () => { for (const ms of [500, 4000, 15_000]) checks.push(setTimeout(() => void machines.back(), ms)); };
+    powerMonitor?.on("resume", awake); unawake = () => { powerMonitor?.removeListener("resume", awake); checks.forEach(clearTimeout); };
     // ---------------------------------------------------------------- Build Manager
     /** A phone gets names, and an id that says nothing about the folder. */
     const phoneProjects = () => {
@@ -1034,6 +1289,23 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return handOver(t.id, next, t.exit === null, {}, false, model);
     };
     handle("xray:buildHandOver", (o: unknown) => buildHandOver(o, false));
+    /** Ends a lead with everything it started. False: it was not wanted any more, and nothing was stopped. */
+    const endLead = async (t: ReturnType<typeof terms.list>[number], still = () => {}, unwanted = () => false): Promise<boolean> => {
+      const all = await service.pc.list(), me = all.find((p) => p[0] === t.pid);
+      if (!me) throw new Error("X-RAY could not see what the old lead started, so nothing was changed. Try again.");
+      const tree = [me];
+      for (let i = 0; i < tree.length; i++) for (const p of all) if (p[1] === tree[i][0] && p[3] >= tree[i][3] && !tree.includes(p)) tree.push(p);
+      still();
+      if (unwanted()) return false;
+      const r = await service.pc.act("stop", t.pid, me[3]);
+      if (r !== "ok" && r !== "partly" && r !== "gone") throw new Error("The old lead could not be stopped, so nobody else was started.");
+      terms.kill(t.id);
+      for (let i = 0; i < 50 && terms.get(t.id)?.exit === null; i++) await new Promise((r) => setTimeout(r, 100));
+      const left = async () => { const now = await service.pc.list(); return !now.length || now.some((p) => tree.some((q) => q[0] === p[0] && q[3] === p[3])); }; // no list means not sure
+      for (let i = 0; i < 8 && await left(); i++) await new Promise((r) => setTimeout(r, 500));
+      if (terms.get(t.id)?.exit === null || await left()) throw new Error("Something the old lead started is still running, so nobody else was started. Stop it, then continue.");
+      return true;
+    };
     /** Ends a build's lead with everything it started, leaves its last words for the next one, and starts that one. */
     const handOver = (id: string, next: Builder, agreed = false, change: Partial<BuildPlan> = {}, byItself = false, model?: string, accounts = false) => {
       const t = terms.get(id);
@@ -1046,23 +1318,12 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         const still = () => { if (byItself && (stopped.has(t.id) || paused.has(t.id))) throw new Error("It was stopped."); };
         still(); ready(plan); // nothing is stopped before the next one is known to be there
         if (t.exit === null) {
-          const all = await service.pc.list(), me = all.find((p) => p[0] === t.pid);
-          if (!me) throw new Error("X-RAY could not see what the old lead started, so nothing was changed. Try again.");
-          const tree = [me];
-          for (let i = 0; i < tree.length; i++) for (const p of all) if (p[1] === tree[i][0] && p[3] >= tree[i][3] && !tree.includes(p)) tree.push(p);
-          still();
-          if (accounts && !canRefresh(id)) return null;
-          const r = await service.pc.act("stop", t.pid, me[3]);
-          if (r !== "ok" && r !== "partly" && r !== "gone") throw new Error("The old lead could not be stopped, so nobody else was started.");
-          terms.kill(t.id);
-          for (let i = 0; i < 50 && terms.get(t.id)?.exit === null; i++) await new Promise((r) => setTimeout(r, 100));
-          const left = async () => { const now = await service.pc.list(); return !now.length || now.some((p) => tree.some((q) => q[0] === p[0] && q[3] === p[3])); }; // no list means not sure
-          for (let i = 0; i < 8 && await left(); i++) await new Promise((r) => setTimeout(r, 500));
-          if (terms.get(t.id)?.exit === null || await left()) throw new Error("Something the old lead started is still running, so nobody else was started. Stop it, then continue.");
+          if (!await endLead(t, still, () => accounts && !canRefresh(id))) return null;
         }
         try { leaveNote(t.folder, "last-terminal.txt", redactString(plainText(terms.text(t.id).text)).slice(-20_000)); } catch { /* the progress file is enough */ }
         still();
-        return launch(plan, agreed, false);
+        const now = await launch(plan, agreed, false); if (now) { machines.follow(t.id, now); if (t.name) terms.rename(now, t.name); }
+        return now;
       });
     };
     const initialNeeds = new Map<string, Set<Service>>();
@@ -1222,15 +1483,14 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       handle("xray:updateInstall", async () => { if (await confirmClose("Updating")) { await endTerminals(); shellApp.installing(); updates!.install(); } });
       handle("xray:updateAuto", (on: unknown) => { if (!isBool(on)) throw new Error("Invalid setting"); service.saveSettings({ autoUpdate: on }); updates!.automatic(on); pushStatus(); });
     }
-    handle("xray:termClose", (id: unknown) => terms.close(termId(id)));
     const termAct = async (o: unknown, phone: boolean) => {
       const { id, what } = (o ?? {}) as { id?: unknown; what?: unknown }, t = terms.get(termId(id));
       if (!t || t.exit !== null || (!phone && !parent()) || (what !== "stop" && what !== "pause" && what !== "resume")) return "gone";
       if (!phone && parent() && what === "stop") {
-        const { response } = await dialog.showMessageBox(owner(), { type: "warning", title: "X-RAY", buttons: ["Stop it", "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: `Stop ${t.title}?`, detail: `It closes at once, with every worker it started. Files it already changed stay as they are.\n\n${t.folder}` });
+        const { response } = await dialog.showMessageBox(owner(), { type: "warning", title: "X-RAY", buttons: ["Stop it", "Cancel"], defaultId: 1, cancelId: 1, noLink: true, message: `Stop ${t.name ?? t.title}?`, detail: `It closes at once, with every worker it started. Files it already changed stay as they are.\n\n${t.folder}` });
         if (response !== 0) return "cancelled";
       }
-      if (what === "stop") stopped.add(t.id);
+      if (what === "stop") { stopped.add(t.id); machines.release(t.id); }
       const me = (await service.pc.list()).find((p) => p[0] === t.pid);
       const r = me ? await service.pc.act(what, t.pid, me[3]) : "gone";
       if (r === "ok" || r === "partly") { if (what === "pause") paused.add(t.id); if (what === "resume") paused.delete(t.id); }
@@ -1239,6 +1499,20 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return what === "stop" ? "ok" : r;
     };
     handle("xray:termAct", (o: unknown) => termAct(o, false));
+    /** The cross on a tab. What still runs is asked about and stopped first. */
+    handle("xray:termClose", async (id: unknown) => {
+      const t = terms.get(termId(id)); if (!t) return true;
+      if (t.exit === null) {
+        if (await termAct({ id: t.id, what: "stop" }, false) !== "ok") return false;
+        for (let i = 0; i < 50 && terms.get(t.id)?.exit === null; i++) await new Promise((r) => setTimeout(r, 100));
+        if (terms.get(t.id)?.exit === null) throw new Error("It has not ended yet. Try again in a moment.");
+      } else if (t.waitUntil !== null && parent()) {
+        const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: ["Close it", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Close ${t.name ?? t.title}?`, detail: "It waits for a limit to end and would then go on by itself. When you close it, it does not. Its list and its files stay, so you can continue it later." });
+        if (response !== 0) return false;
+      }
+      stopped.add(t.id); machines.release(t.id); terms.close(t.id); buildsChanged(); return true;
+    });
+    handle("xray:termRename", (o: unknown) => { const { id, name } = (o ?? {}) as { id?: unknown; name?: unknown }; if (typeof name !== "string" || name.length > 200) throw new Error("Invalid name"); terms.rename(termId(id), name); });
     service.phoneAct = async (device, action) => {
       const id = action.build, t = terms.get(id);
       if (!t?.plan || t.exit !== null || replaced.has(id) || stopped.has(id) ||
@@ -1287,7 +1561,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }
       if (what !== "slow" && what !== "normal") for (const t of terms.list()) { // a lead stopped or paused from here must stay that way
         const lead = t.pid === o.pid || (await service.pc.list()).some((p) => p[0] === o.pid && p[1] === t.pid && /^(claude|codex|agy|opencode)(\.exe)?$/i.test(p[2]));
-        if (lead) { if (what === "stop") stopped.add(t.id); else if (what === "pause") paused.add(t.id); else paused.delete(t.id); }
+        if (lead) { if (what === "stop") { stopped.add(t.id); machines.release(t.id); } else if (what === "pause") paused.add(t.id); else paused.delete(t.id); }
       }
       buildsChanged();
       return service.pc.act(what, o.pid as number, o.start as number);
@@ -1419,7 +1693,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
 
   async function confirmClose(doing: string) {
     if (!terminals?.running) return true;
-    const options: Electron.MessageBoxOptions = { type: "warning", title: "X-RAY", buttons: ["Stop them", "Keep X-RAY open"], defaultId: 1, cancelId: 1, noLink: true, message: "Something is still running in a terminal", detail: `${doing} stops it, with every worker it started.` };
+    const later = terminals.list().filter((t) => t.exit === null && away?.standing(t.id)).length;
+    const options: Electron.MessageBoxOptions = { type: "warning", title: "X-RAY", buttons: ["Stop them", "Keep X-RAY open"], defaultId: 1, cancelId: 1, noLink: true, message: "Something is still running in a terminal", detail: `${doing} stops it, with every worker it started.${later ? ` ${later === 1 ? "One build goes" : `${later} builds go`} on by itself on the machine that stands by.` : ""}` };
     const owner = parent();
     const result = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options);
     return result.response === 0;
@@ -1449,8 +1724,11 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     clearTimeout(botsQuiet);
     sharing?.abort();
     limits?.stop();
+    unawake();
+    const later = away?.leaving() ?? [];
     await Promise.allSettled([stopHub(), searcher?.terminate()]);
     await endTerminals();
+    await away?.close(later).catch(() => {}); // only now: two builds of one project must not run at once
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise(resolve => { timer = setTimeout(resolve, 60_000); });
     const dive = Promise.race([stopDive(), new Promise((r) => setTimeout(r, 2000))]);

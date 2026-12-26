@@ -1,13 +1,12 @@
 import { VOICE_AUDIO_LIMITS, VOICE_MODELS } from "@openbot/contracts/ipc";
-import { SHORT_COMMAND } from "@openbot/contracts/spoken-languages";
+import { meansStop } from "@openbot/contracts/spoken-languages";
 import { samplesToWav } from "@openbot/ui/voice-recording";
 import { createSignal } from "solid-js";
 import { microphoneName, silentMicrophoneText, voiceCaptureError, voiceTranscriptionError } from "../features/conversation/voice-status";
+import { createClauses, pauseAfter } from "./clauses";
+export { pauseAfter } from "./clauses";
 
 const PREVIEW_MS = 350;
-/** This much quiet after speech ends a request. */
-const PAUSE_MS = { short: 300, whole: 480, unknown: 800, open: 1_500 } as const;
-const UNFINISHED = /(?:,|\b(?:and|then|to|the|a|an|in|into|on|for|with|of|open|type|write|click|press|go|search|my|or|called|named|um|uh))$/iu;
 /** After so much quiet the words are written down already, while it waits whether more comes. */
 const AHEAD_MS = 160;
 /** After so long a sentence is given up, so that the next ones get their turn. */
@@ -26,14 +25,6 @@ interface Words {
 
 /** off, asks: the speech files are missing and the person decides, loading, listening */
 export type HearingPhase = "off" | "asks" | "loading" | "listening";
-
-/** Who stops after "and then" goes on in a moment; a whole sentence is carried out at once. `all`: these are all words that were said. */
-export function pauseAfter(words: string, all = false): number {
-  const text = words.trim().replace(/[.…!]+$/u, "");
-  if (!text) return PAUSE_MS.unknown;
-  if (all && SHORT_COMMAND.test(text)) return PAUSE_MS.short;
-  return UNFINISHED.test(text) ? PAUSE_MS.open : PAUSE_MS.whole;
-}
 
 const BLOCK = 1024;
 const QUEUE = 6;
@@ -83,14 +74,14 @@ export function createEar(pause: () => number, longest = LONGEST_MS) {
     },
     reset,
     /** Gives the sentence when it is over. */
-    hear(block: Float32Array): { level: number; said: Float32Array[] | null; loud?: number } {
+    hear(block: Float32Array, reading = false): { level: number; said: Float32Array[] | null; loud?: number } {
       const now = decibels(block);
       const length = ms([block]);
       // quieter counts at once, louder slowly; a voice does not become the room within a sentence
       if (now > -95) room = Number.isNaN(room) ? Math.min(now, -45) : now < room ? now : Math.min(now, room + (speaking ? 0.4 : 3) * (length / 1000));
       const over = Number.isNaN(room) ? 0 : now - room;
-      const voice = over > 9 && now > -62;
-      blocks.push(block);
+      const voice = reading ? over > 18 && now > -34 : over > 9 && now > -62;
+      blocks.push(reading && !voice ? new Float32Array(block.length) : block);
       if (voice) {
         loud += length;
         quiet = 0;
@@ -118,7 +109,7 @@ export function createEar(pause: () => number, longest = LONGEST_MS) {
  * Listens to the person with the speech recognition of the app. By default that is a model on this computer: then nothing
  * said leaves it. Nothing is kept: a recording is gone as soon as it was written down.
  */
-export function createHearing(/** `also`: the same words as a second model heard them */ heard: (text: string, also: string) => void, /** what was said so far; `rests`: it may be all of it */ ahead?: (text: string, rests: boolean) => void) {
+export function createHearing(/** `also`: the same words as a second model heard them */ heard: (text: string, also: string) => void, /** what was said so far; `rests`: it may be all of it */ ahead?: (text: string, rests: boolean) => void, interrupt?: () => void, allow = () => true) {
   const [phase, setPhase] = createSignal<HearingPhase>("off");
   const [level, setLevel] = createSignal(0);
   const [words, setWords] = createSignal("");
@@ -128,17 +119,18 @@ export function createHearing(/** `also`: the same words as a second model heard
   let turn = 0;
   let release: (() => void) | undefined;
   /** an answer is read aloud: that is not the person */
-  let deaf = false;
+  let reading = false;
   /** goes up when the person stops everything: what was said before that is not carried out any more */
   let dropped = 0;
   let wipe = false;
   const voice = () => window.openbot.voice;
 
   function off(): void {
+    if (talks || waiting()) ahead?.("", false);
     turn += 1;
     release?.();
     release = undefined;
-    deaf = talks = false;
+    reading = talks = false;
     setPhase("off");
     setLevel(0);
     setWords("");
@@ -216,6 +208,11 @@ export function createHearing(/** `also`: the same words as a second model heard
     /** what was written down last, and how much voice was in it: when no more came, it is the whole sentence */
     let latest: { sentence: number; loud: number; text: Promise<Words>; ready: boolean; /** only a first impression */ rough: boolean } | null = null;
     let sentence = 0;
+    const fresh = () => createClauses((text) => {
+      if (meansStop(text)) dropped++; // older recordings may still be waiting to be written down
+      heard(text, "");
+    });
+    let clauses = fresh();
     const whole = (loud: number) => latest !== null && latest.sentence === sentence && latest.loud === loud && !latest.rough;
     const ear = createEar(() => pauseAfter(words(), whole(ear.loud) && latest?.ready === true));
     const written = async (blocks: readonly Float32Array[], quick = false): Promise<Words> => {
@@ -253,11 +250,12 @@ export function createHearing(/** `also`: the same words as a second model heard
     const hand = (said: readonly Float32Array[], loud: number) => {
       const over = performance.now();
       const mine = dropped;
+      const part = clauses; clauses = fresh();
       const early = whole(loud) ? latest?.text : undefined;
       sentence += 1;
       setWords("");
       // a computer that cannot keep up: better to miss one sentence than to answer minutes late
-      if (waiting() >= QUEUE) return setProblem("Too much at once. Please say the last one again.");
+      if (waiting() >= QUEUE) { ahead?.("", false); return setProblem("Too much at once. Please say the last one again."); }
       setWaiting((count) => count + 1);
       line = line
         .then(async () => (current() ? ((await usable(early)) ?? (current() ? await written(said) : null)) : null))
@@ -265,10 +263,12 @@ export function createHearing(/** `also`: the same words as a second model heard
           (words) => {
             if (!words || !current() || mine !== dropped) return;
             document.documentElement.dataset.heardMs = String(Math.round(performance.now() - over)); // for scripts/dive-check.mjs
-            if (WORD.test(words.text)) heard(words.text, words.also);
+            const rest = part.final(words.text);
+            if (WORD.test(rest)) heard(rest, rest === words.text ? words.also : "");
+            else ahead?.("", false);
           },
           (error) => {
-            if (current()) setProblem(voiceTranscriptionError(error)); // it goes on listening: the next sentence may work
+            if (current()) { ahead?.("", false); setProblem(voiceTranscriptionError(error)); } // it goes on listening: the next sentence may work
           },
         )
         .finally(() => {
@@ -286,7 +286,8 @@ export function createHearing(/** `also`: the same words as a second model heard
         sound = block.some((sample) => sample !== 0);
         if (!sound && performance.now() - opened > 6_000) return fail(silentMicrophoneText(microphoneName(stream)));
       }
-      if (deaf || wipe) {
+      if (wipe) {
+        clauses = fresh();
         wipe = false;
         ear.reset();
         latest = null; // what was heard before is not part of the next sentence
@@ -296,7 +297,9 @@ export function createHearing(/** `also`: the same words as a second model heard
         setLevel(0);
         return;
       }
-      const { level: loudness, said, loud = 0 } = ear.hear(block);
+      const { level: loudness, said, loud = 0 } = ear.hear(block, reading);
+      if (reading && ear.speaking) interrupt?.();
+      if (latest?.ready && whole(ear.loud)) clauses.quiet(ear.quiet);
       setLevel(loudness);
       talks = ear.speaking;
       if (said) {
@@ -304,7 +307,7 @@ export function createHearing(/** `also`: the same words as a second model heard
         return;
       }
       const now = performance.now();
-      if (!preview || !ear.speaking || previewing || waiting() > 0) return;
+      if (!preview || !ear.speaking || previewing) return;
       const resting = ear.quiet >= AHEAD_MS;
       // while somebody speaks a first impression is enough; at the first rest the whole is written down properly
       if (whole(ear.loud) ? latest?.ready || resting : now - looked < PREVIEW_MS && !resting) return;
@@ -315,12 +318,13 @@ export function createHearing(/** `also`: the same words as a second model heard
       latest = next;
       void next.text
         .then(({ text, unsure }) => {
-          if (!current() || mine !== sentence) return;
+          if (!current() || mine !== sentence || wipe) return;
           next.rough = unsure; // another language: this model only guesses, and the sentence is written down again at its end
           next.ready = WORD.test(text) && !unsure;
-          if (unsure) return setWords("...");
+          if (unsure) { clauses.preview(""); return setWords("..."); }
           setWords(text);
-          if (next.ready) ahead?.(text, whole(ear.loud) && ear.quiet >= AHEAD_MS && !UNFINISHED.test(text.replace(/[.…!]+$/u, "")));
+          const rest = clauses.preview(text, whole(ear.loud) ? ear.quiet : 0, allow() && !waiting());
+          if (rest) ahead?.(rest, whole(ear.loud) && ear.quiet >= AHEAD_MS && pauseAfter(rest) < 1500);
         })
         .catch(() => undefined)
         .finally(() => {
@@ -332,7 +336,7 @@ export function createHearing(/** `also`: the same words as a second model heard
     // a headset that was switched off, or another program that took the microphone: the usual one is opened instead
     stream.getAudioTracks()[0]?.addEventListener("ended", () => {
       if (!current()) return;
-      if (ear.speaking && !deaf) hand(ear.blocks.slice(), ear.loud); // what was said up to here counts
+      if (ear.speaking && !reading) hand(ear.blocks.slice(), ear.loud); // what was said up to here counts
       release?.();
       release = undefined;
       setTimeout(() => {
@@ -349,9 +353,9 @@ export function createHearing(/** `also`: the same words as a second model heard
     problem,
     start,
     off,
-    /** While an answer is read aloud, nothing is heard. The microphone stays open. */
+    /** Only a louder voice can interrupt an answer. */
     cover: (on: boolean) => {
-      deaf = on;
+      reading = on;
     },
     /** The person pressed Stop: nothing that was said before counts any more. It goes on listening. */
     forget: () => {
