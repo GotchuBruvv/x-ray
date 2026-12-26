@@ -662,7 +662,7 @@ impl Owner {
                         self.submit(envelope, update, reply).await;
                     }
                     Some(Request::Observe(request, roi, reply)) => {
-                        if blocked(self.status.state) {
+                        if unseen(self.status.state, self.status.pause_cause) {
                             let _ = reply.send(Err(ControlError::Blocked(self.status.state)));
                             continue;
                         }

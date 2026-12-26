@@ -910,7 +910,7 @@ impl Dispatcher<'_> {
             )));
         }
         let (status, session) = self.read(true).await?;
-        if control::blocked(status.state) {
+        if control::unseen(status.state, status.pause_cause) {
             return Err(blocked(status.state));
         }
         let caps = session.read_capabilities().await.map_err(host_error)?;

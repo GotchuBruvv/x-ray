@@ -915,6 +915,17 @@ pub enum ControlError {
     Model(#[from] ModelError),
 }
 
+/// X-RAY: while the person has the mouse nothing is pressed or typed, but the
+/// screen may still be looked at, so that OpenDive can go on helping with words
+/// and notes. After a Pause, a Stop or Esc twice, and on a review, it may not.
+pub(crate) fn unseen(state: SessionState, cause: Option<PauseCause>) -> bool {
+    let hands = matches!(
+        cause,
+        Some(PauseCause::PhysicalTakeover | PauseCause::ExternalInput)
+    );
+    blocked(state) && !(state == SessionState::Paused && hands && crate::island::home().is_some())
+}
+
 pub(crate) fn blocked(state: SessionState) -> bool {
     matches!(
         state,

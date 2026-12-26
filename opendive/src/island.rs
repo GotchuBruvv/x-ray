@@ -480,6 +480,26 @@ mod tests {
 }
 
 #[cfg(test)]
+mod hands_tests {
+    use crate::control::{PauseCause, SessionState::*, blocked, unseen};
+
+    #[test]
+    fn only_the_hands_of_the_person_leave_the_screen_to_be_seen() {
+        // Without a folder of X-RAY it is DeskDive as it was.
+        let ours = crate::island::home().is_some();
+        for cause in [PauseCause::PhysicalTakeover, PauseCause::ExternalInput] {
+            assert_eq!(unseen(Paused, Some(cause)), !ours);
+            assert!(blocked(Paused), "nothing is pressed meanwhile");
+            assert!(unseen(Terminated, Some(cause)) && unseen(Reviewing, Some(cause)));
+        }
+        for cause in [None, Some(PauseCause::Operator), Some(PauseCause::MonitorLost)] {
+            assert!(unseen(Paused, cause));
+        }
+        assert!(!unseen(Ready, None));
+    }
+}
+
+#[cfg(test)]
 mod stroke_tests {
     use super::*;
 

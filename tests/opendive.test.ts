@@ -14,13 +14,13 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 const soon = () => new Promise((r) => setTimeout(r, 20));
 const process_ = (sent: Record<string, any>[]) => { const c: any = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill: vi.fn(), exitCode: 0 }); c.stdin.on("data", (d: Buffer) => sent.push(...String(d).trim().split("\n").map((l) => JSON.parse(l)))); return c; };
 
-function fake(before?: object, apps = ["claude"]) {
+function fake(before?: object, apps = ["claude"], more: object = {}) {
   const sent: Record<string, any>[] = [], told: Record<string, any>[] = [], states: any[] = [], needs = vi.fn(), said: string[] = [];
   let child: any, tell!: (n: DriverNews) => void, busy = false; let look = async (): Promise<Picture | undefined> => ({ data: "x", id: 7 }); const pictures: unknown[] = []; const interrupt = vi.fn(() => { busy = false; }), end = vi.fn();
   const launch = vi.fn((..._a: any[]) => child = process_(sent)), exe = join(dir, "deskdive.exe");
   writeFileSync(exe, "");
   if (before) { mkdirSync(join(dir, "opendive"), { recursive: true }); writeFileSync(join(dir, "opendive", "settings.json"), JSON.stringify(before)); }
-  const driver = vi.fn((d: any) => { tell = d.tell; return { get busy() { return busy; }, say: (t: string, p?: Picture) => { busy = true; said.push(t); pictures.push(p); }, interrupt, stop: end }; });
+  const driver = vi.fn((d: any) => { tell = d.tell; return { get busy() { return busy; }, say: (t: string, p?: Picture) => { busy = true; said.push(t); pictures.push(p); }, interrupt, stop: end, ...more }; });
   const dive = openDive({ dir, exe, lock: (s) => "locked:" + Buffer.from(s).toString("base64"), unlock: (s) => Buffer.from(s.slice(7), "base64").toString(), tell: (e) => told.push(e as object), change: (s) => { states.push(s); }, needsPerson: needs, launch: launch as never, driver: driver as never, eyes: (() => ({ look: () => look(), stop: () => {} })) as never, find: ((p: string) => apps.includes(p) ? { file: p, before: [] } : null) as never });
   return { slow: (f: typeof look) => { look = f; }, pictures, dive, states, sent, told, needs, launch, said, driver, interrupt, end, engine: async (e: object) => { child.stdout.write(JSON.stringify(e) + "\n"); await soon(); }, app: (n: DriverNews) => { if (n.is === "done") busy = false; tell(n); } };
 }
@@ -96,11 +96,12 @@ windows("keeps the microphone of the engine shut until it is wanted", async () =
 });
 windows("keeps a key encrypted, out of files and commands, and never hands it to another server", async () => {
   const f = fake({ accepted: 2 }), m = { kind: "http", url: "https://models.example/v1", model: "m", key: "very-secret", remote: true };
+  const key = async () => { await f.engine({ ev: "ready" }); await f.dive.handle("wake", null); return f.driver.mock.calls.at(-1)![0].server; };
   const s = await f.dive.handle("model", m), last = () => f.launch.mock.calls.at(-1)!;
-  expect(last()[2].env.OPENDIVE_KEY).toBe("very-secret");
-  expect(JSON.stringify([s, last()[1]]) + readFileSync(join(dir, "opendive", "settings.json"), "utf8") + readFileSync(join(dir, "opendive", "engine", "deskdive.toml"), "utf8")).not.toContain("very-secret");
-  await f.dive.handle("model", { ...m, key: "" }); expect(last()[2].env.OPENDIVE_KEY).toBe("very-secret");
-  await f.dive.handle("model", { ...m, key: "", url: "https://other.example/v1" }); expect(last()[2].env.OPENDIVE_KEY).toBeUndefined();
+  expect(await key()).toEqual({ url: m.url, key: "very-secret" });
+  expect(JSON.stringify([s, last()[1], last()[2]]) + readFileSync(join(dir, "opendive", "settings.json"), "utf8") + readFileSync(join(dir, "opendive", "engine", "deskdive.toml"), "utf8")).not.toContain("very-secret");
+  await f.dive.handle("model", { ...m, key: "" }); expect((await key()).key).toBe("very-secret");
+  await f.dive.handle("model", { ...m, key: "", url: "https://other.example/v1" }); expect((await key()).key).toBe("");
   f.dive.stop();
 });
 it("takes only whole model settings, and no server elsewhere without a yes", () => {
@@ -190,4 +191,31 @@ describe("the apps that think", () => {
     expect(stepText("deskdive_desktop_act", { update: { semantic_action: { intent: "open_url", target: "https://x.y", expected_effect: "" } } })).toBe("Opening https://x.y");
     expect(stepText("desktop_observe", {})).toBe("Looking"); expect(stepText("session_status", {})).toBe("");
   });
+});
+
+const app = { accepted: 2, model: { kind: "app", app: "claude-code", appModel: "", effort: "low" } };
+windows("answers while the person has the mouse, and goes on by itself when they let go", async () => {
+  const free = vi.fn(), f = fake(app, ["claude"], { free }); await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "g" });
+  await f.engine({ ev: "state", state: "paused", cause: "physical_takeover" }); expect(free).toHaveBeenLastCalledWith(false); expect(f.interrupt).not.toHaveBeenCalled();
+  await f.dive.handle("run", { goal: "what is this?" }); await soon(); expect(f.said.at(-1)).toBe("what is this?"); expect(free).toHaveBeenLastCalledWith(false); expect(f.sent.at(-1)).not.toEqual({ cmd: "resume" }); // the mouse stays theirs
+  await f.engine({ ev: "state", state: "ready" }); expect(free).toHaveBeenLastCalledWith(true, expect.stringContaining("used the mouse")); expect(f.told.some((e) => e.ev === "task_done" || e.ev === "paused")).toBe(false); f.dive.stop();
+});
+windows("asks the engine again until it goes on after a fault, but not after Esc twice", async () => {
+  const free = vi.fn(), f = fake(app, ["claude"], { free }); await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "g" });
+  await f.engine({ ev: "state", state: "paused", cause: "monitor_lost" }); await new Promise((r) => setTimeout(r, 700)); expect(f.sent.filter((m) => m.cmd === "resume").length).toBeGreaterThan(1);
+  await f.engine({ ev: "state", state: "ready" }); expect(free).toHaveBeenLastCalledWith(true, expect.any(String));
+  await f.engine({ ev: "state", state: "terminated" }); expect(f.interrupt).toHaveBeenCalled(); expect(f.told.at(-1)).toMatchObject({ ev: "task_done", verdict: "cancelled" }); f.dive.stop();
+});
+windows("goes on with the work after its engine ended, unless it was stopped", async () => {
+  const f = fake(app, ["claude"], { free: () => {} }); await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "g" });
+  f.launch.mock.results[0]!.value.emit("exit", 1); expect(f.told.some((e) => e.ev === "task_done")).toBe(false); await new Promise((r) => setTimeout(r, 1100)); expect(f.launch).toHaveBeenCalledTimes(2);
+  await f.engine({ ev: "ready" }); expect(f.said.at(-1)).toMatch(/^Go on/); f.launch.mock.results[1]!.value.emit("exit", 1); await f.dive.handle("stop", null); await new Promise((r) => setTimeout(r, 1100));
+  const said = f.said.length; await f.engine({ ev: "ready" }); expect(f.said).toHaveLength(said); f.dive.stop();
+});
+windows("writes what a live model says on the screen, and lets it go on after the person used the mouse", async () => {
+  const f = fake({ accepted: 2, model: { kind: "live", live: "gemini", lockedKey: "locked:" + Buffer.from("k").toString("base64") } }); await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "sort my files" });
+  await f.engine({ ev: "state", state: "running" }); await f.engine({ ev: "text", text: "I am sorting them." }); expect(f.told.at(-1)).toEqual({ ev: "said", text: "I am sorting them." });
+  await f.engine({ ev: "done", id: 1, outcome: "cancelled" }); await f.engine({ ev: "state", state: "paused", cause: "physical_takeover" }); await new Promise((r) => setTimeout(r, 300)); expect(f.told.some((e) => e.ev === "task_done")).toBe(false);
+  await f.engine({ ev: "state", state: "ready" }); expect(f.sent.at(-1)).toMatchObject({ cmd: "say", id: 2, text: expect.stringContaining("sort my files") });
+  await f.engine({ ev: "done", id: 2, outcome: "completed" }); expect(f.told.at(-1)).toMatchObject({ ev: "task_done", verdict: "verified" }); f.dive.stop();
 });

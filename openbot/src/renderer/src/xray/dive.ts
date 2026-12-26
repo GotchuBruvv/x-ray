@@ -61,9 +61,14 @@ export function meansNothing(text: string): boolean {
   return /^(?:(?:u[hm]+|h[mu]+m*|m+h*m*|oh|ah+|wow|okay|ok|yeah|yep|yes|right|alright|all right|good|great|nice|cool|perfect|awesome|super|very good|so|well|and|but|the|a|thanks?|thank you|let'?s see|there (?:it is|we go|you go))[\s,.!?-]*)+$/iu.test(text.trim());
 }
 
-/** Said when nothing runs: the conversation is over. */
+/** A thank you after the work. It is no wish, and the conversation goes on. */
+export function meansThanks(text: string): boolean {
+  return /^(?:okay,? |ok,? |no,? |great,? |perfect,? )*(?:thanks?(?: a lot| so much)?|thank you(?: very much| so much)?|never ?mind|cancel)[.! ]*$/iu.test(text.trim());
+}
+
+/** Said when nothing runs: the conversation is over. Only words that say so. */
 export function meansBye(text: string): boolean {
-  return /^(?:okay,? |ok,? |no,? |thanks?,? |thank you,? )*(?:stop(?: listening)?|close|good ?bye|bye(?: bye)?|that'?s (?:all|it)|go away|never ?mind|thanks?|thank you|cancel|quit)[.! ]*$/iu.test(text.trim());
+  return /^(?:okay,? |ok,? |no,? |thanks?,? |thank you,? )*(?:stop(?: listening)?|close|good ?bye|bye(?: bye)?|that'?s all|go away|quit)[.! ]*$/iu.test(text.trim());
 }
 
 export function outcome(end: DiveEvent): string {

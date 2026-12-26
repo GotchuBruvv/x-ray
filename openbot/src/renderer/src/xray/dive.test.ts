@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { DiveEvent } from "../../../xray-pages";
-import { type DiveTask, follow, meansBye, meansNothing, outcome, wantsToLearn } from "./dive";
+import { type DiveTask, follow, meansBye, meansNothing, meansThanks, outcome, wantsToLearn } from "./dive";
 
 const play = (events: DiveEvent[]) => events.reduce<DiveTask | null>(follow, null);
 
@@ -28,8 +28,13 @@ it("keeps only the last steps of a long conversation", () => {
 });
 
 it("knows when somebody is finished, and when they want something", () => {
-  for (const text of ["That's all.", "Thanks!", "Okay, stop listening", "Goodbye", "Close"]) expect(meansBye(text), text).toBe(true);
-  for (const text of ["Close Notepad", "Stop the music", "Thanks, now open Mail", "Cancel my meeting"]) expect(meansBye(text), text).toBe(false);
+  for (const text of ["That's all.", "Thanks, bye", "Okay, stop listening", "Goodbye", "Close"]) expect(meansBye(text), text).toBe(true);
+  for (const text of ["Thanks!", "Never mind", "Cancel", "Close Notepad", "Stop the music", "Thanks, now open Mail", "Cancel my meeting"]) expect(meansBye(text), text).toBe(false);
+});
+
+it("takes a thank you for no wish and no goodbye", () => {
+  for (const text of ["Thanks!", "Okay, thank you.", "Never mind"]) expect(meansThanks(text), text).toBe(true);
+  for (const text of ["Yes", "Thanks, now open Mail", "Cancel my meeting"]) expect(meansThanks(text), text).toBe(false);
 });
 
 it("knows a wish to be shown from a wish to have it done", () => {

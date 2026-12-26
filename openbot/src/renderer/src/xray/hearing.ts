@@ -110,7 +110,8 @@ export function createEar(pause: () => number, longest = LONGEST_MS) {
 
 /** Said while OpenDive works. Only the ways to stop count: a yes must be pressed, because a video could say it too. */
 export function meansStop(text: string): boolean {
-  return /^(?:please |no,? |okay,? |hey,? )*(?:stop|cancel|halt|abort|wait|no|quit)\b/iu.test(text.trim()) && text.trim().split(/\s+/u).length <= 6;
+  // "no, the other one", "wait, not yet" and "stop scrolling" change the work and do not end it: the model hears them.
+  return /^(?:(?:please|no|nope|okay|ok|hey|wait|just|now),? )*(?:stop|cancel|halt|abort|quit)(?:,? (?:stop|it|that|this|now|please|everything|all|working|right now|open ?dive))*[\s.!]*$/iu.test(text.trim());
 }
 
 /**

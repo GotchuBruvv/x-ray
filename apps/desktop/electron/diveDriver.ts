@@ -17,7 +17,7 @@ export interface Did { ok: boolean; why: string; front: string; waits: boolean; 
 export interface Hands { /** `enough`: ends a step that goes on for a while */ act(args: Record<string, unknown>, enough?: () => boolean): Promise<Did>; /** the screen once it stands still */ settled(moved: boolean): Promise<Seen | undefined>; /** waits, but not longer than until `enough` */ rest(ms: number, enough: () => boolean): Promise<void>; /** until the screen is not what the last picture showed any more */ changed(ms: number, enough: () => boolean): Promise<void>; /** until the person has answered the Confirm card */ answered(enough: () => boolean): Promise<void> }
 const about = (text: string, picture?: Picture) => picture ? `${text}\n(Picture ${picture.id} shows the screen now. Give "seen":${picture.id} with your first action.)` : text;
 export interface Driver { /** `picture`: the screen right now, so that the first round of the model can act already */ say(text: string, picture?: Picture): void; /** ends the turn, not the conversation */ interrupt(): void; stop(): void; readonly busy: boolean }
-export interface DriverSetup { app: Builder; program: { file: string; before: string[] }; model: string; effort: string; dir: string; tools: { command: string; args: string[]; env: Record<string, string> }; hands?: Hands; /** the person wants everything done without a Confirm */ trusted?: boolean; /** what was said before this conversation; it is added to */ past?: string[]; trace?: ((text: string) => void) | undefined; tell: (n: DriverNews) => void; launch?: typeof spawn }
+export interface DriverSetup { app: Builder | "http"; /** for "http": where the server is */ server?: { url: string; key: string } | undefined; program: { file: string; before: string[] }; model: string; effort: string; dir: string; tools: { command: string; args: string[]; env: Record<string, string> }; hands?: Hands; /** the person wants everything done without a Confirm */ trusted?: boolean; /** what was said before this conversation; it is added to */ past?: string[]; trace?: ((text: string) => void) | undefined; tell: (n: DriverNews) => void; launch?: typeof spawn }
 const SERVER = "deskdive";
 
 export const RULES = `You are OpenDive. You use the person's Windows computer for them, live, through the ${SERVER} tools, while they watch and talk to you.
@@ -281,12 +281,12 @@ export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spa
 /** Models make larger pictures smaller anyway. */
 export const PICTURE = [1568, 1568];
 
-/** The apps that can use the computer for a whole conversation. Claude and Codex act while they think (diveMind.ts), the others go step by step. */
+/** The apps that can use the computer for a whole conversation. With hands of our own they act while they think (diveMind.ts), without them they go step by step. */
 export const DRIVERS: Partial<Record<Builder, (d: DriverSetup) => Driver>> = { "claude-code": claude, codex, opencode };
 export function openDriver(d: DriverSetup): Driver {
-  const open = DRIVERS[d.app];
-  if (!open) throw new Error("That app cannot use the computer yet.");
   if (d.hands && BRAINS[d.app]) return openMind({ ...d, hands: d.hands });
+  const open = d.app === "http" ? undefined : DRIVERS[d.app];
+  if (!open) throw new Error("That app cannot use the computer yet.");
   mkdirSync(d.dir, { recursive: true });
   return open(d);
 }

@@ -33,8 +33,8 @@ it("does not let a video that talks on and on fill the memory", () => {
 });
 
 it("hears how people stop something, and nothing else", () => {
-  for (const text of ["Stop.", "stop it", "No, wait!", "Cancel that", "okay, stop"]) expect(meansStop(text), text).toBe(true);
-  for (const text of ["Yes", "allow it", "nobody", "stopwatch", "No you should open the other window and then type hello"]) expect(meansStop(text), text).toBe(false);
+  for (const text of ["Stop.", "stop it", "No, stop!", "Stop stop stop", "Stop everything now", "Cancel that", "okay, stop"]) expect(meansStop(text), text).toBe(true);
+  for (const text of ["No, the other one", "Wait", "No, make it green", "Stop scrolling", "Yes", "allow it", "nobody", "stopwatch", "No you should open the other window and then type hello"]) expect(meansStop(text), text).toBe(false);
 });
 
 it("waits longer when a sentence is not finished", () => {

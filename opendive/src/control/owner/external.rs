@@ -432,7 +432,7 @@ impl Owner {
         &mut self,
         client: ClientId,
     ) -> Result<crate::host::ObservationAccess, ControlError> {
-        if blocked(self.status.state) {
+        if unseen(self.status.state, self.status.pause_cause) {
             return Err(ControlError::Blocked(self.status.state));
         }
         self.remote
@@ -461,7 +461,9 @@ impl Owner {
             .authorize_read(client, Instant::now())
             .map_err(|_| err())?;
         let source = self.reference(id).ok_or_else(err)?;
-        if self.client_id() != Some(id) || blocked(self.status.state) {
+        if self.client_id() != Some(id)
+            || unseen(self.status.state, self.status.pause_cause)
+        {
             return Err(err());
         }
         let stamp = self.index.lookup(self.scope(), source).map_err(|_| err())?;
