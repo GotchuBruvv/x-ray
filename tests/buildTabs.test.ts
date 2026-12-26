@@ -50,5 +50,9 @@ it.skipIf(process.platform === "linux")("forgets what it asked for once the lead
   mkdirSync(join(a.folder, ".xray"), { recursive: true }); writeFileSync(join(a.folder, ".xray", "progress.json"), JSON.stringify({ now: "", goals: [], tasks: [{ id: item, text: "Make the title bigger", state: "todo" }] }));
   for (let i = 0; i < 100 && !a.t.list()[0]!.progress; i++) await new Promise((r) => setTimeout(r, 100));
   expect(a.t.list()[0]!.progress?.tasks[0]?.id).toBe(item); expect(a.t.unask(a.id, item)).toBe(false);
+  // the list of an earlier time has ids of its own
+  writeFileSync(join(a.folder, ".xray", "progress.json"), JSON.stringify({ now: "", goals: [], tasks: ["U1", "U2", "U3"].map((id) => ({ id, text: id, state: "todo" })) }));
+  await vi.waitFor(() => expect(a.t.list()[0]!.progress?.tasks).toHaveLength(3), { timeout: 5000 });
+  a.t.add(a.id, "goal", "Sell it"); expect(a.t.list()[0]!.asked.map((x) => x.id)).toEqual(["U4"]);
   await a.over();
 }, 30_000);

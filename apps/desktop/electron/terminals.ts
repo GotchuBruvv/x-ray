@@ -205,7 +205,9 @@ export class Terminals {
   add(id: string, kind: "goal" | "task", text: string) {
     const t = this.all.get(id);
     if (!t) throw new Error("That build has ended.");
-    const item: Item = { id: `U${++this.asks}`, text, state: "todo", who: "", note: "" };
+    const used = new Set([...t.asked, ...(t.progress?.goals ?? []), ...(t.progress?.tasks ?? [])].map((x) => x.id)); // some are from before X-RAY was closed
+    do this.asks++; while (used.has(`U${this.asks}`));
+    const item: Item = { id: `U${this.asks}`, text, state: "todo", who: "", note: "" };
     this.tell(id, kind === "goal" ? `New goal ${item.id}: ${text}. Add it to the goals in the progress file with the id ${item.id}, and change the plan if it needs to.` : `New task ${item.id}: ${text}. Add it to the tasks in the progress file with the id ${item.id}. Finish what you are doing first unless this is more urgent.`);
     t.asked.push({ ...item, note: kind });
     this.changed();

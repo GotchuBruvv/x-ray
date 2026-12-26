@@ -902,6 +902,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     /** ended builds whose list could not be put back after another start failed */
     const lost = new Set<string>();
     const putBack = (folder: string, undo: () => boolean) => { if (!undo()) for (const t of terms.list()) if (normPath(t.folder) === normPath(folder)) { lost.add(t.id); replaced.add(t.id); terms.set(t.id, { waitUntil: null }); } }; // nor may one that waited go on with the wrong list
+    /** This folder belongs to a new build now, so nothing that waited here may start again. Its last words are in the project. */
+    const retire = (folder: string, except: string) => { for (const t of terms.list()) if (t.agent && t.id !== except && normPath(t.folder) === normPath(folder)) { replaced.add(t.id); terms.set(t.id, { waitUntil: null }); terms.close(t.id); } };
     const launch = async (wanted: BuildPlan, agreed = false, first = true, /** may it still start? asked at the last moment */ still = () => true): Promise<string | null> => {
       await aiUpdateEnds(); // an app that is just being replaced cannot start
       const open = (x: { agent: Builder; model: string }) => x.agent === "opencode" && !x.model;
@@ -949,8 +951,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         terms.set(id, { needs: mine.missing });
         connectors.changed();
       }
-      // this folder belongs to the new build now, so nothing that waited here may start again
-      for (const t of terms.list()) if (t.id !== id && normPath(t.folder) === normPath(plan.folder)) { replaced.add(t.id); terms.set(t.id, { waitUntil: null }); terms.close(t.id); } // its last words are in the project now
+      retire(plan.folder, id);
       return id;
       } catch (e) { putBack(plan.folder, undo); throw e; } finally { beginning.delete(here); } // the build before keeps its own list
     };
@@ -984,7 +985,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       await free(plan.folder); await machines.able(id, there);
       const undo = keepNotes(plan.folder), here = normPath(plan.folder); beginning.add(here); try {
       startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, there, plan.resume);
-      return machines.attach((await machines.start(id, there, NAMES[plan.lead.agent])).id);
+      const far = machines.attach((await machines.start(id, there, NAMES[plan.lead.agent])).id);
+      retire(plan.folder, far);
+      return far;
       } catch (e) { putBack(plan.folder, undo); throw e; } finally { beginning.delete(here); }
     };
     /** One build for one folder, wherever it runs. */
