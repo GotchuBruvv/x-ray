@@ -1,12 +1,14 @@
 # Progress log (orchestrator)
 
-## 2026-12-27: words for v0.1.0-alpha.26
+## 2026-12-27: v0.1.0-alpha.26, builds on other machines
 
-Updated `README.md`, `CHANGELOG.md` (under `[Unreleased]`), `docs/LICENSES.md`, and the website (`apps/web/src/App.tsx`, `apps/web/src/index.css`) for v0.1.0-alpha.26. Left version numbers and download links to the release script. Did not create `docs/DECISIONS.md` since it does not exist.
+**Who did what.** Claude Code: builds on machines (engine, app, tests over real ssh), the merge and the tabs of Build. Claude Opus: the stop of OpenDive and the waiting line `when`. Codex: listening within the sentence, the Machines page, and all reviews of work it did not write. Antigravity: the Changes panel and the words. Every review found real faults; the repairs are in the history of `feat/machines`.
 
-Covered: building on other machines over ssh (with the three user questions and limits: Linux/macOS only, tested on Linux at GitHub, not on a rented cloud computer), the Changes view beside Visual map and IDE mode, OpenDive listening and stopping improvements, and OpenDive waiting for screen changes (no number written and no placeholder left). Noted T3 Code MIT attribution in `docs/LICENSES.md`.
+**Decisions.** Machines are reached over the person's own ssh, X-RAY has no server. A build there runs in tmux. A machine that stands by counts missed signs of life and no clock. Only a folder made by one of both sides decides who runs. When only the connection breaks, both may work on their own copies; the build here then ends. A move stages the copy first and the copy never begins by itself. Consent is kept for each project and machine. A click of the person stops OpenDive while it carries out steps; this replaces a part of the decision of alpha.24.
 
-Verified wording against `packages/engine/src/machines.ts`, `apps/desktop/electron/machines.ts`, `apps/desktop/src/components/Machines.tsx`, `apps/desktop/electron/core.ts`, `apps/desktop/electron/gitWork.ts`, `apps/desktop/src/components/ChangesPanel.tsx`, `openbot/src/renderer/src/xray/clauses.ts`, `openbot/src/renderer/src/xray/DiveIsland.tsx`, and `openbot/src/main/xray/dive-canvas.ts`. Exact button label in the app for moving a build is "Go on on another machine" (and "Go on here" for bringing it back).
+**Tested.** All tests on Windows and Linux. Builds over real ssh and tmux on Linux at GitHub: start, look in, stop, bring back, silent takeover, port. The new pages, naming and closing a tab in the running app with an empty profile.
+
+**Not tested.** A rented cloud computer. A laptop that is really closed. OpenDive with a real microphone and loudspeaker. The parts of `scripts/dive-bench.mjs` that move the mouse: they need a computer with one screen. The job on macOS waits for a free machine at GitHub.
 
 ## 2026-12-21: overnight build
 

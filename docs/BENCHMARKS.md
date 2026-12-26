@@ -149,7 +149,7 @@ node scripts/dive-bench.mjs <deskdive.exe> engine reaction docs/opendive-bench.j
 
 It begins only when nobody has touched the computer for a minute, prints the numbers and writes them as JSON. Each part takes under a minute.
 
-**The parts that move the mouse have not been run yet.** Somebody was using the computer for the whole ten minutes that we waited. "Not measured" below means exactly that.
+**The parts that move the mouse have not been run yet.** The script demands a single screen that its page covers completely, so that no click of a test can reach another window, and three screens are connected to the computer we build on. "Not measured" below means exactly that.
 
 | What | OpenDive | What others publish | Where that comes from, and how it was measured |
 |---|---|---|---|
