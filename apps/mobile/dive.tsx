@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SOUND, token, type DiveView } from "@xray/remote/protocol";
 import { Glyph, say, type AskFn } from "./chat";
 import { Button, bg, line, line2, muted, s, surface, text2, warn, white } from "./views";
@@ -73,7 +73,7 @@ export function Dive({ ask, view, set, desktop }: { ask: AskFn; view: DiveView |
       </View>
       {recording && <Voice finish={finish} level={setLevel} done={(data) => void sound(data)} fail={(why) => { record(false); tell(why); }} />}
       {!canRecord() && !working && !view.goal && <Text style={s.bodyMuted}>To speak, use the microphone of your keyboard. The X-RAY app for Android and the page away from home have their own.</Text>}
-      {!!heard && <Text style={s.bodyMuted}>Heard: {heard}</Text>}
+      {!!heard && heard !== view.goal && <Text style={s.bodyMuted}>Heard: {heard}</Text>}
       {!!note && <Text accessibilityRole="alert" style={{ color: "#FF806B", fontSize: 14, lineHeight: 20 }}>{note}</Text>}
       {!view.goal && !working && <View style={s.row}>{TRY.map((t) => <Button key={t} label={t} disabled={busy} action={() => void go(t)} />)}</View>}
     </>}
@@ -85,7 +85,11 @@ export function Dive({ ask, view, set, desktop }: { ask: AskFn; view: DiveView |
       </View>
       {!!view.ask && <View accessibilityRole="alert" style={[s.card, s.cardWarn]}><Text style={s.body}>It wants to do this: {view.ask}</Text><Text style={s.bodyMuted}>Only a press on Confirm at the computer allows it. Nothing happens until then.</Text><Button label="Look at the desktop" action={desktop} /></View>}
       {!!view.paused && <View style={[s.card, s.cardInfo]}><Text style={s.body}>{view.paused}</Text>{!working && <Button label="Go on" disabled={busy} action={() => void run({ what: "diveGo" })} />}</View>}
-      {uri ? <View style={{ gap: 6 }}><Image accessibilityLabel={picked ? "The screen after this step" : "The screen of your computer"} source={{ uri }} resizeMode="contain" style={{ width: "100%", aspectRatio: shape, borderWidth: 1, borderColor: line2, backgroundColor: surface }} />
+      {uri ? <View style={{ gap: 6 }}>{(() => {
+        // several monitors side by side would be a thin strip: they are shown large, to be moved with a finger
+        const wide = shape > 2.2, picture = <Image accessibilityLabel={picked ? "The screen after this step" : "The screen of your computer"} source={{ uri }} resizeMode="contain" style={{ ...(wide ? { height: 230 } : { width: "100%" as const }), aspectRatio: shape, borderWidth: 1, borderColor: line2, backgroundColor: surface }} />;
+        return wide ? <><ScrollView horizontal>{picture}</ScrollView><Text style={{ color: muted, fontSize: 13 }}>Swipe to see all your monitors.</Text></> : picture;
+      })()}
         {picked ? <Button ghost label="Back to the newest picture" action={() => pick(null)} /> : null}</View> : working ? <View style={{ aspectRatio: 16 / 9, borderWidth: 1, borderColor: line, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={muted} /></View> : null}
       {!!view.said && <Text selectable style={{ color: white, fontSize: 16, lineHeight: 23 }}>{view.said}</Text>}
       {view.steps.length > 0 && <View>

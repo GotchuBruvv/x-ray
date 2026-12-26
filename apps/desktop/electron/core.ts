@@ -951,7 +951,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       ...(!app.isPackaged && process.env.XRAY_SETUP_FIXTURE ? setupFixture(process.env.XRAY_SETUP_FIXTURE) : {}) });
     const divePhone = phoneDive({
       act: (action, input) => diveAct(action, input), hear: host.hear && ((sound) => host.hear!(sound)), changed: () => service.diveChanged(),
-      small: (jpeg) => { const image = nativeImage.createFromBuffer(Buffer.from(jpeg, "base64")); if (image.isEmpty()) return ""; const { width } = image.getSize(); for (const quality of [62, 45, 30]) { const out = (width > 900 ? image.resize({ width: 900, quality: "good" }) : image).toJPEG(quality).toString("base64"); if (out.length <= 150_000) return out; } return ""; },
+      small: (jpeg) => { const image = nativeImage.createFromBuffer(Buffer.from(jpeg, "base64")); if (image.isEmpty()) return ""; const { width, height } = image.getSize(), most = width > height * 2.2 ? Math.min(1800, Math.round(width / height * 520)) : 900; /* several monitors in one picture */ for (const quality of [62, 45, 30, 18]) { const out = (width > most ? image.resize({ width: most, quality: "good" }) : image).toJPEG(quality).toString("base64"); if (out.length <= 150_000) return out; } return ""; },
     });
     const dive = openDive({ dir: service.dataDir, speaks: () => speaks, seen: (jpeg) => { if (service.divers) divePhone.picture(jpeg); else divePhone.forget(); }, exe: resources ? join(resources, "opendive", "deskdive.exe") : process.env.XRAY_DIVE_EXE ?? resolve(appRoot, "../../opendive/target/release/deskdive.exe"), lock: safe.lock, unlock: safe.open,
       tell: (event) => { divePhone.event(event); host.onDive?.({ event }); },
