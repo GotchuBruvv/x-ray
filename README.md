@@ -136,7 +136,7 @@ A team of bots that lives on your computer. Describe it once, and X-RAY names th
 <td width="50%"><img src="docs/screenshots/app-start.png" alt="The first start: use your AI apps, or start with free models" /></td>
 </tr></table>
 
-X-RAY is built on [OpenBot](https://github.com/openbot-hub/openbot). You need no account, and X-RAY talks to none of OpenBot's servers. What needs them there (its phone app, hosted servers and sharing) is not in X-RAY; the phone has an app of our own.
+You need no X-RAY account, and there are no X-RAY servers with your bots or chats on them. The phone has an app of its own.
 
 ## Build with several AIs
 
@@ -210,7 +210,7 @@ Scan the code once, without an account, and the phone is connected. It may then 
 - **Bots:** chat with every bot as on the computer, answer its questions, allow what it asks to do, make new ones, change their model.
 - **Build:** one request, who leads, and the plan with the map or the files beside it.
 - **OpenDive:** say or type what your computer should do, and follow every step with a picture of the screen after it. Confirm stays at the computer. The browser page can use the microphone only over https (Away from home); otherwise use the one on your keyboard.
-- **Remote desktop:** your computer's screen on the phone, with touch, keyboard and mouse. It is OpenBot's own (Sunshine and Moonlight), and your computer asks first only if you switch that on. The picture goes straight from the computer to the phone, so away from home it depends on both networks; on the same Wi-Fi it should work.
+- **Remote desktop:** your computer's screen on the phone, with touch, keyboard and mouse. It runs on Sunshine and Moonlight, and your computer asks first only if you switch that on. The picture goes straight from the computer to the phone, so away from home it depends on both networks; on the same Wi-Fi it should work.
 - **Home, teams, channels, Agents map, schedule, usage, accounts** and more.
 
 <p align="center"><img src="docs/screenshots/phone.png" width="900" alt="The phone app: Home, the bots and Build" /></p>
@@ -225,7 +225,7 @@ Scan the code once, without an account, and the phone is connected. It may then 
 
 ## Privacy and security
 
-- **Local first.** X-RAY sends no telemetry; OpenBot's analytics are switched off. Bots, chats and files stay on your computer. The AI you choose gets what you send it. The bridge listens on `127.0.0.1` with a random token and rejects browser origins.
+- **Local first.** X-RAY sends no telemetry. Bots, chats and files stay on your computer. The AI you choose gets what you send it. The bridge listens on `127.0.0.1` with a random token and rejects browser origins.
 - **The map holds metadata only.** The optional "View diff" button reads one file from an authorized folder when you click it, redacts known secret patterns and stores nothing. The map contains no prompts, file contents, model output, reasoning, cookies, auth headers, keystrokes, clipboard or screenshots.
 - **OpenDive is the exception, and off until you accept it.** While it works, pictures of your screen go to the AI you chose, and the microphone stays open until you close the island.
 - **Redaction at ingest** for `sk-…`, `ghp_…`, JWTs, `Bearer …`, `--token=…`, `*_KEY=…` and query strings. `.env`, SSH keys and credential files are always excluded.
@@ -248,10 +248,9 @@ node apps/mobile/build-web.mjs                 # the phone app
 pnpm --filter @xray/extension build
 pnpm --filter @xray/desktop build              # X-RAY's own pages and engine
 cd opendive; cargo build --release --locked; cd ..   # only for OpenDive
-cd openbot                                     # the app itself, which contains all of the above
-bun install --frozen-lockfile
-bun run build
-bunx electron .
+pnpm app:install                               # the app itself, which contains all of the above
+pnpm app:build
+pnpm app:start
 ```
 
 [`scripts/release.mjs`](scripts/release.mjs) shows every step of the installer, also the parts for speech and remote desktop.
@@ -332,7 +331,7 @@ flowchart LR
 ```
 
 ```text
-apps/desktop          X-RAY's own pages and engine: Home, Build, Usage, accounts (they run inside openbot/)
+apps/desktop          X-RAY's own pages and engine: Home, Build, Usage, accounts (they run inside the app)
 apps/web              Product website (Vite, React)
 apps/mobile           Phone app (Expo), also the web app for iPhone
 apps/extension        Browser extension (Chrome, Edge)
@@ -345,7 +344,6 @@ adapters/             Claude Code hook script, Codex wrapper
 native/               .NET ETW / poll collector + xunit tests
 docs/                 Architecture, privacy, remote, benchmarks, reviews, screenshots
 opendive/             The engine of OpenDive: X-RAY's copy of DeskDive (own licence, see below)
-openbot/              The app itself: X-RAY's fork of OpenBot (own licence, see below)
 ```
 
 ## Benchmarks
@@ -381,12 +379,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Enable the secret-scan hook with `git co
 
 ## License
 
-The app has parts with their own licences:
-
-- **`openbot/`**, the app itself, is a changed version of [OpenBot](https://github.com/openbot-hub/openbot), Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialnością, under the [PolyForm Noncommercial License 1.0.0](openbot/LICENSE). You may use, change and share it for noncommercial purposes. For a commercial licence, contact licenses@openbot.run. This also applies to the installer, which contains it.
-- **`opendive/`** is a changed version of [DeskDive](https://github.com/lymvista/DeskDive), under MIT or Apache-2.0.
-- **Everything else** in this repository is X-RAY's own code under the [MIT licence](LICENSE), © 2026 X-RAY contributors.
-
-X-RAY is not made or endorsed by OpenBot. What was changed is listed in [openbot/X-RAY-CHANGES.md](openbot/X-RAY-CHANGES.md).
+X-RAY is free for noncommercial use: the app and its installer are under the [PolyForm Noncommercial License 1.0.0](docs/LICENSES.md). X-RAY's own code in this repository is under the [MIT licence](LICENSE), and the engine of OpenDive under MIT or Apache-2.0. [docs/LICENSES.md](docs/LICENSES.md) says which part is under which licence and who made it.
 
 Bundled icons come from [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT), [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT) and [Lucide](https://lucide.dev) (ISC); see [NOTICE](apps/desktop/src/icons/NOTICE.txt). Product names and logos are trademarks of their owners and are used only to identify the tools X-RAY observes.

@@ -214,3 +214,15 @@ Done: the line at the top of the website, `scripts/record-site.py` with `docs/as
 Checked: 575 tests, types, secret scan, the website from 320 to 1920 pixels wide, and the README as GitHub renders it. Codex reviewed it read-only: 10 findings, all fixed. The fixes were tested, not reviewed again.
 
 There is no new installer, because nothing in the app changed.
+
+## 2026-12-26: v0.1.0-alpha.25
+
+Asked for: OpenDive should listen much better in India and in other parts of the world; OpenDive on the phone, showing what it goes through; token use on the Agents page, for all agents and for one; no mention of the project the app is built on in the README; and a new launch video.
+
+Done: a language finder and a larger speech model beside the quick one, with the languages of the region (also mixed with English); the OpenDive page of the phone app with voice, steps and a picture after each step; the token panel of the Agents page for Claude, Codex, OpenCode and Antigravity. Who made which part is now in docs/LICENSES.md; the licences and their notices still ship with the app. The launch video is a file for the owner, not part of this repository.
+
+Checked: the tests of X-RAY (one that failed now and then waited a fixed time; it waits for the answer now) and of the fork's own part, types, and the real app with a paired phone page: first step on the phone after about one second, a spoken Hindi request understood, Stop from the phone, and the page closes when the right is taken away. Remote desktop from the phone page to the end of the session.
+
+Reviewed read-only by Codex twice: 18 findings, 16 fixed. Left as it is: the languages of the region are also used when Windows is in English, and a phone that may use the remote desktop can press everything, like a mouse. The fixes of the second review were tested, not reviewed again.
+
+Not tried: the microphone of the Android app on a real phone, and a person speaking (the sentences were computer voices and recordings). Phones that are already paired need OpenDive ticked under Phone. There is no new Mac version.

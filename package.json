@@ -7,6 +7,9 @@
   "packageManager": "pnpm@11.22.0",
   "type": "module",
   "scripts": {
+    "app:install": "cd openbot && bun install --frozen-lockfile",
+    "app:build": "cd openbot && bun run build",
+    "app:start": "cd openbot && bunx electron .",
     "dev": "pnpm --filter @xray/desktop dev",
     "build": "pnpm --filter @xray/desktop build",
     "start": "pnpm --filter @xray/desktop start",
