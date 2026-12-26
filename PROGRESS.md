@@ -204,3 +204,13 @@ Checked: 577 tests of X-RAY, 46 of the fork's own part, 801 of the engine (560 +
 Reviewed read-only by Codex three times: 29 findings, 28 fixed. Left as it is: an AI that never answered at all ends with its error message. The very last fixes were tested, not reviewed again.
 
 Not tried: a real hand on the mouse in the whole app (three screens were connected, and our test page can only cover one), a live voice model with a key, and OpenCode with a real model (its free limit was used up). There is no new Mac version, because OpenDive is Windows only. The phone app is the one of alpha.23, which did not change.
+
+## 2026-12-26: website and README
+
+Asked for: a small line on the website that OpenDive is inside, "the best Skydive alternative"; a loop of today's website in the README instead of the old picture; and the whole README up to date.
+
+Done: the line at the top of the website, `scripts/record-site.py` with `docs/assets/website.gif` (a GIF, because GitHub does not play a video file by itself in a README), a new preview picture for links, new pictures of the app (the old ones had round corners), and a README in the order of the website. Its part about the timeline, playback and recordings described pages that no longer exist. The steps to run from source built an old shell; the new ones were tried on Windows, without the Rust part and starting Electron through `scripts/look.mjs`.
+
+Checked: 575 tests, types, secret scan, the website from 320 to 1920 pixels wide, and the README as GitHub renders it. Codex reviewed it read-only: 10 findings, all fixed. The fixes were tested, not reviewed again.
+
+There is no new installer, because nothing in the app changed.

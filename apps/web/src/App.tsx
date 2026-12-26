@@ -16,7 +16,7 @@ const NAV = [['bots', 'Bots'], ['agents', 'Agents'], ['graph', 'Graph'], ['dive'
 type Points = [string, string][];
 
 const NEW: [SceneId, string, string][] = [
-  ['modal', 'OpenDive goes on until you stop it', 'It no longer ends by itself. While you use the mouse it still sees the screen, answers and writes notes. Experimental.'],
+  ['modal', 'OpenDive goes on until you stop it', 'It no longer ends after a task or a quiet minute. While you use the mouse it still sees the screen, answers and writes notes. Experimental.'],
   ['agent', 'Text boxes with every AI', 'OpenDive writes on your screen with Claude, Codex, OpenCode, your own server and live voice models.'],
   ['account', 'Asked once per project', 'X-RAY remembers the accounts and what you agreed to, for the project and its worktrees.'],
   ['project', 'Goals and tasks first', 'A running build shows its goals and tasks at the top again, and below them who is working.'],
@@ -55,13 +55,13 @@ const MORE: Points = [
   ['Live limits', 'How much is left of every AI’s limit, and how many tokens each model used.'],
   ['Browser automation', 'Builds use Hutch, a separate Chrome, for work on websites. One switch in Settings turns it off.'],
   ['Schedule', 'Run builds once, hourly, daily, weekly or monthly while X-RAY is open.'],
-  ['Your layout', 'Drag the panels to any size, fold the menu, and choose what Home shows.'],
+  ['Your layout', 'Drag the panels to any size, fold the menu, and give the map a window of its own.'],
   ['Signed updates', 'X-RAY installs an update only when you say so, and only with its own signature.'],
 ];
 
 const SHOTS = [
   { id: 'app-home', title: 'Home', body: 'One question, three doors, and one short menu with your usage at the bottom.', alt: 'The Home page of X-RAY: Ask a bot, Build something, Use this computer' },
-  { id: 'app-opendive', title: 'OpenDive', body: 'Experimental. Off until you switch it on. Then talk to it, or type.', alt: 'The OpenDive page of X-RAY with the buttons Talk to it and Type instead' },
+  { id: 'app-opendive', title: 'OpenDive', body: 'Experimental. Off until you switch it on. Then talk to it, or type.', alt: 'The OpenDive page of X-RAY before it is switched on: what it sees, when it asks and how to stop it' },
   { id: 'app-accounts', title: 'Accounts', body: 'A profile for work, one for home, each with its own WhatsApp, Gmail and more.', alt: 'The Accounts page of X-RAY with a list of apps to connect' },
   { id: 'app-bots', title: 'A bot in a minute', body: 'Choose a face, a name, a job and a model, or create a whole team from one prompt.', alt: 'Creating a bot in X-RAY' },
   { id: 'phone', title: 'On your phone', body: 'Scan the code once. Home, bots and everything else fill the screen.', alt: 'Three screens of the X-RAY phone app' },
@@ -157,7 +157,7 @@ export function App() {
       <main>
         <Hero />
 
-        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="It keeps all your requests in mind, asks less, and is on the Mac again.">
+        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="OpenDive stays until you stop it, X-RAY asks you less, and it is on the Mac again.">
           <ul className="news">{NEW.map(([id, t, d]) => <li key={t}><Scene id={id} /><strong>{t}</strong><p>{d}</p></li>)}</ul>
           <p className="fine"><a href={`${REPO}/blob/main/CHANGELOG.md`}>Everything that changed</a></p>
         </Section>
@@ -196,7 +196,7 @@ export function App() {
         <Section id="dive" n={6} tag="OpenDive" title={<>It uses your <span className="outline">computer</span><span className="exp">Experimental</span></>} lead="Talk to the island at the top of your screen. OpenDive sees the screen, clicks and types for you, and listens the whole time.">
           <DiveDemo />
           <Four points={DIVE} />
-          <p className="fine">Experimental: it can click the wrong thing, so stay at the computer. While it works, pictures of your screen go to the AI you chose. In our own trials with Claude Sonnet the first step came 1.1 to 1.8 seconds after the request, and a form of 14 steps took 4 to 5 seconds. The hands and eyes are <a href="https://github.com/lymvista/DeskDive">DeskDive</a>, open source. <a href={`${REPO}/blob/main/opendive/README.md`}>How it works</a></p>
+          <p className="fine">Experimental: it can click the wrong thing, so stay at the computer. It ends by itself only when your plan’s limit is used up, when you have to sign in, or when the AI does not answer or keeps failing. While it works, pictures of your screen go to the AI you chose. For Windows only. In our own trials with Claude Sonnet the first step came 1.1 to 1.8 seconds after the request, and a form of 14 steps took 4 to 5 seconds. The hands and eyes are <a href="https://github.com/lymvista/DeskDive">DeskDive</a>, open source. Skydive belongs to OpenAI, which has nothing to do with X-RAY. <a href={`${REPO}/blob/main/opendive/README.md`}>How it works</a></p>
         </Section>
 
         <Section id="harness" n={7} tag="Harness" title={<>One harness, <span className="outline">all your AIs</span></>} lead="Made to be the best multimodal, multi-agent, multi-bot tool for efficient coding and automation.">
