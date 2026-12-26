@@ -22,39 +22,11 @@ jobs:
       - run: node scripts/secret-scan.mjs --all
 
   # builds on another machine, with real ssh and tmux: the runner is that machine too, as another user
+  # The same on a Mac is in mac.yml, because GitHub often has no free Mac and this would then fail with nothing broken.
   machines:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: pnpm/action-setup@v4
-      - run: pnpm install --frozen-lockfile
-      - name: Make the machine
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y -q openssh-server tmux; sudo systemctl start ssh
-          else command -v tmux || brew install -q tmux; sudo launchctl load -w /System/Library/LaunchDaemons/ssh.plist || sudo systemsetup -f -setremotelogin on || true; fi
-          mkdir -p ~/.ssh ~/.local/bin && chmod 700 ~/.ssh && chmod go-w ~
-          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
-          for i in 1 2 3 4 5; do ssh-keyscan 127.0.0.1 >> ~/.ssh/known_hosts 2>/dev/null; [ -s ~/.ssh/known_hosts ] && break; sleep 2; done
-          cat > ~/.local/bin/claude <<'EOF'
-          #!/bin/sh
-          case "$1" in auth) echo '{"loggedIn": true}'; exit 0;; esac
-          if grep -q '^SLEEP' .xray/brief.md || grep -q 'wait here' .xray/progress.json; then sleep 987; fi
-          echo done > made.txt; git add made.txt; git -c user.name=a -c user.email=a@a commit -qm made
-          sed 's/"todo"/"done"/' .xray/progress.json > .xray/p && mv .xray/p .xray/progress.json
-          EOF
-          chmod +x ~/.local/bin/claude; mkdir -p /tmp/page && echo hello > /tmp/page/hello.txt
-          (cd /tmp/page && nohup python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &)
-          ssh -o BatchMode=yes 127.0.0.1 'echo reached; command -v tmux'  || true
-      - run: pnpm exec vitest run tests/machines.test.ts
-        env:
-          XRAY_SSH_BOX: 127.0.0.1
+    uses: ./.github/workflows/machines.yml
+    with:
+      os: ubuntu-latest
 
   collector:
     runs-on: windows-latest

@@ -4,6 +4,13 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.27] - 2026-12-27
+### Added
+- **Alt+Q in Agents.** A card in the list of agents names the shortcut that asks an agent about a part of your screen, and shows with a small animation how it goes: press, drag over something, ask. A click on the card does the same. It says so when another app has the keys, when they are switched off, and when there is no agent yet.
+- **Shortcuts in Settings.** The page that was called Keyboard now has every shortcut in one place, with those of OpenDive, Build and the map.
+### Fixed
+- **The title bar moves the window along its whole length.** With one of X-RAY's pages open, a chat behind it could take most of the bar away, so that only its ends could be dragged.
+
 ## [0.1.0-alpha.26] - 2026-12-27
 ### Added
 - **Build on any machine.** Add Linux or macOS computers you reach with ssh, at home or rented. With the switch on, new builds go to the one with the most free processors and memory. Set each machine to Prefer, Normal, Less often, or Only when I choose it. A build runs whole on one machine. Windows machines cannot be such a machine yet.

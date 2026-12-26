@@ -56,7 +56,7 @@ const toggle = page.getByRole("switch", { name: title, exact: true });
 const resetScreen = page
   .locator('[data-settings-row="agent.screenAsk.title"]')
   .getByRole("button", { name: t("settings.shortcuts.reset"), exact: true });
-const tab = page.getByRole("tab", { name: t("settings.tab.keyboard.title"), exact: true });
+const tab = page.getByRole("tab", { name: t("settings.shortcuts.section"), exact: true });
 const closeSettings = page.getByRole("button", { name: t("common.close"), exact: true });
 
 async function openSettings() {

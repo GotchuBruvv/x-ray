@@ -7,6 +7,7 @@ import { createSignal, onSettled } from "solid-js";
 import { resetKeyboardShortcuts, screenShortcut, selectionShortcut } from "../../global-shortcut-preference";
 import { setShortcut, shortcutEnvironment, useShortcutOverrides } from "../../keyboard-shortcut-preference";
 import { saveSelectionSpeechControls, selectionSpeechControls } from "../speech/selection-speech-preference";
+import { XrayShortcuts } from "../../xray/XrayShortcuts";
 import { SpeechSettingsRows } from "./SpeechSettingsRows";
 import { voicePort } from "./voice-port";
 
@@ -56,18 +57,21 @@ export function SettingsKeyboardTab(props: { selectMount?: HTMLElement | undefin
   const overrides = useShortcutOverrides();
   const environment = shortcutEnvironment();
   return (
-    <KeyboardShortcutsSettings
-      environment={environment}
-      overrides={overrides()}
-      screenAsk={screenShortcut.settings()}
-      readSelection={selectionShortcut.settings()}
-      readSelectionControls={<ReaderSettings selectMount={props.selectMount} />}
-      onChange={(command, key) => {
-        if (command === "askScreen") screenShortcut.change(key);
-        else if (command === "readSelection") selectionShortcut.change(key);
-        else setShortcut(command, key);
-      }}
-      onResetAll={resetKeyboardShortcuts}
-    />
+    <>
+      <KeyboardShortcutsSettings
+        environment={environment}
+        overrides={overrides()}
+        screenAsk={screenShortcut.settings()}
+        readSelection={selectionShortcut.settings()}
+        readSelectionControls={<ReaderSettings selectMount={props.selectMount} />}
+        onChange={(command, key) => {
+          if (command === "askScreen") screenShortcut.change(key);
+          else if (command === "readSelection") selectionShortcut.change(key);
+          else setShortcut(command, key);
+        }}
+        onResetAll={resetKeyboardShortcuts}
+      />
+      <XrayShortcuts />
+    </>
   );
 }

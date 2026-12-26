@@ -81,7 +81,7 @@ const t = translateFor(locale);
 const speedLabel = (speed: number) => t("chat.voice.speedValue", { speed: createFormat(locale).number(speed) });
 const title = t("settings.shortcuts.command.readSelection");
 const toggle = page.getByRole("switch", { name: title, exact: true });
-const tab = page.getByRole("tab", { name: t("settings.tab.keyboard.title"), exact: true });
+const tab = page.getByRole("tab", { name: t("settings.shortcuts.section"), exact: true });
 const change = (command: string) =>
   page.getByRole("button", { name: t("settings.shortcuts.change", { command }), exact: true });
 const binding = { code: "KeyJ", ctrl: true, alt: true, shift: true, meta: false };
