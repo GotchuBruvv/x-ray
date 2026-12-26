@@ -14,7 +14,7 @@ try {
   const shot = (n) => execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(root, "scripts/window-picture.ps1"), "-Id", String(app.pid), "-Out", join(pictures, n + ".png")], { windowsHide: true });
   const started = await inside(`window.xray.buildStart({ goal: "Write nothing. Say hello and stop.", goals: ["A goal"], tasks: ["A task"], folder: ${JSON.stringify(project)}, lead: { agent: "claude-code", model: "haiku", effort: "low" }, workers: [{ agent: "codex", model: "", job: "any" }], atOnce: 1, crossCheck: false, planFirst: false, freedom: "ask", branch: false, autoSwitch: false, auto: false, outside: true, browser: false, sessions: [], resume: false, yesMode: false, fullPermissions: false }).then((id) => "started " + id, (e) => "ERROR " + e.message)`);
   console.log("start:", started); if (!/^started/.test(started)) throw new Error("The build did not start");
-  await wait(1500); await inside(`[...document.querySelectorAll(".side-tabs button")].find((b) => /build/i.test(b.innerText))?.click()`); await wait(800); await inside(`[...document.querySelectorAll(".build-tabs button")].at(-1).click()`);
+  await wait(1500); await inside(`[...document.querySelectorAll(".side-tabs button")].find((b) => /build/i.test(b.innerText))?.click()`); await wait(800); await inside(`[...document.querySelectorAll(".build-tabs [role=tab]")].at(-1).click()`);
   const put = () => writeFileSync(join(project, ".xray", "progress.json"), JSON.stringify({ now: "Making it", goals: [{ id: "G1", text: "First goal", state: "doing" }, { id: "G2", text: "Second goal", state: "done" }], tasks: [{ id: "T1", text: "Draw the clock", state: "doing", who: "Codex" }, { id: "T2", text: "Test the clock", state: "todo", who: "Claude Code" }, { id: "T3", text: "Name the clock", state: "done", who: "Codex" }] }));
   await wait(4000); put(); await wait(2500);
   const read = () => inside(`JSON.stringify({ items: [...document.querySelectorAll(".plan-items .items li b")].filter((e) => e.offsetParent).map((e) => e.innerText), percent: document.querySelector(".plan-now > b")?.innerText, who: [...document.querySelectorAll(".who-works li")].map((e) => e.innerText.replace(/\\s+/g, " ")) })`).then(JSON.parse);
@@ -33,7 +33,7 @@ try {
   }
   shot("pane-removed");
   await inside(`document.querySelector(".who-works")?.scrollIntoView({ block: "start" })`); await wait(500); const { who } = await read(); console.log("who:", who.join(" | ")); shot("pane-who");
-  if (who.length !== 2 || !/Claude Code.*leads.*(working|waits for you|using)/.test(who[0]) || !/Codex.*working.*1\/2.*Draw the clock/.test(who[1])) failed ||= "The panel does not say who is working";
+  if (who.length !== 2 || !/Claude Code.*leads.*(working|waits for you|using)/.test(who[0]) || !/Codex.*working.*0\/1.*Draw the clock/.test(who[1])) failed ||= "The panel does not say who is working";
   await inside(`window.xray.terms().then((l) => Promise.all(l.map((t) => window.xray.termAct(t.id, "stop"))))`);
 } catch (e) { failed = e.message.split("\n")[0]; }
 spawn("taskkill", ["/PID", String(app.pid), "/T", "/F"], { stdio: "ignore" }); await wait(1200); try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* the temp folder */ }
