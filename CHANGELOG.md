@@ -3,6 +3,8 @@
 All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
 
 ## [Unreleased]
+
+## [0.1.0-alpha.26] - 2026-12-27
 ### Added
 - **Build on any machine.** Add Linux or macOS computers you reach with ssh, at home or rented. With the switch on, new builds go to the one with the most free processors and memory. Set each machine to Prefer, Normal, Less often, or Only when I choose it. A build runs whole on one machine. Windows machines cannot be such a machine yet.
 - **Standby and moving builds.** Keep a machine standing by: it gets a copy every two minutes and takes over by itself about four minutes after this computer is gone; when you are back, the build here ends and you see the one there (if only the connection breaks, both may work for a while on their own copies). You can also move a running build with "Go on on another machine" and bring it back with "Go on here". X-RAY offers to install missing Git, tmux and AI apps, and asks once for each project and machine before sending. The whole Git history goes along, while what Git ignores (such as `.env`) stays here; unmerged helper branches stay behind on a move. Work comes back as branches of its own without touching your open files. X-RAY rents nothing, has no servers of its own, and never sends your sign-ins or ssh keys.
