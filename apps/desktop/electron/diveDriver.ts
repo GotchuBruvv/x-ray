@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Builder } from "@xray/engine";
-import { BRAINS, openMind, type Shape } from "./diveMind.ts";
+import { BRAINS, openMind, type Shape, type When } from "./diveMind.ts";
 
 /** One conversation with an AI app that uses the computer through DeskDive's tools. It stays open: what the person says while
  *  it works reaches it between two steps, and the next request goes on from the last one. */
@@ -12,7 +12,7 @@ export type DriverNews = { is: "step"; text: string; at?: { x: number; y: number
 export interface Picture { data: string; id: number; /** the window in front of everything */ front?: string; /** where the picture is on the desktop, in pixels */ bounds?: { x: number; y: number; width: number; height: number } }
 export interface Seen extends Picture { front: string; /** the program in front */ app?: string }
 /** What a step came to. `waits`: the person was asked to confirm it. `taken`: the person has the mouse. */
-export interface Did { ok: boolean; why: string; front: string; waits: boolean; taken: boolean; /** nothing is left to follow */ over?: boolean; /** so many characters of a longer text were typed */ part?: number; /** no answer came, so nobody knows whether it was done */ unsure?: boolean }
+export interface Did { ok: boolean; why: string; front: string; waits: boolean; taken: boolean; /** nothing is left to follow */ over?: boolean; /** so many characters of a longer text were typed */ part?: number; /** no answer came, so nobody knows whether it was done */ unsure?: boolean; /** what the model should know about it, also when it worked */ told?: string }
 /** The eyes and hands of the mind in diveMind.ts. */
 export interface Hands { /** `enough`: ends a step that goes on for a while */ act(args: Record<string, unknown>, enough?: () => boolean): Promise<Did>; /** the screen once it stands still */ settled(moved: boolean): Promise<Seen | undefined>; /** waits, but not longer than until `enough` */ rest(ms: number, enough: () => boolean): Promise<void>; /** until the screen is not what the last picture showed any more */ changed(ms: number, enough: () => boolean): Promise<void>; /** until the person has answered the Confirm card */ answered(enough: () => boolean): Promise<void> }
 const about = (text: string, picture?: Picture) => picture ? `${text}\n(Picture ${picture.id} shows the screen now. Give "seen":${picture.id} with your first action.)` : text;
@@ -235,11 +235,12 @@ export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spa
     const number = meta.envelope?.observation_id;
     return image && typeof number === "number" ? { data: image.data, id: number, front: String(meta.active_window?.id ?? ""), app: String(meta.active_window?.app ?? ""), ...(meta.bounds ? { bounds: meta.bounds } : {}) } : undefined;
   }
-  async function one(args: Record<string, unknown>): Promise<Did> {
+  /** `when`: what the engine says about places that it looks at. `acted`: the clicks of a call that ended with an error. */
+  async function one(args: Record<string, unknown>): Promise<Did & { when?: Json; acted?: number }> {
     const m = await call("desktop_act", { ...args, look: false }, 45_000), [first, after] = parts(m), status = String(first?.status ?? "");
     if ((args.update as Json | undefined)?.semantic_action) opened = true;
     const said = String(m?.error?.message ?? first?.reason ?? first?.said ?? status), ok = !!m?.result && !m.result.isError && status !== "reviewing";
-    return { ok, why: ok ? "" : m ? said.slice(0, 200) : "no answer came, so it may have been done: look before you do it again", front: String(after?.front ?? ""), ...(m ? {} : { unsure: true }), waits: status === "reviewing", taken: m?.error?.code === -32001, ...(parts(m).some((x) => x.over === true) ? { over: true } : {}) };
+    return { ok, why: ok ? "" : m ? said.slice(0, 200) : "no answer came, so it may have been done: look before you do it again", front: String(after?.front ?? ""), ...(m ? {} : { unsure: true }), waits: status === "reviewing", taken: m?.error?.code === -32001, ...(parts(m).some((x) => x.over === true) ? { over: true } : {}), ...(first?.when ? { when: first.when } : {}), ...(m?.error?.data?.acted ? { acted: m.error.data.acted } : {}) };
   }
   const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   return {
@@ -262,6 +263,21 @@ export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spa
           first = false;
         } while (r.ok && !r.over && Date.now() < until - 200 && !enough?.());
         return r;
+      }
+      // Places that change: half a second at a time, so that a word of the person ends it. What was there before goes along from call to call.
+      const when = args.when as When | undefined;
+      if (when) {
+        const from = shown, began = Date.now(), until = began + when.seconds * 1000; if (!from?.bounds) return { ok: false, why: "there is no picture yet", front: "", waits: false, taken: false };
+        let r: Awaited<ReturnType<typeof one>>, places: unknown = when.places, clicks = 0, first = true;
+        do {
+          r = await one({ when: { ms: Math.max(50, Math.min(500, until - Date.now())), left: when.times - clicks, first, bounds: from.bounds, window: from.front, places } });
+          clicks += r.when?.acted ?? r.acted ?? 0; places = r.when?.places ?? places; first = false;
+        } while (r.ok && r.when && !r.when.over && clicks < when.times && Date.now() < until && !enough?.());
+        const { when: last, acted: _, ...did } = r, seconds = Math.round((Date.now() - began) / 100) / 10;
+        const why = !r.ok ? r.taken ? "the person had the mouse" : r.why : last?.over ? "another window came to the front" : clicks >= when.times ? "that was all it had to do" : Date.now() >= until ? "the time was over" : "something new was said";
+        const told = `clicked ${clicks} ${clicks === 1 ? "time" : "times"} in ${seconds} s, and ended because ${why}`;
+        // Without a click the steps after it do not fit.
+        return { ...did, ok: r.ok && clicks > 0, why: r.ok && clicks ? "" : told, told, ...(!r.ok && clicks ? { part: clicks } : {}) };
       }
       // A circle: only here it is known how wide and high the screen is.
       const ring = args.ring as { x: number; y: number; r: number } | undefined;

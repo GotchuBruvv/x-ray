@@ -115,7 +115,7 @@ The hands and eyes are [DeskDive](https://github.com/lymvista/DeskDive) (MIT or 
 | A button pressed each time a lamp turns green | 1.1 to 1.5 s after it |
 | Clicking a moving target | 225 hits a minute |
 
-OpenAI says that Skydive makes about 200 clicks a minute at its default speed and more than 300 at its fastest, on a test of its own. **The numbers cannot be compared directly:** ours are other pages, OpenDive follows the moving target by its colour without asking the AI, and it has not run OSWorld. [All results, also what went wrong, and the test of the speech models](docs/BENCHMARKS.md#opendive-and-the-tasks-of-the-skydive-videos-2026-12-26)
+OpenAI says that Skydive makes more than 300 clicks a minute at its fastest, on a test of its own. **The numbers cannot be compared directly:** ours are other pages, OpenDive follows the moving target by its colour without asking the AI, and it has not run OSWorld. [All results, also what went wrong, and the test of the speech models](docs/BENCHMARKS.md#opendive-and-the-tasks-of-the-skydive-videos-2026-12-26)
 
 Skydive belongs to OpenAI, which has nothing to do with X-RAY.
 

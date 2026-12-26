@@ -58,6 +58,8 @@ pub struct Touched {
     /// Inside a web page or a document, which names its own fields. Only found
     /// out for what has the keyboard.
     pub in_page: bool,
+    /// A field for a password.
+    pub secret: bool,
 }
 
 enum Ask {
@@ -187,7 +189,7 @@ fn in_page(uia: &IUIAutomation, mut element: IUIAutomationElement) -> bool {
 /// The picture in a button is hit before the button: look a little further up.
 fn pressed(uia: &IUIAutomation, hit: IUIAutomationElement) -> Option<Touched> {
     let first = touched(&hit)?;
-    if first.kind != Kind::Other {
+    if first.kind != Kind::Other || first.secret {
         return Some(first);
     }
     let walker = unsafe { uia.ControlViewWalker() }.ok()?;
@@ -197,10 +199,11 @@ fn pressed(uia: &IUIAutomation, hit: IUIAutomationElement) -> Option<Touched> {
             break;
         };
         if let Some(found) = touched(&parent)
-            && matches!(
-                found.kind,
-                Kind::Press | Kind::Link | Kind::Tick | Kind::Pick
-            )
+            && (found.secret
+                || matches!(
+                    found.kind,
+                    Kind::Press | Kind::Link | Kind::Tick | Kind::Pick
+                ))
         {
             return Some(found);
         }
@@ -246,5 +249,6 @@ fn touched(element: &IUIAutomationElement) -> Option<Touched> {
         name,
         app,
         in_page: false,
+        secret: unsafe { element.CurrentIsPassword() }.is_ok_and(|on| on.as_bool()),
     })
 }

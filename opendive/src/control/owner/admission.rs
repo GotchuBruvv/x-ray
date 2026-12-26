@@ -81,7 +81,17 @@ impl SafetyAdmission {
         work: &mut Work,
     ) -> Result<AdmissionDecision, ControlError> {
         let nodes = update.node_ids().next().is_some();
+        if work.unasked
+            && let Some(why) = crate::control::careful::left_alone(update, work).await?
+        {
+            return Ok(AdmissionDecision::Block(why.into()));
+        }
         let mut base = self.safety(update, work, nodes).await?;
+        if work.unasked && matches!(base, AdmissionDecision::Review { .. }) {
+            return Ok(AdmissionDecision::Block(
+                crate::control::careful::CONFIRM.into(),
+            ));
+        }
         let review = matches!(base, AdmissionDecision::Review { .. });
         if !matches!(
             base,

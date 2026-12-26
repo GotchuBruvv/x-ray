@@ -11,6 +11,7 @@ The part of X-RAY that uses the computer. It is [DeskDive](https://github.com/ly
 - `src/control/owner.rs`: the microphone stays shut until the island opens it.
 
 - `src/control/careful.rs`, `src/desktop/semantic/touch.rs` (new): which steps wait for Confirm. See below.
+- `src/when.rs` (new): `desktop_act` can look at 1 to 4 small places, more than 30 times a second, and click as soon as one gets a colour or is not as it was. It ends on a Stop, on the person's mouse, button or key, and when another window comes to the front. These clicks are sent as `unasked`: the engine refuses them, without a card, when the person would have to confirm them, on a password field, and when Windows does not say what is there (`src/control/careful.rs`).
 - `src/chase.rs` (new): `desktop_act` can follow something that moves by its colour and size and click it. It ends when another window comes to the front.
 - `src/control/owner/session.rs`: after the person used the mouse, X-RAY goes on when nothing was touched for 0.9 seconds. It does not after Pause, Stop or Esc.
 - `src/control/mod.rs` (`unseen`), used in `src/mcp.rs`, `src/control/owner.rs` and `owner/external.rs`: while the person uses the mouse the screen may still be looked at, so that X-RAY can answer and write notes. Nothing is clicked or typed then. After Pause, Stop, Esc twice and during a Confirm it may not be looked at. `recover` goes on after a fault, but never after one of these. A test: `tests/xray_hands.rs`.

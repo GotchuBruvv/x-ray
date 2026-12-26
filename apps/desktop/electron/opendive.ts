@@ -247,7 +247,7 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
     if (!program) { note = `${APPS[m.app as Builder].name} is not installed any more. Choose another one.`; return; }
     let key = ""; if (m.kind === "http" && m.lockedKey) try { key = o.unlock(m.lockedKey); } catch { note = "The saved key cannot be read. Enter it again."; return; }
     note = "";
-    const tools = { command: o.exe, args: ["--config", config, "mcp"], env: { OPENDIVE_HOME: home } };
+    const tools = { command: o.exe, args: ["--config", config, "mcp"], env: { OPENDIVE_HOME: home, /** only so that a step that will be refused is refused at once; the engine itself decides */ OPENDIVE_FREE: saved.free ? "1" : "" } };
     eyes ??= (o.eyes ?? openEyes)(tools);
     const mine: Driver = driver = (o.driver ?? openDriver)({ ...(m.kind === "http" ? { app: "http", server: { url: m.url, key }, model: m.model, effort: "" } : { app: m.app as Builder, model: m.appModel, effort: m.effort }), program, dir: join(dir, "work"), tools, trusted: saved.free, speaks: o.speaks?.() ?? "", past, hands: { ...eyes, settled: async (moved) => { const s = await eyes?.settled(moved); place = s?.bounds ?? place; if (s && working) o.seen?.(s.data); return s; } }, trace: o.trace, tell: (n) => { if (driver === mine || n.is === "gone" && !driver) fromDriver(n); } });
     if (hands) { again = AGAIN.hands; mind()?.free(false); }
