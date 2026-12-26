@@ -151,6 +151,7 @@ interface Bridge {
   gitDiff(o: { folder: string; path: string; mode: import("../../electron/gitWork").DiffMode; ref?: string }): Promise<import("./diff").FileDiff>;
   gitCheckpoints(folder: string): Promise<import("../../electron/gitWork").CheckpointInfo[]>;
   gitCheckpoint(o: { folder: string; label?: string }): Promise<import("../../electron/gitWork").CheckpointInfo>;
+  gitBaseDiff(folder: string): Promise<import("../../electron/gitWork").BaseDiff>;
   gitCheckpointDiff(o: { folder: string; ref: string }): Promise<import("../../electron/gitWork").CheckpointDiff>;
   gitRestore(o: { folder: string; ref: string }): Promise<import("../../electron/gitWork").RestoreResult | null>;
   gitCommit(o: { folder: string; files: string[]; message: string }): Promise<{ commit: string; branch: string | null; files: string[] }>;

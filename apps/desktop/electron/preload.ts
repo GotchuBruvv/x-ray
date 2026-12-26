@@ -89,6 +89,7 @@ contextBridge.exposeInMainWorld("xray", {
   gitDiff: (o: { folder: string; path: string; mode: string; ref?: string }) => invoke("xray:gitDiff", o),
   gitCheckpoints: (folder: string) => invoke("xray:gitCheckpoints", folder),
   gitCheckpoint: (o: { folder: string; label?: string }) => invoke("xray:gitCheckpoint", o),
+  gitBaseDiff: (folder: string) => invoke("xray:gitBaseDiff", folder),
   gitCheckpointDiff: (o: { folder: string; ref: string }) => invoke("xray:gitCheckpointDiff", o),
   gitRestore: (o: { folder: string; ref: string }) => invoke("xray:gitRestore", o),
   gitCommit: (o: { folder: string; files: string[]; message: string }) => invoke("xray:gitCommit", o),

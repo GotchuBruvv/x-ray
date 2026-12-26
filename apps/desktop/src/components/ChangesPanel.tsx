@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CheckpointDiff, CheckpointInfo, DiffMode, GitStatusResult, PrState } from "../../electron/gitWork";
+import type { BaseDiff, CheckpointDiff, CheckpointInfo, DiffMode, GitStatusResult, PrState } from "../../electron/gitWork";
 import { api, hasBridge, type TermInfo } from "../lib/api";
 import { MAX_LINES, type FileDiff } from "../lib/diff";
 import { fileLanguage } from "../lib/language";
@@ -58,12 +58,15 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
 
   const [mode, setMode] = useState<DiffMode>("head");
   const [compareRef, setCompareRef] = useState("");
+  const [basePreview, setBasePreview] = useState<BaseDiff | null>(null);
   const [cpPreview, setCpPreview] = useState<CheckpointDiff | null>(null);
 
   const [selected, setSelected] = useState("");
   const [checked, setChecked] = useState<Set<string>>(() => new Set());
   const [diff, setDiff] = useState<FileDiff | null | undefined>(undefined);
   const [hlLines, setHlLines] = useState<Map<string, string[]>>(() => new Map());
+  const [refreshTick, setRefreshTick] = useState(0);
+  const silentDiff = useRef(false);
 
   const [message, setMessage] = useState("");
   const [prOpen, setPrOpen] = useState(false);
@@ -76,7 +79,20 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
   const commentBox = useRef<HTMLTextAreaElement>(null);
   const diffSeq = useRef(0);
   const loadSeq = useRef(0);
+  const previewSeq = useRef(0);
+  const hlSeq = useRef(0);
+  const workerRef = useRef<Worker | null>(null);
   const touchedChecks = useRef(false);
+  const modeRef = useRef<DiffMode>("head");
+  const compareRefVal = useRef("");
+  const busyRef = useRef("");
+  const loadingRef = useRef(false);
+  const editingRef = useRef(false);
+  modeRef.current = mode;
+  compareRefVal.current = compareRef;
+  busyRef.current = busy;
+  loadingRef.current = loading;
+  editingRef.current = !!editing;
 
   const refreshPr = useCallback(async (root: string, seq: number) => {
     if (!hasBridge || !root) return;
@@ -88,11 +104,40 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
     }
   }, []);
 
-  const refresh = useCallback(async (keepChecks = true) => {
+  const loadBasePreview = useCallback(async (root: string) => {
+    if (!hasBridge || !root) return;
+    const seq = ++previewSeq.current;
+    try {
+      const d = await api.gitBaseDiff(root);
+      if (previewSeq.current !== seq) return;
+      setBasePreview(d);
+      setSelected((prev) => (prev && d.files.some((f) => f.path === prev) ? prev : d.files[0]?.path ?? ""));
+    } catch (e) {
+      if (previewSeq.current === seq) setErr(plain(e));
+    }
+  }, []);
+
+  const loadCheckpointPreview = useCallback(async (root: string, ref: string) => {
+    if (!hasBridge || !root || !ref) return;
+    const seq = ++previewSeq.current;
+    try {
+      const d = await api.gitCheckpointDiff({ folder: root, ref });
+      if (previewSeq.current !== seq) return;
+      setCpPreview(d);
+      setSelected((prev) => (prev && d.files.some((f) => f.path === prev) ? prev : d.files[0]?.path ?? ""));
+    } catch (e) {
+      if (previewSeq.current === seq) setErr(plain(e));
+    }
+  }, []);
+
+  const refresh = useCallback(async (keepChecks = true, silent = false) => {
     if (!hasBridge || !active) return;
     const seq = ++loadSeq.current;
-    setLoading(true);
-    setErr("");
+    previewSeq.current++;
+    if (!silent) {
+      setLoading(true);
+      setErr("");
+    }
     try {
       const [s, cps] = await Promise.all([api.gitStatus(active), api.gitCheckpoints(active)]);
       if (loadSeq.current !== seq) return;
@@ -105,17 +150,28 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
         for (const p of prev) if (names.has(p)) next.add(p);
         return next;
       });
-      setSelected((prev) => (prev && s.files.some((f) => f.path === prev) ? prev : s.files[0]?.path ?? ""));
+      if (modeRef.current === "head") {
+        setSelected((prev) => (prev && s.files.some((f) => f.path === prev) ? prev : s.files[0]?.path ?? ""));
+      } else if (modeRef.current === "base" && s.isRepo) {
+        void loadBasePreview(active);
+      } else if (modeRef.current === "checkpoint" && compareRefVal.current && s.isRepo) {
+        void loadCheckpointPreview(active, compareRefVal.current);
+      }
+      silentDiff.current = silent;
+      setRefreshTick((t) => t + 1);
       if (s.isRepo && s.hasRemote) void refreshPr(active, seq);
       else setPr(null);
     } catch (e) {
       if (loadSeq.current === seq) setErr(plain(e));
     } finally {
-      if (loadSeq.current === seq) setLoading(false);
+      if (!silent && loadSeq.current === seq) setLoading(false);
     }
-  }, [active, refreshPr]);
+  }, [active, loadBasePreview, loadCheckpointPreview, refreshPr]);
 
   useEffect(() => {
+    loadSeq.current++;
+    diffSeq.current++;
+    previewSeq.current++;
     touchedChecks.current = false;
     setStatus(null);
     setCheckpoints([]);
@@ -123,6 +179,7 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
     setSelected("");
     setChecked(new Set());
     setDiff(undefined);
+    setBasePreview(null);
     setCpPreview(null);
     setCompareRef("");
     setMode("head");
@@ -132,7 +189,40 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
     if (active) void refresh(false);
   }, [active, refresh]);
 
-  const files = mode === "checkpoint" && cpPreview ? cpPreview.files : status?.files ?? [];
+  // Auto-refresh on window focus and every 10s while visible and idle.
+  useEffect(() => {
+    if (!active || !hasBridge) return;
+    const tick = () => {
+      if (busyRef.current || loadingRef.current || editingRef.current) return;
+      void refresh(true, true);
+    };
+    const onFocus = () => tick();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") tick();
+    }, 10_000);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [active, refresh]);
+
+  const files = mode === "checkpoint"
+    ? cpPreview?.files ?? []
+    : mode === "base"
+      ? basePreview?.files ?? []
+      : status?.files ?? [];
+  const listAdded = mode === "checkpoint"
+    ? cpPreview?.added ?? 0
+    : mode === "base"
+      ? basePreview?.added ?? 0
+      : status?.added ?? 0;
+  const listRemoved = mode === "checkpoint"
+    ? cpPreview?.removed ?? 0
+    : mode === "base"
+      ? basePreview?.removed ?? 0
+      : status?.removed ?? 0;
+  const canPush = !!status?.isRepo && !!status.hasRemote && !!status.branch && (status.ahead > 0 || !status.hasUpstream);
 
   useEffect(() => {
     if (!active || !hasBridge || !status?.isRepo || !selected) {
@@ -140,7 +230,9 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
       return;
     }
     const seq = ++diffSeq.current;
-    setDiff(undefined);
+    const keepVisible = silentDiff.current;
+    silentDiff.current = false;
+    if (!keepVisible) setDiff(undefined);
     const req = mode === "checkpoint" && compareRef
       ? { folder: active, path: selected, mode: "checkpoint" as const, ref: compareRef }
       : { folder: active, path: selected, mode: mode === "base" ? "base" as const : "head" as const };
@@ -148,42 +240,74 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
       (res) => { if (diffSeq.current === seq) setDiff(res); },
       (e) => { if (diffSeq.current === seq) { setDiff(null); setErr(plain(e)); } },
     );
-  }, [active, status?.isRepo, selected, mode, compareRef]);
+  }, [active, status?.isRepo, selected, mode, compareRef, refreshTick]);
 
-  // Highlight diff hunks off the main thread using the existing worker.
+  // Terminate the shared highlight worker when the panel unmounts.
+  useEffect(() => () => {
+    workerRef.current?.terminate();
+    workerRef.current = null;
+  }, []);
+
+  // Highlight diff hunks sequentially using one reusable worker.
   useEffect(() => {
+    const seq = ++hlSeq.current;
     setHlLines(new Map());
     if (!diff?.hunks.length) return;
     const [, grammar] = fileLanguage(diff.path);
     if (!grammar) return;
-    const workers: Worker[] = [];
-    const timers: number[] = [];
+
+    const queue = diff.hunks
+      .map((hunk, hi) => ({ hi, joined: hunk.lines.map((l) => l.text).join("\n") }))
+      .filter((item) => item.joined && item.joined.length <= 100_000);
+    if (!queue.length) return;
+
     let cancelled = false;
-    diff.hunks.forEach((hunk, hi) => {
-      const joined = hunk.lines.map((l) => l.text).join("\n");
-      if (!joined || joined.length > 100_000) return;
-      const worker = new Worker(new URL("../lib/highlight.worker.ts", import.meta.url), { type: "module" });
-      workers.push(worker);
-      const timer = window.setTimeout(() => worker.terminate(), 2000);
-      timers.push(timer);
+    let timer = 0;
+
+    const getWorker = () => {
+      if (!workerRef.current) {
+        workerRef.current = new Worker(new URL("../lib/highlight.worker.ts", import.meta.url), { type: "module" });
+      }
+      return workerRef.current;
+    };
+
+    const runNext = () => {
+      if (cancelled || hlSeq.current !== seq) return;
+      const item = queue.shift();
+      if (!item) return;
+      const worker = getWorker();
+      timer = window.setTimeout(() => {
+        if (hlSeq.current !== seq) return;
+        worker.terminate();
+        if (workerRef.current === worker) workerRef.current = null;
+        runNext();
+      }, 2000);
       worker.onmessage = ({ data }) => {
-        if (!cancelled && typeof data === "string") {
+        window.clearTimeout(timer);
+        if (cancelled || hlSeq.current !== seq) return;
+        if (typeof data === "string") {
           const parts = splitHighlightedLines(data);
           setHlLines((prev) => {
             const next = new Map(prev);
-            next.set(String(hi), parts);
+            next.set(String(item.hi), parts);
             return next;
           });
         }
+        runNext();
+      };
+      worker.onerror = () => {
         window.clearTimeout(timer);
         worker.terminate();
+        if (workerRef.current === worker) workerRef.current = null;
+        if (!cancelled && hlSeq.current === seq) runNext();
       };
-      worker.postMessage({ source: joined, language: grammar, size: joined.length });
-    });
+      worker.postMessage({ source: item.joined, language: grammar, size: item.joined.length });
+    };
+
+    runNext();
     return () => {
       cancelled = true;
-      timers.forEach((t) => window.clearTimeout(t));
-      workers.forEach((w) => w.terminate());
+      window.clearTimeout(timer);
     };
   }, [diff]);
 
@@ -208,21 +332,28 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
   };
 
   const pickMode = async (value: string) => {
-    if (value === "head" || value === "base") {
-      setMode(value);
+    previewSeq.current++;
+    if (value === "head") {
+      setMode("head");
       setCompareRef("");
       setCpPreview(null);
+      setBasePreview(null);
+      setSelected((prev) => (prev && status?.files.some((f) => f.path === prev) ? prev : status?.files[0]?.path ?? ""));
+      return;
+    }
+    if (value === "base") {
+      setMode("base");
+      setCompareRef("");
+      setCpPreview(null);
+      setBasePreview(null);
+      await loadBasePreview(active);
       return;
     }
     setMode("checkpoint");
     setCompareRef(value);
-    try {
-      const d = await api.gitCheckpointDiff({ folder: active, ref: value });
-      setCpPreview(d);
-      if (d.files.length && !d.files.some((f) => f.path === selected)) setSelected(d.files[0].path);
-    } catch (e) {
-      setErr(plain(e));
-    }
+    setBasePreview(null);
+    setCpPreview(null);
+    await loadCheckpointPreview(active, value);
   };
 
   const runAction = async (label: string, fn: () => Promise<void>) => {
@@ -256,19 +387,28 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
   });
 
   const doCommit = (andPush: boolean) => runAction(andPush ? "commit-push" : "commit", async () => {
+    if (mode === "checkpoint") return;
     const list = [...checked];
     if (!list.length) throw new Error("Tick at least one file to commit.");
     if (!message.trim()) throw new Error("Write a short commit message first.");
     await api.gitCommit({ folder: active, files: list, message: message.trim() });
     setMessage("");
     touchedChecks.current = false;
+    // Refresh right after commit so the panel updates even if push fails or is cancelled.
+    await refresh(false);
     if (andPush) {
       const pushed = await api.gitPush({ folder: active });
       say(pushed ? `Committed and pushed ${pushed.branch}.` : "Committed. Push cancelled.");
+      await refresh(false);
     } else {
       say(`Committed ${list.length} ${list.length === 1 ? "file" : "files"}.`);
     }
-    await refresh(false);
+  });
+
+  const doPush = () => runAction("push", async () => {
+    const pushed = await api.gitPush({ folder: active });
+    say(pushed ? `Pushed ${pushed.branch}.` : "Push cancelled.");
+    await refresh(true);
   });
 
   const doOpenPr = () => runAction("pr", async () => {
@@ -393,14 +533,22 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
           </select>
         </label>
 
-        {mode !== "checkpoint" && !!status?.files.length && (
+        {mode === "head" && !!status?.files.length && (
           <div className="chg-file-tools">
             <label className="chg-tick-all">
               <input type="checkbox" checked={allChecked} onChange={toggleAll} />
               <span>{checked.size} of {status.files.length} ticked</span>
             </label>
             <span className="mono">
-              <b className="chg-plus">+{status.added}</b> <b className="chg-minus">-{status.removed}</b>
+              <b className="chg-plus">+{listAdded}</b> <b className="chg-minus">-{listRemoved}</b>
+            </span>
+          </div>
+        )}
+        {mode !== "head" && !!files.length && (
+          <div className="chg-file-tools">
+            <span className="muted">{files.length} {files.length === 1 ? "file" : "files"}</span>
+            <span className="mono">
+              <b className="chg-plus">+{listAdded}</b> <b className="chg-minus">-{listRemoved}</b>
             </span>
           </div>
         )}
@@ -418,7 +566,7 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
                 role="option"
                 aria-selected={isSel}
               >
-                {mode !== "checkpoint" && (
+                {mode === "head" && (
                   <input
                     type="checkbox"
                     aria-label={`Include ${f.path}`}
@@ -444,6 +592,11 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
           })}
         </div>
 
+        {mode === "checkpoint" ? (
+          <div className="chg-commit-box">
+            <p className="muted chg-note">Switch back to Last commit to commit changes.</p>
+          </div>
+        ) : (
         <div className="chg-commit-box">
           <textarea
             rows={2}
@@ -460,6 +613,11 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
             <button type="button" className="btn small" disabled={!!busy || !checked.size || !message.trim() || !status?.hasRemote} onClick={() => void doCommit(true)}>
               {busy === "commit-push" ? "Pushing..." : "Commit and push"}
             </button>
+            {canPush && (
+              <button type="button" className="btn small" disabled={!!busy} onClick={() => void doPush()}>
+                {busy === "push" ? "Pushing..." : "Push"}
+              </button>
+            )}
             <button type="button" className="btn small" disabled={!!busy || !status?.hasRemote} onClick={() => setPrOpen((v) => !v)}>
               Open pull request
             </button>
@@ -495,6 +653,7 @@ export function ChangesPanel({ roots, folder, onFolder, terms, say }: {
             </div>
           )}
         </div>
+        )}
 
         <section className="chg-checkpoints" aria-label="Go back to">
           <div className="chg-cp-head">
