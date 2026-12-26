@@ -712,7 +712,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
             addonPath: this.#addonPath,
             modelDirectory: this.#models[modelId].directory,
             engine: MODEL_ENGINES[modelId],
-            language: hostLanguage(modelId, alone ? language : (this.#ownLanguage(language) ?? language)),
+            language: hostLanguage(modelId, alone || modelId === WIDE_VOICE_MODEL_ID ? language : (this.#ownLanguage(language) ?? language)),
             leadingSilenceSamples: LEADING_SILENCE_SAMPLES[modelId],
             numThreads: HOST_THREADS,
             sessionConfig: TRANSCRIPTION_SESSION_CONFIGS[modelId],

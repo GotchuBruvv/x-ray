@@ -175,7 +175,7 @@ export default function App() {
   const ask = useRef<AskFn>((question) => new Promise((done, fail) => {
     const id = token(), client = current.current;
     if (!client) return fail(new Error("Not connected to your computer."));
-    const timer = setTimeout(() => { waiting.current.delete(id); fail(new Error("Your computer did not answer. Try again.")); }, question.what === "team" || question.what === "makeTeam" ? 180_000 : question.what === "diveSound" ? 75_000 : 45_000);
+    const timer = setTimeout(() => { waiting.current.delete(id); fail(new Error("Your computer did not answer. Try again.")); }, question.what === "team" || question.what === "makeTeam" ? 180_000 : question.what === "diveSound" ? 120_000 : 45_000);
     waiting.current.set(id, { done, fail, timer });
     try { client.send({ t: "ask", id, ask: question }); } catch { clearTimeout(timer); waiting.current.delete(id); fail(new Error("Not connected to your computer.")); }
   })).current;

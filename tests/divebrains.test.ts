@@ -20,7 +20,7 @@ it("gives every app that can use the computer the lines, and so the notes on the
 
 it("talks to a server with the common chat format, and keeps only the last pictures", async () => {
   const asked: any[] = [], keys: unknown[] = [], url = await serve((q, body, r) => { asked.push(body); keys.push([q.url, q.headers.authorization]); r.writeHead(200, { "content-type": "text/event-stream" }); r.write('data: {"choices":[{"delta":{"content":"say "}}]}\n\ndata: {"choi'); setTimeout(() => r.end('ces":[{"delta":{"content":"Hi\\n"}}]}\n\ndata: [DONE]\n\n'), 5); });
-  const h = heard(), b = serverBrain({ ...setup, server: { url: `${url}/v1`, key: "k" }, ...h.on }); for (let i = 1; i <= 5; i++) { b.send(`m${i}`, `p${i}`); await soon(); }
+  const h = heard(), b = serverBrain({ ...setup, server: { url: `${url}/v1`, key: "k" }, ...h.on }); for (let i = 1; i <= 5; i++) { b.send(`m${i}`, `p${i}`); await vi.waitFor(() => expect(h.over).toHaveLength(i), 5000); }
   expect(h.text.slice(0, 2)).toEqual(["1:say ", "1:Hi\n"]); expect(h.over).toEqual([1, 2, 3, 4, 5].map((n) => [n, ""])); expect(keys[0]).toEqual(["/v1/chat/completions", "Bearer k"]);
   const last = asked[4].messages; expect(last[0]).toEqual({ role: "system", content: LINES }); expect(last.map((m: any) => m.role)).toEqual(["system", ...Array(4).fill(["user", "assistant"]).flat(), "user"]); expect(JSON.stringify(last).match(/image_url":\{/g)).toHaveLength(3); expect(JSON.stringify(last)).not.toMatch(/,p1"|,p2"/); expect(last[1].content).toBe("m1"); b.stop();
 });

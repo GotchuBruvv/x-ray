@@ -22,7 +22,7 @@ function send() {
 const listen = (e) => { try { const m = JSON.parse(e.data); if (m.key === "${key}" && m.finish) send(); } catch {} };
 window.addEventListener("message", listen); document.addEventListener("message", listen);
 (async () => navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }))().then(async (s) => {
-  stream = s; if (over) return shut(); setTimeout(() => { if (!over && !all) { shut(); say({ is: "fail" }); } }, 5000);
+  stream = s; if (over) return shut(); setTimeout(() => { if (!over && !all) { shut(); say({ is: "fail" }); } }, 5000); setTimeout(send, 65000);
   context = new AudioContext({ sampleRate: 16000 }); await context.resume();
   const tap = context.createScriptProcessor(2048, 1, 1); let told = 0;
   tap.onaudioprocess = (e) => {

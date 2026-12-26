@@ -71,7 +71,7 @@ export function phoneDive(o: PhoneDiveSetup) {
       o.changed();
     },
     /** Nobody looks any more: nothing of the screen is kept. */
-    forget() { shots = []; steps = steps.map(({ shot: _, ...s }) => s); sounds.clear(); },
+    forget() { shots = []; steps = steps.map(({ shot: _, ...s }) => s); },
     /** `still`: the phone is connected and may use OpenDive, asked again before anything is done */
     async ask(ask: DiveAsk, from = "", still: () => boolean = () => true): Promise<Answer> {
       switch (ask.what) {
