@@ -378,6 +378,7 @@ pre.code { font-family: var(--mono); font-size: 11.5px; background: var(--bg); b
 .machines .actions, .machines label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .machines input:not([type=checkbox]) { min-width: 0; max-width: 100%; background: var(--surface); border: 1px solid var(--line-2); padding: 7px 9px; }
 .machines input[type=number] { width: 92px; }
+.machines h2.machines-builds { margin: 24px 0 0; }
 .pc-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
 .pc-head h2 { margin: 0 8px 0 0; }
 .pc-start { display: grid; grid-template-columns: repeat(2, minmax(0, 420px)); gap: 40px; margin: 28px 0; }

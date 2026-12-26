@@ -108,13 +108,13 @@ export function MachineList({ view, ...props }: Props & { view: MachinesView }) 
       <h3>This computer</h3><Load h={here.health} />
       {here.laptop && <p>{here.lid === "sleeps" ? "Closing the lid puts it to sleep, and builds here wait until you open it again." : here.lid === "nothing" ? "Closing the lid keeps builds running." : "Check what happens when you close the lid."} {button("Open lid settings", "lid")}</p>}
       {mode(here.mode)}
-      <label className="auto-row"><input type="checkbox" role="switch" checked={view.balance} onChange={e => run("balance", { on: e.target.checked })} />Send new builds to the machine with the most room</label>
+      <div className="auto-row small"><button type="button" className="switch" role="switch" aria-checked={view.balance} aria-label="Send new builds to the machine with the most room" onClick={() => run("balance", { on: !view.balance })}><i /></button><span>Send new builds to the machine with the most room</span></div>
     </fieldset>
     {!machines.length && <p>Add another machine to keep building while this computer sleeps.</p>}
     {machines.map(({ id, name, target, port, health: h, state, note, stays, ports, mode: setting }) =>
       <fieldset className="card" disabled={works[id]} key={id} aria-label={name}>
         <h3>{name}</h3><div className="muted">{target}{port && ":" + port}</div>
-        <div role="status">{{ new: "Not checked yet", checking: "Checking", ready: "Ready", away: "Does not answer" }[state]} {note}</div>
+        <div role="status">{state === "away" && note ? note : { new: "Not checked yet.", checking: "Checking...", ready: "Ready.", away: "It does not answer." }[state] + (state === "ready" && note ? " " + note : "")}</div>
         <div className="actions">{button("Check", "check", id)}{button("Set up", "setup", id)}{button("Remove", "remove", id)}</div>
         {h && <>
           <Load h={h} disk />
@@ -145,7 +145,7 @@ export function MachineList({ view, ...props }: Props & { view: MachinesView }) 
         </div>
       </fieldset>
     </form>
-    {!!builds.length && <h2>Builds on machines</h2>}
+    {!!builds.length && <h2 className="machines-builds">Builds on machines</h2>}
     {builds.map(({ id, machine, title, folder, goal, phase, progress: p, branch }) =>
       <fieldset className="card" disabled={works[id]} key={id} aria-label={title}>
         <h3>{title} on {machines.find(m => m.id === machine)?.name}</h3><div className="muted">{folder}</div><p>{goal}</p>
