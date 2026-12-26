@@ -1,5 +1,17 @@
 # Progress log (orchestrator)
 
+## 2026-12-27: v0.1.0-alpha.27, the title bar, Alt+Q in Agents, and all shortcuts in Settings
+
+**Asked for.** Finish what the earlier sessions left; make the title bar draggable everywhere; Alt+Q in Agents, named there with a small animation; one place for all shortcuts in Settings; push everything.
+
+**The title bar.** In the owner's open window Windows gave only the ends of the strip for dragging: x 746 to 2414 of 2560 belonged to the page. The strip was the first drag region of the page, and each later region that is not for dragging cuts a piece out. Which element did it there was not found; a chat behind the page is the likely one. The strip is the last region now, so nothing can cut it, and what fills the whole window begins below it. `scripts/smoke-app.mjs` puts something in the way and asks Windows about 48 points; `scripts/window-hit.ps1` measured an invisible window before when OpenDive was on.
+
+**Alt+Q** was there already and works in any app as soon as there is an agent, but nothing in the app said so.
+
+**Tested.** All tests on Windows; a real key press in Agents (with other keys, because the owner's X-RAY holds Alt+Q) and a click both open the selection; the smoke test on the finished app. Reviewed read-only by Codex twice: 6 findings, all repaired.
+
+**The Mac.** GitHub had no free Mac of either kind, so the general CI was red with nothing broken. The Mac half of the test over ssh is in the workflow "Mac app" now.
+
 ## 2026-12-27: v0.1.0-alpha.26, builds on other machines
 
 **Who did what.** Claude Code: builds on machines (engine, app, tests over real ssh), the merge and the tabs of Build. Claude Opus: the stop of OpenDive and the waiting line `when`. Codex: listening within the sentence, the Machines page, and all reviews of work it did not write. Antigravity: the Changes panel and the words. Every review found real faults; the repairs are in the history of `feat/machines`.
