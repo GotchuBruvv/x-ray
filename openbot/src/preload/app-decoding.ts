@@ -678,7 +678,12 @@ export function decodeVoiceSettingsState(value: unknown): VoiceSettingsState {
 }
 
 export function decodeVoiceTranscriptionResult(value: unknown): VoiceTranscriptionResult {
-  return { text: requiredString(decodeRecord(value, "voice transcription"), "text") };
+  const result = decodeRecord(value, "voice transcription");
+  return {
+    text: requiredString(result, "text"),
+    ...(result.also === undefined ? {} : { also: requiredString(result, "also") }),
+    ...(result.unsure === true ? { unsure: true } : {}),
+  };
 }
 
 export function decodeVoiceStream(value: unknown): VoiceStream {

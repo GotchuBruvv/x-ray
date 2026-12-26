@@ -550,6 +550,7 @@ export const VOICE_LANGUAGE_NAME = {
   ta: "language.name.ta",
   te: "language.name.te",
   th: "language.name.th",
+  tl: "language.name.tl",
   tr: "language.name.tr",
   uk: "language.name.uk",
   ur: "language.name.ur",

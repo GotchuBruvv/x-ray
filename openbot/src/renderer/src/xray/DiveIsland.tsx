@@ -1,10 +1,11 @@
+import { meansStop } from "@openbot/contracts/spoken-languages";
 import type { DynamicIslandDisplayMode, DynamicIslandNotchSize, DynamicIslandStateChangeReason, DynamicIslandViewState } from "@openbot/ui";
 import { DynamicIsland } from "@openbot/ui";
 import { BlockBot } from "@openbot/ui/block-bot";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import type { DiveNews, DiveState } from "../../../xray-pages";
-import { type DiveTask, follow, meansBye, meansNothing, meansThanks, outcome, wantsToLearn } from "./dive";
-import { createHearing, meansStop } from "./hearing";
+import { type DiveTask, follow, meansBye, meansNothing, meansThanks, outcome, scriptLanguage, wantsToLearn } from "./dive";
+import { createHearing } from "./hearing";
 
 /** How long a result stays before the island is small again. */
 const REST_MS = 6_000;
@@ -28,7 +29,7 @@ const TEXT = {
   next: "What next?",
   confirm: "Press Confirm on the screen to allow this:",
   onward: "Go on",
-  asks: "To hear you, X-RAY needs its speech files once (about 0.7 GB). They stay on this computer, and so does your voice. After that it listens each time you open this.",
+  asks: "To hear you, X-RAY needs its speech files once (about 0.7 GB, and 1.3 GB more by itself where people speak languages such as Hindi or Tamil). They stay on this computer, and so does your voice. After that it listens each time you open this.",
   download: "Download and listen",
   notNow: "Not now",
   show: "Show me",
@@ -60,13 +61,13 @@ export function createDive(island: { open: () => void; small: () => void; expand
   const ownEars = () => state()?.ears === "model";
 
   const hearing = createHearing(
-    (text) => {
+    (text, also) => {
       setProblem("");
       if (busy() ? meansStop(text) : meansBye(text)) {
         if (!busy()) return close();
         spoken = performance.now();
         void act("stop");
-      } else if (busy() ? !meansNothing(text) : !meansThanks(text)) run(text); // "left" or "bigger" is a whole request, "okay" is not
+      } else if (busy() ? !meansNothing(text) : !meansThanks(text)) run(text, also); // "left" or "bigger" is a whole request, "okay" is not
     },
     (text, rests) => {
       if (busy() || asking() === false || showing() || wantsToLearn(text) || meansBye(text) || meansNothing(text) || meansThanks(text)) return;
@@ -103,7 +104,11 @@ export function createDive(island: { open: () => void; small: () => void; expand
     // the person speaks already: then the answer is only shown
     if (!talking() || ownEars() || !state()?.speak || !text || !window.speechSynthesis || hearing.amid()) return;
     const words = new SpeechSynthesisUtterance(text.slice(0, 600));
-    words.voice = window.speechSynthesis.getVoices().find((voice) => voice.localService && voice.default) ?? null;
+    const voices = window.speechSynthesis.getVoices().filter((voice) => voice.localService);
+    const script = scriptLanguage(text);
+    const voice = script ? voices.find((candidate) => candidate.lang.toLowerCase().startsWith(script)) : voices.find((candidate) => candidate.default);
+    if (script && !voice) return; // a voice of another language would only read nonsense; the answer stands on the screen
+    words.voice = voice ?? null;
     words.rate = 1.1;
     const over = () => {
       if (speaking !== words) return; // of an answer before this one
@@ -120,13 +125,13 @@ export function createDive(island: { open: () => void; small: () => void; expand
     window.speechSynthesis.speak(words);
     tooLong = setTimeout(over, 4_000 + text.length * 90); // some voices never say that they are done
   }
-  function run(text: string): void {
+  function run(text: string, also = ""): void {
     if (state()?.running !== "ready") return;
     quiet();
     clearTimeout(rest);
     if (text === draft().trim()) setDraft(""); // what is half typed stays when something is said
     setAsking(true);
-    void act("run", { goal: text, show: showing() || wantsToLearn(text) });
+    void act("run", { goal: text, show: showing() || wantsToLearn(text), ...(also ? { also } : {}) });
   }
   /** The person closed it. Work that was begun goes on and can still be stopped. */
   function close(): void {

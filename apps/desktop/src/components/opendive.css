@@ -47,3 +47,6 @@
 .install-fold[data-state="ready"] summary span { color: #5ee0a0; }
 .install-fold[data-state="missing"] summary span { color: #ffb84d; }
 .install-list .setup-live { display: flex; align-items: center; gap: 12px; }
+
+.dive-tongues { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dive-languages { margin-block: 16px; }

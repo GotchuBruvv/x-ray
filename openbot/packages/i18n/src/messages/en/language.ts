@@ -72,6 +72,7 @@ export const messages = defineMessages("language", {
   "language.name.ta": "Tamil",
   "language.name.te": "Telugu",
   "language.name.th": "Thai",
+  "language.name.tl": "Tagalog",
   "language.name.tr": "Turkish",
   "language.name.uk": "Ukrainian",
   "language.name.ur": "Urdu",

@@ -650,6 +650,7 @@ import {
   SENSE_VOICE_MODEL_DIRECTORY,
   SUPERTONIC_MODEL_DIRECTORY,
   VoiceOperationError,
+  SPOKEN_LANGUAGE_MODEL_DIRECTORY,
   WHISPER_TURBO_MODEL_DIRECTORY,
   ZIPFORMER_THAI_MODEL_DIRECTORY,
 } from "./voice-model-service";
@@ -5469,7 +5470,7 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.remoteDesktop, "remote desktop", () => Effect.runPromise(remoteDesktop.stop()));
   const voicePreferences = new VoicePreferenceStore(join(app.getPath("userData"), "voice-preference.json"), () => {
     const chosen = language.preference.language;
-    return defaultVoiceSettings(chosen === DEFAULT_APP_LANGUAGE ? app.getLocale() : chosen);
+    return defaultVoiceSettings(chosen === DEFAULT_APP_LANGUAGE ? app.getLocale() : chosen, app.getLocaleCountryCode());
   });
   await runCauseEffect(voicePreferences.load());
   const voiceApiKeys = new VoiceApiKeyStore({
@@ -5486,6 +5487,9 @@ export async function createApplicationServices({
     net.fetch(input instanceof URL ? input.href : input, init);
   const voice = new VoiceTranscriptionService({
     resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice"),
+    languageFinderDirectory: app.isPackaged
+      ? join(app.getPath("userData"), "runtimes", SPOKEN_LANGUAGE_MODEL_DIRECTORY)
+      : resolve(".openbot-build/voice", SPOKEN_LANGUAGE_MODEL_DIRECTORY),
     modelDirectories: {
       "parakeet-tdt-0.6b-v3": app.isPackaged
         ? join(app.getPath("userData"), "runtimes", PARAKEET_MODEL_DIRECTORY)

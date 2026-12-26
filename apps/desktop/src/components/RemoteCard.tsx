@@ -4,7 +4,7 @@ import { api, hasBridge, type RemoteDevice, type RemoteOffer } from "../lib/api"
 
 const plainErr = (e: unknown, fallback: string) =>
   String((e as Error)?.message ?? e ?? "").replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "").trim() || fallback;
-const RIGHTS = [["screen", "Remote desktop"], ["bots", "My bots"], ["start", "Start builds"], ["control", "Control builds"]] as const;
+const RIGHTS = [["screen", "Remote desktop"], ["dive", "OpenDive"], ["bots", "My bots"], ["start", "Start builds"], ["control", "Control builds"]] as const;
 
 /** Phones: scan once, and the phone may do everything until a box is unticked here. */
 export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?: boolean }) {

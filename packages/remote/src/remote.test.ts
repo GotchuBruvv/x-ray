@@ -77,7 +77,7 @@ it("pairs only after matching approval, streams redacted data, snapshots and res
   client.send({ t: "subscribe" });
   client.send({ t: "snapshot_request", live: true });
   await vi.waitFor(() => expect(received[2]?.t).toBe("snapshot"));
-  expect(received[1]).toEqual({ t: "control", allowed: false, start: false, bots: false, screen: false });
+  expect(received[1]).toEqual({ t: "control", allowed: false, start: false, bots: false, screen: false, dive: false });
   const event = makeEvent({
     kind: "file.write",
     source: "fixture",
@@ -230,7 +230,7 @@ it("starts builds only for a phone that may, apart from the right to control", a
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: no.id, ok: false }));
   expect(startBuild).not.toHaveBeenCalled();
   server.setControl(pk, true, "start");
-  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: true, bots: false, screen: false }));
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: true, bots: false, screen: false, dive: false }));
   const yes = { ...no, id: token() };
   client.send(yes as never);
   await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "acted", id: yes.id, ok: true, message: "Building in shop." }));
@@ -259,7 +259,7 @@ it("checks permission live, rejects unseen builds and ignores repeated actions",
   client.send(denied);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: denied.id, ok: false }));
   server.setControl(pk, true);
-  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: false, bots: false, screen: false }));
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: false, bots: false, screen: false, dive: false }));
   const first = pause();
   client.send(first);
   await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "acted", id: first.id, ok: true, message: "Build paused." }));
@@ -270,7 +270,7 @@ it("checks permission live, rejects unseen builds and ignores repeated actions",
   client.send(unknown);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: unknown.id, ok: false, message: "Build unavailable." }));
   server.setControl(pk, false);
-  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: false, start: false, bots: false, screen: false }));
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: false, start: false, bots: false, screen: false, dive: false }));
   const revoked = pause();
   client.send(revoked);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: revoked.id, ok: false, message: "Control is off." }));
@@ -490,4 +490,36 @@ it("allows six outstanding viewer requests and ends on the seventh", async () =>
   for (let i = 0; i < 7; i++) client.send({ t: "screen", do: "get", id: token(), path: "viewer" });
   await done;
   expect(screen.mock.calls.map(([, m]) => m.do)).toEqual([...Array(6).fill("get"), "end"]);
+});
+
+it("shows OpenDive only to a phone that may use it, and stops when that is taken away", async () => {
+  let goal = "";
+  const view = () => ({ state: "ready" as const, model: "", goal, busy: !!goal, status: "", steps: [], ask: "", paused: "", said: "", end: "" as const });
+  const ask = vi.fn(async (_: unknown, a: { what: string; text?: string }) => { if (a.what === "diveRun") goal = a.text!; return { dive: view() }; });
+  await server.stop();
+  server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, ask: ask as never });
+  await server.start();
+  offer = parseOffer(server.createPairingOffer().qrPayload);
+  phone();
+  await approve();
+  const replies: Reply[] = [];
+  client.onMessage = (m) => replies.push(m);
+  const pk = store.list()[0].pk, send = (a: object) => { const id = token(); client.send({ t: "ask", id, ask: a } as never); return vi.waitFor(() => { const r = replies.find((m) => m.t === "answer" && m.id === id); expect(r).toBeTruthy(); return r as Extract<Reply, { t: "answer" }>; }); };
+  server.setControl(pk, true, "bots");
+  expect(await send({ what: "diveRun", text: "Open Notepad" })).toMatchObject({ ok: false, message: expect.stringContaining("OpenDive") });
+  expect(ask).not.toHaveBeenCalled();
+  server.setControl(pk, true, "dive");
+  expect(await send({ what: "dive" })).toMatchObject({ ok: true, data: { dive: { goal: "" } } });
+  expect(server.divers).toBe(true);
+  goal = "Said at the computer";
+  server.diveChanged();
+  await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ t: "dive", dive: { goal: "Said at the computer" } }));
+  server.setControl(pk, false, "dive");
+  expect(server.divers).toBe(false);
+  const told = replies.length;
+  goal = "Not for this phone";
+  server.diveChanged();
+  await new Promise((r) => setTimeout(r, 450));
+  expect(replies.slice(told).some((m) => m.t === "dive")).toBe(false);
+  expect(await send({ what: "diveStop" })).toMatchObject({ ok: false });
 });

@@ -13,7 +13,11 @@ export interface XrayHost {
   onDive?(news: { state: import("./opendive.ts").DiveState } | { event: unknown }): void;
   openDive?(goal: string, listen?: boolean): void;
   /** The speech recognition of the app around it: whether its files are there, and getting them. */
-  speech?(action: "state" | "get"): Promise<{ phase: "missing" | "downloading" | "ready" | "error"; progress: number; note: string }>;
+  speech?(action: "state" | "get" | "languages", input?: unknown): Promise<SpeechView>;
+  /** Writes down what a phone recorded, with the same models. */
+  hear?(wav: Uint8Array): Promise<{ text: string; also?: string; stop?: boolean }>;
+  /** What the bots used, all of them or one. */
+  botUsage?(days: 1 | 7 | 30, bot: string | null): Promise<BotUsage>;
   /** Shows the first start again. */
   firstStart?(): Promise<void>;
   onNavigate(page: string): void;
@@ -21,6 +25,20 @@ export interface XrayHost {
   onMapWindow?(kind: "build" | "bots"): void;
   /** What goes on in Build, for the rest of the app: builds that run, plans for later, and news about one build. */
   onStatus?(status: XrayStatus): void;
+}
+
+export interface SpeechView {
+  phase: "missing" | "downloading" | "ready" | "error"; progress: number; note: string;
+  /** codes of the languages it listens for, the first one first; empty when it hears only one or another model listens */
+  languages?: string[]; /** every language that can be chosen */ all?: string[]; /** what would be taken here by itself */ usual?: string[];
+  /** the files for those languages: the large model comes after the first one */ more?: "none" | "missing" | "downloading" | "ready" | "error"; morePercent?: number;
+}
+export interface BotUsage {
+  total: number; requests: number; cost: number | null;
+  providers: { provider: string; input: number; cachedInput: number; output: number; tokens: number; requests: number; cost: number | null }[];
+  models: { provider: string; model: string; tokens: number }[];
+  bots: { id: string; name: string; tokens: number; provider: string }[];
+  days: { day: string; tokens: number }[];
 }
 
 export interface XrayStatus {

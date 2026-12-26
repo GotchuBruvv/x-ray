@@ -21,6 +21,7 @@ import { LiveMap } from "./map";
 import { UsageStrip } from "./usage";
 import * as Secure from "expo-secure-store";
 import { useFonts } from "expo-font";
+import { Dive } from "./dive";
 
 /** Where the pairing is kept: the phone's own key store in the app, this browser's storage in the web version. */
 const keep = Platform.OS !== "web" ? {
@@ -35,6 +36,7 @@ import {
   token,
   type Answer,
   type Chat,
+  type DiveView,
   type PhoneBot,
   parseOffer,
   isRoom,
@@ -72,10 +74,11 @@ type NoticeBanner = { tone: "info" | "warn" | "error"; title: string; body?: str
 
 const storage = "xray.phone.v1",
   native = Platform.OS !== "web";
-/** The five at the bottom, and what More opens. */
-const main = ["Home", "Bots", "Build", "Desktop", "More"] as const, others = ["Agents map", "Schedule", "Channels", "Accounts", "Usage", "Alerts", "Settings"] as const;
+/** The six at the bottom, and what More opens. */
+const main = ["Home", "Bots", "OpenDive", "Build", "Desktop", "More"] as const, others = ["Agents map", "Schedule", "Channels", "Accounts", "Usage", "Alerts", "Settings"] as const;
 type Tab = (typeof main)[number] | (typeof others)[number] | "New team";
 const symbols: Record<Tab, [path: string, color: string, about: string]> = {
+  OpenDive: ["M12 3l8 9-8 9-8-9zM12 9v6M9 11v2M15 11v2", "#FFB84D", ""],
   Bots: ["M7 8h10v9H7zM12 8V4M9.5 12v1.5M14.5 12v1.5M4 11v3M20 11v3M9 17v3M15 17v3", "#FF7AA8", ""],
   Build: ["M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5L15 12l-3-3z", "#3DD6F5", ""],
   Home: ["M3 11L12 3l9 8v10h-6v-7H9v7H3z", "#5EE0A0", ""],
@@ -163,6 +166,7 @@ export default function App() {
   const [allowed, setAllowed] = useState(false);
   const [mayStart, setMayStart] = useState(false);
   const [mayAsk, setMayAsk] = useState(false);
+  const [mayDive, setMayDive] = useState(false), [dive, setDive] = useState<DiveView | null>(null);
   const [bots, setBots] = useState<PhoneBot[] | null>(null), [chat, setChat] = useState<Chat | null>(null);
   /** which bot is open: its chat, its form, or the form for a new one */
   const [bot, openBot] = useState<{ id: string; form?: boolean } | null>(null);
@@ -183,6 +187,8 @@ export default function App() {
     setAllowed(false);
     setMayStart(false);
     setMayAsk(false);
+    setMayDive(false);
+    setDive(null);
     forgetQuestions();
     setAnswer("");
   };
@@ -314,6 +320,8 @@ export default function App() {
           setAllowed(m.allowed === true);
           setMayStart(m.start === true);
           setMayAsk(m.bots === true);
+          setMayDive(m.dive === true);
+          if (m.dive !== true) setDive(null);
           if (m.bots !== true) { setBots(null); setChat(null); openBot(null); }
           setAnswer("");
           break;
@@ -333,6 +341,9 @@ export default function App() {
         }
         case "bots":
           setBots(m.bots);
+          break;
+        case "dive":
+          setDive(m.dive);
           break;
         case "chat":
           setChat((old) => old && applyChange(old, m.change));
@@ -697,7 +708,8 @@ export default function App() {
               )}
               {tab === "Bots" ? (!mayAsk && !busy && online ? <NotAllowed what="Using your bots" /> : bot?.form ? <BotForm ask={ask} bot={opened || undefined} onDone={(id, list) => { if (list) setBots(list); openBot(id ? { id } : null); }} />
                 : <><BotList bots={bots} online={online && mayAsk} onOpen={(id) => openBot({ id })} onNew={() => openBot({ id: "", form: true })} />{mayAsk && <Button label="New team" action={() => go("New team")} />}</>
-              ) : tab === "Build" ? <BuildView data={builds} online={online} mayStart={mayStart} allowed={allowed} mayAsk={mayAsk} answer={answer} ask={ask} events={events} send={(request, projects, choice) => {
+              ) : tab === "OpenDive" ? !online || busy ? null : mayDive ? <Dive key={String(foreground)} ask={ask} view={dive} set={setDive} desktop={() => go("Desktop")} /> : <NotAllowed what="OpenDive" named="OpenDive" />
+              : tab === "Build" ? <BuildView data={builds} online={online} mayStart={mayStart} allowed={allowed} mayAsk={mayAsk} answer={answer} ask={ask} events={events} send={(request, projects, choice) => {
                 if (!mayStart || !current.current) return false;
                 try {
                   current.current.send({ t: "build", id: token(), request, projects, ...choice });

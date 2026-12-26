@@ -71,7 +71,7 @@ export function parseVoiceTranscription(input: unknown): VoiceTranscriptionInput
   ) {
     throw new Error("Voice audio must be a 16 kHz mono PCM WAV file.");
   }
-  return { audio };
+  return input.quick === true ? { audio, quick: true } : { audio };
 }
 
 const EBML_MAGIC = [0x1a, 0x45, 0xdf, 0xa3];

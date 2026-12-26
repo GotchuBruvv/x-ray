@@ -143,10 +143,13 @@ export class XRayService {
     return this.trust ??= new JsonTrustedDeviceStore(join(this.dataDir, "remote-devices.json"));
   }
 
+  /** OpenDive did something: phones that look at it see it. */
+  diveChanged() { this.link?.diveChanged(); }
+  get divers() { return this.link?.divers ?? false; }
   screenSink(id: string) { return this.link?.screenSink(id); }
 
   remoteDevices() {
-    return this.devices().list().map(({ pk, deviceName, control, start, bots, screen }) => ({ id: pk, deviceName, control: control === true, start: start === true, bots: bots === true, screen: screen === true }));
+    return this.devices().list().map(({ pk, deviceName, control, start, bots, screen, dive }) => ({ id: pk, deviceName, control: control === true, start: start === true, bots: bots === true, screen: screen === true, dive: dive === true }));
   }
 
   remoteControl(id: string, allowed: boolean, what: Right = "control") {

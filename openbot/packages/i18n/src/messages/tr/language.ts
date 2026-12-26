@@ -73,6 +73,7 @@ export const messages = {
   "language.name.ta": "Tamilce",
   "language.name.te": "Telugu dili",
   "language.name.th": "Tayca",
+  "language.name.tl": "Tagalog",
   "language.name.tr": "Türkçe",
   "language.name.uk": "Ukraynaca",
   "language.name.ur": "Urduca",

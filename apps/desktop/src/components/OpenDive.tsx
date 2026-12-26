@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { SpeechView } from "../../electron/embed";
 import type { DiveState } from "../../electron/opendive";
 import { api, hasBridge } from "../lib/api";
 import { InstallStep } from "./InstallStep";
@@ -63,6 +64,7 @@ export function OpenDive() {
     <Model s={s} run={run} />
     </div>
     <InstallStep folded />
+    <Languages model={s.ears === "model"} />
     <details className="more-options"><summary>Options</summary>
       <label className="dive-row"><input type="checkbox" checked={s.listen} onChange={(e) => void run("listen", e.target.checked)} /><span>Open it listening, not with the keyboard <small className="muted">The microphone is on only while the island shows its bars. What you say is written down on this computer, unless you chose an online speech model in Settings, Voice.</small></span></label>
       <label className="dive-row"><input type="checkbox" checked={s.speak} onChange={(e) => void run("speak", e.target.checked)} /><span>Read its answers aloud <small className="muted">With the voice of Windows. A live model has a voice of its own.</small></span></label>
@@ -73,6 +75,28 @@ export function OpenDive() {
       <div className="actions"><button className="btn small" onClick={() => void run("fresh")}>Forget this conversation</button>{s.old > 0 && <button className="btn small" onClick={() => void run("removeOld")}>Delete the old model ({gb(s.old)} GB)</button>}<button className="btn small danger" onClick={() => void run("off")}>Switch OpenDive off</button></div>
     </details>
   </div>;
+}
+
+const languageName = (code: string) => { try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code === "jw" ? "jv" : code) ?? code; } catch { return code; } };
+/** Which languages it listens for. They are taken from the region that Windows is set to, until the person chooses others. */
+function Languages({ model }: { model: boolean }) {
+  const [v, set] = useState<SpeechView | null>(null), [error, fail] = useState("");
+  useEffect(() => {
+    if (!hasBridge) return;
+    let here = true; const look = () => void api.speech("state").then((x) => { if (here) set(x); }, () => {});
+    look(); const timer = setInterval(look, 3000); return () => { here = false; clearInterval(timer); };
+  }, []);
+  if (!v?.all || model) return null;
+  const own = v.languages ?? [], choose = (next: string[]) => { fail(""); void api.speech("languages", next).then(set, (e) => fail(err(e))); };
+  const usual = v.usual ?? [], different = own.length !== usual.length || own.some((l) => !usual.includes(l));
+  const files = v.more === "downloading" ? `Getting the files for these languages: ${v.morePercent ?? 0}%. Until then it hears English best.` : v.more === "missing" ? "The files for these languages (up to 1.4 GB) come by themselves the next time you talk to it." : v.more === "error" ? "The files for these languages could not be downloaded. It tries again after the next start." : "";
+  return <section className="dive-card dive-languages"><h3>Languages you speak</h3>
+    <p className="muted">{own.length === 0 ? "Another speech model is chosen in Settings, Voice. Choose languages here to use the one for your region." : "It hears by itself which of these you speak, also mixed in one sentence, such as an English request with the name of a Hindi song. Your region decides until you change it."}</p>
+    <div className="dive-tongues">{own.map((l) => <span className="root-chip" key={l}>{languageName(l)}{own.length > 1 && l !== "en" && <button type="button" className="btn ghost small" aria-label={`Do not listen for ${languageName(l)}`} onClick={() => choose(own.filter((x) => x !== l))}>×</button>}</span>)}
+      {own.length < 12 && <select aria-label="Add a language" value="" onChange={(e) => { if (e.target.value) choose([...(own.length ? own : ["en"]), e.target.value]); }}><option value="">Add a language</option>{v.all.filter((l) => !own.includes(l)).map((l) => [l, languageName(l)]).sort((a, b) => a[1].localeCompare(b[1])).map(([l, name]) => <option key={l} value={l}>{name}</option>)}</select>}
+      {different && <button type="button" className="btn small" onClick={() => choose(usual)}>As in my region</button>}</div>
+    {files && <p className="muted" role="status">{files}</p>}{error && <p className="callout err" role="alert">{error}</p>}
+  </section>;
 }
 
 const EFFORT_NAMES = [["", "Its usual effort"], ["low", "Low, the fastest"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Very high"]] as const;

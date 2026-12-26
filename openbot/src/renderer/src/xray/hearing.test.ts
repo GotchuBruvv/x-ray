@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { createEar, meansStop, pauseAfter, RATE } from "./hearing";
+import { meansStop } from "@openbot/contracts/spoken-languages";
+import { createEar, pauseAfter, RATE } from "./hearing";
 
 /** a hum as loud as asked, in decibels */
 const sound = (db: number, ms: number) => {

@@ -20,6 +20,7 @@ import { api, embedded, hasBridge, onlyMap, type AppState, type CaptureRow, type
 const BuildPane = lazy(() => import("./components/BuildPane").then((m) => ({ default: m.BuildPane })));
 const SetupPages = lazy(() => import("./components/SetupPages").then((m) => ({ default: m.SetupPages })));
 const UsagePage = lazy(() => import("./components/UsagePage").then((m) => ({ default: m.UsagePage })));
+const BotUsage = lazy(() => import("./components/BotUsage").then((m) => ({ default: m.BotUsage })));
 const OpenDive = lazy(() => import("./components/OpenDive").then((m) => ({ default: m.OpenDive })));
 const PhonePage = lazy(() => import("./components/PhonePage").then((m) => ({ default: m.PhonePage })));
 const ConnectorsPage = lazy(() => import("./components/ConnectorsPage").then((m) => ({ default: m.ConnectorsPage })));
@@ -457,6 +458,7 @@ export default function App() {
                 </div>}
                 {embedded && !onlyMap && (buildMode === "visual" || onlyBots) && <button type="button" className="btn small own-window" onClick={() => void api.mapWindow(onlyBots ? "bots" : "build").catch((e) => notify(String((e as Error).message), "error"))}><LinkIcon name="expand" />Own window</button>}
               </div>
+              {onlyBots && <Suspense fallback={null}><BotUsage /></Suspense>}
               {buildMode === "ide" && !onlyBots && !onlyMap ? (
                 <IdeView
                   roots={app?.settings.roots ?? []}

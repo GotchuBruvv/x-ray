@@ -1,4 +1,5 @@
 import { VOICE_AUDIO_LIMITS, VOICE_MODELS } from "@openbot/contracts/ipc";
+import { SHORT_COMMAND } from "@openbot/contracts/spoken-languages";
 import { samplesToWav } from "@openbot/ui/voice-recording";
 import { createSignal } from "solid-js";
 import { microphoneName, silentMicrophoneText, voiceCaptureError, voiceTranscriptionError } from "../features/conversation/voice-status";
@@ -7,8 +8,6 @@ const PREVIEW_MS = 350;
 /** This much quiet after speech ends a request. */
 const PAUSE_MS = { short: 300, whole: 480, unknown: 800, open: 1_500 } as const;
 const UNFINISHED = /(?:,|\b(?:and|then|to|the|a|an|in|into|on|for|with|of|open|type|write|click|press|go|search|my|or|called|named|um|uh))$/iu;
-/** Commands that are complete as they stand. They run without a model (diveInstant.ts), so they need not wait for more words either. */
-const SHORT = /^(?:please )?(?:(?:scroll|page) (?:up|down)|scroll (?:up|down) (?:a (?:little|bit|lot)|more)|again|more|a (?:little|bit) more|keep (?:going|scrolling)|next tab|previous tab|new tab|close (?:this |the )?tab|go back|go forward|reload|refresh|undo|zoom (?:in|out)|stop|press (?:enter|escape|tab|space))$/iu;
 /** After so much quiet the words are written down already, while it waits whether more comes. */
 const AHEAD_MS = 160;
 /** After so long a sentence is given up, so that the next ones get their turn. */
@@ -18,6 +17,13 @@ const EARLY_MS = 3_000;
 const LONGEST_MS = Math.min(60, VOICE_AUDIO_LIMITS.maximumSeconds - 1) * 1_000;
 const WORD = /[\p{L}\p{N}]/u;
 
+/** What was written down, and what a second model made of the same words. */
+interface Words {
+  text: string;
+  also: string;
+  unsure: boolean;
+}
+
 /** off, asks: the speech files are missing and the person decides, loading, listening */
 export type HearingPhase = "off" | "asks" | "loading" | "listening";
 
@@ -25,7 +31,7 @@ export type HearingPhase = "off" | "asks" | "loading" | "listening";
 export function pauseAfter(words: string, all = false): number {
   const text = words.trim().replace(/[.…!]+$/u, "");
   if (!text) return PAUSE_MS.unknown;
-  if (all && SHORT.test(text)) return PAUSE_MS.short;
+  if (all && SHORT_COMMAND.test(text)) return PAUSE_MS.short;
   return UNFINISHED.test(text) ? PAUSE_MS.open : PAUSE_MS.whole;
 }
 
@@ -108,17 +114,11 @@ export function createEar(pause: () => number, longest = LONGEST_MS) {
   };
 }
 
-/** Said while OpenDive works. Only the ways to stop count: a yes must be pressed, because a video could say it too. */
-export function meansStop(text: string): boolean {
-  // "no, the other one", "wait, not yet" and "stop scrolling" change the work and do not end it: the model hears them.
-  return /^(?:(?:please|no|nope|okay|ok|hey|wait|just|now),? )*(?:stop|cancel|halt|abort|quit)(?:,? (?:stop|it|that|this|now|please|everything|all|working|right now|open ?dive))*[\s.!]*$/iu.test(text.trim());
-}
-
 /**
  * Listens to the person with the speech recognition of the app. By default that is a model on this computer: then nothing
  * said leaves it. Nothing is kept: a recording is gone as soon as it was written down.
  */
-export function createHearing(heard: (text: string) => void, /** what was said so far; `rests`: it may be all of it */ ahead?: (text: string, rests: boolean) => void) {
+export function createHearing(/** `also`: the same words as a second model heard them */ heard: (text: string, also: string) => void, /** what was said so far; `rests`: it may be all of it */ ahead?: (text: string, rests: boolean) => void) {
   const [phase, setPhase] = createSignal<HearingPhase>("off");
   const [level, setLevel] = createSignal(0);
   const [words, setWords] = createSignal("");
@@ -214,11 +214,11 @@ export function createHearing(heard: (text: string) => void, /** what was said s
     if (context.state === "suspended") await context.resume();
     if (!current()) return;
     /** what was written down last, and how much voice was in it: when no more came, it is the whole sentence */
-    let latest: { sentence: number; loud: number; text: Promise<string>; ready: boolean } | null = null;
+    let latest: { sentence: number; loud: number; text: Promise<Words>; ready: boolean; /** only a first impression */ rough: boolean } | null = null;
     let sentence = 0;
-    const whole = (loud: number) => latest !== null && latest.sentence === sentence && latest.loud === loud;
+    const whole = (loud: number) => latest !== null && latest.sentence === sentence && latest.loud === loud && !latest.rough;
     const ear = createEar(() => pauseAfter(words(), whole(ear.loud) && latest?.ready === true));
-    const written = async (blocks: readonly Float32Array[]) => {
+    const written = async (blocks: readonly Float32Array[], quick = false): Promise<Words> => {
       const all = new Float32Array(blocks.reduce((sum, block) => sum + block.length, 0));
       let at = 0;
       for (const block of blocks) {
@@ -230,23 +230,24 @@ export function createHearing(heard: (text: string) => void, /** what was said s
         timer = setTimeout(() => fail(new Error("Writing down what you said took too long. Please say it again.")), WRITE_MS);
       });
       try {
-        return (await Promise.race([voice().transcribe({ audio: samplesToWav(all) }), late])).text.trim();
+        const { text, also, unsure } = await Promise.race([voice().transcribe({ audio: samplesToWav(all), ...(quick ? { quick } : {}) }), late]);
+        return { text: text.trim(), also: also?.trim() ?? "", unsure: unsure === true };
       } finally {
         clearTimeout(timer);
       }
     };
     /** The text from the pause, unless it has no words in it or does not come. */
-    const usable = async (early: Promise<string> | undefined) => {
-      if (!early) return "";
+    const usable = async (early: Promise<Words> | undefined): Promise<Words | null> => {
+      if (!early) return null;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const text = await Promise.race([
-        early.catch(() => ""),
-        new Promise<string>((next) => {
-          timer = setTimeout(next, EARLY_MS, "");
+      const words = await Promise.race([
+        early.catch(() => null),
+        new Promise<null>((next) => {
+          timer = setTimeout(next, EARLY_MS, null);
         }),
       ]);
       clearTimeout(timer);
-      return WORD.test(text) ? text : "";
+      return words && WORD.test(words.text) ? words : null;
     };
     /** Writes a finished sentence down and hands it on. */
     const hand = (said: readonly Float32Array[], loud: number) => {
@@ -259,12 +260,12 @@ export function createHearing(heard: (text: string) => void, /** what was said s
       if (waiting() >= QUEUE) return setProblem("Too much at once. Please say the last one again.");
       setWaiting((count) => count + 1);
       line = line
-        .then(async () => (current() ? (await usable(early)) || (current() ? written(said) : "") : ""))
+        .then(async () => (current() ? ((await usable(early)) ?? (current() ? await written(said) : null)) : null))
         .then(
-          (text) => {
-            if (!current() || mine !== dropped) return;
+          (words) => {
+            if (!words || !current() || mine !== dropped) return;
             document.documentElement.dataset.heardMs = String(Math.round(performance.now() - over)); // for scripts/dive-check.mjs
-            if (WORD.test(text)) heard(text);
+            if (WORD.test(words.text)) heard(words.text, words.also);
           },
           (error) => {
             if (current()) setProblem(voiceTranscriptionError(error)); // it goes on listening: the next sentence may work
@@ -305,16 +306,19 @@ export function createHearing(heard: (text: string) => void, /** what was said s
       const now = performance.now();
       if (!preview || !ear.speaking || previewing || waiting() > 0) return;
       const resting = ear.quiet >= AHEAD_MS;
+      // while somebody speaks a first impression is enough; at the first rest the whole is written down properly
       if (whole(ear.loud) ? latest?.ready || resting : now - looked < PREVIEW_MS && !resting) return;
       looked = now;
       previewing = true;
       const mine = sentence;
-      const next = { sentence, loud: ear.loud, text: written(ear.blocks.slice()), ready: false };
+      const next = { sentence, loud: ear.loud, text: written(ear.blocks.slice(), !resting), ready: false, rough: false };
       latest = next;
       void next.text
-        .then((text) => {
+        .then(({ text, unsure }) => {
           if (!current() || mine !== sentence) return;
-          next.ready = WORD.test(text);
+          next.rough = unsure; // another language: this model only guesses, and the sentence is written down again at its end
+          next.ready = WORD.test(text) && !unsure;
+          if (unsure) return setWords("...");
           setWords(text);
           if (next.ready) ahead?.(text, whole(ear.loud) && ear.quiet >= AHEAD_MS && !UNFINISHED.test(text.replace(/[.…!]+$/u, "")));
         })

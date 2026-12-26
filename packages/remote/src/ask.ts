@@ -2,6 +2,12 @@ import { PROJECT_ID, type BuildAgent } from "./builds";
 
 /** What a phone with the right "bots" may ask: its person's own bots, and looking at files of the listed projects. */
 export type Ask =
+  /** OpenDive, for phones with the right "dive": the view (and from then on what changes), a wish, the three buttons, and the picture after a step */
+  | { what: "dive" | "diveLeave" | "diveStop" | "diveGo" | "diveFresh" }
+  | { what: "diveRun"; text: string }
+  | { what: "diveShot"; shot: number }
+  /** What was said, in parts: 16 kHz, one byte per sample (mu-law), base64. The last part is written down and carried out. */
+  | { what: "diveSound"; sound: string; part: number; last: boolean; data: string }
   | { what: "deleteBot"; bot: string }
   | { what: "team"; prompt: string }
   | { what: "makeTeam"; draft: string }
@@ -27,6 +33,29 @@ export type Ask =
   | { what: "file"; project: string; path: string };
 export type AskRequest = { t: "ask"; id: string; ask: Ask };
 
+/** What a phone sees of OpenDive. `shot` is the number of the picture that was taken after a step. */
+export interface DiveView {
+  /** ready; off: not switched on at the computer; none: this computer has none; starting; failed; choose: nobody thinks yet */
+  state: "ready" | "off" | "none" | "starting" | "failed" | "choose";
+  model: string; goal: string; busy: boolean; status: string; steps: { n: number; text: string; state: "now" | "verified" | "failed"; shot?: number }[];
+  /** what has to be confirmed at the computer */ ask: string; /** why it waits */ paused: string; /** what it said, and how it ended */ said: string; end: "" | "verified" | "unknown" | "failed" | "cancelled";
+  /** the newest picture */ shot?: number;
+}
+export const DIVE_ASKS = ["dive", "diveLeave", "diveStop", "diveGo", "diveFresh", "diveRun", "diveShot", "diveSound"] as const;
+export const isDiveAsk = (what: Ask["what"] | undefined): boolean => (DIVE_ASKS as readonly string[]).includes(what ?? "");
+export const SOUND = { rate: 16_000, /** letters in one part */ part: 120_000, parts: 11 };
+/** One byte for each sample, as telephones do it: half the size, and a voice stays as clear. */
+export function muLaw(samples: Float32Array): Uint8Array {
+  const out = new Uint8Array(samples.length);
+  for (let i = 0; i < samples.length; i++) { const x = Math.max(-1, Math.min(1, samples[i])); out[i] = Math.round((Math.sign(x) * Math.log1p(255 * Math.abs(x)) / Math.log(256) + 1) * 127.5); }
+  return out;
+}
+export function fromMuLaw(bytes: Uint8Array): Float32Array {
+  const out = new Float32Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) { const y = bytes[i] / 127.5 - 1; out[i] = Math.sign(y) * (256 ** Math.abs(y) - 1) / 255; }
+  return out;
+}
+
 export interface PhoneBot {
   id: string; name: string; title: string; about: string; provider: string; /** "provider/model", as in the list of models */ model: string;
   look: { shape: string; color: string; expression: string; phase: number };
@@ -44,6 +73,7 @@ export interface PhoneFile { path: string; text: string; cut: boolean; size: num
 /** An AI app that can build, with every model that can be chosen for it. */
 export interface PhoneBuilder { agent: BuildAgent; models: { id: string; name: string }[] }
 export type Answer = {
+  dive?: DiveView; /** a JPEG in base64; empty when it is not kept any more */ shot?: string; /** what was understood */ heard?: string;
   team?: { draft: string; channel: string; instructions: string; members: { name: string; title: string; description: string }[] };
   channels?: { id: string; name: string }[];
   posts?: { name: string; text: string }[];
@@ -57,6 +87,7 @@ const ID = /^[\w.:@-]{1,200}$/;
 const str = (x: unknown, max: number, min = 1): x is string => typeof x === "string" && x.length <= max && x.trim().length >= min;
 const optional = (x: unknown, max: number) => x === undefined || str(x, max);
 export const KEYS: { [K in Ask["what"]]: readonly string[] } = {
+  dive: [], diveLeave: [], diveStop: [], diveGo: [], diveFresh: [], diveRun: ["text"], diveShot: ["shot"], diveSound: ["sound", "part", "last", "data"],
   deleteBot: ["bot"], team: ["prompt"], makeTeam: ["draft"], channels: [], channel: ["channel", "text"],
   accounts: [], usage: ["days"], plans: [], removePlan: ["plan"], savePlan: ["plan", "project", "name", "goal", "time", "lead"],
   saveRoutine: ["bot", "routine", "name", "instruction", "time"], removeRoutine: ["bot", "routine"],
@@ -72,6 +103,10 @@ export function parseAsk(value: unknown): Ask | null {
   const id = (v: unknown) => typeof v === "string" && ID.test(v);
   const scheduled = (existing: unknown) => str(m.name, 60) && (!!existing && m.time === undefined || typeof m.time === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(m.time));
   const fine = {
+    dive: () => true, diveLeave: () => true, diveStop: () => true, diveGo: () => true, diveFresh: () => true, diveRun: () => str(m.text, 4000),
+    diveShot: () => Number.isSafeInteger(m.shot) && (m.shot as number) > 0,
+    diveSound: () => typeof m.sound === "string" && /^[\w-]{22}$/.test(m.sound) && Number.isSafeInteger(m.part) && (m.part as number) >= 0 && (m.part as number) < SOUND.parts && typeof m.last === "boolean" &&
+      typeof m.data === "string" && m.data.length <= SOUND.part && /^[A-Za-z0-9+/]*={0,2}$/.test(m.data),
     deleteBot: () => true, team: () => str(m.prompt, 4000), makeTeam: () => id(m.draft),
     channels: () => true, channel: () => id(m.channel) && optional(m.text, 4000),
     accounts: () => true, usage: () => m.days === 1 || m.days === 7 || m.days === 30,
