@@ -901,7 +901,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const beginning = new Set<string>();
     /** ended builds whose list could not be put back after another start failed */
     const lost = new Set<string>();
-    const putBack = (folder: string, undo: () => boolean) => { if (!undo()) for (const t of terms.list()) if (normPath(t.folder) === normPath(folder)) lost.add(t.id); };
+    const putBack = (folder: string, undo: () => boolean) => { if (!undo()) for (const t of terms.list()) if (normPath(t.folder) === normPath(folder)) { lost.add(t.id); replaced.add(t.id); terms.set(t.id, { waitUntil: null }); } }; // nor may one that waited go on with the wrong list
     const launch = async (wanted: BuildPlan, agreed = false, first = true, /** may it still start? asked at the last moment */ still = () => true): Promise<string | null> => {
       await aiUpdateEnds(); // an app that is just being replaced cannot start
       const open = (x: { agent: Builder; model: string }) => x.agent === "opencode" && !x.model;
@@ -992,6 +992,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const keepNotes = (folder: string) => {
       const dir = join(folder, ".xray"), kept = new Map<string, Buffer | "none" | "unknown">();
       for (const f of ["progress.json", "build.json", "team.md", "earlier.md", "last-terminal.txt"]) { const p = join(dir, f); try { kept.set(p, lstatSync(p).isFile() ? readFileSync(p) : "unknown"); } catch (e) { kept.set(p, (e as NodeJS.ErrnoException).code === "ENOENT" ? "none" : "unknown"); } }
+      if (kept.get(join(dir, "progress.json")) === "unknown") throw new Error("The list of goals in this folder (.xray/progress.json) cannot be read. Close what is using it, or remove it, and try again."); // it would be lost
       /** false: something could not be put back */
       return () => { let all = true; for (const [p, text] of kept) try { if (text === "none") rmSync(p, { force: true }); else if (text === "unknown") all = false; else writeFileSync(p, text); } catch { all = false; } return all; };
     };

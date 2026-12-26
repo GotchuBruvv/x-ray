@@ -160,7 +160,7 @@ export function watchProgress(folder: string, onChange: (p: Progress) => void): 
   const look = () => {
     const p = readProgress(folder);
     if (!p) return;
-    const now = JSON.stringify([p.now, p.ask, p.goals, p.tasks]);
+    const now = JSON.stringify([p.at, p.now, p.ask, p.goals, p.tasks]); // with its time: the person may have changed the list meanwhile, and the lead put the old one back
     if (now !== last) { last = now; onChange(p); }
   };
   look();
