@@ -342,7 +342,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
 
   function registerIpc() {
     if (!shellApp) handle("xray:hostPage", (name: unknown) => {
-      if (!isStr(name, 32) || !["home", "build", "usage", "accounts", "auto", "profiles", "hutch", "settings", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "opendive", "chat"].includes(name)) throw new Error("Invalid page");
+      if (!isStr(name, 32) || !["home", "build", "usage", "accounts", "auto", "profiles", "hutch", "settings", "machines", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "opendive", "chat"].includes(name)) throw new Error("Invalid page");
       host.onNavigate(name);
     });
     handle("xray:mapWindow", (kind: unknown) => { if ((kind !== "build" && kind !== "bots") || !host.onMapWindow) throw new Error("Maps cannot open in their own window here."); host.onMapWindow(kind); });

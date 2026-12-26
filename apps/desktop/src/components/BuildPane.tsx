@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
+import { destination, Handoff, remoteApp, useMachines, Where } from "./Machines";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import type { BuildPlan, Builder, EarlierSession, Item, ItemState } from "@xray/engine";
@@ -125,9 +126,10 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
   useEffect(() => { let on = true; void api.projects().then((l) => { if (on) setProjects(l); }).catch(() => {}); return () => { on = false; }; }, [watched.join("|"), busyIn]);
   const roots = [...new Set([...watched, ...(p.folder && !projects.length ? [p.folder] : []), ...projects.map((x) => x.folder)])];
   const folder = roots.includes(p.folder) ? p.folder : roots[0] ?? "";
+  const machines = useMachines(say), machine = destination(machines, p.machine), remote = machines?.machines.find(m => m.id === machine)?.health;
   const account = (a: Builder) => found?.find((x) => x.id === a);
-  const missing = (a: Builder) => !!found && (!account(a)?.found || account(a)?.signedIn === false);
-  const about = (a: Builder) => { const x = account(a); return !x ? "" : !x.found ? "Not installed" : x.signedIn === false ? "Not signed in" : x.plan || (x.signedIn ? "Signed in" : "Installed"); };
+  const missing = (a: Builder) => remote ? remoteApp(remote, a) !== "Installed" : !!found && (!account(a)?.found || account(a)?.signedIn === false);
+  const about = (a: Builder) => { if (remote) return remoteApp(remote, a); const x = account(a); return !x ? "" : !x.found ? "Not installed" : x.signedIn === false ? "Not signed in" : x.plan || (x.signedIn ? "Signed in" : "Installed"); };
   useEffect(() => { let on = true; setLast(null); if (folder) void api.buildLast(folder).then((l) => { if (on) setLast(l); }).catch(() => {}); return () => { on = false; }; }, [folder]);
   /** The answers of the last build of this project come back by themselves, so that nobody chooses them twice. */
   const [kept, setKept] = useState<{ agreed: boolean } | null>(null);
@@ -154,16 +156,16 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
     }).catch(() => {});
     for (const [a] of AGENTS) void api.buildModels(a).then((m) => setModels((x) => ({ ...x, [a]: m }))).catch(() => {});
   }, [turn]);
-  const auto = !!p.autoTeam && !p.shareEqually, ready = AGENTS.map(([a]) => a).filter((a) => found ? !!account(a)?.found && account(a)?.signedIn !== false : a !== "opencode");
+  const auto = !!p.autoTeam && !p.shareEqually, ready = AGENTS.map(([a]) => a).filter((a) => remote || found ? !missing(a) : a !== "opencode");
   /** left to the lead: every app that is ready, with its usual model */
   const pool = (p.pool ?? []).filter((w) => !missing(w.agent)), base = auto ? pool.length ? pool : ready.map((agent) => ({ agent, model: "", job: "any" as const })) : p.workers.filter(w => !missing(w.agent));
   // whoever gets a task belongs to the team
   const asked = p.tasks.map((t) => t.trim()), owners = p.resume ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && ready.includes(o.agent));
   const team = owners.reduce((l, o) => l.some((w) => w.agent === o.agent && w.model === o.model) ? l : [...l, { agent: o.agent, model: o.model, job: "any" as const }], base);
-  const plan: ExtPlan = { ...p, goal, folder, ...selectTeam(p, p.lead.agent, p.lead.model, team), owners, autoTeam: auto && (pool.length > 0 || team.length > 1) };
+  const plan: ExtPlan = { ...p, goal, folder, machine, ...selectTeam(p, p.lead.agent, p.lead.model, team), owners, autoTeam: auto && (pool.length > 0 || team.length > 1) };
   const start = async () => {
     setBusy(true); setErr("");
-    try { localStorage.setItem(KEY, JSON.stringify({ ...plan, goal: "", goals: [], tasks: [], owners: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) onOpen(id, true); }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...plan, machine: undefined, goal: "", goals: [], tasks: [], owners: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) onOpen(id, true); }
     catch (e) { setErr(plain(e)); }
     finally { setBusy(false); }
   };
@@ -176,10 +178,11 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
       {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { setP({ ...FRESH, ...last!.plan, freedom: p.freedom, auto: p.auto, yesMode: p.yesMode, outside: p.outside, planFirst: p.planFirst, browser: p.browser, folder, fullPermissions: false }); }}>Continue it</button></div></div>}
       {p.resume && <div className="callout"><b>Continuing the last build.</b> It keeps the goals and tasks that are already there. Choose who carries on below.<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => setP({ ...p, resume: false, goal: "", goals: [], tasks: [] })}>Start something new instead</button></div></div>}
       {kept && !p.resume && <div className="callout"><b>Your answers for this project are filled in.</b> {kept.agreed ? "It starts without asking you again." : ""}{kept.agreed && <div className="actions" style={{ marginTop: 10 }}><button type="button" className="btn small" onClick={() => void api.buildChoices(folder, true).then(() => setKept({ agreed: false })).catch((e) => say(plain(e)))}>Ask me again</button></div>}</div>}
-      <label className="field"><span>Where?</span>
+      <label className="field"><span>Project folder</span>
         <div className="actions">{roots.length > 0 && <select className="btn small grow" value={folder} onChange={(e) => move(e.target.value)}>{roots.map((r) => <option key={r} value={r}>{r}</option>)}</select>}
           <button className="btn small" onClick={async () => { const r = await api.pickRoot(); if (!r || !app) return; if (!watched.includes(r)) await api.saveSetup({ ...app.settings, roots: [...watched, r] }).catch((e) => say(String(e))); move(r); }}>Open a project</button></div>
       </label>
+      <Where view={machines} value={machine} change={machine => change({ machine })} />
       {!p.resume && <Sessions list={earlier} chosen={p.sessions} onChange={(sessions) => change({ sessions })} />}
       <label className="field"><span>{p.sessions.length ? <>What next? <span className="muted">(optional)</span></> : "What should it build?"}</span><textarea rows={5} value={p.goal} onChange={(e) => change({ goal: e.target.value })} placeholder={p.sessions.length ? "Leave this empty to finish what those sessions began, or say what should be different." : "Describe the result you want, and anything it must not touch."} /></label>
       <label className="field" hidden={p.resume}><span>Goals <span className="muted">(optional)</span></span><textarea rows={3} value={p.goals.join("\n")} onChange={(e) => change({ goals: e.target.value.split("\n") })} placeholder={"One per line. For example:\nAll tests pass\nIt opens in under two seconds"} /></label>
@@ -409,6 +412,7 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
             <div className="auto-row small"><button type="button" className="switch" role="switch" aria-checked={yesMode} aria-label="Yes mode" disabled={moving || typeof api.buildYesMode !== "function"} onClick={() => void toggleYes()}><i /></button><span>{yesMode ? "Yes mode on" : "Yes mode"}</span></div>
           </div>
         )}
+        {on && info.plan && <Handoff id={info.id} say={say} onTerminal={onOpen} />}
         {info.plan && <WhoWorks info={info} paused={paused} live={live} beat={beat} />}
         {info.plan?.shareEqually && <div className="model-counts" aria-label="Tasks done out of total">
           <span className="muted">Done / total</span>
