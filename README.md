@@ -129,7 +129,7 @@ A team of bots that lives on your computer. Describe it once, and X-RAY names th
 <td width="50%"><img src="docs/screenshots/app-start.png" alt="The first start: use your AI apps, or start with free models" /></td>
 </tr></table>
 
-X-RAY is built on [OpenBot](https://github.com/openbot-hub/openbot). You need no account, and X-RAY talks to none of OpenBot's servers. What needs them there (its phone app, hosted servers and sharing) is not in X-RAY; the phone has an app of our own.
+You need no account, and X-RAY talks to none of the upstream app's servers. What needs them there (its phone app, hosted servers and sharing) is not in X-RAY; the phone has an app of our own.
 
 ## Build with several AIs
 
@@ -202,7 +202,7 @@ Scan the code once, without an account, and the phone is connected. It may then 
 
 - **Bots:** chat with every bot as on the computer, answer its questions, allow what it asks to do, make new ones, change their model.
 - **Build:** one request, who leads, and the plan with the map or the files beside it.
-- **Remote desktop:** your computer's screen on the phone, with touch, keyboard and mouse. It is OpenBot's own (Sunshine and Moonlight), and your computer asks first only if you switch that on. The picture goes straight from the computer to the phone, so away from home it depends on both networks; on the same Wi-Fi it should work.
+- **Remote desktop:** your computer's screen on the phone, with touch, keyboard and mouse. It is the upstream app's own (Sunshine and Moonlight), and your computer asks first only if you switch that on. The picture goes straight from the computer to the phone, so away from home it depends on both networks; on the same Wi-Fi it should work.
 - **Home, teams, channels, Agents map, schedule, usage, accounts** and more.
 
 <p align="center"><img src="docs/screenshots/phone.png" width="900" alt="The phone app: Home, the bots and Build" /></p>
@@ -217,7 +217,7 @@ Scan the code once, without an account, and the phone is connected. It may then 
 
 ## Privacy and security
 
-- **Local first.** X-RAY sends no telemetry; OpenBot's analytics are switched off. Bots, chats and files stay on your computer. The AI you choose gets what you send it. The bridge listens on `127.0.0.1` with a random token and rejects browser origins.
+- **Local first.** X-RAY sends no telemetry; the upstream app's analytics are switched off. Bots, chats and files stay on your computer. The AI you choose gets what you send it. The bridge listens on `127.0.0.1` with a random token and rejects browser origins.
 - **The map holds metadata only.** The optional "View diff" button reads one file from an authorized folder when you click it, redacts known secret patterns and stores nothing. The map contains no prompts, file contents, model output, reasoning, cookies, auth headers, keystrokes, clipboard or screenshots.
 - **OpenDive is the exception, and off until you accept it.** While it works, pictures of your screen go to the AI you chose, and the microphone stays open until you close the island.
 - **Redaction at ingest** for `sk-…`, `ghp_…`, JWTs, `Bearer …`, `--token=…`, `*_KEY=…` and query strings. `.env`, SSH keys and credential files are always excluded.
@@ -337,7 +337,7 @@ adapters/             Claude Code hook script, Codex wrapper
 native/               .NET ETW / poll collector + xunit tests
 docs/                 Architecture, privacy, remote, benchmarks, reviews, screenshots
 opendive/             The engine of OpenDive: X-RAY's copy of DeskDive (own licence, see below)
-openbot/              The app itself: X-RAY's fork of OpenBot (own licence, see below)
+openbot/              The app itself: X-RAY's fork of the upstream app (own licence, see below)
 ```
 
 ## Benchmarks
