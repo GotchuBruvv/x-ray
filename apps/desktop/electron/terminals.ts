@@ -6,7 +6,7 @@ import type { IPty } from "node-pty";
 import { watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
 
 export interface TermInfo { needs?: import("@xray/engine").Service[]; id: string; title: string; agent: string | null; /** what the person calls it */ name?: string; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null }
-interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
+interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; /** the person has begun to write something there */ writing?: boolean; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
 
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
 export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )?(reached|hit|exceeded)|(hit|reached) (your|the) [\w -]{0,24}limit|quota (exceeded|exhausted)|out of (usage|quota|credits)/i;
@@ -206,9 +206,29 @@ export class Terminals {
     t.asked.push({ ...item, note: kind });
     this.changed();
   }
+  /** Takes back something the lead has not put into its list yet. */
+  unask(id: string, item: string) {
+    const t = this.all.get(id), at = t?.asked.findIndex((x) => x.id === item) ?? -1;
+    if (!t || at < 0) return false;
+    if (t.exit === null) this.drop(id, t.asked[at]);
+    t.asked.splice(at, 1);
+    this.changed();
+    return true;
+  }
+  /**
+   * Presses Enter after tell(), for a change made on the phone, where nobody sits at the terminal. Only in a build that works on
+   * its own, never while it seems to ask something, and never when the person has begun to write there.
+   */
+  press(id: string): Promise<boolean> {
+    return new Promise((done) => setTimeout(() => {
+      const t = this.all.get(id);
+      if (!t || t.exit !== null || this.closing || !t.plan?.auto || t.asking || t.writing || ASKING.test(plainText(t.text.slice(-1800))) || this.privatePrompt(id)) return done(false);
+      try { t.pty.write("\r"); done(true); } catch { done(false); }
+    }, 400));
+  }
   drop(id: string, item: Item) { this.tell(id, `Please drop ${item.id} (${item.text}). Stop any work on it, leave the rest as it is, and take it out of the progress file.`); }
 
-  write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { clearTimeout(t.settled); t.keys?.forEach(clearTimeout); /* the person answers */ if (/[\r\n]/.test(data)) t.answered = t.end; t.pty.write(data); } }
+  write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { clearTimeout(t.settled); t.keys?.forEach(clearTimeout); /* the person answers */ if (/[\r\n]/.test(data)) t.answered = t.end; if (/[\r\n]\s*$|^[\x03\x15]$/.test(data)) t.writing = false; else if (/^[^\x00-\x1f\x7f]|^\x1b\[200~/.test(data)) t.writing = true; t.pty.write(data); } }
   resize(id: string, cols: number, rows: number) { const t = this.all.get(id); if (t && t.exit === null) try { t.pty.resize(cols, rows); } catch { /* it is just closing */ } }
   get(id: string) { return this.list().find((t) => t.id === id) ?? null; }
   kill(id: string) {

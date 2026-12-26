@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { agents, token, type Action, type Answer, type BuildAgent, type Builds, type PhoneBuilder, type PhoneFile } from "@xray/remote/protocol";
+import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { agents, token, type Action, type Answer, type BuildAgent, type Builds, type Edit, type Step, type StepState, type PhoneBuilder, type PhoneFile } from "@xray/remote/protocol";
 import type { XEvent } from "@xray/schema";
 import { ModelPicker, NotAllowed, say, type AskFn } from "./chat";
+import { keepsKeyboard } from "./keyboard";
 import { LiveMap } from "./map";
 import { bg, Button, error, faint, line, line2, monoFont, muted, ProviderLogo, s, surface, surface2, text2, warn, white } from "./views";
 
@@ -13,7 +14,7 @@ type Choice = { agent?: BuildAgent; model?: string; helpers?: { agent: BuildAgen
 type Send = (request: string, projects: string[], choice: Choice) => boolean;
 
 function Segments<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
-  return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ flexDirection: "row", alignSelf: "flex-start", borderWidth: 1, borderColor: line2 }}>{options.map(([id, name]) => <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked: id === value }} onPress={() => onChange(id)} style={{ minHeight: 38, justifyContent: "center", paddingHorizontal: 15, backgroundColor: id === value ? white : "transparent" }}><Text style={{ color: id === value ? bg : white, fontSize: 14 }}>{name}</Text></Pressable>)}</View>;
+  return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ flexDirection: "row", alignSelf: "flex-start", borderWidth: 1, borderColor: line2 }}>{options.map(([id, name]) => <Pressable key={id} accessibilityRole="radio" aria-checked={id === value} onPress={() => onChange(id)} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 13, backgroundColor: id === value ? white : "transparent" }}><Text style={{ color: id === value ? bg : white, fontSize: 14 }}>{name}</Text></Pressable>)}</View>;
 }
 
 const WORDS = /(\/\/.*$|^\s*#.*$|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|\b(?:import|export|from|const|let|var|function|return|if|else|for|while|class|new|async|await|def|type|interface|public|private|static|void|try|catch|throw|switch|case|break|true|false|null|undefined|None|True|False|in|of|as)\b|\b\d+(?:\.\d+)?\b)/gm;
@@ -46,17 +47,18 @@ export function Ide({ project, ask, height }: { project: string; ask: AskFn; hei
 }
 
 function Composer({ data, online, mayStart, answer, send, ask }: { ask: AskFn; data: Builds | null; online: boolean; mayStart: boolean; answer: string; send: Send }) {
-  const [text, setText] = useState(""), [picked, setPicked] = useState<string[]>([]), [agent, setAgent] = useState<BuildAgent | "">(""), [model, setModel] = useState("");
+  const [text, setText] = useState(typedAdds.get("new") ?? ""), [picked, setPicked] = useState<string[]>([]), [agent, setAgent] = useState<BuildAgent | "">(""), [model, setModel] = useState("");
   const [builders, setBuilders] = useState<PhoneBuilder[] | null>(null), [helpers, setHelpers] = useState<string[]>([]);
+  useEffect(() => { typedAdds.set("new", text); }, [text]);
   useEffect(() => { if (!online || !mayStart) return; let on = true; ask({ what: "builders" }).then((a) => { if (on) setBuilders(a.builders ?? []); }).catch(() => {}); return () => { on = false; }; }, [online, mayStart]);
   /** "app|model": every model of every app that is ready; an empty model is the usual one of that app */
   const every = (builders ?? []).flatMap((b) => [{ id: b.agent + "|", name: `${agentNames[b.agent]}: usual model`, provider: agentNames[b.agent] }, ...b.models.map((m) => ({ id: `${b.agent}|${m.id}`, name: m.name, provider: agentNames[b.agent] }))]);
   const split = (id: string) => { const at = id.indexOf("|"); return { agent: id.slice(0, at) as BuildAgent, model: id.slice(at + 1) }; };
   const lead = (a: BuildAgent | "") => { setAgent(a); setModel(""); };
   const projects = data?.projects ?? [], there = picked.filter((id) => projects.some((p) => p.id === id && !p.building)), lost = there.length < picked.length;
-  const chip = (key: string, name: React.ReactNode, on: boolean, press: () => void, off = false, role: "radio" | "checkbox" = "radio") => <Pressable key={key} accessibilityRole={role} accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={press} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 13, borderWidth: 1, borderColor: on ? white : "rgba(242,242,238,0.2)", backgroundColor: on ? white : "transparent", opacity: off && !on ? 0.5 : 1 }}>{typeof name === "string" ? <Text style={{ color: on ? bg : white, fontSize: 14 }}>{name}</Text> : name}</Pressable>;
+  const chip = (key: string, name: React.ReactNode, on: boolean, press: () => void, off = false, role: "radio" | "checkbox" = "radio") => <Pressable key={key} accessibilityRole={role} aria-checked={on} aria-disabled={off} disabled={off} onPress={press} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 13, borderWidth: 1, borderColor: on ? white : "rgba(242,242,238,0.2)", backgroundColor: on ? white : "transparent", opacity: off && !on ? 0.5 : 1 }}>{typeof name === "string" ? <Text style={{ color: on ? bg : white, fontSize: 14 }}>{name}</Text> : name}</Pressable>;
   return <View style={[s.card, { gap: 13 }]}>
-    <TextInput value={text} onChangeText={setText} multiline maxLength={4000} accessibilityLabel="What should be built" placeholder="What should be built? For example: add dark mode to the shop, and fix the sign-in of the blog" placeholderTextColor={faint} style={{ minHeight: 104, color: white, fontSize: 16, lineHeight: 23, textAlignVertical: "top", outlineWidth: 0 } as object} />
+    <TextInput value={text} onChangeText={setText} multiline rows={Math.max(4, rowsFor(text, 9))} maxLength={4000} accessibilityLabel="What should be built" placeholder="What should be built? For example: add dark mode to the shop, and fix the sign-in of the blog" placeholderTextColor={faint} style={{ minHeight: 104, color: white, fontSize: 16, lineHeight: 23, textAlignVertical: "top", outlineWidth: 0 } as object} />
     <View style={{ gap: 8 }}><Text style={s.bodyMuted}>Led by</Text><View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{chip("", "Whoever has most left", !agent, () => lead(""))}{agents.filter((a) => !builders || builders.some((b) => b.agent === a)).map((a) => chip(a, <><ProviderLogo provider={a} size={16} /><Text style={{ color: agent === a ? bg : white, fontSize: 14 }}>{agentNames[a]}</Text></>, agent === a, () => lead(a)))}</View>
       {!!agent && <ModelPicker label="Model of the lead" models={builders?.find((b) => b.agent === agent)?.models.map((m) => ({ ...m, provider: "" })) ?? null} value={model} onChange={setModel} none={agent === "opencode" ? "A free model" : "Its usual model"} />}</View>
     {!!builders && <View style={{ gap: 8 }}><Text style={s.bodyMuted}>{helpers.length ? "Only these may help" : "It chooses its helpers itself, or name them"}</Text>
@@ -84,45 +86,122 @@ function Controls({ build, act }: { build: Build; act: (action: Action) => void 
     {agents.filter((a) => build.helpers?.includes(a)).map((a) => <Button key={a} label={(confirm === a ? "Tap again: " : "Hand over to ") + agentNames[a]} action={() => press(a)} />)}</View>;
 }
 
-const MARK = { todo: ["☐", muted], doing: ["▸", white], done: ["☑", "#7CE0B0"], blocked: ["!", error] } as const, WORD = { todo: "to do", doing: "being done", done: "done", blocked: "stuck" };
-function Steps({ title, list }: { title: string; list: Build["goals"] }) {
-  if (!list.length) return null;
-  return <View style={{ gap: 9 }}><Text accessibilityRole="header" style={{ color: white, fontSize: 16, fontWeight: "600" }}>{title} <Text style={{ color: muted, fontWeight: "400" }}>{list.filter((x) => x.state === "done").length} of {list.length}</Text></Text>
-    {list.map((x, i) => <View key={i} accessible accessibilityLabel={`${x.text}, ${WORD[x.state]}`} style={{ flexDirection: "row", gap: 10 }}><Text style={{ color: MARK[x.state][1], fontSize: 15, width: 16 }}>{MARK[x.state][0]}</Text><Text style={{ flex: 1, color: x.state === "done" ? muted : white, fontSize: 15, lineHeight: 21 }}>{x.text}{!!x.who && <Text style={{ color: faint }}>  {x.who}</Text>}</Text></View>)}</View>;
+const MARK = { todo: ["☐", muted], doing: ["▸", white], done: ["☑", "#7CE0B0"], blocked: ["!", error] } as const, WORD = { todo: "To do", doing: "Being done", done: "Done", blocked: "Stuck" };
+const box = { color: white, fontSize: 16, lineHeight: 23, paddingHorizontal: 12, paddingVertical: 11, borderWidth: 1, borderColor: line2, backgroundColor: bg, textAlignVertical: "top", outlineWidth: 0 } as object;
+const rowsFor = (text: string, most: number) => Math.min(most, Math.max(1, Math.ceil(text.length / 34)));
+/** one line only: a list has no lines inside an entry */
+const oneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, " ");
+const typedAdds = new Map<string, string>(); // what was typed for the list and not sent yet, while the app is open
+type Change = (edit: Edit) => Promise<string>;
+
+function useChange(change: Change) {
+  const [busy, wait] = useState(false), [note, tell] = useState<{ text: string; bad?: boolean } | null>(null), here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  const run = async (edit: Edit) => {
+    wait(true); tell(null);
+    try { const text = await change(edit); if (here.current) tell({ text }); return true; }
+    catch (e) { if (here.current) tell({ text: say(e), bad: true }); return false; } finally { if (here.current) wait(false); }
+  };
+  return { busy, note, tell, run };
+}
+
+function EditItem({ item, kind, run, busy, close }: { item: Step & { id: string }; kind: "goal" | "task"; run: (edit: Edit) => Promise<boolean>; busy: boolean; close: () => void }) {
+  const [text, write] = useState(item.text), [state, choose] = useState<StepState>(item.state), [sure, confirm] = useState(false), from = useRef(item).current;
+  useEffect(() => { if (!sure) return; const t = setTimeout(() => confirm(false), 5000); return () => clearTimeout(t); }, [sure]);
+  const base = { kind, item: item.id } as const, next = oneLine(text).trim(), words = next !== from.text, moved = state !== from.state;
+  const go = async (edit: Edit) => { if (await run(edit)) close(); };
+  const remove = <Button danger disabled={busy} label={sure ? "Tap again to remove" : "Remove"} action={() => sure ? void go({ what: "remove", ...base }) : confirm(true)} />;
+  if (item.waits) return <View style={{ gap: 10, paddingTop: 4 }}><Text style={s.bodyMuted}>The lead has not put this into its list yet.</Text><View style={s.row}>{remove}<Button label="Close" action={close} /></View></View>;
+  return <View style={{ gap: 12, paddingTop: 4 }}>
+    {item.cut ? <Text style={s.bodyMuted}>A part of this text is hidden on the phone. Change the words on your computer.</Text>
+      : <TextInput accessibilityLabel={kind === "goal" ? "Words of this goal" : "Words of this task"} multiline maxLength={400} rows={Math.max(2, rowsFor(text, 6))} value={text} onChangeText={(t) => write(oneLine(t))} style={box} />}
+    <Segments label="State" value={state} onChange={choose} options={(["todo", "doing", "blocked", "done"] as const).map((x) => [x, x === "doing" ? "Doing" : WORD[x]])} />
+    <View style={s.row}><Button active disabled={busy || !next || (!words && !moved)} label={busy ? "Saving..." : "Save"} action={() => void go({ what: "edit", ...base, ...(words && !item.cut ? { text: next } : {}), ...(moved ? { state } : {}) })} />
+      <Button disabled={busy} label={kind === "goal" ? "Make it a task" : "Make it a goal"} action={() => void go({ what: "move", ...base })} />{remove}<Button label="Cancel" action={close} /></View>
+  </View>;
+}
+
+/** The goals or the tasks of a build. With the right to control builds they can be added, changed and removed, as on the computer. */
+function Steps({ title, kind, list, build, may, change }: { title: string; kind: "goal" | "task"; list: Build["goals"]; build: Build; may: boolean; change: Change }) {
+  const key = `${build.id} ${kind}`, [open, setOpen] = useState(""), [text, write] = useState(typedAdds.get(key) ?? ""), { busy, note, tell, run } = useChange(change);
+  useEffect(() => { typedAdds.set(key, text); }, [key, text]);
+  const [all, showAll] = useState(false), ended = list.filter((x) => x.state === "done"), shown = all || ended.length < 6 ? list : list.filter((x) => x.state !== "done" || x.id === open);
+  const adding = may && build.running;
+  if (!list.length && !adding) return null;
+  const add = async () => { const t = text.trim(); if (t && !busy && await run({ what: "add", kind, text: t })) write((now) => now.trim() === t ? "" : now); };
+  return <View style={{ gap: 6 }}><Text accessibilityRole="header" style={{ color: white, fontSize: 16, fontWeight: "600" }}>{title} <Text style={{ color: muted, fontWeight: "400" }}>{ended.length} of {list.length}</Text></Text>
+    {shown.map((x, i) => {
+      const row = <><Text style={{ color: MARK[x.state][1], fontSize: 15, width: 16 }}>{MARK[x.state][0]}</Text><View style={{ flex: 1, gap: 2 }}><Text style={{ color: x.state === "done" ? muted : white, fontSize: 15, lineHeight: 21 }}>{x.text}{!!x.who && <Text style={{ color: faint }}>  {x.who}</Text>}</Text>
+        {x.waits ? <Text style={{ color: muted, fontSize: 13 }}>Waiting for the lead to pick it up</Text> : !!x.note && <Text style={{ color: warn, fontSize: 13.5, lineHeight: 19 }}>{x.note}</Text>}</View></>;
+      const label = `${x.text}, ${x.waits ? "waiting for the lead" : WORD[x.state].toLowerCase()}`, id = x.id;
+      return !may || !id ? <View key={id ?? i} accessible accessibilityLabel={label} style={{ flexDirection: "row", gap: 10, paddingVertical: 5 }}>{row}</View>
+        : <View key={id} style={open === id ? { borderWidth: 1, borderColor: line2, padding: 12, gap: 6 } : null}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${label}. Change it`} aria-expanded={open === id} onPress={() => { tell(null); setOpen(open === id ? "" : id); }} style={({ pressed }) => ({ flexDirection: "row", gap: 10, minHeight: 44, alignItems: "center", opacity: pressed ? 0.6 : 1 })}>{row}{open !== id && <Text accessible={false} style={{ color: muted, fontSize: 14 }}>Edit</Text>}</Pressable>
+          {open === id && <EditItem item={{ ...x, id }} kind={kind} run={run} busy={busy} close={() => setOpen("")} />}</View>;
+    })}
+    {ended.length >= 6 && <Button label={all ? "Hide what is done" : `Show ${ended.length} that are done`} action={() => showAll(!all)} />}
+    {!!note && <Text accessibilityRole="alert" style={{ color: note.bad ? error : text2, fontSize: 14, lineHeight: 20 }}>{note.text}</Text>}
+    {adding && <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+      <TextInput accessibilityLabel={kind === "goal" ? "New goal" : "New task"} placeholder={kind === "goal" ? "Add a goal" : "Add a task"} placeholderTextColor={faint} multiline rows={rowsFor(text, 5)} maxLength={400} value={text} onChangeText={(t) => write(oneLine(t))} style={[box, { flex: 1, minWidth: 0, minHeight: 46 }] as object} />
+      <View {...keepsKeyboard(Platform.OS === "web")}><Button active={!!text.trim()} label="Add" disabled={busy || !text.trim()} action={() => void add()} /></View></View>}
+  </View>;
+}
+
+/** The name of a build, and taking an ended one off the list. */
+function Manage({ build, change, gone }: { build: Build; change: Change; gone: () => void }) {
+  const [naming, setNaming] = useState(false), [name, write] = useState(""), [sure, confirm] = useState(false), { busy, note, run } = useChange(change);
+  useEffect(() => { if (!sure) return; const t = setTimeout(() => confirm(false), 5000); return () => clearTimeout(t); }, [sure]);
+  return <View style={{ gap: 10 }}>
+    {naming ? <View style={{ gap: 10 }}><TextInput autoFocus accessibilityLabel="Name of this build" maxLength={60} value={name} placeholder={build.project} placeholderTextColor={faint} onChangeText={write} style={box} />
+      <View style={s.row}><Button active disabled={busy} label="Save" action={async () => { if (await run({ what: "rename", text: name.trim() })) setNaming(false); }} /><Button label="Cancel" action={() => setNaming(false)} /></View></View>
+      : <View style={s.row}><Button label="Rename" action={() => { write(build.name ?? ""); setNaming(true); }} />
+        {!build.running && <Button danger disabled={busy} label={sure ? "Tap again to take it off the list" : "Remove from the list"} action={async () => { if (!sure) return confirm(true); confirm(false); if (await run({ what: "close" })) gone(); }} />}</View>}
+    {sure && <Text style={s.bodyMuted}>The project, its files and its list of goals stay on your computer.</Text>}
+    {!!note?.bad && <Text accessibilityRole="alert" style={{ color: error, fontSize: 14 }}>{note.text}</Text>}
+  </View>;
 }
 const status = (b: Build) => b.waitUntil !== null ? b.waitUntil > 0 ? `Waits until ${when(b.waitUntil)}` : "Waits for a limit" : b.asking ? "Asks you something on your computer" : b.paused ? "Paused" : b.running ? b.now || "Starting" : b.share === 100 ? "Finished" : "Ended";
 const Bar = ({ share }: { share: number }) => <View style={{ height: 6, backgroundColor: "rgba(242,242,238,0.14)" }}><View style={{ height: 6, width: `${share}%`, backgroundColor: white }} /></View>;
 
 /** The Build pane: what is built, and the visual map or the files right beside it. */
-export function BuildView({ data, online, mayStart, allowed, mayAsk, answer, send, act, ask, events }: { data: Builds | null; online: boolean; mayStart: boolean; allowed: boolean; mayAsk: boolean; answer: string; send: Send; act: (a: Action) => void; ask: AskFn; events: XEvent[] }) {
+export function BuildView({ home, change, data, online, mayStart, allowed, mayAsk, answer, send, act, ask, events }: { /** changes when the person wants the list of builds again */ home: number; change: (build: string, edit: Edit) => Promise<string>; data: Builds | null; online: boolean; mayStart: boolean; allowed: boolean; mayAsk: boolean; answer: string; send: Send; act: (a: Action) => void; ask: AskFn; events: XEvent[] }) {
   const { width, height } = useWindowDimensions(), wide = width >= 820;
-  const [open, setOpen] = useState(""), [side, setSide] = useState<"map" | "ide">("map"), [picked, setPicked] = useState("");
+  const [open, setOpen] = useState(""), [side, setSide] = useState<"list" | "map" | "ide">("list"), [picked, setPicked] = useState("");
   const builds = data?.builds ?? [], build = builds.find((b) => b.id === open), projects = data?.projects ?? [];
   const project = (build && projects.find((p) => p.name === build.project)?.id) || projects.find((p) => p.id === picked)?.id || projects[0]?.id;
+  useEffect(() => { setOpen(""); }, [home]);
+  const look = side === "list" ? "map" : side; // beside a list, on a wide screen or below the builds, there is always something to see
   const pane = <View style={wide ? { flex: 1.25, minWidth: 0, gap: 12 } : { gap: 12 }}>
-    <Segments label="Beside the build" value={side} options={[["map", "Visual map"], ["ide", "IDE"]]} onChange={setSide} />
-    {side === "map" ? <LiveMap events={events} online={online} most={build && !wide ? 7 : 14} /> : !online ? null : !mayAsk ? <NotAllowed what="Looking at files" /> : <>
+    {(wide || !build) && <Segments label="Beside the build" value={look} options={[["map", "Visual map"], ["ide", "IDE"]]} onChange={setSide} />}
+    {look === "map" ? <LiveMap events={events} online={online} most={build && !wide ? 7 : 14} /> : !online ? null : !mayAsk ? <NotAllowed what="Looking at files" /> : <>
       {!build && projects.length > 1 && <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>{projects.map((p) => <Button key={p.id} label={p.name} active={p.id === project} action={() => setPicked(p.id)} />)}</ScrollView>}
       {project ? <Ide key={project} project={project} ask={ask} height={wide ? Math.max(420, height - 210) : Math.max(280, Math.round(height * 0.44))} /> : <Text style={s.bodyMuted}>On your computer, choose a folder with projects on X-RAY's Home page.</Text>}</>}
   </View>;
+  const may = allowed && !!build?.edit, edit: Change = (e) => change(build!.id, e);
   const plan = <View style={wide ? { flex: 1, minWidth: 0, gap: 14 } : { gap: 14 }}>
     {build ? <>
       <View style={s.rowBetween}><Button label="‹ All builds" action={() => setOpen("")} /><Text style={{ color: white, fontSize: 28, fontFamily: s.title.fontFamily }}>{build.share}%</Text></View>
-      <View style={{ gap: 6 }}><Text accessibilityRole="header" style={s.subtitle}>{build.project}</Text><Text style={{ color: build.asking ? warn : text2, fontSize: 15, lineHeight: 21 }}>{status(build)}</Text></View>
+      <View style={{ gap: 6 }}><Text accessibilityRole="header" style={s.subtitle}>{build.name || build.project}</Text>{!!build.name && <Text style={s.bodyMuted}>{build.project}</Text>}<Text style={{ color: build.asking ? warn : text2, fontSize: 15, lineHeight: 21 }}>{status(build)}</Text></View>
       <Bar share={build.share} />
       {allowed && build.running && <Controls build={build} act={act} />}
       {!!answer && <Text accessibilityRole="alert" style={s.body}>{answer}</Text>}
-      <Steps title="Goals" list={build.goals} /><Steps title="Tasks" list={build.tasks} />
-      {!build.goals.length && !build.tasks.length && <Text style={s.bodyMuted}>The lead is writing its plan. It appears here.</Text>}
+      {!wide && <Segments label="What to see of this build" value={side} options={[["list", "Goals and tasks"], ["map", "Map"], ["ide", "Files"]]} onChange={setSide} />}
+      {!wide && side !== "list" ? pane : <>
+        <Steps key={build.id + "g"} title="Goals" kind="goal" list={build.goals} build={build} may={may} change={edit} /><Steps key={build.id + "t"} title="Tasks" kind="task" list={build.tasks} build={build} may={may} change={edit} />
+        {!build.goals.length && !build.tasks.length && <Text style={s.bodyMuted}>The lead is writing its plan. It appears here.</Text>}
+        {online && !allowed && build.edit && <Text style={s.bodyMuted}>To change this list from here, open Phone in X-RAY on your computer and turn on the right to control builds for this phone.</Text>}
+        {online && allowed && !build.edit && <Text style={s.bodyMuted}>To change this list from here, update X-RAY on your computer.</Text>}
+        {may && <Manage key={build.id + "m"} build={build} change={edit} gone={() => setOpen("")} />}
+      </>}
     </> : <>
       <Composer data={data} online={online} mayStart={mayStart} answer={answer} send={send} ask={ask} />
-      {builds.map((b) => <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`${b.project}, ${b.share}% done`} onPress={() => setOpen(b.id)} style={({ pressed }) => [s.card, { gap: 9, opacity: pressed ? 0.7 : 1 }]}>
-        <View style={s.rowBetween}><View style={[s.row, { flex: 1 }]}><ProviderLogo provider={b.agent ?? null} size={20} /><Text numberOfLines={1} style={{ color: white, fontSize: 17, fontWeight: "600", flexShrink: 1 }}>{b.project}</Text></View><Text style={{ color: white, fontSize: 15 }}>{b.share}%</Text></View>
+      {builds.map((b) => <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`${b.name || b.project}, ${b.share}% done`} onPress={() => setOpen(b.id)} style={({ pressed }) => [s.card, { gap: 9, opacity: pressed ? 0.7 : 1 }]}>
+        <View style={s.rowBetween}><View style={[s.row, { flex: 1 }]}><ProviderLogo provider={b.agent ?? null} size={20} /><Text numberOfLines={1} style={{ color: white, fontSize: 17, fontWeight: "600", flexShrink: 1 }}>{b.name || b.project}</Text></View><Text style={{ color: white, fontSize: 15 }}>{b.share}%</Text></View>
         <Bar share={b.share} /><Text numberOfLines={2} style={{ color: b.asking ? warn : text2, fontSize: 14, lineHeight: 20 }}>{status(b)}</Text></Pressable>)}
     </>}
   </View>;
-  // While a build is open on a phone, the map or the files stay above its plan; otherwise the request comes first.
-  return wide ? <View style={{ flexDirection: "row", gap: 22, alignItems: "flex-start" }}>{plan}{pane}</View> : <View style={{ gap: 22 }}>{build ? <>{pane}{plan}</> : <>{plan}{pane}</>}</View>;
+  // While a build is open on a phone, its goals and tasks come first, and the map and the files are a tap away.
+  return wide ? <View style={{ flexDirection: "row", gap: 22, alignItems: "flex-start" }}>{plan}{pane}</View> : <View style={{ gap: 22 }}>{plan}{!build && pane}</View>;
 }
 
 export function Limits({ data }: { data: Builds | null }) {

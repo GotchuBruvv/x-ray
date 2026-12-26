@@ -107,6 +107,15 @@ export function editItem(folder: string, kind: "goal" | "task", itemId: string, 
   });
 }
 
+/** Takes a goal or a task out of the list. */
+export function removeItem(folder: string, kind: "goal" | "task", itemId: string): Progress | null {
+  return updateItem(folder, kind, itemId, (item, p) => {
+    const list = kind === "goal" ? p.goals : p.tasks;
+    list.splice(list.indexOf(item), 1);
+    return true;
+  });
+}
+
 export function moveItem(folder: string, from: "goal" | "task", itemId: string): Progress | null {
   return updateItem(folder, from, itemId, (item, p) => {
     const goal = from === "goal", source = goal ? p.goals : p.tasks, target = goal ? p.tasks : p.goals;

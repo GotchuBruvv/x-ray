@@ -93,7 +93,8 @@ interface Bridge {
   /** other helpers for a running build, and tasks for one model */
   buildTeam(o: { id: string; workers?: import("@xray/engine").Worker[]; give?: { tasks: string[]; agent: import("@xray/engine").Builder; model: string } }): Promise<"typed" | "later">;
   buildAdd(id: string, kind: "goal" | "task", text: string): Promise<void>;
-  buildDrop(id: string, item: string): Promise<void>;
+  /** Takes a goal or task off the list, also one the lead has not picked up yet. */
+  buildRemoveItem(id: string, kind: "goal" | "task", itemId: string): Promise<void>;
   updateCheck(): Promise<void>;
   updateGet(): Promise<void>;
   updateInstall(): Promise<void>;

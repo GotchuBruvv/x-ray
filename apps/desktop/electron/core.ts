@@ -24,7 +24,7 @@ import { hideFields, SECRET_FILE, skipped } from "./hidden.ts";
 import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
 import { Machines } from "./machines.ts";
 import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, Terminals } from "./terminals.ts";
-import { isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, savePlan, editItem, moveItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
+import { isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
@@ -35,7 +35,7 @@ import { signInAccount } from "./signIn.ts";
 import { freeAgain, FULL, LimitWatch, nextModel, usedUp, worst } from "./limits.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
-import { isDiveAsk } from "@xray/remote";
+import { isDiveAsk, isEdit, type Edit } from "@xray/remote";
 import { parseEvent, phoneText, redactString, type XEvent } from "@xray/schema";
 import type { BotApi, EmbedPage, PhoneBots, XrayHost, XrayStatus } from "./embed.ts";
 import { pathToFileURL } from "node:url";
@@ -1434,13 +1434,17 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (!t?.plan || t.exit !== null || !isBool(on)) throw new Error("Choose a running build.");
       terms.set(t.id, { plan: { ...t.plan, yesMode: on } });
     });
-    const changeItem = (o: unknown, move: boolean) => {
-      const { id, kind, from, itemId, text, state } = (o ?? {}) as Record<string, unknown>, t = terms.get(termId(id)), list = move ? from : kind;
+    const changeItem = (o: unknown, what: "edit" | "move" | "remove") => {
+      const { id, kind, from, itemId, text, state } = (o ?? {}) as Record<string, unknown>, t = terms.get(termId(id)), list = what === "move" ? from : kind;
       if (!t?.plan || (list !== "goal" && list !== "task") || !isStr(itemId, 12)) throw new Error("Choose a build item.");
-      const progress = move ? moveItem(t.folder, list, itemId) : editItem(t.folder, list, itemId, { text: text as string | undefined, state: state as ItemState | undefined });
+      if (what === "remove" && terms.unask(t.id, itemId)) return; // the lead had not taken it into the list yet
+      const gone = [...(t.progress?.goals ?? []), ...(t.progress?.tasks ?? [])].find((x) => x.id === itemId);
+      const progress = what === "move" ? moveItem(t.folder, list, itemId) : what === "remove" ? removeItem(t.folder, list, itemId) : editItem(t.folder, list, itemId, { text: text as string | undefined, state: state as ItemState | undefined });
       if (!progress) throw new Error("Could not update the item. Check the item and the progress file.");
       terms.set(t.id, { progress });
-      if (t.exit === null) terms.tell(t.id, "I updated the goals or tasks. Read .xray/progress.json again before continuing.");
+      if (t.exit !== null) return;
+      if (what === "remove" && gone && gone.state !== "done") terms.drop(t.id, gone);
+      else terms.tell(t.id, "I updated the goals or tasks. Read .xray/progress.json again before continuing.");
     };
     /** Other helpers for a build that runs, and tasks that the person gives to one model. The lead reads both from the project. */
     handle("xray:buildTeam", async (o: unknown) => {
@@ -1468,13 +1472,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       terms.tell(t.id, `${to ? `I gave ${tasks.join(", ")} to ${modelName(to)}. ` : "I changed who may help. "}Read .xray/team.md${to ? " and .xray/progress.json" : ""} and go on.`);
       return "typed";
     });
-    handle("xray:buildEditItem", (o: unknown) => changeItem(o, false));
-    handle("xray:buildMoveItem", (o: unknown) => changeItem(o, true));
+    handle("xray:buildEditItem", (o: unknown) => changeItem(o, "edit"));
+    handle("xray:buildMoveItem", (o: unknown) => changeItem(o, "move"));
     handle("xray:buildAdd", (o: unknown) => { const { id, kind, text } = (o ?? {}) as { id?: unknown; kind?: unknown; text?: unknown }; if (kind !== "goal" && kind !== "task") throw new Error("Invalid request"); terms.add(termId(id), kind, words(text)); });
-    handle("xray:buildDrop", (o: unknown) => {
-      const { id, item } = (o ?? {}) as { id?: unknown; item?: unknown }, p = terms.get(termId(id))?.progress, found = [...(p?.goals ?? []), ...(p?.tasks ?? [])].find((x) => x.id === item);
-      if (found) terms.drop(termId(id), found);
-    });
+    handle("xray:buildRemoveItem", (o: unknown) => changeItem(o, "remove"));
     if (shellApp) {
       updates = shellApp.updates(pushStatus);
       updates.automatic(service.settings.autoUpdate);
@@ -1513,7 +1514,29 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       stopped.add(t.id); machines.release(t.id); terms.close(t.id); buildsChanged(); return true;
     });
     handle("xray:termRename", (o: unknown) => { const { id, name } = (o ?? {}) as { id?: unknown; name?: unknown }; if (typeof name !== "string" || name.length > 200) throw new Error("Invalid name"); terms.rename(termId(id), name); });
+    /** What a phone changes in the list of a build. The lead is told at once where nothing can be answered by accident. */
+    const phoneEdit = async (id: string, edit: Edit, by: string): Promise<{ ok: boolean; message: string }> => {
+      const t = terms.get(id);
+      if (!t?.plan || !service.phoneBuilds().builds.some((b) => b.id === id)) return { ok: false, message: "That build is not on the list any more." };
+      const runs = t.exit === null, told = `${by} changed the list of ${basename(t.folder)}.`;
+      if (edit.what === "rename") { terms.rename(id, edit.text); return { ok: true, message: "Renamed." }; }
+      if (edit.what === "close") {
+        if (runs) return { ok: false, message: "It still runs. Stop it first." };
+        stopped.add(id); machines.release(id); terms.close(id); buildsChanged();
+        return { ok: true, message: "Taken off the list." };
+      }
+      // Words typed into a question would be taken for its answer.
+      if (runs && t.asking) return { ok: false, message: "It asks something on your computer. Answer that first." };
+      if (edit.what === "add") { if (!runs) return { ok: false, message: "That build has ended. Start a new one for this." }; terms.add(id, edit.kind, edit.text.trim()); }
+      else try {
+        changeItem({ id, kind: edit.kind, from: edit.kind, itemId: edit.item, ...(edit.what === "edit" ? { text: edit.text, state: edit.state } : {}) }, edit.what);
+      } catch { return { ok: false, message: "The list has just changed. Look again and retry." }; } // never the local error: it can name a path
+      toWin("xray:phoneAction", told);
+      if (!runs) return { ok: true, message: "Saved." };
+      return { ok: true, message: await terms.press(id) ? "Saved, and the lead knows." : "Saved. To tell the lead at once, press Enter in its terminal on your computer." };
+    };
     service.phoneAct = async (device, action) => {
+      if (isEdit(action)) return phoneEdit(action.build, action, device.deviceName);
       const id = action.build, t = terms.get(id);
       if (!t?.plan || t.exit !== null || replaced.has(id) || stopped.has(id) ||
           !service.phoneBuilds().builds.some(b => b.id === id)) return { ok: false, message: "Build unavailable." };

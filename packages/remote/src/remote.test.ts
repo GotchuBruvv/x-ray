@@ -314,10 +314,29 @@ it("limits actions by phone across connections and a rolling minute", async () =
   now += 50000;
   expect(await attempt()).toBe(true);
 });
+it("passes on changes to goals and tasks, with an allowance of their own", async () => {
+  const { pk, replies } = await pairedBuild();
+  const edits = [
+    { what: "add", kind: "task", text: "Make the title bigger" }, { what: "edit", kind: "task", item: "T1", text: "Bigger" },
+    { what: "edit", kind: "goal", item: "G1", state: "done" }, { what: "move", kind: "goal", item: "G1" },
+    { what: "remove", kind: "task", item: "T1" }, { what: "rename", text: "" }, { what: "close" },
+  ] as const;
+  const send = (e: typeof edits[number]) => { const m = { t: "act" as const, id: token(), build: "t1", ...e }; client.send(m); return m; };
+  const no = send(edits[0]);
+  await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: no.id, ok: false, message: "Control is off." }));
+  server.setControl(pk, true);
+  for (const e of edits) { const m = send(e); await vi.waitFor(() => expect(act).toHaveBeenLastCalledWith(expect.objectContaining({ pk }), m)); }
+  const stop = { ...pause(), what: "stop" } as const; // Stop still works at once after many changes
+  client.send(stop);
+  await vi.waitFor(() => expect(act).toHaveBeenLastCalledWith(expect.objectContaining({ pk }), stop));
+});
 it.each([
   { t: "control", allowed: true }, { ...pause(), control: true },
   { ...pause(), agent: "codex" }, { ...pause(), what: "handover" },
   { ...pause(), what: "handover", agent: "other" },
+  { ...pause(), what: "add", kind: "task", text: " " }, { ...pause(), what: "add", kind: "note", text: "x" }, { ...pause(), what: "add", kind: "task", text: "a\nb" },
+  { ...pause(), what: "edit", kind: "task", item: "T1" }, { ...pause(), what: "edit", kind: "task", item: "T1", state: "gone" }, { ...pause(), what: "remove", kind: "task", item: "much too long an id" },
+  { ...pause(), what: "remove", kind: "task", item: "T1", folder: "C:" }, { ...pause(), what: "rename", text: "x".repeat(61) },
   { ...pause(), build: "t1x" }, { ...pause(), id: "bad" }, { ...pause(), what: "type" },
 ])("disconnects on disallowed input %j", async bad => {
   await pairedBuild();
@@ -370,7 +389,7 @@ it("bounds hostile build data and leaves room for encryption", () => {
   expect(one.limits[0].used).toBe(0);
   for (const list of [one.builds[0].goals, one.builds[0].tasks]) {
     expect(list).toHaveLength(60);
-    expect(list[0]).toEqual({ text: long.slice(0, 200), who: long.slice(0, 40), state: "done" });
+    expect(list[0]).toEqual({ cut: true, text: long.slice(0, 400), who: long.slice(0, 40), state: "done" });
   }
   const paths = cleanBuilds({ builds: [{ ...b, title: "Read C:\\Users\\Private Name\\file.txt",
     now: "Read /Users/Private Name/demo", goals: [], tasks: [] }] });

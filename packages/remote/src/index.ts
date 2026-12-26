@@ -12,6 +12,9 @@ import {
   type ActionResult,
   type BuildRequest,
   PROJECT_ID,
+  ITEM_ID,
+  isEdit,
+  type Edit,
   MODEL,
   cleanBuilds,
   type Builds,
@@ -95,6 +98,19 @@ function* chunks(events: XEvent[]) {
   }
   yield page;
 }
+function parseEdit(m: Record<string, unknown>, only: (...fields: string[]) => boolean): Edit | null {
+  const { what, text } = m, kind = m.kind === "goal" || m.kind === "task" ? m.kind : null, item = typeof m.item === "string" && ITEM_ID.test(m.item) ? m.item : null;
+  const words = (x: unknown, max: number): x is string => typeof x === "string" && !!x.trim() && x.length <= max && !/[\x00-\x1f\x7f]/.test(x);
+  if (what === "close" && only("id", "build", "what")) return { what };
+  if (what === "rename" && only("id", "build", "what", "text") && (text === "" || words(text, 60))) return { what, text };
+  if (!kind) return null;
+  if (what === "add" && only("id", "build", "what", "kind", "text") && words(text, 400)) return { what, kind, text };
+  if (!item) return null;
+  if ((what === "move" || what === "remove") && only("id", "build", "what", "kind", "item")) return { what, kind, item };
+  const state = (["todo", "doing", "done", "blocked"] as const).find((s) => s === m.state);
+  if (what !== "edit" || !only("id", "build", "what", "kind", "item", "text", "state") || (text !== undefined && !words(text, 400)) || (m.state !== undefined && !state) || (text === undefined && !state)) return null;
+  return { what, kind, item, ...(text !== undefined ? { text: text as string } : {}), ...(state ? { state } : {}) };
+}
 function request(m: Record<string, unknown>): Request {
   if (m.t === "screen") { const screen = parseScreen(m); if (!screen) throw Error("Invalid screen request"); return screen; }
   const only = (...fields: string[]) =>
@@ -111,6 +127,8 @@ function request(m: Record<string, unknown>): Request {
     const agent = agents.find(a => a === m.agent);
     if (only("id", "build", "what", "agent") && what === "handover" && agent)
       return { t: "act", id, build, what, agent };
+    const edit = parseEdit(m, only);
+    if (edit) return { t: "act", id, build, ...edit };
   }
   if (m.t === "ask" && only("id", "ask")) {
     const ask = parseAsk(m.ask);
@@ -227,7 +245,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   private store: TrustedDeviceStore;
   private offer?: Offer;
   private peers = new Map<WebSocket, Peer>();
-  private actions = new Map<string, { ids: Set<string>; dispatched: Set<string>; times: number[] }>();
+  private actions = new Map<string, { ids: Set<string>; dispatched: Set<string>; times: number[]; edits: number[] }>();
   private pending = new Map<string, (rights: Partial<Record<Right, boolean>> | null) => void>();
   private history: XEvent[] = [];
   private queue: XEvent[] = [];
@@ -372,17 +390,19 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       if (this.peers.get(ws) === p) this.send(ws, p, { t: "acted", id: action.id, ok, message });
     };
     const device = this.store.list().find(d => d.pk === p.pk);
-    const recent = this.actions.get(p.pk) ?? { ids: new Set<string>(), dispatched: new Set<string>(), times: [] };
+    const recent = this.actions.get(p.pk) ?? { ids: new Set<string>(), dispatched: new Set<string>(), times: [], edits: [] };
     if (recent.ids.has(action.id) || recent.dispatched.has(action.id)) return;
     recent.ids.add(action.id);
     if (recent.ids.size > 256) recent.ids.delete(recent.ids.values().next().value!);
     this.actions.set(p.pk, recent);
     const start = action.t === "build";
     if (device?.[start ? "start" : "control"] !== true) return reply(false, start ? "Starting builds is off for this phone." : "Control is off.");
-    recent.times = recent.times.filter(t => now - t < 60000);
-    if (recent.times.length >= 10 || recent.times.some(t => now - t < 1000))
+    // Changing a list takes many small steps; they have an allowance of their own and do not use up the one for Stop.
+    const small = action.t === "act" && isEdit(action), kept = small ? "edits" : "times";
+    recent[kept] = recent[kept].filter(t => now - t < 60000);
+    if (small ? recent.edits.length >= 40 : recent.times.length >= 10 || recent.times.some(t => now - t < 1000))
       return reply(false, "Please wait before trying again.");
-    recent.times.push(now);
+    recent[kept].push(now);
     if (start ? !this.options.start : !p.builds.has(action.build) || !this.options.act) return reply(false, "Build unavailable.");
     // A flood of rejected requests must not evict IDs that reached the app.
     recent.dispatched.add(action.id);

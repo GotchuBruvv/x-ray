@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
-import { Image, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Image, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { token, type RemoteClient, type ScreenReply } from "@xray/remote/protocol";
 import { Bridge, type State } from "./bridge";
 import { viewerDocument } from "./document";
@@ -24,7 +24,7 @@ const reasons = {
 const row = { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 } as const;
 const label = { color: "#f2f2ee", fontSize: 15, lineHeight: 21 };
 function Button({ title, active, run }: { title: string; active?: boolean; run: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ selected: !!active }} onPress={run}
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} aria-selected={!!active} onPress={run}
     style={{ backgroundColor: active ? "#5EA0FF" : "#202226", minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 8, borderRadius: 9 }}>
     <Text numberOfLines={1} style={{ ...label, color: active ? "#050505" : label.color }}>{title}</Text>
   </Pressable>;
@@ -33,7 +33,8 @@ function Button({ title, active, run }: { title: string; active?: boolean; run: 
 type Command = (method: "key" | "modifier" | "type" | "touchMode" | "fit", ...args: unknown[]) => void;
 function Keyboard({ call, wide }: { wide: boolean; call: Command }) {
   const [held, hold] = useState<string[]>([]), down = useRef(new Set<string>());
-  const typed = useRef(" ");
+  /** never empty: with nothing in front of the cursor, the phone reports no more presses on delete */
+  const [value, write] = useState(" "), typed = useRef(" ");
   const release = () => {
     down.current.forEach(code => call("modifier", code, false));
     down.current.clear();
@@ -45,11 +46,11 @@ function Keyboard({ call, wide }: { wide: boolean; call: Command }) {
   return <ScrollView horizontal={wide} keyboardShouldPersistTaps="always" style={{ flexGrow: 0 }}
     contentContainerStyle={{ gap: 6, backgroundColor: "#090909ed", padding: 4 }}>
     <TextInput autoFocus autoCapitalize="none" autoCorrect={false} accessibilityLabel="Type on computer"
-      style={{ ...label, fontSize: 16, minHeight: 44, width: wide ? 180 : undefined, backgroundColor: "#151619", padding: 8 }} defaultValue=" " blurOnSubmit={false}
+      style={{ ...label, fontSize: 16, minHeight: 44, width: wide ? 180 : undefined, backgroundColor: "#151619", padding: 8 }} value={value} blurOnSubmit={false}
       onSubmitEditing={() => { call("key", "Enter", "Enter"); release(); }}
       onChangeText={value => {
         const change = typedChange(typed.current, value);
-        typed.current = value;
+        write(typed.current = value || " ");
         for (let i = 0; i < change.backspaces; i++) call("key", "Backspace", "Backspace");
         if (change.text) call("type", change.text, true);
         release();
@@ -67,6 +68,13 @@ function Keyboard({ call, wide }: { wide: boolean; call: Command }) {
         }} />)}
     </View>
   </ScrollView>;
+}
+
+/** On its side or not. In a browser an open keyboard makes the page wider than high, which must not count. */
+function useLandscape(measured: boolean) {
+  const media = Platform.OS === "web" ? window.matchMedia("(orientation: landscape)") : null, typing = Platform.OS === "web" && !!document.activeElement?.matches("input, textarea"), last = useRef(measured);
+  if (!typing) last.current = media ? media.matches : measured;
+  return last.current;
 }
 
 export function Desktop({ foreground, ...props }: Props & { foreground: boolean }) {
@@ -92,7 +100,7 @@ function Session({ onFull, client, inbox, quality, mode, setMode, reconnect }: P
   const [status, show] = useState("Connecting");
   const [keyboard, toggle] = useState(false);
   const safe = useSafeAreaInsets(), { width, height } = useSafeAreaFrame();
-  const wide = width > height, ready = state.state === "ready" && !!html;
+  const wide = useLandscape(width > height), ready = state.state === "ready" && !!html;
   const [open, expand] = useState(true);
   React.useLayoutEffect(() => {
     onFull(ready);

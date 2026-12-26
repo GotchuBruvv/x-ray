@@ -1,0 +1,37 @@
+name: iPhone
+# Types with the real keyboard of an iPhone simulator into the phone page.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["iphone/**"]
+permissions:
+  contents: read
+jobs:
+  safari:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: node apps/mobile/build-web.mjs
+      - name: Install Appium
+        run: |
+          npm install --global appium@3
+          appium driver install xcuitest
+      - name: Type on the iPhone
+        run: |
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          appium --log-level warn > appium.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://127.0.0.1:4723/status > /dev/null && break; sleep 1; done
+          node scripts/iphone-check.mjs iphone-pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone
+          path: |
+            iphone-pictures
+            appium.log

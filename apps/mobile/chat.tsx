@@ -1,10 +1,11 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, type NativeScrollEvent } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, View, type NativeScrollEvent } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { token, type Answer, type Ask, type Chat, type ChatAsk, type ChatMessage, type PhoneBot, type PhoneModel } from "@xray/remote/protocol";
 import { Bot } from "./bot";
 import { Markdown } from "./markdown";
 import { bg, Button, error, faint, line, line2, monoFont, muted, s, surface, surface2, text2, warn, white } from "./views";
+import { keepsKeyboard } from "./keyboard";
 
 export type AskFn = (ask: Ask) => Promise<Answer>;
 export const say = (e: unknown) => e instanceof Error ? e.message : "That did not work.";
@@ -57,9 +58,9 @@ export function BotList({ bots, online, onOpen, onNew }: { bots: PhoneBot[] | nu
 export function ModelPicker({ models, value, onChange, none, label = "Choose the model" }: { label?: string; models: PhoneModel[] | null; value: string; onChange: (id: string) => void; none?: string }) {
   const [open, setOpen] = useState(false), [find, setFind] = useState(""), q = find.trim().toLowerCase();
   const list = (models ?? []).filter((m) => !q || `${m.name} ${m.id}`.toLowerCase().includes(q)).slice(0, 200);
-  const row = (id: string, name: string, sub: string) => <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked: id === value }} onPress={() => { onChange(id); setOpen(false); }} style={{ paddingVertical: 11, paddingHorizontal: 13, backgroundColor: id === value ? surface2 : "transparent", borderBottomWidth: 1, borderBottomColor: line }}><Text style={{ color: white, fontSize: 15 }}>{name}</Text>{!!sub && <Text style={{ color: faint, fontSize: 12 }}>{sub}</Text>}</Pressable>;
+  const row = (id: string, name: string, sub: string) => <Pressable key={id} accessibilityRole="radio" aria-checked={id === value} onPress={() => { onChange(id); setOpen(false); }} style={{ paddingVertical: 11, paddingHorizontal: 13, backgroundColor: id === value ? surface2 : "transparent", borderBottomWidth: 1, borderBottomColor: line }}><Text style={{ color: white, fontSize: 15 }}>{name}</Text>{!!sub && <Text style={{ color: faint, fontSize: 12 }}>{sub}</Text>}</Pressable>;
   return <View style={{ gap: 8 }}>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[field, { flexDirection: "row", justifyContent: "space-between" }]}><Text style={{ color: white, fontSize: 16 }}>{models?.find((m) => m.id === value)?.name ?? (value || none || "Choose a model")}</Text><Text style={{ color: muted }}>{open ? "▴" : "▾"}</Text></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} aria-expanded={open} onPress={() => setOpen(!open)} style={[field, { flexDirection: "row", justifyContent: "space-between" }]}><Text style={{ color: white, fontSize: 16 }}>{models?.find((m) => m.id === value)?.name ?? (value || none || "Choose a model")}</Text><Text style={{ color: muted }}>{open ? "▴" : "▾"}</Text></Pressable>
     {open && <View style={{ borderWidth: 1, borderColor: line2 }}><TextInput accessibilityLabel="Find a model" placeholder="Find a model" placeholderTextColor={faint} value={find} onChangeText={setFind} style={[field, { borderWidth: 0, borderBottomWidth: 1 }]} />
       <ScrollView style={{ maxHeight: 260 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">{none && !q && row("", none, "")}{models ? list.map((m) => row(m.id, m.name, m.provider)) : <ActivityIndicator color={muted} style={{ padding: 20 }} />}</ScrollView></View>}
   </View>;
@@ -120,7 +121,7 @@ function AskCard({ item, bot, ask }: { item: ChatAsk; bot: string; ask: AskFn })
   if (item.questions.some((q) => q.secret)) return <View style={box}><Text style={s.body}>It asks for a password or key. Type that on your computer.</Text></View>;
   const all = Object.fromEntries(item.questions.map((q) => [q.id, [...(answers[q.id] ?? []), ...(free[q.id]?.trim() ? [free[q.id].trim()] : [])]]));
   return <View style={box}>{item.questions.map((q) => <View key={q.id} style={{ gap: 9 }}><Text style={{ color: white, fontSize: 15.5, lineHeight: 22 }}>{q.question}</Text>
-    {q.options.map((o) => { const on = answers[q.id]?.includes(o.label) ?? false; return <Pressable key={o.label} accessibilityRole={q.many ? "checkbox" : "radio"} accessibilityState={{ checked: on }} onPress={() => set((a) => ({ ...a, [q.id]: q.many ? (on ? a[q.id].filter((x) => x !== o.label) : [...(a[q.id] ?? []), o.label]) : [o.label] }))} style={{ borderWidth: 1, borderColor: on ? white : line2, backgroundColor: on ? white : "transparent", padding: 11, gap: 2 }}><Text style={{ color: on ? bg : white, fontSize: 15 }}>{o.label}</Text>{!!o.description && <Text style={{ color: on ? "#4a4a46" : muted, fontSize: 13 }}>{o.description}</Text>}</Pressable>; })}
+    {q.options.map((o) => { const on = answers[q.id]?.includes(o.label) ?? false; return <Pressable key={o.label} accessibilityRole={q.many ? "checkbox" : "radio"} aria-checked={on} onPress={() => set((a) => ({ ...a, [q.id]: q.many ? (on ? a[q.id].filter((x) => x !== o.label) : [...(a[q.id] ?? []), o.label]) : [o.label] }))} style={{ borderWidth: 1, borderColor: on ? white : line2, backgroundColor: on ? white : "transparent", padding: 11, gap: 2 }}><Text style={{ color: on ? bg : white, fontSize: 15 }}>{o.label}</Text>{!!o.description && <Text style={{ color: on ? "#4a4a46" : muted, fontSize: 13 }}>{o.description}</Text>}</Pressable>; })}
     <TextInput accessibilityLabel={q.options.length ? "Another answer" : "Your answer"} placeholder={q.options.length ? "Or say it in your own words" : "Your answer"} placeholderTextColor={faint} value={free[q.id] ?? ""} maxLength={4000} onChangeText={(t) => setFree((f) => ({ ...f, [q.id]: t }))} style={field} /></View>)}{problem}
     <Button active label="Answer" disabled={busy || item.questions.some((q) => !all[q.id].length)} action={() => void send({ what: "answer", bot, request: item.request, answers: all })} /></View>;
 }
@@ -173,7 +174,7 @@ export function ChatView({ bot, chat, online, ask, onOlder, onBack, onEdit }: { 
     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, padding: 10, borderTopWidth: 1, borderTopColor: line }}>
       <TextInput rows={Math.min(6, text.split("\n").reduce((n, l) => n + 1 + Math.floor(l.length / 34), 0))} accessibilityLabel={`Message to ${bot.name}`} placeholder={`Message ${bot.name}`} placeholderTextColor={faint} multiline maxLength={12000} value={text} onChangeText={(t) => { setText(t); if (err) setErr(""); }} style={[field, { flex: 1, minWidth: 0, minHeight: 46, maxHeight: 150 }]} />
       {working && !text.trim() ? <IconButton d="M7 7h10v10H7z" label="Stop" color={error} disabled={!online} onPress={() => void act({ what: "stop", bot: bot.id })} />
-        : <Pressable accessibilityRole="button" accessibilityLabel="Send" disabled={!online || busy || !text.trim()} onPress={() => void send()} style={{ width: 46, height: 46, alignItems: "center", justifyContent: "center", backgroundColor: white, opacity: !online || busy || !text.trim() ? 0.35 : 1 }}>{busy ? <ActivityIndicator color={bg} /> : <Glyph d="M12 19V5M6 11l6-6 6 6" color={bg} />}</Pressable>}
+        : <Pressable {...keepsKeyboard(Platform.OS === "web")} accessibilityRole="button" accessibilityLabel="Send" disabled={!online || busy || !text.trim()} onPress={() => void send()} style={{ width: 46, height: 46, alignItems: "center", justifyContent: "center", backgroundColor: white, opacity: !online || busy || !text.trim() ? 0.35 : 1 }}>{busy ? <ActivityIndicator color={bg} /> : <Glyph d="M12 19V5M6 11l6-6 6 6" color={bg} />}</Pressable>}
     </View>
   </View>;
 }

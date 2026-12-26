@@ -123,7 +123,18 @@ export class Channel {
 export type Action = { t: "act"; id: string; build: string } & (
   | { what: "pause" | "resume" | "stop"; agent?: never }
   | { what: "handover"; agent: import("./builds").BuildAgent }
+  | Edit
 );
+/** Changes to the list of a build, as on the computer. "close" takes an ended build off the list. */
+export type Edit = { agent?: never } & (
+  | { what: "add"; kind: "goal" | "task"; text: string }
+  | { what: "edit"; kind: "goal" | "task"; item: string; text?: string; state?: import("./builds").StepState }
+  | { what: "move" | "remove"; kind: "goal" | "task"; item: string }
+  | { what: "rename"; text: string }
+  | { what: "close" }
+);
+export const EDITS = ["add", "edit", "move", "remove", "rename", "close"] as const;
+export const isEdit = (a: { what: string }): a is Edit => (EDITS as readonly string[]).includes(a.what);
 /** The Build Manager: starts builds from one request, in these projects or in those it chooses itself. */
 export type BuildRequest = { t: "build"; id: string; request: string; projects: string[]; /** who leads; without it the one with most left */ agent?: import("./builds").BuildAgent; model?: string; /** only these may help */ helpers?: { agent: import("./builds").BuildAgent; model: string }[] };
 export type ActionResult = { ok: boolean; message: string };

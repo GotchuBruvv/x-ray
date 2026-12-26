@@ -22,6 +22,7 @@ import { UsageStrip } from "./usage";
 import * as Secure from "expo-secure-store";
 import { useFonts } from "expo-font";
 import { Dive } from "./dive";
+import { useVisible } from "./keyboard";
 
 /** Where the pairing is kept: the phone's own key store in the app, this browser's storage in the web version. */
 const keep = Platform.OS !== "web" ? {
@@ -44,6 +45,7 @@ import {
   encode,
   decode,
   type Builds,
+  type Edit,
   type Target,
   type Status,
   type Notice,
@@ -93,28 +95,6 @@ const symbols: Record<Tab, [path: string, color: string, about: string]> = {
   Alerts: ["M5 17h14l-2-4V9a5 5 0 0 0-10 0v4zM10 20h4", "#FFB84D", "What your computer reported"],
   Settings: ["M3 7h6M13 7h8M3 17h10M17 17h4M9 5h4v4H9zM13 15h4v4h-4z", "#C9C9C5", "This phone and your computer"],
 };
-/** Safari keeps the page as high as before when the keyboard opens; this follows what is really visible. */
-function useVisibleHeight() {
-  const [height, set] = useState<number>();
-  useEffect(() => {
-    const v = native ? null : window.visualViewport;
-    if (!v) return;
-    // Standalone Safari can report a shorter viewport even with the keyboard closed.
-    const measure = () => {
-      const typing = document.activeElement?.matches("input, textarea, [contenteditable=true]");
-      set(typing && v.scale === 1 && window.innerHeight - v.height > 100 ? v.height : undefined);
-    };
-    v.addEventListener("resize", measure);
-    document.addEventListener("focusin", measure);
-    document.addEventListener("focusout", measure);
-    return () => {
-      v.removeEventListener("resize", measure);
-      document.removeEventListener("focusin", measure);
-      document.removeEventListener("focusout", measure);
-    };
-  }, []);
-  return height;
-}
 function localAddress(host: string) {
   const parts = host.split(".");
   if (
@@ -155,7 +135,7 @@ export default function App() {
     [desktopName, setDesktopName] = useState(""),
     [link, input] = useState(""),
     [scan, camera] = useState(false);
-  const cameraAllowed = useScanner(), visible = useVisibleHeight();
+  const cameraAllowed = useScanner(), visible = useVisible(!native);
   const [notice, setNotice] = useState<NoticeBanner | null>(null),
     [connState, setConnState] = useState<ConnState>(
       "restoring",
@@ -164,13 +144,15 @@ export default function App() {
     [confirmUnpair, setConfirmUnpair] = useState(false);
   const [builds, setBuilds] = useState<Builds | null>(null);
   const [allowed, setAllowed] = useState(false);
+  /** it was connected since the app was opened or paired, so its pages can stay while the connection comes back */
+  const [met, setMet] = useState(false);
   const [mayStart, setMayStart] = useState(false);
   const [mayAsk, setMayAsk] = useState(false);
   const [mayDive, setMayDive] = useState(false), [dive, setDive] = useState<DiveView | null>(null);
   const [bots, setBots] = useState<PhoneBot[] | null>(null), [chat, setChat] = useState<Chat | null>(null);
   /** which bot is open: its chat, its form, or the form for a new one */
   const [bot, openBot] = useState<{ id: string; form?: boolean } | null>(null);
-  const waiting = useRef(new Map<string, { done: (a: Answer) => void; fail: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>());
+  const waiting = useRef(new Map<string, { done: (a: Answer, message?: string) => void; fail: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>());
   const forgetQuestions = () => { for (const w of waiting.current.values()) { clearTimeout(w.timer); w.fail(new Error("The connection was lost. Try again.")); } waiting.current.clear(); };
   const ask = useRef<AskFn>((question) => new Promise((done, fail) => {
     const id = token(), client = current.current;
@@ -179,16 +161,21 @@ export default function App() {
     waiting.current.set(id, { done, fail, timer });
     try { client.send({ t: "ask", id, ask: question }); } catch { clearTimeout(timer); waiting.current.delete(id); fail(new Error("Not connected to your computer.")); }
   })).current;
+  /** Changes the list of a build and says what became of it. */
+  const change = useRef((build: string, edit: Edit) => new Promise<string>((done, fail) => {
+    const id = token(), client = current.current;
+    if (!client) return fail(new Error("Not connected to your computer."));
+    const timer = setTimeout(() => { waiting.current.delete(id); fail(new Error("Your computer did not answer. Look at the list before you try again.")); }, 20_000);
+    waiting.current.set(id, { done: (_, message) => done(message ?? ""), fail, timer });
+    try { client.send({ t: "act", id, build, ...edit }); } catch { clearTimeout(timer); waiting.current.delete(id); fail(new Error("Not connected to your computer.")); }
+  })).current;
   const desktop = useRef<(m: DesktopReply) => void>(() => {});
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [answer, setAnswer] = useState("");
-  const resetBuilds = () => {
-    setBuilds(null);
-    setAllowed(false);
-    setMayStart(false);
-    setMayAsk(false);
-    setMayDive(false);
-    setDive(null);
+  /** "keep": the same computer comes back in a moment. What it showed stays, so that nothing being typed is lost. */
+  const resetBuilds = (keep = false) => {
+    // The rights are only what is shown: the computer checks each request, and says them again after it is back.
+    if (!keep) { setMet(false); setBuilds(null); setAllowed(false); setMayStart(false); setMayAsk(false); setMayDive(false); setDive(null); }
     forgetQuestions();
     setAnswer("");
   };
@@ -205,12 +192,12 @@ export default function App() {
     connState === "restoring" ||
     connState === "connecting";
 
-  function stop(nextState: ConnState = "offline") {
+  function stop(nextState: ConnState = "offline", keep = false) {
     clearTimeout(again.current.timer);
     const c = current.current;
     current.current = null;
     c?.close();
-    resetBuilds();
+    resetBuilds(keep);
     setConnState(nextState);
 
     setNotice(null);
@@ -230,7 +217,7 @@ export default function App() {
       setNotice({ tone: "error", title: "AWAY FROM HOME IS OFF", body: "In X-RAY on your computer, open Phone, turn on Away from home, and pair again." });
       return;
     }
-    stop("connecting");
+    stop("connecting", !code);
     if (!localAddress(data.target.host)) {
       setConnState("error");
       setNotice({
@@ -268,19 +255,20 @@ export default function App() {
       if (current.current === client) {
         current.current = null;
         if (!heard && next) return connect(data, code, way + 1);
-        if (!code) {
+        const refused = !!code && !heard; // once the computer has answered, it is paired, and a lost connection is only that
+        if (!refused) {
           again.current.timer = setTimeout(() => { if (!current.current) connect(data); }, again.current.wait);
           again.current.wait = Math.min(again.current.wait * 2, 60_000);
         }
-        resetBuilds();
+        resetBuilds(!refused);
         setConnState("offline");
 
         camera(false);
         scanLock.current = false;
         setNotice({
           tone: "error",
-          title: code ? "PAIRING DISCONNECTED" : "DISCONNECTED",
-          body: code
+          title: refused ? "PAIRING DISCONNECTED" : "DISCONNECTED",
+          body: refused
             ? "Pairing was rejected or expired. Make a new code on your computer."
             : "Trying again by itself. X-RAY must be open on your computer, with Your phone turned on in Settings.",
         });
@@ -302,9 +290,10 @@ export default function App() {
             );
           }
           save(data);
-          resetBuilds();
+          resetBuilds(!code);
           setDesktopName(m.device || "Desktop");
           setConnState("connected");
+          setMet(true);
 
           setConfirmUnpair(false);
           setNotice(null);
@@ -325,9 +314,17 @@ export default function App() {
           if (m.bots !== true) { setBots(null); setChat(null); openBot(null); }
           setAnswer("");
           break;
-        case "acted":
+        case "acted": {
+          const w = waiting.current.get(m.id);
+          if (w) {
+            waiting.current.delete(m.id);
+            clearTimeout(w.timer);
+            if (m.ok) w.done({}, m.message); else w.fail(new Error(m.message || "That did not work."));
+            break;
+          }
           if (typeof m.message === "string") setAnswer(m.message.slice(0, 160));
           break;
+        }
         case "builds":
           setBuilds(m);
           break;
@@ -567,15 +564,17 @@ export default function App() {
               ? { label: "ERROR", tone: "error" }
               : { label: "OFFLINE", tone: "muted" };
   const [full, setFull] = useState(false);
+  /** counts the presses on Build while it is open: each one goes back to the list of builds */
+  const [buildsHome, setBuildsHome] = useState(0);
   const screen = saved && tab === "Desktop" && online && current.current;
   const immersive = !!screen && full;
   return (
     <SafeAreaProvider>
       <SafeAreaView edges={immersive ? [] : visible ? ["top", "left", "right"] : undefined}
-        style={[{ backgroundColor: bg }, native ? { flex: 1 } : { position: "fixed", inset: 0, height: visible } as any]}>
+        style={[{ backgroundColor: bg }, native ? { flex: 1 } : { position: "fixed", left: 0, right: 0, ...(visible ?? { top: 0, bottom: 0 }) } as any]}>
         <StatusBar barStyle="light-content" />
         <KeyboardAvoidingView style={{ flex: 1, minHeight: 0 }} enabled={Platform.OS === "ios"} behavior="padding">
-        {connState === "connecting" ? <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16 }}>
+        {connState === "connecting" && !saved ? <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16 }}>
           <ActivityIndicator color={white} />
           <Text style={s.body}>Connecting to your computer...</Text>
           <Button label="Cancel" action={() => stop("offline")} />
@@ -708,8 +707,8 @@ export default function App() {
               )}
               {tab === "Bots" ? (!mayAsk && !busy && online ? <NotAllowed what="Using your bots" /> : bot?.form ? <BotForm ask={ask} bot={opened || undefined} onDone={(id, list) => { if (list) setBots(list); openBot(id ? { id } : null); }} />
                 : <><BotList bots={bots} online={online && mayAsk} onOpen={(id) => openBot({ id })} onNew={() => openBot({ id: "", form: true })} />{mayAsk && <Button label="New team" action={() => go("New team")} />}</>
-              ) : tab === "OpenDive" ? !online || busy ? null : mayDive ? <Dive visible={foreground} ask={ask} view={dive} set={setDive} desktop={() => go("Desktop")} /> : <NotAllowed what="OpenDive" named="OpenDive" />
-              : tab === "Build" ? <BuildView data={builds} online={online} mayStart={mayStart} allowed={allowed} mayAsk={mayAsk} answer={answer} ask={ask} events={events} send={(request, projects, choice) => {
+              ) : tab === "OpenDive" ? !met ? null : mayDive ? <Dive visible={foreground && online} ask={ask} view={dive} set={setDive} desktop={() => go("Desktop")} /> : <NotAllowed what="OpenDive" named="OpenDive" />
+              : tab === "Build" ? <BuildView home={buildsHome} change={change} data={builds} online={online} mayStart={mayStart} allowed={allowed} mayAsk={mayAsk} answer={answer} ask={ask} events={events} send={(request, projects, choice) => {
                 if (!mayStart || !current.current) return false;
                 try {
                   current.current.send({ t: "build", id: token(), request, projects, ...choice });
@@ -722,8 +721,8 @@ export default function App() {
                   current.current.send(action);
                   setAnswer("Sent.");
                 } catch { setAnswer("Could not send. Reconnect and try again."); }
-              }} /> : tab === "Schedule" ? !online || busy ? null : <Planner key={String(online)} ask={ask} bots={bots} builds={builds} mayAsk={mayAsk} mayStart={mayStart} />
-              : ["New team", "Accounts", "Channels"].includes(tab) && !mayAsk ? !online || busy ? null : <NotAllowed what={tab} />
+              }} /> : tab === "Schedule" ? !met ? null : <Planner ask={ask} bots={bots} builds={builds} mayAsk={mayAsk} mayStart={mayStart} />
+              : ["New team", "Accounts", "Channels"].includes(tab) && !mayAsk ? !met ? null : <NotAllowed what={tab} />
               : tab === "Home" ? <Home mayAsk={mayAsk} bots={bots} open={visit} builds={builds} create={() => visit("")} team={() => go("New team")} build={() => go("Build")} />
               : tab === "New team" ? <Team ask={ask} done={list => { setBots(list); go("Channels"); }} />
               : tab === "Channels" ? <Channels ask={ask} />
@@ -807,8 +806,8 @@ export default function App() {
             </>
           )}
         </ScrollView>}
-        {!immersive && saved && <View accessibilityRole="tablist" style={{ flexDirection: "row", borderTopWidth: 1, borderTopColor: "rgba(242,242,238,0.1)", backgroundColor: bg }}>{main.map((t) => { const on = t === tab || (t === "Bots" && tab === "New team") || (t === "More" && (others as readonly string[]).includes(tab)); return (
-          <Pressable key={t} accessibilityRole="tab" accessibilityLabel={t === "Bots" && asks ? `Bots, ${asks} ask you something` : t} accessibilityState={{ selected: on }} onPress={() => { if (t === "Bots" && on) openBot(null); go(t); }} style={{ flex: 1, minHeight: 58, alignItems: "center", justifyContent: "center", gap: 4, backgroundColor: on ? "rgba(242,242,238,0.07)" : "transparent" }}>
+        {!immersive && saved && !visible && <View accessibilityRole="tablist" style={{ flexDirection: "row", borderTopWidth: 1, borderTopColor: "rgba(242,242,238,0.1)", backgroundColor: bg }}>{main.map((t) => { const on = t === tab || (t === "Bots" && tab === "New team") || (t === "More" && (others as readonly string[]).includes(tab)); return (
+          <Pressable key={t} accessibilityRole="tab" accessibilityLabel={t === "Bots" && asks ? `Bots, ${asks} ask you something` : t} aria-selected={on} onPress={() => { if (t === "Bots" && on) openBot(null); if (t === "Build" && on) setBuildsHome((n) => n + 1); go(t); }} style={{ flex: 1, minHeight: 58, alignItems: "center", justifyContent: "center", gap: 4, backgroundColor: on ? "rgba(242,242,238,0.07)" : "transparent" }}>
             <Svg accessible={false} width={23} height={23} viewBox="0 0 24 24"><Path d={symbols[t][0]} fill="none" stroke={symbols[t][1]} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" opacity={on ? 1 : 0.75} /></Svg>
             <Text numberOfLines={1} style={{ color: on ? white : muted, fontSize: 11.5 }}>{t}</Text>
             {t === "Bots" && asks > 0 && <View style={{ position: "absolute", top: 8, left: "58%", width: 9, height: 9, backgroundColor: "#FFB84D" }} />}

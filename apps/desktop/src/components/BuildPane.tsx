@@ -513,6 +513,15 @@ function Items({ kind, items, asked, on, id, say, onOptimisticAdd, onRevertAdd, 
 }) {
   const [text, setText] = useState("");
   const [editId, setEditId] = useState<string | null>(null);
+  /** pressed once: the second press removes it */
+  const [sure, setSure] = useState("");
+  useEffect(() => { if (!sure) return; const t = setTimeout(() => setSure(""), 4000); return () => clearTimeout(t); }, [sure]);
+  const remove = async (item: string) => {
+    if (sure !== item) return setSure(item);
+    setSure("");
+    try { await api.buildRemoveItem(id, kind, item); if (on) typed(); } catch (e) { say(plain(e)); }
+  };
+  const removeButton = (x: Item) => <button type="button" className={"btn ghost small" + (sure === x.id ? " danger" : "")} aria-label={`${sure === x.id ? "Press again to remove" : "Remove"} ${x.text}`} onClick={() => void remove(x.id)}>{sure === x.id ? "Press again" : "Remove"}</button>;
   const [orig, setOrig] = useState<{ text: string; state: ItemState }>({ text: "", state: "todo" });
   const [draftText, setDraftText] = useState("");
   const [draftState, setDraftState] = useState<ItemState>("todo");
@@ -611,7 +620,7 @@ function Items({ kind, items, asked, on, id, say, onOptimisticAdd, onRevertAdd, 
                   <div className="item-actions">
                     {canEdit && <button type="button" className="btn ghost small" onClick={() => startEdit(x)}>Edit</button>}
                     {canMove && <button type="button" className="btn ghost small" onClick={() => void shift(x.id)}>{kind === "goal" ? "To task" : "To goal"}</button>}
-                    {on && x.state !== "done" && <button type="button" className="btn ghost small" onClick={() => void api.buildDrop(id, x.id).then(typed).catch((e) => say(plain(e)))}>Drop</button>}
+                    {removeButton(x)}
                   </div>
                 )}
               </>
@@ -619,7 +628,7 @@ function Items({ kind, items, asked, on, id, say, onOptimisticAdd, onRevertAdd, 
           </li>
         );
       })}
-      {asked.map((x) => <li key={x.id} data-state="todo"><i aria-hidden="true" /><div><b>{x.text}</b><span className="muted">Waiting for the lead to pick it up</span></div></li>)}
+      {asked.map((x) => <li key={x.id} data-state="todo"><i aria-hidden="true" /><div><b>{x.text}</b><span className="muted">Waiting for the lead to pick it up</span></div><div className="item-actions">{removeButton(x)}</div></li>)}
     </ul>
     {on && <form className="add" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void add(); }}><input aria-label={kind === "goal" ? "New goal" : "New task"} value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === "goal" ? "Add a goal" : "Add a small change, such as: make the title bigger"} maxLength={4000} /><button className="btn small" disabled={!text.trim()}>Add</button></form>}
   </>;
