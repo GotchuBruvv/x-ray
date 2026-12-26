@@ -489,10 +489,16 @@ impl Driver for Win32Desktop {
             ];
             let quick = focus::program_in_front()
                 .is_some_and(|name| QUICK.contains(&name.to_lowercase().as_str()));
-            if text.len() > 12
-                && let Some(done) = focus::insert_at_caret(text)
-            {
-                return done;
+            // Beside the Owner, which has to hear a stop while a slow program takes it.
+            if text.len() > 12 {
+                let whole = text.to_owned();
+                if let Some(done) =
+                    tokio::task::spawn_blocking(move || focus::insert_at_caret(&whole))
+                        .await
+                        .map_err(|e| DesktopError::Backend(e.to_string()))?
+                {
+                    return done;
+                }
             }
             let letters = text.chars().collect::<Vec<_>>();
             for (index, part) in letters.chunks(8).enumerate() {

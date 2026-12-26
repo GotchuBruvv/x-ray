@@ -39,7 +39,7 @@ const BUILD: Points = [
 
 const DIVE: Points = [
   ['It goes on', 'It acts while it is still thinking, listens the whole time, and changes its plan when you say so.'],
-  ['You are in charge', 'It goes on until you stop it. Use the mouse whenever you like: its own clicks wait, and it still helps with words and notes. Say “stop”, press the square or press Esc twice to stop it.'],
+  ['You are in charge', 'It goes on until you stop it. Move the mouse whenever you like: its own clicks wait, and it still helps with words and notes. Click anywhere while it works, say “stop”, press the square or press Esc twice to stop it.'],
   ['Your plan, or a live model', 'Use your Claude, Codex or OpenCode plan. Or a live voice model with your key, which hears and sees all the time. Or a server of your own.'],
   ['It asks first', 'Risky steps, such as sending or deleting, wait for a real click on a card on your screen. No AI can press it. It knows them by their names, so it can miss one. Or switch the questions off.'],
 ];

@@ -18,6 +18,9 @@ The part of X-RAY that uses the computer. It is [DeskDive](https://github.com/ly
 - `src/desktop/driver.rs`: the pointer glides for a shorter time, and a drag can go through up to 200 places (`stroke` of `desktop_act`), to draw.
 - `src/control/owner/admission.rs`: with `OPENDIVE_FREE=1`, which only X-RAY's switch sets, steps are not shown for Confirm. A password field, or a focus that Windows cannot name, still is.
 
+- `src/island.rs`, `src/desktop/win32/input.rs`: a real click of the person outside X-RAY's own windows (`OPENDIVE_APP`) is told as a `state` line with `click: true`. X-RAY decides whether it means stop. Clicks that DeskDive or another program made do not count. Each stop is told exactly once. The "Stopped" pill is not shown, and marks go away 12 seconds after a request.
+- `src/desktop/win32.rs`: a program that hangs while text goes into it does not keep a Stop waiting. `src/mcp.rs`: a chase ends when it was stopped.
+
 Kept as they are: the mouse and keyboard of the person win, Esc twice stops it, its own windows are not in the pictures, and what waits for Confirm needs a real click on DeskDive's card.
 
 ### When it asks

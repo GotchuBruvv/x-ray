@@ -244,3 +244,41 @@ windows("does not take back the words after a stop that was said, and keeps a Pa
   await f.dive.handle("run", { goal: "g" }); await f.engine({ ev: "state", state: "ready" }); await f.engine({ ev: "state", state: "reviewing" }); await f.engine({ ev: "state", state: "paused", cause: "operator" }); expect(f.sent.at(-1)).toEqual({ cmd: "recover", refused: true });
   await f.engine({ ev: "state", state: "paused", cause: "operator" }); expect(f.told.at(-1)).toMatchObject({ ev: "paused" }); await f.dive.handle("resume", null); expect(f.sent.at(-1)).toEqual({ cmd: "resume" }); f.dive.stop();
 });
+
+const clears = (f: ReturnType<typeof fake>) => f.told.filter((e) => e.ev === "clear").length;
+windows("takes everything off the screen with every stop, also when nothing works, when it is switched off and when its engine ends", async () => {
+  const f = fake(app, ["claude"], { free: () => {} }); await f.engine({ ev: "ready" }); await f.dive.handle("stop", null);
+  expect(clears(f)).toBe(1); expect(f.sent.at(-1)).toEqual({ cmd: "stop" }); expect(f.told.some((e) => e.ev === "task_done")).toBe(false);
+  await f.engine({ ev: "state", state: "terminated" }); expect(clears(f)).toBe(1); // only the answer to it
+  await f.engine({ ev: "state", state: "terminated" }); expect(clears(f)).toBe(2); // Esc twice
+  f.launch.mock.results[0]!.value.emit("exit", 1); expect(clears(f)).toBe(3);
+  await f.dive.handle("off", null); expect(clears(f)).toBe(4);
+});
+windows("shows nothing any more that comes from before a stop", async () => {
+  const f = fake(app, ["claude"], { free: () => {} }); await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "g" }); await f.dive.handle("stop", null);
+  const n = f.told.length; f.app({ is: "draw", shape: { is: "label", x: 1, y: 1, text: "late" } } as never); f.app({ is: "said", text: "late" } as never); f.app({ is: "step", text: "Clicking" }); expect(f.told).toHaveLength(n);
+  await f.dive.handle("run", { goal: "next" }); f.app({ is: "said", text: "new" } as never); expect(f.told.at(-1)).toEqual({ ev: "said", text: "new" }); f.dive.stop();
+});
+windows("does not take the engine's late answer to a stop for a stop of the next request", async () => {
+  const f = fake(app, ["claude"], { free: () => {} }); await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "one" });
+  await f.dive.handle("stop", null); await f.dive.handle("stop", null); await f.dive.handle("run", { goal: "two" }); expect(f.sent.at(-1)).toEqual({ cmd: "resume" });
+  const n = f.told.length; for (const state of ["paused", "terminated", "terminated", "ready"]) await f.engine({ ev: "state", state, cause: state === "paused" ? "operator" : null });
+  expect(f.told).toHaveLength(n); await f.engine({ ev: "state", state: "terminated" }); expect(f.told.at(-1)).toMatchObject({ ev: "task_done", verdict: "cancelled" }); f.dive.stop();
+});
+windows("stops at a click of the person only while it carries out steps", async () => {
+  const more = { free: () => {}, acting: false }, f = fake(app, ["claude"], more), click = () => f.engine({ ev: "state", state: "paused", cause: "physical_takeover", click: true }), stopped = () => f.sent.filter((m) => m.cmd === "stop").length;
+  const driver = () => f.driver.mock.results.at(-1)!.value; await f.engine({ ev: "ready" }); await click(); await f.dive.handle("run", { goal: "g" }); await click(); expect(stopped()).toBe(0); // it thinks or watches
+  expect(f.told.some((e) => e.ev === "yours")).toBe(false); // and it is no news of the state
+  driver().acting = true; await click(); expect(stopped()).toBe(1); expect(f.told.at(-1)).toMatchObject({ ev: "task_done", verdict: "cancelled" }); await f.engine({ ev: "state", state: "terminated" });
+  await f.dive.handle("run", { goal: "how do I print?", show: true }); await click(); expect(stopped()).toBe(1); await f.dive.handle("stop", null); await f.engine({ ev: "state", state: "terminated" });
+  expect((await f.dive.handle("click", false)).click).toBe(false); await f.dive.handle("run", { goal: "g" }); await click(); expect(stopped()).toBe(2); f.dive.stop();
+  expect(JSON.parse(readFileSync(join(dir, "opendive", "settings.json"), "utf8")).click).toBe(false); const again = fake(); expect((await again.dive.handle("state", null)).click).toBe(false); again.dive.stop();
+});
+windows("lets a click stop a live model within two seconds of its last step, and listens on", async () => {
+  const f = fake({ accepted: 2, model: { kind: "live", live: "gemini", lockedKey: "locked:" + Buffer.from("k").toString("base64") } }), click = () => f.engine({ ev: "state", state: "running", click: true }), stopped = () => f.sent.filter((m) => m.cmd === "stop").length;
+  await f.engine({ ev: "ready" }); expect((await f.dive.handle("state", null)).click).toBe(true); await f.dive.handle("mic", true); await f.dive.handle("run", { goal: "g" }); await f.engine({ ev: "state", state: "running" });
+  await f.engine({ ev: "step", text: "Looking" }); await click(); expect(stopped()).toBe(0);
+  await f.engine({ ev: "step", text: "Clicking" }); await f.engine({ ev: "stepped" }); const now = Date.now(), clock = vi.spyOn(Date, "now").mockReturnValue(now + 2500); await click(); expect(stopped()).toBe(0);
+  clock.mockReturnValue(now + 500); await click(); expect(stopped()).toBe(1); clock.mockRestore();
+  await f.engine({ ev: "state", state: "terminated" }); expect(f.sent.at(-1)).toEqual({ cmd: "resume" }); f.dive.stop();
+});
