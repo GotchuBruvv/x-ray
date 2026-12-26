@@ -71,7 +71,8 @@ jobs:
           find "$res" -name "*.node" -path "*darwin*" -o -path "*voice/runtime*" -name "*.dylib" | while read f; do lipo -archs "$f" | grep -qw "$want" || { echo "wrong chip: $f"; exit 1; }; done
           # the app promises macOS 13.0: no Mac part of it may ask for a newer one, except the remote desktop host (Sunshine needs macOS 15, and the app says so on an older Mac). LC_BUILD_VERSION says minos, older files say version under LC_VERSION_MIN_MACOSX.
           find "$app" -type f \( -name "*.node" -o -name "*.dylib" -o -path "*/MacOS/*" -o -name "Electron Framework" \) -not -path "*win32*" -not -path "*/Sunshine.app/*" > parts.txt; [ -s parts.txt ]
-          while IFS= read -r f; do otool -arch all -l "$f" > load.txt; v=$(awk '$2=="LC_BUILD_VERSION"{b=1} $2=="LC_VERSION_MIN_MACOSX"{o=1} b&&$1=="minos"{print $2;b=0} o&&$1=="version"{print $2;o=0}' load.txt | sort -rV | head -1); echo "needs macOS ${v:-?} ${f#"$app"/}"; done < parts.txt > needs.txt
+          while IFS= read -r f; do ln -sf "$PWD/$f" part; otool -arch all -l part > load.txt; # otool takes brackets in a name, as in "Helper (GPU)", for a member of an archive
+             v=$(awk '$2=="LC_BUILD_VERSION"{b=1} $2=="LC_VERSION_MIN_MACOSX"{o=1} b&&$1=="minos"{print $2;b=0} o&&$1=="version"{print $2;o=0}' load.txt | sort -rV | head -1); echo "needs macOS ${v:-?} ${f#"$app"/}"; done < parts.txt > needs.txt
           sort -k3 -rV needs.txt; awk '{split($3,n,"."); if ($3=="?" || n[1]+0>13 || (n[1]+0==13 && n[2]+n[3]>0)) {print "too new: " $0; bad=1}} END{exit bad}' needs.txt
           du -sm "$app" "$res"/* | sort -rn | head -15
           size=$(du -m *.dmg | cut -f1); echo "dmg: $size MB"; [ "$size" -lt 450 ]
