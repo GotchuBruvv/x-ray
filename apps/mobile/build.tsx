@@ -109,17 +109,20 @@ function useChange(change: Change) {
   return { busy, note, tell, run };
 }
 
-function EditItem({ item, kind, run, busy, close }: { item: Step & { id: string }; kind: "goal" | "task"; run: (edit: Edit) => Promise<boolean | null>; busy: boolean; close: () => void }) {
+function EditItem({ item, kind, run, busy, problem, close }: { problem: string; item: Step & { id: string }; kind: "goal" | "task"; run: (edit: Edit) => Promise<boolean | null>; busy: boolean; close: () => void }) {
   const [text, write] = useState(item.text), [state, choose] = useState<StepState>(item.state), [sure, confirm] = useState(false), from = useRef(item).current;
   useEffect(() => { if (!sure) return; const t = setTimeout(() => confirm(false), 5000); return () => clearTimeout(t); }, [sure]);
   const base = { kind, item: item.id } as const, next = oneLine(text).trim(), words = next !== from.text, moved = state !== from.state;
   const go = async (edit: Edit) => { if (await run(edit)) close(); };
   const remove = <Button danger disabled={busy} label={sure ? "Tap again to remove" : "Remove"} action={() => sure ? void go({ what: "remove", ...base }) : confirm(true)} />;
-  if (item.waits) return <View style={{ gap: 10, paddingTop: 4 }}><Text style={s.bodyMuted}>The lead has not put this into its list yet.</Text><View style={s.row}>{remove}<Button label="Close" action={close} /></View></View>;
+  // above the buttons: below them it would be behind the bar, and Save would seem to do nothing
+  const why = !!problem && <Text accessibilityRole="alert" style={{ color: error, fontSize: 14, lineHeight: 20 }}>{problem}</Text>;
+  if (item.waits) return <View style={{ gap: 10, paddingTop: 4 }}><Text style={s.bodyMuted}>The lead has not put this into its list yet.</Text>{why}<View style={s.row}>{remove}<Button label="Close" action={close} /></View></View>;
   return <View style={{ gap: 12, paddingTop: 4 }}>
     {item.cut ? <Text style={s.bodyMuted}>A part of this text is hidden on the phone. Change the words on your computer.</Text>
       : <TextInput accessibilityLabel={kind === "goal" ? "Words of this goal" : "Words of this task"} multiline maxLength={400} rows={Math.max(2, rowsFor(text, 6))} value={text} onChangeText={(t) => write(oneLine(t))} style={box} />}
     <Segments label="State" value={state} onChange={choose} options={(["todo", "doing", "blocked", "done"] as const).map((x) => [x, x === "doing" ? "Doing" : WORD[x]])} />
+    {why}
     <View style={s.row}><Button active disabled={busy || !next || (!words && !moved)} label={busy ? "Saving..." : "Save"} action={() => void go({ what: "edit", ...base, ...(words && !item.cut ? { text: next } : {}), ...(moved ? { state } : {}) })} />
       <Button disabled={busy} label={kind === "goal" ? "Make it a task" : "Make it a goal"} action={() => void go({ what: "move", ...base })} />{remove}<Button label="Cancel" action={close} /></View>
   </View>;
@@ -150,10 +153,10 @@ function Steps({ title, kind, list, build, may, change }: { title: string; kind:
       return !may || !id ? <View key={id ?? i} accessible accessibilityLabel={label} style={{ flexDirection: "row", gap: 10, paddingVertical: 5 }}>{row}</View>
         : <View key={id} style={open === id ? { borderWidth: 1, borderColor: line2, padding: 12, gap: 6 } : null}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${label}. Change it`} aria-expanded={open === id} onPress={() => { tell(null); setOpen(open === id ? "" : id); }} style={({ pressed }) => ({ flexDirection: "row", gap: 10, minHeight: 44, alignItems: "center", opacity: pressed ? 0.6 : 1 })}>{row}{open !== id && <Text accessible={false} style={{ color: muted, fontSize: 14 }}>Edit</Text>}</Pressable>
-          {open === id && <EditItem item={{ ...x, id }} kind={kind} run={run} busy={busy} close={() => setOpen("")} />}</View>;
+          {open === id && <EditItem item={{ ...x, id }} kind={kind} run={run} busy={busy} problem={note?.bad ? note.text : ""} close={() => setOpen("")} />}</View>;
     })}
     {ended.length >= 6 && <Button label={all ? "Hide what is done" : `Show ${ended.length} that are done`} action={() => showAll(!all)} />}
-    {!!note && <Text accessibilityRole="alert" style={{ color: note.bad ? error : text2, fontSize: 14, lineHeight: 20 }}>{note.text}</Text>}
+    {!!note && !(note.bad && shown.some((x) => x.id && x.id === open)) && <Text accessibilityRole="alert" style={{ color: note.bad ? error : text2, fontSize: 14, lineHeight: 20 }}>{note.text}</Text>}
     {adding && <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
       <TextInput accessibilityLabel={kind === "goal" ? "New goal" : "New task"} placeholder={kind === "goal" ? "Add a goal" : "Add a task"} placeholderTextColor={faint} multiline rows={rowsFor(text, 5)} maxLength={400} value={text} onChangeText={(t) => write(oneLine(t))} style={[box, { flex: 1, minWidth: 0, minHeight: 46 }] as object} />
       <View {...keepsKeyboard(Platform.OS === "web")}><Button active={!!text.trim()} label="Add" disabled={busy || !text.trim()} action={() => void add()} /></View></View>}

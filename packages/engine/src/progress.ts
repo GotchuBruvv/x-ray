@@ -47,6 +47,7 @@ export function startProgress(folder: string, goals: string[], tasks: string[] =
   mkdirSync(dir, { recursive: true });
   if (lstatSync(dir).isSymbolicLink()) throw new Error("The .xray folder in this project is a link. Remove it first.");
   place(dir, ".gitignore", "*\n");
+  const goalOf = (p: unknown) => { const g = (p as { goal?: unknown } | null | undefined)?.goal; return typeof g === "string" ? g.trim() : ""; }, was = resume ? goalOf(lastPlan(folder)) : "", wanted = goalOf(plan);
   if (plan) place(dir, "build.json", JSON.stringify(plan, null, 2));
   rmSync(join(dir, "team.md"), { force: true }); // the new instructions name the helpers
   if (!resume) for (const old of ["last-terminal.txt", "earlier.md"]) rmSync(join(dir, old), { force: true }); // from another build
@@ -54,7 +55,10 @@ export function startProgress(folder: string, goals: string[], tasks: string[] =
   const before = resume ? readProgress(folder) : null;
   const save = (p: Progress) => place(dir, FILE, JSON.stringify({ now: p.now, ask: "", notes: p.notes, goals: p.goals, tasks: p.tasks }, null, 2));
   if (before) {
-    const p: Progress = { ...before, now: "Picking up where it stopped", ask: "", tasks: [...before.tasks, ...earlier.filter((e) => !before.tasks.some((t) => t.text === e.text))] };
+    // The list counts from now on. What the person wrote anew into the request has to be in it, or it would look like something they took out.
+    const ids = new Set([...before.goals, ...before.tasks].map((x) => x.id)); let n = 1; while (ids.has(`G${n}`)) n++;
+    const goals: Item[] = was && wanted && was !== wanted ? [...before.goals, { id: `G${n}`, text: "What the person changed in the request when they continued this build", state: "todo", who: "", note: `Compare WHAT TO BUILD with the request before: ${was}`.replace(/\s+/g, " ").slice(0, 400) }] : before.goals;
+    const p: Progress = { ...before, goals, now: "Picking up where it stopped", ask: "", tasks: [...before.tasks, ...earlier.filter((e) => !before.tasks.some((t) => t.text === e.text))] };
     save(p);
     return p;
   }
