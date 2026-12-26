@@ -135,9 +135,37 @@ Claude Sonnet at low effort, one laptop with Windows 11, 1 to 6 runs per task. T
 
 What went wrong in these runs: once in nine the video was not finished, for a reason we did not find. Another time it took 19 s, because the AI pressed Enter in a field that OpenDive does not know, and that waits for Confirm. Since then it is told to leave such a field with Tab. In one of the runs of the clock the numbers were one place off (after 7.7 s, not counted above). OpenDive saw that, loaded the page again to begin anew, and got stuck on an empty page. The test only counts that something was drawn, so we looked at the pictures. When two of our tests ran at the same time, they disturbed each other; those runs do not count.
 
-**What is known of Skydive.** OpenAI names 17 and 26 times the speed of its earlier computer use, about 200 clicks a minute at its default speed and more than 300 at its fastest, and about 2 instead of 11 minutes for a task of OSWorld 2.1. Others measured 12, 210 and 322 clicks a minute. OpenDive has not run OSWorld, and its clicks on the moving target follow a colour on this computer without asking the AI. **So: at single steps OpenDive is in the same range. For long tasks nobody knows, and Skydive hears your voice directly, which saves the step of writing it down.**
+**What is known of Skydive.** OpenAI names 17 and 26 times the speed of its earlier computer use, more than 300 clicks a minute at its fastest, and about 2 instead of 11 minutes for a task of OSWorld 2.1. Its demo clip shows 12, 210 and 322 clicks a minute (corrected on 2026-12-27: we had written that others measured these). The sources are [below](#opendives-engine-alone-beside-what-others-publish-2026-12-27). OpenDive has not run OSWorld, and its clicks on the moving target follow a colour on this computer without asking the AI. **So: at single steps OpenDive is in the same range. For long tasks nobody knows, and Skydive hears your voice directly, which saves the step of writing it down.**
 
 Other models with OpenDive: `claude-haiku` was not faster and did not finish the form. Codex with its usual model took 6.0 s for the form.
+
+## OpenDive's engine alone, beside what others publish, 2026-12-27
+
+OpenDive can now wait for a place on the screen by itself: the AI writes one line, such as "when this place is green, click there", and the engine looks and clicks without asking the AI again. `scripts/dive-bench.mjs` measures that and the rest of the engine without any AI or account, on a page that covers the whole screen:
+
+```sh
+node scripts/dive-bench.mjs <deskdive.exe> engine reaction docs/opendive-bench.json   # then: changes, fields, moving, stop
+```
+
+It begins only when nobody has touched the computer for a minute, prints the numbers and writes them as JSON. Each part takes under a minute.
+
+**The parts that move the mouse have not been run yet.** Somebody was using the computer for the whole ten minutes that we waited. "Not measured" below means exactly that.
+
+| What | OpenDive | What others publish | Where that comes from, and how it was measured |
+|---|---|---|---|
+| From a change on the screen to the click | With the new line, without the AI in between: **not measured yet**. Asking the AI each time: 1.1 to 1.5 s (six rounds, Claude Sonnet, 2026-12-26) | Skydive: 502 ms | A test by Christian Sparks in which a grey dot turns green, on the "Fast" setting and not the fastest. We only have it [from a news report](https://finance.biggo.com/news/02daac63-9f31-4449-aeec-262ff6de9688), not from the author |
+| | | People: 273 ms (median) | [Human Benchmark](https://humanbenchmark.com/tests/reactiontime): visitors of a website click when a colour changes. Their screens and mice are part of the time |
+| Clicks a minute on a target that moves | 225 (20 s, on 2026-12-26). The AI starts it once, then the engine follows the colour | Skydive: over 300 at its fastest | OpenAI's Hanson Wang, [in TechCrunch](https://techcrunch.com/2026/12/14/openais-skydive-offers-high-speed-voice-controlled-computer-use/). A test of OpenAI's own; the model itself looks each time |
+| | | 12, 210 and 322 | Shown in OpenAI's demo clip, [as this article reports](https://www.ayautomate.com/blog/openai-skydive). We did not see which setting is which. Nobody else measured these |
+| Clicks a minute on four fields, one after the other | **not measured yet** | nothing found | |
+| From Stop to the last event of mouse or keys | **not measured yet** | nothing found | |
+| How often it looks while it waits | 65 times a second at one place, 33 at four places | nothing found that can be compared | One second each on 2026-12-27, with a slower test build of the engine, while the computer was in use. The clicks went to a made-up desktop: `cargo test --lib -- --ignored --nocapture looks_at_the_real_screen` |
+
+**What this table does not say.** The tests are different: other pages, other computers, other settings. Nobody has run OpenDive and Skydive side by side on the same computer, so nobody knows which one is faster, and we do not claim that OpenDive is.
+
+**Where OpenDive is slower.** Whenever the AI has to look first, OpenDive takes 1.1 to 1.5 seconds, and Skydive about half a second in the test above. On the moving target it makes fewer clicks a minute than OpenAI names for Skydive's fastest setting, and that although it follows only a colour. The new line helps only when it is known beforehand what will change and where to click. It understands nothing of what it sees.
+
+**2048 is left out.** The new line can only click, and the game needs a decision for each move. A script that presses the arrows blindly would measure the script and not OpenDive. With the AI, OpenDive made 33 to 41 moves in 20 s (see above), but we did not count points. A score of 3,552 points for the open project [Freefall](https://github.com/walidboulanouar/freefall) against 1,556 for Skydive in 30 s is going around as its author's own. We did not find it in the project's README or its list of measurements on 2026-12-27, so it is not in the table.
 
 ## Speech to text, 2026-12-26
 

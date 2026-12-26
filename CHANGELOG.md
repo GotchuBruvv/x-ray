@@ -4,6 +4,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 ### Added
+- **OpenDive reacts at once to what it waits for.** "Press the button as soon as the lamp is green": it looks at that place many times a second on your computer and clicks without asking the AI each time. Moving the mouse, a key or Stop ends it. It never clicks what you have to confirm.
 - **A click of yours stops OpenDive** while it clicks and types for you. It goes on listening. Moving the mouse or typing still only makes it wait. You can switch this off on OpenDive's page, under Options.
 - Every card that OpenDive writes on the screen has an X when the work is over, and one "Clear" button takes all of them away. The island has an X in every state.
 ### Changed

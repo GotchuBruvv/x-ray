@@ -26,6 +26,11 @@ describe("a line of the model", () => {
     expect(readLine("note 100 200 One\\nTwo")).toEqual({ is: "draw", shape: { is: "note", x: 100, y: 200, text: "One\nTwo" } });
     expect(readLine("chase 600 400 20")).toMatchObject({ is: "act", place: true, args: { chase: { x: 0.6, y: 0.4, seconds: 20 } } });
     expect(readLine("chase 600 400 9999")).toMatchObject({ args: { chase: { seconds: 60 } } });
+    expect(readLine("when 300 400 #22bb44 click 500 800")).toMatchObject({ is: "act", place: true, args: { when: { places: [{ x: 0.3, y: 0.4, color: [0x22, 0xbb, 0x44], click: [0.5, 0.8] }], seconds: 20, times: 1 } } });
+    expect((readLine("when 300 400 changes click 500 800 times 5 for 9999 seconds") as any).args.when).toEqual({ places: [{ x: 0.3, y: 0.4, click: [0.5, 0.8] }], seconds: 60, times: 5 });
+    expect((readLine("when 1 2 #22bb44 click 3 4 or 5 6 #ff0000 click 7 8 for 30 times 5") as any).args.when).toMatchObject({ places: [{ click: [0.003, 0.004] }, { x: 0.005, color: [255, 0, 0], click: [0.007, 0.008] }], seconds: 30, times: 5 });
+    // what is not whole does nothing, and nobody waits for a click that has to be confirmed
+    for (const x of ["when 1 2 green click 3 4", "when 1 2 #22bb44", "when 1 2 #22bb44 click 3 1200", "when 1 2 changes click 3 4 or 5 6", "careful when 1 2 changes click 3 4", `when ${Array(5).fill("1 2 changes click 3 4").join(" or ")}`]) expect(readLine(x), x).toBeNull();
     expect(readLine("stroke 0 0 500 1000 1000 0")).toMatchObject({ is: "act", place: true, args: { path: [[0, 0], [0.5, 1], [1, 0]] } });
     expect(readLine("ring 500 500 200")).toMatchObject({ args: { ring: { x: 0.5, y: 0.5, r: 0.2 } } });
     for (const x of ["stroke 1 2", "stroke 1 2 3", "stroke 0 0 1200 4", "ring 1 1", "ring 1 1 900"]) expect(readLine(x), x).toBeNull();
@@ -44,7 +49,7 @@ describe("a line of the model", () => {
 function setup(more: object = {}) {
   const sent: { text: string; picture: boolean }[] = [], news: DriverNews[] = [], acts: string[] = [], children: any[] = []; let n = 0;
   const did: Did = { ok: true, why: "", front: "1", waits: false, taken: false }; let next: (a: any) => Did | Promise<Did> = () => did, look: () => Seen | undefined = () => ({ data: `p${++n}`, id: n, front: "1" });
-  let change: (enough: () => boolean) => Promise<void> = async () => {}; const hands: Hands = { act: async (a: any) => { acts.push(a.chase ? "chase" : a.careful ? "careful " + Object.keys(a.action)[0] : Object.keys(a.action ?? a.update)[0]!); return next(a); }, settled: async () => look(), rest: async () => {}, changed: async (_ms, enough) => { await change(enough); }, answered: async () => {} };
+  let change: (enough: () => boolean) => Promise<void> = async () => {}; const hands: Hands = { act: async (a: any) => { acts.push(a.chase ? "chase" : a.when ? "when" : a.careful ? "careful " + Object.keys(a.action)[0] : Object.keys(a.action ?? a.update)[0]!); return next(a); }, settled: async () => look(), rest: async () => {}, changed: async (_ms, enough) => { await change(enough); }, answered: async () => {} };
   const launch = () => { const c: any = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill: vi.fn(), exitCode: 0 }); children.push(c); c.controls = []; c.stdin.on("data", (b: Buffer) => { for (const l of String(b).trim().split("\n")) { const m = JSON.parse(l); if (m.type === "control_request") c.controls.push(m); else sent.push({ text: m.message.content.at(-1).text, picture: m.message.content.length > 1 }); } }); return c; };
   const mind = openMind({ app: "claude-code", program: { file: "x", before: [] }, model: "", effort: "low", dir, tools: { command: "", args: [], env: {} }, hands, tell: (x) => news.push(x), launch: launch as never, ...more });
   const out = (m: object) => children.at(-1).stdout.write(JSON.stringify(m) + "\n");
@@ -67,6 +72,23 @@ describe("OpenDive's mind", () => {
     expect(f.sent).toHaveLength(1); expect(f.mind.busy).toBe(true);
     changed(); await soon(); await soon(); expect(f.sent).toHaveLength(2); await f.write("click 5 5\n"); await f.over(); await soon(); expect(f.acts).toEqual(["click"]);
     await f.write("watch\n"); await f.over(); await soon(); const before = f.sent.length; f.mind.say("and scroll the list to the end"); await soon(); await soon(); expect(f.sent.length).toBeGreaterThan(before); expect(f.mind.busy).toBe(true); f.mind.stop();
+  });
+  it("waits for a place without the model, and tells it how often it clicked and why it ended", async () => {
+    const f = setup(), when = "when 300 400 #22bb44 click 500 800", told = "clicked 2 times in 3 s, and ended because the time was over";
+    expect(LINES).toContain(when); f.mind.say("press the button when the lamp is green"); await soon();
+    f.act((a) => ({ ok: true, why: "", front: "1", waits: false, taken: false, ...(a.when ? { told } : {}) })); await f.write(`${when}\n`); await f.over(); await soon();
+    expect(f.acts).toEqual(["when"]); expect(f.sent).toHaveLength(2); expect(f.sent[1]!.text).toContain(`${when}: ${told}`);
+    // it never came: what was to follow it does not fit
+    const never = "clicked 0 times in 20 s, and ended because the time was over";
+    f.act(() => ({ ok: false, why: never, told: never, front: "1", waits: false, taken: false })); await f.write(`${when}\nclick 1 1\n`); await f.over(); await soon();
+    expect(f.acts).toEqual(["when", "when"]); expect(f.sent[2]!.text).toContain(never); expect(f.sent[2]!.text).toContain("left out too: click 1 1"); f.mind.stop();
+  });
+  it("does not ask the model again and again while a hand moves the mouse", async () => {
+    const f = setup(), told = "clicked 0 times in 1 s, and ended because the person had the mouse"; let let_!: () => void; const rests: number[] = [];
+    f.hands.rest = (ms) => { rests.push(ms); return new Promise((r) => { let_ = r; }); };
+    f.mind.say("press it when it is green"); await soon(); f.act(() => ({ ok: false, why: told, told, front: "1", waits: false, taken: true }));
+    await f.write("when 1 2 changes click 3 4\n"); await f.over(); await soon(); expect(rests).toEqual([1500]); expect(f.sent).toHaveLength(1);
+    let_(); await soon(); expect(f.sent).toHaveLength(2); expect(f.sent[1]!.text).toContain(told); f.mind.stop();
   });
   it("carries out a short command at once, and tells the model with the next request", async () => {
     const f = setup(); f.mind.say("scroll down"); await soon();

@@ -11,7 +11,7 @@ use tokio::{
 
 pub mod block;
 mod canvas;
-mod careful;
+pub(crate) mod careful;
 pub mod claim;
 mod execution;
 mod gate;

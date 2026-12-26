@@ -32,6 +32,7 @@ pub mod tui;
 #[rustfmt::skip]
 pub mod ui_copy;
 mod utc;
+mod when;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "../tests/fixtures/xvfb.rs"]
 mod xvfb;

@@ -195,6 +195,7 @@ impl SubmitOptions {
         }
         if (Self {
             careful: false,
+            unasked: false,
             stroke: Vec::new(),
             ..self.clone()
         }) == Self::default()
@@ -241,6 +242,10 @@ pub struct SubmitOptions {
     /// X-RAY: whoever plans the step says that the person has to confirm it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub careful: bool,
+    /// X-RAY: nobody looks at the screen before this click. It is not made when
+    /// the person would have to confirm it, nor in a field for a password.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unasked: bool,
     /// X-RAY: the places a drag goes by, both ends included, to draw a line by hand.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub stroke: Vec<crate::desktop::NormPoint>,
