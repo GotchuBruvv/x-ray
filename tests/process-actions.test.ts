@@ -23,5 +23,6 @@ it.skipIf(process.platform !== "win32" || !existsSync(exe))("pauses, resumes and
   expect(await monitor.act("stop", pid, start - 60_000)).toBe("gone"); // same number, different program
   expect(find()).toBeDefined();
   expect(await monitor.act("stop", pid, start)).toBe("ok");
+  for (let i = 0; i < 20 && find(); i++) await new Promise((r) => setTimeout(r, 250)); // Windows ends it a moment later on a busy computer
   expect(find()).toBeUndefined();
 }, 60_000);

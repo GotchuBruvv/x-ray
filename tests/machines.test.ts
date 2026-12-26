@@ -139,7 +139,7 @@ describe.skipIf(!box)("a real machine", () => {
   }, 90_000);
   it("can be stopped, with everything it started", async () => {
     startProgress(work, ["wait here"], [], plan({ folder: work })); const b = await m.start(id, plan({ folder: work, goal: "SLEEP" }), "Claude Code"); await new Promise((r) => setTimeout(r, 4000)); await m.stop(b.id);
-    const left = execFileSync("ssh", ["-o", "BatchMode=yes", box!, "pgrep -f 'sleep 987' || true"], { encoding: "utf8" }).trim(); expect(left).toBe(""); expect(m.found(b.id).phase).toBe("stopped");
+    const left = execFileSync("ssh", ["-o", "BatchMode=yes", box!, "pgrep -af '[s]leep 987' || true"], { encoding: "utf8" }).trim(); expect(left).toBe(""); expect(m.found(b.id).phase).toBe("stopped");
   }, 60_000);
   it("takes over by itself when this computer is silent", async () => {
     startProgress(work, ["It ticks"], [], plan({ folder: work })); const b = await m.start(id, plan({ folder: work }), "Claude Code", "term-9");
