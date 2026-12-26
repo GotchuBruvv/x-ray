@@ -57,4 +57,20 @@ async fn the_screen_is_seen_but_not_touched_while_the_person_has_the_mouse() {
         Some(PauseCause::Operator)
     );
     assert!(control.observe(CaptureRequest::default()).await.is_err());
+
+    // A second Pause and a second Stop are heard as well.
+    let mut news = control.events().await.unwrap();
+    control.pause().await.unwrap();
+    assert!(matches!(
+        news.recv().await,
+        Ok(SessionEvent::State(SessionState::Paused))
+    ));
+    control.stop().await.unwrap();
+    control.stop().await.unwrap();
+    for _ in 0..2 {
+        assert!(matches!(
+            news.recv().await,
+            Ok(SessionEvent::State(SessionState::Terminated))
+        ));
+    }
 }

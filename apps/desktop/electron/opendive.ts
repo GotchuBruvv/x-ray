@@ -120,8 +120,8 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
   /** who thinks here and not in the engine */
   /** the person has the mouse, as the engine sees it */
   let hands = false;
-  /** a request went to a live model, which has not begun with it */
-  let awaited = false;
+  /** a request went to a live model, and its result has not come */
+  let awaited = false, settled: ReturnType<typeof setTimeout> | undefined;
   const ours = () => saved.model.kind === "app" || saved.model.kind === "http";
   let engine = "ready", working = false, goal = "", began = 0, said = "", lastSay = 0, stepOpen = false, muted = true;
   const available = process.platform === "win32" && existsSync(o.exe), agreed = () => saved.accepted >= AGREED;
@@ -144,7 +144,7 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
   const finish = (verdict: "verified" | "unknown" | "failed" | "cancelled", text: string) => {
     if (!working) return;
     if (verdict === "verified") write(); written = "";
-    working = stepOpen = false; onward = false;
+    working = stepOpen = false; onward = awaited = false; clearTimeout(settled);
     o.tell({ ev: "task_done", verdict, note: text.trim().slice(0, 2000), ms: Date.now() - began });
   };
   /** One that acts while it thinks. It is never ended by a pause, only by the person. */
@@ -169,12 +169,12 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
     else if (e.ev === "review") { o.tell({ ev: "approval_needed", why: e.text ?? "" }); o.needsPerson(`${e.text ?? "Something"}? Press Confirm on the screen, or Cancel.`); }
     else if (e.ev === "heard") o.tell({ ev: "heard", text: e.text ?? "" });
     else if (e.ev === "state") {
-      const before = engine; engine = e.state ?? ""; hands = engine === "paused" && (e.cause === "physical_takeover" || e.cause === "external_input"); if (engine === "running") awaited = false;
+      const before = engine; engine = e.state ?? ""; hands = engine === "paused" && (e.cause === "physical_takeover" || e.cause === "external_input"); clearTimeout(settled);
       if (before === "reviewing" && engine !== "reviewing") o.tell({ ev: "approval_over" });
       if (engine === "running" && !driver && !working) begin("");
       if (hands && !working) { again = AGAIN.hands; mind()?.free(false); return; } // nothing to give up, and the engine goes on by itself
       // Pause was pressed while it waited for something else: that is the person's word, and nothing goes on by itself after it.
-      if (engine === "paused" && before === "paused" && again && again !== AGAIN.no && e.cause === "operator") { again = ""; stops++; driver?.interrupt(); finish("unknown", "Paused."); o.tell({ ev: "paused", why: "Paused." }); return; }
+      if (engine === "paused" && before === "paused" && (again || awaited) && again !== AGAIN.no && e.cause === "operator") { again = ""; stops++; driver?.interrupt(); finish("unknown", "Paused."); o.tell({ ev: "paused", why: "Paused." }); return; }
       if (engine === "paused" && before !== "paused" && mind() && working) {
         const cause = e.cause as unknown, by = hands ? "hands" : cause === "no_progress" ? "stuck" : cause === "operator" && before === "reviewing" ? "no" : cause && typeof cause === "object" ? "late" : cause === "monitor_lost" ? "eyes" : e.error ? "error" : "";
         if (by) { again = AGAIN[by]; mind()!.free(false); if (by === "hands") o.tell({ ev: "yours" }); else rise(); return; }
@@ -183,17 +183,19 @@ export function openDive(o: { dir: string; exe: string; lock: (s: string) => str
       if (engine === "paused" && before !== "paused" && !driver && working && hands) { again = AGAIN.hands; o.tell({ ev: "yours" }); return; }
       if (engine !== "paused" && engine !== "terminated" && before === "paused" && again) { const why = again; again = ""; if (working) o.tell({ ev: "back" }); if (driver) mind()?.free(true, why); else if (working) { awaited = true; send({ cmd: "say", id: ++lastSay, text: `${why} What the person wants: ${goal || "what they said last"}`.slice(0, 4000) }); } }
       if (engine === "terminated") again = "";
+      if (engine === "terminated" && before === "terminated") o.tell({ ev: "stopped" });
       if (engine === "terminated" && before !== "terminated") { stops++; driver?.interrupt(); if (!working) o.tell({ ev: "stopped" }); finish("cancelled", "Stopped."); }
       // the person moved the mouse: the app's turn is over as well, and the conversation waits
       if (engine === "paused" && before !== "paused") { stops++; driver?.interrupt(); const why = PAUSED[e.cause ?? ""] ?? (e.error ? said || "Something went wrong. Try again." : "Paused."); if (working) finish("unknown", why); o.tell({ ev: "paused", why }); }
-      else if ((engine === "listening" || engine === "ready") && !driver && working && !awaited && saved.model.kind === "live") finish("verified", said || "Done.");
+      else if ((engine === "listening" || engine === "ready") && !driver && working && saved.model.kind === "live") { const id = lastSay, end = () => { if (id === lastSay && !again) finish("verified", said || "Done."); }; if (!awaited) end(); else if (before === "running") { settled = setTimeout(end, 3000); settled.unref(); } } // the result of a request comes beside this, and knows better
     } else if (!driver) { // the engine's own model speaks
       if (e.ev === "text") { said += e.text ?? ""; if (/[.!?]\s*$/.test(said)) write(); }
       else if (e.ev === "step" && e.text !== "Thinking") { if (!working) begin(""); step(e.text ?? ""); }
       else if (e.ev === "stepped" && stepOpen) { stepOpen = false; o.tell({ ev: "acted", verdict: "verified" }); }
       else if (e.ev === "error") said = e.text ?? "";
-      else if (e.ev === "done" && e.hands) { /* cut off by the hands of the person: the state of the engine says when it goes on */ }
-      else if (e.ev === "done" && e.id === lastSay && !again) finish(e.outcome === "completed" ? "verified" : e.outcome === "cancelled" || e.outcome === "stopped" ? "cancelled" : e.outcome === "failed" ? "failed" : "unknown", said || (e.outcome === "failed" ? e.text || "It did not work." : "Done."));
+      else if (e.ev === "done" && e.hands) { awaited = false; /* cut off by the hands of the person: the state of the engine says when it goes on */ }
+      else if (e.ev === "done" && e.id === lastSay && again) awaited = false;
+      else if (e.ev === "done" && e.id === lastSay) finish(e.outcome === "completed" ? "verified" : e.outcome === "cancelled" || e.outcome === "stopped" ? "cancelled" : e.outcome === "failed" ? "failed" : "unknown", said || (e.outcome === "failed" ? e.text || "It did not work." : "Done."));
     }
   }
   /** The app gets ready before the first word, so that the first request does not wait for it. */

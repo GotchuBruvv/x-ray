@@ -12,7 +12,7 @@ export type DriverNews = { is: "step"; text: string; at?: { x: number; y: number
 export interface Picture { data: string; id: number; /** the window in front of everything */ front?: string; /** where the picture is on the desktop, in pixels */ bounds?: { x: number; y: number; width: number; height: number } }
 export interface Seen extends Picture { front: string; /** the program in front */ app?: string }
 /** What a step came to. `waits`: the person was asked to confirm it. `taken`: the person has the mouse. */
-export interface Did { ok: boolean; why: string; front: string; waits: boolean; taken: boolean; /** nothing is left to follow */ over?: boolean; /** so many characters of a longer text were typed */ part?: number }
+export interface Did { ok: boolean; why: string; front: string; waits: boolean; taken: boolean; /** nothing is left to follow */ over?: boolean; /** so many characters of a longer text were typed */ part?: number; /** no answer came, so nobody knows whether it was done */ unsure?: boolean }
 /** The eyes and hands of the mind in diveMind.ts. */
 export interface Hands { /** `enough`: ends a step that goes on for a while */ act(args: Record<string, unknown>, enough?: () => boolean): Promise<Did>; /** the screen once it stands still */ settled(moved: boolean): Promise<Seen | undefined>; /** waits, but not longer than until `enough` */ rest(ms: number, enough: () => boolean): Promise<void>; /** until the screen is not what the last picture showed any more */ changed(ms: number, enough: () => boolean): Promise<void>; /** until the person has answered the Confirm card */ answered(enough: () => boolean): Promise<void> }
 const about = (text: string, picture?: Picture) => picture ? `${text}\n(Picture ${picture.id} shows the screen now. Give "seen":${picture.id} with your first action.)` : text;
@@ -239,7 +239,7 @@ export function openEyes(tools: DriverSetup["tools"], launch: typeof spawn = spa
     const m = await call("desktop_act", { ...args, look: false }, 45_000), [first, after] = parts(m), status = String(first?.status ?? "");
     if ((args.update as Json | undefined)?.semantic_action) opened = true;
     const said = String(m?.error?.message ?? first?.reason ?? first?.said ?? status), ok = !!m?.result && !m.result.isError && status !== "reviewing";
-    return { ok, why: ok ? "" : m ? said.slice(0, 200) : "no answer", front: String(after?.front ?? ""), waits: status === "reviewing", taken: m?.error?.code === -32001, ...(parts(m).some((x) => x.over === true) ? { over: true } : {}) };
+    return { ok, why: ok ? "" : m ? said.slice(0, 200) : "no answer came, so it may have been done: look before you do it again", front: String(after?.front ?? ""), ...(m ? {} : { unsure: true }), waits: status === "reviewing", taken: m?.error?.code === -32001, ...(parts(m).some((x) => x.over === true) ? { over: true } : {}) };
   }
   const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   return {

@@ -220,7 +220,9 @@ impl Owner {
     }
 
     pub(super) async fn recover(&mut self, refused: bool) -> Result<(), ControlError> {
-        if self.status.state == Paused && recoverable(self.status.pause_cause, refused) {
+        if self.status.state == Paused
+            && recoverable(self.status.pause_cause, refused && self.refused)
+        {
             self.resume().await?;
         }
         Ok(())
@@ -386,9 +388,24 @@ impl Owner {
     }
 
     pub(super) async fn pause_for(&mut self, cause: PauseCause) -> Result<(), ControlError> {
+        let before = self.status.state == Paused;
         self.status.pause_cause = Some(cause);
         self.status.error_pause = false;
-        self.interrupt(Paused).await
+        self.refused = false;
+        let paused = self.interrupt(Paused).await;
+        if before {
+            self.repeat();
+        }
+        paused
+    }
+
+    /// X-RAY hears of a Pause or a Stop also when it was paused or stopped
+    /// already: what the person said before that does not count any more.
+    pub(super) fn repeat(&self) {
+        if crate::island::home().is_some() {
+            let state = SessionEvent::State(self.presented_state());
+            let _ = self.events.send(state);
+        }
     }
 
     pub(super) async fn interrupt(&mut self, state: SessionState) -> Result<(), ControlError> {
@@ -397,7 +414,12 @@ impl Owner {
         } else {
             ModelError::Cancelled.into()
         };
-        self.interrupt_with(state, cause).await
+        let before = state == Terminated && self.status.state == Terminated;
+        let done = self.interrupt_with(state, cause).await;
+        if before {
+            self.repeat();
+        }
+        done
     }
 
     pub(super) fn status_snapshot(&mut self) -> ControlStatus {

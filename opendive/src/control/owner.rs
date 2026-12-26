@@ -115,6 +115,8 @@ pub(super) struct Owner {
     hint_repaint: Option<BoxFuture<'static, Result<(), OverlayError>>>,
     f8_down: bool,
     review_ctrl: bool,
+    /// X-RAY: the pause is a no to one step, and not a Pause
+    refused: bool,
     status: ControlStatus,
     events: broadcast::Sender<SessionEvent>,
     job: Option<Job>,
@@ -295,6 +297,7 @@ impl Owner {
             hint_repaint: None,
             f8_down: false,
             review_ctrl: false,
+            refused: false,
             events,
             status: ControlStatus {
                 supervision: None,
@@ -850,9 +853,8 @@ impl Owner {
                     // Asked for while the person has the mouse: it stays paused after that.
                     if cause == PauseCause::Operator {
                         self.status.pause_cause = Some(cause);
-                        let _ = self
-                            .events
-                            .send(SessionEvent::State(self.presented_state()));
+                        self.refused = false;
+                        self.repeat();
                     }
                     Ok(())
                 } else {

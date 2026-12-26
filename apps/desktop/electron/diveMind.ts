@@ -229,10 +229,11 @@ export function openMind(d: MindSetup): Mind {
   /** answers that were asked for, by number; only the last one counts */
   let asked = 0, sentTo = 0, open = 0, partial = "", acted = false, did = false, finished = false, said = "", talked = false, born = Date.now(), stuck = 0, idle = 0, lastSight = "";
   /** While the person has the mouse: `kept`, steps wait for them to let go; `away`, the answer being written is about a screen from before that. */
-  let kept = false, away = false, later: string[] = [];
-  /** `unheard`: what the model was told and has not begun to answer; `row`: the steps since the last picture; `same`: so many times in a row they were the same */
+  /** `meanwhile`: the model was asked while they had it, and may have put something off by itself */
+  let kept = false, away = false, meanwhile = false, later: string[] = [];
+  /** `unheard`: what the model was told and has not begun to answer; `row`: the steps since the last picture; `same`: so many times in a row they were the same as in one of the last rounds */
   /** `resting`: the plan that waits for something to change; `lulls`, `tries`, `falls`: how often in a row it had to; `proven`: this model has answered before */
-  let unheard: string[] = [], silent: ReturnType<typeof setTimeout> | undefined, row: string[] = [], lastRow = "", same = 0;
+  let unheard: string[] = [], silent: ReturnType<typeof setTimeout> | undefined, row: string[] = [], rows: string[] = [], same = 0;
   let resting = -1, lulls = 0, tries = 0, falls = 0, proven = false, heard = "", prose: string[] = [], thinking = false;
   type Todo = Extract<Line, { is: "act" | "wait" | "watch" }>;
   /** short commands that the model has not heard of yet */
@@ -267,7 +268,7 @@ export function openMind(d: MindSetup): Mind {
   /** The answer that is being written is not wanted any more. What the model may not have read yet is told again. */
   function quit() { clearTimeout(silent); if (!open) return; asked = -1; brain.cancel(); open = 0; partial = ""; news.unshift(...unheard.splice(0).map((x) => x.startsWith(TOLD) ? x : TOLD + x)); }
   function read(t: string) {
-    listen(); unheard = [];
+    listen(); if (t.trim()) unheard = [];
     if (sentAt) { d.trace?.(`first word after ${since(sentAt)}`); sentAt = 0; }
     if (guess && !busy) { guess.held += t; return; }
     partial += t; let at: number;
@@ -300,7 +301,7 @@ export function openMind(d: MindSetup): Mind {
     const stopped = cut, whole = (async () => {
       const r = await d.hands.act(args, () => mine !== work || !free);
       if (r.waits) { asking = true; news.push(`The person was asked to confirm: ${line}.${r.why ? ` ${r.why}.` : ""} See in the picture whether it was done, and do not do it twice.`); await d.hands.answered(() => over || stopped !== cut || !free); asking = false; }
-      else if (mine !== work) news.push(`${line}: ${r.ok ? "done" : r.part ? `only partly done, ${r.why}` : "not done"}`);
+      else if (mine !== work) news.push(`${line}: ${r.ok ? "done" : r.part ? `only partly done, ${r.why}` : r.unsure ? r.why : "not done"}`);
       return r;
     })(), landed = whole.then(() => {}, () => {});
     flight = landed; try { return await whole; } finally { if (flight === landed) flight = undefined; }
@@ -329,7 +330,7 @@ export function openMind(d: MindSetup): Mind {
         remember(`${l.line}${r.ok ? "" : ` (refused: ${r.why})`}`); if (r.ok) arrows = /^key (?:left|right|up|down)$/i.test(l.line) ? Date.now() : 0;
         if (r.front) { if (!planned) planned = r.front; front = r.front; }
         if (r.waits) { drop(); break; }
-        if (r.part && !r.ok && !free) { kept = true; news.push(`Only partly done: ${l.line} (${r.why}).`); continue; }
+        if ((r.part || r.unsure) && !r.ok && !free) { kept = true; news.push(`${r.part ? "Only partly done" : "Not sure"}: ${l.line} (${r.why}).`); continue; }
         if (!r.ok && !free) { put(l); continue; }
         if (r.taken) { drop(l, "the person had the mouse"); break; } // `free` comes with the news of the engine
         if (!r.ok) { drop(l, r.why); break; }
@@ -406,17 +407,17 @@ export function openMind(d: MindSetup): Mind {
     if (watched) watched = false; else if (!moved && waited && lastSight === seen.data) { if (++idle > 40) return void linger("I waited, and nothing changes any more. Tell me how to go on."); } else idle = 0;
     if (moved && lastSight && seen.data === lastSight) { if (++stuck >= STUCK) return void linger("I tried it in several ways and nothing changes. Tell me how to go on."); news.push("The screen is the same as before."); } else if (moved) stuck = 0;
     // A clock or a video on the screen hides that nothing comes of it.
-    if (row.length) { const now = row.join("\n"); row = []; same = now === lastRow ? same + 1 : 0; lastRow = now; if (same >= SAME) return void linger("I do the same again and again. Tell me when it is enough, or how to go on."); }
+    if (row.length) { const now = row.join("\n"); row = []; same = rows.includes(now) ? same + 1 : 0; rows = [...rows, now].slice(-4); if (same >= SAME) return void linger("I do the same again and again. Tell me when it is enough, or how to go on."); }
     d.trace?.(`picture after ${since(began)}, ${Math.round(seen.data.length / 1366)} kB`); lastSight = seen.data; planned = seen.front; front = seen.front;
     const told = [...(quick.length ? [`Already done since your last answer, without you: ${quick.splice(0).join("; ")}`] : []), ...(later.length ? [`Not carried out, because the person had the mouse: ${later.splice(0).join("; ")}`] : []), ...news.splice(0), ...waiting.splice(0)];
-    ask([...told, text, ...(free ? [] : ["The person has the mouse right now: say, notes, marks and watch work, steps wait until they let go."]), clock()].join("\n"), seen.data); unheard = told;
+    ask([...told, text, ...(free ? [] : ["The person has the mouse right now. say, notes, marks and watch work at once. Write the steps as well, if any are needed: they wait, and you get a new picture when the person lets go. Until those are done, do not write done."]), clock()].join("\n"), seen.data); unheard = told;
   }
   function ask(text: string, picture?: string) {
     last = undefined; // "again" would now mean something else
     if (pictures >= LONG && spare) { const old = brain; brain = spare; spare = undefined; fresh(); old.stop(); }
     if (retell) { retell = false; text = `You go on with a conversation that began before. What happened so far:\n${story.join("\n")}\n\nNow:\n${text}`; }
     if (picture && ++pictures === SPARE) spare = wake();
-    asked = ++sentTo; open = 1; partial = ""; prose = []; thinking = away = false; acted = did = finished = talked = false; unheard = []; sentAt = Date.now(); listen(); brain.send(text, picture);
+    asked = ++sentTo; open = 1; partial = ""; prose = []; thinking = away = false; acted = did = finished = talked = false; unheard = []; meanwhile = !free; sentAt = Date.now(); listen(); brain.send(text, picture);
   }
   /** What was planned does not count any more. Returns what was not done of it. */
   function halt(): string[] { hold = undefined; work++; looking++; taking = 0; const rest = queue.map((x) => x.line); queue = []; quit(); return rest; }
@@ -502,9 +503,9 @@ export function openMind(d: MindSetup): Mind {
         const rest = queue; queue = rest.filter((x) => x.is === "watch"); for (const x of rest) put(x); return;
       }
       if (!busy) return; const text = why ?? "The person used the mouse or the keyboard meanwhile. Go on from what the screen shows now.";
-      if (taking || flight || open && talked) { news.push(text); kept = false; return; } // it looks at the screen after this anyway
-      if (!kept) return; // it only spoke or watched, and does so still
-      kept = false; halt(); acted = true; void round(text);
+      if (taking || flight || open && talked) { news.push(text); kept = meanwhile = false; return; } // it looks at the screen after this anyway
+      if (!kept && !meanwhile) return; // it watches since before that, and does so still
+      kept = meanwhile = false; halt(); acted = true; void round(text);
     },
     interrupt() { if (guess?.sent) withdraw(); guess = undefined; halt(); cut++; last = undefined; waiting = []; later = []; kept = false; resting = -1; lulls = 0; news = busy ? ["The person stopped you before this. Do not go on with it unless they ask."] : news; if (busy) remember("The person stopped it."); busy = false; },
     stop() { halt(); over = true; busy = false; return Promise.all([brain.stop(), spare?.stop()]); },

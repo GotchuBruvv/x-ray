@@ -54,7 +54,8 @@ export function createDive(island: { open: () => void; small: () => void; expand
   let speaking: SpeechSynthesisUtterance | null = null;
   let tooLong: ReturnType<typeof setTimeout> | undefined;
   let rest: ReturnType<typeof setTimeout> | undefined;
-  let spoken = false;
+  /** when the person last said stop: what they say after it still counts */
+  let spoken = -10_000;
   const busy = () => task() !== null && task()?.end === null;
   const ownEars = () => state()?.ears === "model";
 
@@ -63,10 +64,8 @@ export function createDive(island: { open: () => void; small: () => void; expand
       setProblem("");
       if (busy() ? meansStop(text) : meansBye(text)) {
         if (!busy()) return close();
-        spoken = true; // the sentences after it still count
-        void act("stop").finally(() => {
-          spoken = false;
-        });
+        spoken = performance.now();
+        void act("stop");
       } else if (busy() ? !meansNothing(text) : !meansThanks(text)) run(text); // "left" or "bigger" is a whole request, "okay" is not
     },
     (text, rests) => {
@@ -179,7 +178,7 @@ export function createDive(island: { open: () => void; small: () => void; expand
       setHeard(event.text ?? "");
       return;
     }
-    if (!spoken && (event.ev === "stopped" || event.verdict === "cancelled")) hearing.forget();
+    if (performance.now() - spoken > 1_500 && (event.ev === "stopped" || event.ev === "paused" || event.verdict === "cancelled")) hearing.forget();
     setTask((current) => follow(current, event));
     if (event.ev === "task_started") {
       clearTimeout(rest);
@@ -208,6 +207,7 @@ export function createDive(island: { open: () => void; small: () => void; expand
   }
   async function act(action: "run" | "stop" | "resume" | "mic" | "setup" | "free", input?: unknown): Promise<boolean> {
     setProblem("");
+    if (action === "stop" && performance.now() - spoken > 1_500) hearing.forget();
     try {
       await window.xrayHost?.dive(action, input);
       return true;

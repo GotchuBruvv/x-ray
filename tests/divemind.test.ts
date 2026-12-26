@@ -212,7 +212,8 @@ describe("OpenDive's mind", () => {
     const f = setup(); let changed!: () => void; f.change((enough) => new Promise((r) => { changed = r; const t = setInterval(() => { if (enough()) { clearInterval(t); r(); } }, 2); }));
     f.mind.say("tell me when I make a mistake"); await soon(); await f.write("watch\n"); await f.over(); f.mind.free(false); await soon(); expect(f.sent).toHaveLength(1);
     changed(); await soon(30); expect(f.sent).toHaveLength(2); await f.write("note 5 5 That is spelled wrong\nwatch\n"); await f.over(); await soon(); expect(f.mind.busy).toBe(true);
-    f.mind.free(true, "They let go."); await soon(); expect(f.sent).toHaveLength(2); f.mind.stop(); // letting go alone is no reason to ask
+    f.mind.free(true, "They let go."); await soon(); expect(f.sent).toHaveLength(3); expect(f.sent[2]!.text).toContain("They let go."); // it may have put a step off
+    await f.write("watch\n"); await f.over(); await soon(); f.mind.free(false); f.mind.free(true, "They let go."); await soon(); expect(f.sent).toHaveLength(3); f.mind.stop(); // otherwise letting go alone is no reason to ask
   });
   it("plans a step again that the person's hands cut off", async () => {
     const f = setup(); let go!: (d: Did) => void; f.act(() => new Promise((r) => { go = r; })); f.mind.say("x"); await soon(); await f.write("click 1 1\nclick 2 2\n"); f.mind.free(false);

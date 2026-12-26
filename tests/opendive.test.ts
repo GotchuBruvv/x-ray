@@ -230,3 +230,11 @@ windows("leaves the mouse to the person who speaks while they use it", async () 
   await f.dive.handle("run", { goal: "what is this?" }); await f.dive.handle("mic", true); expect(free).toHaveBeenLastCalledWith(false); expect(f.sent.some((m) => m.cmd === "resume")).toBe(false); expect(f.said.at(-1)).toBe("what is this?");
   await f.engine({ ev: "state", state: "ready" }); expect(free).toHaveBeenLastCalledWith(true, expect.any(String)); f.dive.stop();
 });
+windows("tells the island of a second stop, so that words from before it do not start anything", async () => {
+  const f = fake(app, ["claude"], { free: () => {} }); await f.engine({ ev: "ready" }); await f.engine({ ev: "state", state: "terminated" }); await f.engine({ ev: "state", state: "terminated" }); expect(f.told.filter((e) => e.ev === "stopped")).toHaveLength(2); f.dive.stop();
+});
+windows("believes the result of a live request and not the engine that is ready again", async () => {
+  const f = fake({ accepted: 2, model: { kind: "live", live: "gemini", lockedKey: "locked:" + Buffer.from("k").toString("base64") } }); await f.engine({ ev: "ready" }); await f.dive.handle("run", { goal: "g" });
+  await f.engine({ ev: "state", state: "running" }); await f.engine({ ev: "state", state: "ready" }); expect(f.told.some((e) => e.ev === "task_done")).toBe(false);
+  await f.engine({ ev: "done", id: 1, outcome: "failed", text: "It broke." }); expect(f.told.at(-1)).toMatchObject({ ev: "task_done", verdict: "failed" }); f.dive.stop();
+});

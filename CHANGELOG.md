@@ -16,7 +16,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 - A live voice model goes on after you used the mouse.
 ### Good to know
 - While OpenDive works, pictures of your screen go to the AI you chose, now also while you use the mouse yourself. The microphone stays open until you close the island.
-- It still ends when the limit of your plan is used up, when you have to sign in, or when an AI has never answered at all.
+- It still ends when the limit of your plan is used up, when you have to sign in, when an AI has never answered at all, or when it fails several times in a row.
 
 ## [0.1.0-alpha.23] - 2026-12-26
 ### Added

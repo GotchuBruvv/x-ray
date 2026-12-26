@@ -254,6 +254,9 @@ enum Request {
 
 /// Goes up with every stop. A request from before it must not begin after it.
 static STOPS: AtomicU64 = AtomicU64::new(0);
+/// The requests that came, and those that had their turn.
+static CAME: AtomicU64 = AtomicU64::new(0);
+static SERVED: AtomicU64 = AtomicU64::new(0);
 
 async fn ready(server: &DaemonServer) -> Result<(), ControlError> {
     let control = server.control();
@@ -273,7 +276,11 @@ async fn ready(server: &DaemonServer) -> Result<(), ControlError> {
 
 /// New words do not take the mouse from the person: the request waits for it.
 #[cfg(windows)]
-async fn let_go(server: &DaemonServer, stops: u64) {
+async fn let_go(server: &DaemonServer, stops: u64, place: u64) {
+    // In the order in which they were said.
+    while SERVED.load(Ordering::SeqCst) != place {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
     while STOPS.load(Ordering::SeqCst) == stops
         && !server.cancellation_token().is_cancelled()
         && server
@@ -285,12 +292,17 @@ async fn let_go(server: &DaemonServer, stops: u64) {
         wait_for_hands(server);
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
+    SERVED.fetch_add(1, Ordering::SeqCst);
 }
 
 async fn say(server: &DaemonServer, text: String, stops: u64) -> Result<Value, ControlError> {
-    #[cfg(windows)]
-    let_go(server, stops).await;
-    if STOPS.load(Ordering::SeqCst) != stops {
+    if STOPS.load(Ordering::SeqCst) != stops
+        || matches!(
+            server.control().status().await?.state,
+            SessionState::Paused | SessionState::Terminated
+        )
+    {
+        // stopped, or paused by the person while it waited
         return Ok(json!({"outcome":"stopped"}));
     }
     let control = server.control();
@@ -306,9 +318,14 @@ async fn obey(server: &DaemonServer, request: Request) {
     let result = match request {
         Request::Say { id, text } => {
             let stops = STOPS.load(Ordering::SeqCst);
+            let place = CAME.fetch_add(1, Ordering::SeqCst);
             let ready = ready(server).await;
             let server = server.clone();
             tokio::spawn(async move {
+                #[cfg(windows)]
+                let_go(&server, stops, place).await;
+                #[cfg(not(windows))]
+                let _ = place;
                 let result = match ready {
                     Ok(()) => say(&server, text, stops).await,
                     Err(error) => Err(error),
@@ -354,8 +371,15 @@ const HANDS_OFF: u32 = 900;
 fn idle_ms() -> u32 {
     use windows_sys::Win32::{
         System::SystemInformation::GetTickCount,
-        UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
+        UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO},
     };
+    // A button that is held down and does not move is still in use.
+    if [1, 2, 4, 5, 6]
+        .into_iter()
+        .any(|button| unsafe { GetAsyncKeyState(button) } < 0)
+    {
+        return 0;
+    }
     let mut last = LASTINPUTINFO {
         cbSize: size_of::<LASTINPUTINFO>() as u32,
         dwTime: 0,
