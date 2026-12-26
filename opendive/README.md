@@ -13,6 +13,7 @@ The part of X-RAY that uses the computer. It is [DeskDive](https://github.com/ly
 - `src/control/careful.rs`, `src/desktop/semantic/touch.rs` (new): which steps wait for Confirm. See below.
 - `src/chase.rs` (new): `desktop_act` can follow something that moves by its colour and size and click it. It ends when another window comes to the front.
 - `src/control/owner/session.rs`: after the person used the mouse, X-RAY goes on when nothing was touched for 0.9 seconds. It does not after Pause, Stop or Esc.
+- `src/control/mod.rs` (`unseen`), used in `src/mcp.rs`, `src/control/owner.rs` and `owner/external.rs`: while the person uses the mouse the screen may still be looked at, so that X-RAY can answer and write notes. Nothing is clicked or typed then. After Pause, Stop, Esc twice and during a Confirm it may not be looked at.
 - `src/desktop/win32.rs`, `win32/focus.rs`: long texts go in at once in the text fields of Windows, and quickly in Chromium programs. Between two pieces it asks whether the keyboard is in a field for a password.
 - `src/desktop/driver.rs`: the pointer glides for a shorter time, and a drag can go through up to 200 places (`stroke` of `desktop_act`), to draw.
 - `src/control/owner/admission.rs`: with `OPENDIVE_FREE=1`, which only X-RAY's switch sets, steps are not shown for Confirm. A password field, or a focus that Windows cannot name, still is.
@@ -35,10 +36,10 @@ The limits: it goes by names, so a button without a name, with only a picture, o
 
 `apps/desktop/electron/opendive.ts` starts it. Who thinks is one of these:
 
-- an app with your subscription (Claude Code, Codex, OpenCode), which keeps one conversation open. Claude Code and Codex have no tools: they write lines such as `click 500 250`, and `diveMind.ts` carries out each one while the next is being written, then sends a picture of the screen. `done` counts only after a look without a new step. OpenCode still uses DeskDive's six tools (`diveDriver.ts`);
-- nobody, for short commands ("scroll down", "next tab", "open notepad"): `diveInstant.ts` turns them into one line at once. The phrases come from Open Skydive (MIT). What it does not know, or what does not work, goes to the app. This holds for Claude Code and Codex;
+- an app with your subscription (Claude Code, Codex, OpenCode), which keeps one conversation open. They have no tools: they write lines such as `click 500 250`, and `diveMind.ts` carries out each one while the next is being written, then sends a picture of the screen. `done` counts only after a look without a new step. OpenCode runs as a server of its own on this computer (`diveBrains.ts`);
+- nobody, for short commands ("scroll down", "next tab", "open notepad"): `diveInstant.ts` turns them into one line at once. The phrases come from Open Skydive (MIT). What it does not know, or what does not work, goes to the AI;
 - a live voice model (Gemini Live, Qwen Omni) with a key, which DeskDive talks to itself, with sound and pictures all the time;
-- a server with the common chat format.
+- a server with the common chat format, which writes the same lines (`diveBrains.ts`).
 
 ## Working on it
 

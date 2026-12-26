@@ -91,3 +91,9 @@ Multiple candidates remain ambiguous. Neither inference establishes process iden
 - Speech: chosen by our own test and not by published tables. English gets Cohere Transcribe 2.0 Nano. The streaming model with many languages lost clearly with Indian English. Who chose a model keeps it.
 - What a person agreed to is kept as single agreements and never added up: full rights for one AI and plain rights for another do not make full rights for both.
 - The Mac app for Apple chips is built on Intel, because GitHub had no free Mac with an Apple chip for hours. A job that nothing waits for opens it when there is one.
+
+## 2026-12-26: OpenDive ends only when the person ends it
+- "Done" ends a task, never the conversation. What used to end it (stuck, nothing changes, an answer that broke off, no picture) is now a wait that grows up to five minutes and uses no model while the screen stays the same. Only a used up limit, a missing sign-in and an AI that never answered still end the work, because asking again cannot help.
+- While the person has the mouse, looking is allowed and acting is not. Steps planned then are never carried out later as they were: the model hears of them and plans again from the new screen.
+- OpenCode and own servers write the same lines as Claude and Codex. So notes, stopping and Confirm work in one way, and OpenCode gets no tools at all.
+- Only whole sentences that mean stop end the work. "No, the other one" is a correction.

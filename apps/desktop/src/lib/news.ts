@@ -1,5 +1,11 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.24", items: [
+    "OpenDive goes on until you stop it: say \"stop\", press the square, press Esc twice, or close the island.",
+    "While you use the mouse it still sees the screen, answers and writes notes. Only its own clicks and typing wait.",
+    "The text boxes on the screen come with every AI now, also with OpenCode and your own server.",
+    "The microphone stays open until you close the island.",
+  ] },
   { version: "0.1.0-alpha.23", items: [
     "OpenDive keeps old and new requests in mind together, and does the newest first.",
     "New switch under OpenDive: Do everything without asking. It is off until you switch it on.",
