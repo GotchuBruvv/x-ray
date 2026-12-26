@@ -13,6 +13,8 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 - **The bar at the bottom of the phone** gives way while you type and answers the first touch afterwards. Pressing Build again goes back to the list of builds.
 - A connection that dropped right after pairing was called "Pairing was rejected", and did not come back by itself.
 - Remote desktop on the phone: delete works on after the field is empty, and the keyboard no longer turns the layout round.
+- When a change on the phone cannot go through, the reason is beside the button.
+- What you took out of the goals stays out when another AI takes over, and what you change in the request when you continue a build becomes a goal of its own.
 - A build that could not be started puts back the goals that were in the folder before.
 - More kinds of paths are blanked out before goals and tasks go to the phone.
 

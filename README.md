@@ -63,6 +63,11 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
 
+### New in alpha.28
+
+- **Goals and tasks on your phone, as on the computer.** Add, change, move and remove them while a build runs. On the computer, **Remove** works for every goal and task too.
+- **Typing on the iPhone** keeps the keyboard and your text when the connection drops for a moment, and the text box stays in sight.
+
 ### New in alpha.27
 
 - **Alt+Q in Agents.** Press <kbd>Alt</kbd> <kbd>Q</kbd> in any app, drag over a part of your screen, and ask an agent about it. A card in Agents shows how it goes. On a Mac the keys are <kbd>Option</kbd> <kbd>Space</kbd>.
