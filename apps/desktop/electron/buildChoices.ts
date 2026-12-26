@@ -6,13 +6,13 @@ import { sameKey } from "./manager.ts";
 
 /** What the person chose the last time they started a build in a project, and what they agreed to for good. It lies in X-RAY's own
  *  folder and never in the project: a file somebody else wrote there must not decide how freely an AI may work. */
-export interface Rights { edits: boolean; auto: boolean; outside: boolean; full: boolean; earlier: boolean; /** ordinary questions are answered with yes */ yes: boolean; browser: boolean; apps: string[] }
+export interface Rights { edits: boolean; auto: boolean; outside: boolean; full: boolean; earlier: boolean; /** ordinary questions are answered with yes */ yes: boolean; browser: boolean; /** the project may go to another machine of the person */ machine: boolean; apps: string[] }
 export type Choices = Omit<BuildPlan, "folder" | "goal" | "goals" | "tasks" | "owners" | "sessions" | "resume" | "fullPermissions">;
 interface Kept { plan?: Choices; /** each as it was agreed to: two of them never add up to something that nobody saw */ agreed?: Rights[] }
 
-export const rightsOf = (p: BuildPlan, earlier = p.sessions.length > 0): Rights => ({ edits: p.freedom === "edits", auto: !!p.auto, outside: !!p.outside, full: !!p.fullPermissions, earlier, yes: !!p.yesMode, browser: !!p.browser, apps: [...new Set([p.lead.agent, ...p.workers.map((w) => w.agent)])] });
+export const rightsOf = (p: BuildPlan, earlier = p.sessions.length > 0): Rights => ({ edits: p.freedom === "edits", auto: !!p.auto, outside: !!p.outside, full: !!p.fullPermissions, earlier, yes: !!p.yesMode, browser: !!p.browser, machine: !!p.machine && p.machine !== "here", apps: [...new Set([p.lead.agent, ...p.workers.map((w) => w.agent)])] });
 /** Nothing is asked for that was not allowed before. */
-export const within = (want: Rights, agreed: Rights | undefined): boolean => !!agreed && (["edits", "auto", "outside", "full", "earlier", "yes", "browser"] as const).every((k) => !want[k] || agreed[k]) && want.apps.every((a) => agreed.apps.includes(a));
+export const within = (want: Rights, agreed: Rights | undefined): boolean => !!agreed && (["edits", "auto", "outside", "full", "earlier", "yes", "browser", "machine"] as const).every((k) => !want[k] || agreed[k]) && want.apps.every((a) => agreed.apps.includes(a));
 
 export class BuildChoices {
   private kept: Record<string, Kept> = {};
@@ -22,7 +22,7 @@ export class BuildChoices {
       for (const [k, x] of Object.entries(o)) {
         const one: Kept = {};
         try { one.plan = this.only(checkPlan({ ...x.plan, folder: k, goal: "x", goals: [], tasks: [], sessions: [], owners: undefined })); } catch { /* from another version */ }
-        const agreed = (Array.isArray(x?.agreed) ? x.agreed : []).filter((a: any) => Array.isArray(a?.apps)).map((a: any): Rights => ({ edits: flag(a.edits), auto: flag(a.auto), outside: flag(a.outside), full: flag(a.full), earlier: flag(a.earlier), yes: flag(a.yes), browser: flag(a.browser), apps: a.apps.filter((b: unknown) => typeof b === "string") }));
+        const agreed = (Array.isArray(x?.agreed) ? x.agreed : []).filter((a: any) => Array.isArray(a?.apps)).map((a: any): Rights => ({ edits: flag(a.edits), auto: flag(a.auto), outside: flag(a.outside), full: flag(a.full), earlier: flag(a.earlier), yes: flag(a.yes), browser: flag(a.browser), machine: flag(a.machine), apps: a.apps.filter((b: unknown) => typeof b === "string") }));
         if (agreed.length) one.agreed = agreed;
         this.kept[k] = one;
       }

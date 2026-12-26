@@ -121,7 +121,7 @@ export function moveItem(folder: string, from: "goal" | "task", itemId: string):
 }
 
 /** Leaves something for the agents beside the progress file: the end of the last terminal, earlier sessions, what is left of each limit. */
-export function leaveNote(folder: string, name: "last-terminal.txt" | "earlier.md" | "limits.json" | "team.md", text: string) {
+export function leaveNote(folder: string, name: "last-terminal.txt" | "earlier.md" | "limits.json" | "team.md" | "progress.json", text: string) {
   const dir = join(folder, DIR);
   mkdirSync(dir, { recursive: true });
   if (lstatSync(dir).isSymbolicLink()) throw new Error("The .xray folder in this project is a link. Remove it first.");

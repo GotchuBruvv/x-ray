@@ -50,6 +50,8 @@ export interface BuildPlan {
   branch: boolean;
   /** "ask": confirm every change in the terminal. "edits": may edit files and start its workers without asking. */
   freedom: "ask" | "edits";
+  /** where it runs: "auto" takes the machine with the most room, "here" stays on this computer. Left out: as chosen under Machines. */
+  machine?: string;
 }
 /** Files X-RAY hands to the agents so that their steps show up on the map. Null when a part is not available. */
 export interface BuildParts {
@@ -92,6 +94,7 @@ export function checkPlan(raw: unknown): BuildPlan {
   if (!Number.isInteger(o.atOnce) || o.atOnce < 1 || o.atOnce > 12) throw new Error("Choose how many may work at once.");
   if (o.freedom !== "ask" && o.freedom !== "edits") throw new Error("Choose how freely it may work.");
   if (o.owners !== undefined && (!Array.isArray(o.owners) || o.owners.length > 60 || !o.owners.every((w: any) => typeof w?.task === "string" && isBuilder(w.agent) && isModel(w.model)))) throw new Error("Choose again who does which task.");
+  if (o.machine !== undefined && !/^(?:auto|here|m[0-9a-f]{8})$/.test(String(o.machine))) throw new Error("Choose the machine again.");
   const team = new Set([modelName(lead), ...seen]), tasks = lines(o.tasks);
   const owners = (o.owners ?? []).map((w: any) => ({ task: lines([w.task])[0], agent: w.agent as Builder, model: w.model as string })).filter((w: any) => tasks.includes(w.task) && team.has(modelName(w)));
   return {
@@ -99,6 +102,7 @@ export function checkPlan(raw: unknown): BuildPlan {
     ...(o.shareEqually === undefined ? {} : { shareEqually: o.shareEqually }),
     ...(o.autoTeam === true && !o.shareEqually ? { autoTeam: true } : {}),
     ...(owners.length ? { owners } : {}),
+    ...(o.machine === undefined ? {} : { machine: o.machine as string }),
     workers: o.workers.map((w: Worker) => ({ agent: w.agent, model: w.model, job: w.job })), atOnce: o.atOnce, crossCheck: o.crossCheck === true, branch: o.branch === true, freedom: o.auto === true ? "edits" : o.freedom,
   };
 }
