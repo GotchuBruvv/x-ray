@@ -679,12 +679,15 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const projects = async (): Promise<Project[]> => { if (seen.of !== roots().join("|") || Date.now() - seen.at > 3000) await look(); return known(); };
     const folders = () => [...new Set([...roots(), ...known().slice(0, 30).map((p) => p.folder)])];
     /** What the projects have put online, from the file each of them keeps. */
-    handle("xray:publishing", async () => (await projects()).flatMap(({ folder, name }) => {
-      try {
-        const root = authorizedRoot(folder), board = readPublishing(root), films = listFilms(root);
-        return board || films.length ? [{ folder, name, board: withFilms(board, films), goal: contentSettings(root).goal }] : [];
-      } catch { return []; }
-    }));
+    handle("xray:publishing", async () => {
+      const names = hub.linkedNames();
+      return (await projects()).flatMap(({ folder, name, browser }) => {
+        try {
+          const root = authorizedRoot(folder);
+          return [{ folder, name, board: withFilms(readPublishing(root), listFilms(root)), goal: contentSettings(root).goal, browser: (browser && names[browser]) || "" }];
+        } catch { return []; }
+      }).sort((a, b) => Number(b.board.items.length > 0) - Number(a.board.items.length > 0)); // those with something to show come first
+    });
     /** The three agents that make films, post them and look every day. */
     handle("xray:contentTeam", async (where: unknown, ask: unknown) => {
       if (!host.contentTeam) throw new Error("The agents are part of the X-RAY app.");

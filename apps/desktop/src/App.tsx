@@ -40,14 +40,14 @@ type MenuTab = Exclude<Tab, "bots" | "setup-install" | "setup-build" | "setup-ac
 /** Grouped navigation order. Single-digit shortcuts 1-9 follow the first nine items in visual order. */
 const OVERVIEW: [MenuTab, string][] = [["home", "Home"]];
 const HERE: [MenuTab, string][] = [["graph", "Map"]];
-const MONITOR: [MenuTab, string][] = [["usage", "Usage"], ["publishing", "Publishing"], ["hardware", "AI computer use"]];
+const MONITOR: [MenuTab, string][] = [["usage", "Usage"], ["publishing", "Dashboard"], ["hardware", "AI computer use"]];
 const CONNECT: [MenuTab, string][] = [["connectors", "Connectors"], ["schedule", "Schedule"], ["machines", "Machines"], ["phone", "Phone"]];
 const SYSTEM: [MenuTab, string][] = [["settings", "Settings"]];
 /** pages with the details panel beside them */
 const PANEL = new Set<Tab>(["graph", "bots"]);
 const isBot = (n: { sessionId?: string | null }) => !!n.sessionId?.startsWith("bot:");
 const TABS: [MenuTab, string][] = embedded
-  ? [["home", "Home"], ["opendive", "OpenDive"], ["graph", "Build"], ["usage", "Usage"], ["publishing", "Publishing"], ["accounts", "Accounts"], ["auto", "Automatic setup"], ["profiles", "Browser profiles"], ["hutch", "Browser automation"], ...CONNECT, ...SYSTEM]
+  ? [["home", "Home"], ["opendive", "OpenDive"], ["graph", "Build"], ["usage", "Usage"], ["publishing", "Dashboard"], ["accounts", "Accounts"], ["auto", "Automatic setup"], ["profiles", "Browser profiles"], ["hutch", "Browser automation"], ...CONNECT, ...SYSTEM]
   : [...OVERVIEW, ...HERE, ...MONITOR, ...CONNECT, ...SYSTEM];
 
 const tabOf = (page: EmbedPage): Tab => page === "build" ? "graph" : page === "build-schedule" ? "schedule" : page;
@@ -505,7 +505,7 @@ export default function App() {
               }} />}
               {(tab === "setup-install" || tab === "setup-build" || tab === "setup-accounts" || tab === "setup-opendive" || tab === "setup-phone") && <SetupPages page={tab} app={app} onApp={setApp} />}
               {tab === "usage" && <UsagePage say={notify} onTerminal={(id) => openBuild(undefined, id)} />}
-              {tab === "publishing" && <PublishingPage say={notify} />}
+              {tab === "publishing" && <PublishingPage say={notify} onAccounts={() => setTab("accounts")} />}
               {tab === "opendive" && <OpenDive />}
               {tab === "phone" && <PhonePage app={app} />}
               {(tab === "accounts" || tab === "auto" || tab === "profiles" || tab === "hutch") && <ConnectorsPage key={tab} only={tab} app={app} say={notify} onTerminal={openBuild} onAuto={() => setTab("auto")} />}

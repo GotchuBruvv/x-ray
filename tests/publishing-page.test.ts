@@ -24,7 +24,8 @@ it("shows today's films, manages the team and hides unsupported controls", async
       window.calls = [];
       Object.assign(window.bridge, {
         projects: async () => [project],
-        publishing: async () => window.empty ? [] : [project, {...project,folder:"b",name:"Standalone"}],
+        publishing: async () => window.empty ? [{...project,browser:"",board:{platforms:[],items:[],at:0,note:""}}] : [{...project,browser:"Work"}, {...project,folder:"b",name:"Standalone",browser:"",board:{...project.board,platforms:[{id:"x",name:"X",account:"one"},{id:"x-2",name:"X",account:"two"}]}}],
+        connectors: async () => ({projects:[{folder:"a",uses:[{service:"github",profile:"g"}]}],profiles:[{id:"g",name:"GitHub",who:"octo"}]}),
         contentTeam: async (folder, ask) => {
           window.calls.push(ask);
           if (folder === "b") throw Error("The agents are part of the X-RAY app.");
@@ -33,7 +34,7 @@ it("shows today's films, manages the team and hides unsupported controls", async
           return bots.slice();
         }
       });
-      createRoot(document.body).render(<PublishingPage say={console.error}/>);
+      createRoot(document.body).render(<PublishingPage say={console.error} onAccounts={() => window.calls.push("accounts")}/>);
     ` },
     plugins: [{ name: "bridge", setup(ctx) {
       ctx.onResolve({ filter: /\/lib\/api$/ }, () => ({ path: "bridge", namespace: "mock" }));
@@ -51,10 +52,14 @@ it("shows today's films, manages the team and hides unsupported controls", async
       else await target.addScriptTag({ content: file.text });
     }
     await empty.getByText("Set up the three agents").waitFor({ timeout: 3000 });
-    expect(await empty.getByLabel("Project").inputValue()).toBe("a");
+    await empty.getByText("Nothing here yet.", { exact: false }).waitFor();
     await empty.close();
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await page.getByText("1 of 7 today").waitFor();
+    await page.getByText("Browser profile: Work").waitFor();
+    await page.getByText("GitHub: octo").waitFor();
+    await button("Accounts").click();
+    expect(await page.evaluate("window.calls")).toContain("accounts");
     await button("Set up the three agents").click();
     await button("Bring back").click();
     await page.getByText("Content Checker", { exact: true }).waitFor();
@@ -74,8 +79,14 @@ it("shows today's films, manages the team and hides unsupported controls", async
       await page.setViewportSize({ width, height: 800 });
       expect(await page.locator(".publishing").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
-    await page.getByLabel("Project").selectOption("b");
+    await page.getByLabel("Project", { exact: true }).selectOption("b");
     await page.getByText("Standalone, last changed", { exact: false }).last().waitFor();
     expect(await page.getByText("The three agents").count()).toBe(0);
+    await button("X (two)").waitFor();
+    await page.getByLabel("Project", { exact: true }).selectOption("*");
+    expect(await page.locator("tbody tr").count()).toBe(2);
+    expect(await page.locator("tbody").innerText()).toMatch(/Films[\s\S]*Work[\s\S]*X 1 of 7[\s\S]*Standalone[\s\S]*none linked/);
+    await button("Films").click();
+    await page.getByText("Browser profile: Work").waitFor();
   } finally { await browser.close(); }
 }, 20000);

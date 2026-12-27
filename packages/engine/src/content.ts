@@ -66,7 +66,7 @@ A folder whose name starts with \`_\` is not a film. A film is worked on in a fo
 
 ## Files here
 \`ideas.md\`: ideas for films, best first. \`learnings.md\`: what worked and what did not, with numbers and dates. Keep both short: change old lines instead of adding for ever.
-\`../publishing.json\`: every film and its state on every platform. The page Publishing in X-RAY shows it.
+\`../publishing.json\`: every film and its state on every platform. The Dashboard in X-RAY shows it.
 
 ## Rules for all three
 - Only true things about the product. No invented numbers, quotes or customers. No footage, music or text of others.

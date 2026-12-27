@@ -47,7 +47,7 @@ function Earlier({ roots, onBuild }: { roots: string[]; onBuild: (folder: string
 }
 
 function Videos({ onGo }: Pick<Props, "onGo">) {
-  const project = usePublishing().all?.[0];
+  const project = usePublishing().all?.find((p) => p.board.items.length > 0);
   if (!project) return null;
   const { board, goal } = project;
   const day = board.platforms.map(p => ({ name: p.name, ...daily(board, p.id) }));

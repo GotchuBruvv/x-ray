@@ -63,6 +63,10 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
 
+### New in alpha.33
+
+- **Dashboard.** Publishing has become one place for all your projects: choose one, or see all of them together, each with its own accounts.
+
 ### New in alpha.32
 
 - **Three agents for your videos.** A Video Maker makes films from your prompt, a Poster puts them online every day, and a Content Checker looks what works and asks for more. One press on the Publishing page makes all three; one switch stops their daily work.
@@ -82,7 +86,7 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 
 ### New in alpha.29
 
-- **Publishing.** One page shows what is uploaded, scheduled, planned for later or blocked on each platform, with a link to every post.
+- **Dashboard.** For each project, one page shows what is uploaded, scheduled, planned for later or blocked on each platform, with a link to every post.
 
 ### New in alpha.28
 

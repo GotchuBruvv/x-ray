@@ -4,6 +4,11 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.33] - 2026-12-28
+### Changed
+- **Publishing is now the Dashboard, for every project.** Choose any of your projects at the top, also one that has put nothing online yet, or see all of them together: what went out today, how much each one has, and its browser profile. Your choice is remembered.
+- **The accounts of the project** stand above its numbers: its browser profile, and its GitHub, Vercel and other accounts. Two accounts on the same platform are told apart by their names.
+
 ## [0.1.0-alpha.32] - 2026-12-28
 ### Added
 - **Three agents for your videos.** One press on the Publishing page makes a Video Maker, a Poster and a Content Checker, all with the newest Claude Opus. The Video Maker makes a film from your prompt and stores it with script, thumbnails, texts and captions. The Poster puts finished films online every day. The Content Checker looks every evening whether enough went out, learns what works, and asks the other two for what is missing.

@@ -4,7 +4,11 @@ import { api } from "../lib/api";
 import { Agents } from "./ContentAgents";
 import "./publishing.css";
 
-export interface PublishingProject { folder: string; name: string; goal: number; board: Publishing }
+const SERVICE = { github: "GitHub", vercel: "Vercel", cloudflare: "Cloudflare", supabase: "Supabase", hostinger: "Hostinger" };
+/** Two accounts of one site are told apart by the account. */
+export const siteName = (all: Publishing["platforms"], p: Publishing["platforms"][number]) => p.account && all.some((x) => x !== p && x.name === p.name) ? `${p.name} (${p.account})` : p.name;
+
+export interface PublishingProject { folder: string; name: string; goal: number; board: Publishing; /** the name of the browser profile that it is linked to */ browser: string }
 export const STATE_NAME: Record<PublishState, string> = { posted: "Uploaded", scheduled: "Scheduled", later: "Later", blocked: "Blocked", skipped: "Left out" };
 const ORDER: PublishState[] = ["posted", "scheduled", "later", "blocked"];
 
@@ -81,18 +85,18 @@ export function PublishingBoard({ board, open, goal = 5, children }: { goal?: nu
         <small className="muted pub-reason" title={reason || p.note}>{d.posted >= goal ? "Goal reached" : d.scheduled ? d.scheduled + " more scheduled today" : reason || "0 more scheduled today"}</small>
       </section>); })}</div>
     {children}
-    <h3>All videos</h3>
+    <h3>All content</h3>
     <div className="pub-filters">
       <div className="seg" role="group" aria-label="Kind">{["", ...kinds].map(k => <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{k || "All kinds"}</button>)}</div>
       <div className="seg" role="group" aria-label="State">{(["all", ...ORDER, "unplanned", "skipped"] as Filter[]).map((f) => <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "Everything" : f === "unplanned" ? "Not planned" : STATE_NAME[f]}</button>)}</div>
-      <div className="seg" role="group" aria-label="Platform"><button aria-pressed={!platform} onClick={() => setOnly("")}>All sites</button>{board.platforms.map((p) => <button key={p.id} aria-pressed={platform === p.id} onClick={() => setOnly(p.id)}>{p.name}</button>)}</div>
+      <div className="seg" role="group" aria-label="Platform"><button aria-pressed={!platform} onClick={() => setOnly("")}>All sites</button>{board.platforms.map((p) => <button key={p.id} aria-pressed={platform === p.id} onClick={() => setOnly(p.id)}>{siteName(board.platforms, p)}</button>)}</div>
       <span className="muted" role="status">{shown.length} of {board.items.length}</span>
     </div>
     {shown.length === 0 ? <p className="muted">Nothing here.</p> : <div className="table-wrap"><table className="data pub-table">
-      <thead><tr><th>Content</th>{columns.map((p) => <th key={p.id}>{p.name}</th>)}</tr></thead>
+      <thead><tr><th>Content</th>{columns.map((p) => <th key={p.id}>{siteName(board.platforms, p)}</th>)}</tr></thead>
       <tbody>{shown.map((it) => <tr key={it.id}>
         <td className="pub-title"><b>{it.title}</b><small title={it.file || undefined}>{[it.kind, it.group].filter(Boolean).join(" · ")}</small>{!!it.missing?.length && <small>Still missing: {it.missing.join(", ")}</small>}{it.note && <small className="pub-note">{it.note}</small>}</td>
-        {columns.map((p) => <Cell film={!!it.missing} key={p.id} post={it.on[p.id]} where={p.name} title={it.title} open={open} />)}
+        {columns.map((p) => <Cell film={!!it.missing} key={p.id} post={it.on[p.id]} where={siteName(board.platforms, p)} title={it.title} open={open} />)}
       </tr>)}</tbody></table></div>}
   </>;
 }
@@ -110,28 +114,56 @@ export function usePublishing() {
   return { all, problem };
 }
 
-export function PublishingPage({ say }: { say: (m: string) => void }) {
-  const { all, problem } = usePublishing();
-  const [folder, setFolder] = useState("");
-  const [known, setKnown] = useState<{ folder: string; name: string }[] | null>(null);
+/** Which browser profile and which accounts this project works with. */
+function Accounts({ project, onAccounts }: { project: PublishingProject; onAccounts: () => void }) {
+  const [list, setList] = useState<{ service: string; who: string }[]>([]);
   useEffect(() => {
-    if (all?.length !== 0) return;
-    let active = true;
-    void api.projects().then(list => { if (active) setKnown(list); }).catch(() => { if (active) say("Could not load projects."); });
-    return () => { active = false; };
-  }, [all?.length, say]);
-  const now = all?.find((p) => p.folder === folder) ?? all?.[0];
-  const choices = all?.length ? all : known ?? [];
-  const current = now ?? choices.find(p => p.folder === folder) ?? choices[0];
-  const agents = current && <Agents key={current.folder} folder={current.folder} say={say} />;
+    let on = true;
+    void api.connectors().then((view) => {
+      const uses = view.projects.find((p) => p.folder === project.folder)?.uses ?? [];
+      if (on) setList(uses.flatMap((u) => { const p = view.profiles.find((x) => x.id === u.profile); return p ? [{ service: SERVICE[u.service], who: p.who || p.name }] : []; }));
+    }).catch(() => { /* the page is of use without them */ });
+    return () => { on = false; };
+  }, [project.folder, project.browser]);
+  return <div className="line pub-accounts" role="group" aria-label="Accounts of this project">
+    <span>Browser profile: {project.browser || "none linked"}</span>
+    {list.map((a) => <span key={a.service}>{a.service}: {a.who}</span>)}
+    <button className="btn small" onClick={onAccounts}>Accounts</button>
+  </div>;
+}
+
+/** One line for each project: what went out today, and what it has. */
+function Overview({ all, onChoose }: { all: PublishingProject[]; onChoose: (folder: string) => void }) {
+  return <div className="table-wrap"><table className="data pub-table">
+    <thead><tr><th>Project</th><th>Browser profile</th><th>Today</th><th>Content</th></tr></thead>
+    <tbody>{all.map((p) => { const has = p.board.items.length > 0; return <tr key={p.folder}>
+      <td className="pub-title"><button className="link" onClick={() => onChoose(p.folder)}>{p.name}</button><small title={p.folder}>{p.folder}</small></td>
+      <td>{p.browser || <span className="muted">none linked</span>}</td>
+      <td>{has ? p.board.platforms.map((s) => <div key={s.id}>{siteName(p.board.platforms, s)} {daily(p.board, s.id).posted} of {p.goal}</div>) : <span className="muted">–</span>}</td>
+      <td>{has ? p.board.items.length : <span className="muted">Nothing yet</span>}</td>
+    </tr>; })}</tbody></table></div>;
+}
+
+const ALL = "*", KEPT = "xray.dashboard";
+const kept = () => { try { return localStorage.getItem(KEPT) ?? ""; } catch { return ""; } };
+
+export function PublishingPage({ say, onAccounts }: { say: (m: string) => void; onAccounts: () => void }) {
+  const { all, problem } = usePublishing();
+  const [folder, setFolder] = useState(kept);
+  const choose = (to: string) => { setFolder(to); try { localStorage.setItem(KEPT, to); } catch { /* only for this time */ } };
+  const every = folder === ALL && (all?.length ?? 0) > 1;
+  const now = every ? undefined : all?.find((p) => p.folder === folder) ?? all?.[0];
   const open = (url: string) => void api.openExternal(url).catch(() => say("Could not open the page."));
+  const agents = now && <Agents key={now.folder} folder={now.folder} say={say} />;
   return <div className="view publishing">
-    <div className="line page-head"><h2>Publishing</h2>{choices.length > 0 && (all?.length === 0 || choices.length > 1) && <select aria-label="Project" value={current?.folder ?? ''} onChange={(e) => setFolder(e.target.value)}>{choices.map((p) => <option key={p.folder} value={p.folder}>{p.name}</option>)}</select>}</div>
-    <p className="lede">What is online, what is scheduled and what comes later.{now && <> {now.name}, last changed {day(stamp(now.board.at))}.</>}{now?.board.note && <> {now.board.note}</>}</p>
+    <div className="line page-head"><h2>Dashboard</h2>{all && all.length > 1 && <select aria-label="Project" value={every ? ALL : now?.folder} onChange={(e) => choose(e.target.value)}><option value={ALL}>All projects</option>{all.map((p) => <option key={p.folder} value={p.folder}>{p.name}</option>)}</select>}</div>
+    <p className="lede">{every ? "Every project, its accounts and what went out today." : "What is online, what is scheduled and what comes later."}{now && <> {now.name}{now.board.at > 0 && <>, last changed {day(stamp(now.board.at))}</>}.</>}{now?.board.note && <> {now.board.note}</>}</p>
     {problem && <p role="alert">Could not read the list. X-RAY tries again by itself.</p>}
     {!all && !problem && <p className="muted">Looking…</p>}
-    {all?.length === 0 && known && (current ? <><p className="muted">No videos yet.</p>{agents}</> : <p className="muted">Choose a project folder in Build to get started.</p>)}
-    {now && <PublishingBoard key={now.folder} board={now.board} goal={now.goal} open={open}>{agents}</PublishingBoard>}
+    {all?.length === 0 && <p className="muted">Choose a project folder in Build to get started.</p>}
+    {every && all && <Overview all={all} onChoose={choose} />}
+    {now && <Accounts key={`a:${now.folder}`} project={now} onAccounts={onAccounts} />}
+    {now && (now.board.items.length > 0 ? <PublishingBoard key={now.folder} board={now.board} goal={now.goal} open={open}>{agents}</PublishingBoard> : <><p className="muted">Nothing here yet. What this project puts online shows up here.</p>{agents}</>)}
   </div>;
 }
 function stamp(ms: number) { const d = new Date(ms), z = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; }

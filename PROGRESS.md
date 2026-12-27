@@ -299,3 +299,7 @@ Not tried: the microphone of the Android app on a real phone, and a person speak
 - Claude wrote how the agents are made, their playbooks and their daily work; Codex wrote the list of films, the page and the line on Home. Codex reviewed Claude's part and the owner's posting scripts (15 findings, repaired and looked at a second time); Claude reviewed the part of Codex.
 - Tried in the real app, in a copy with a stand-in project: one press made three agents with Claude Opus 5.6, the daily check ran, wrote to its file, sent the Video Maker a message and got its answer. A fresh Opus made and stored a whole film from one sentence. Not tried: a day of posts led by the Poster, a Mac.
 - Reddit: its own filter removed all posts of the account, so the Poster only looks whether that has changed.
+
+## 2026-12-28: alpha.33, Dashboard instead of Publishing
+
+- Asked for: call the page Dashboard and make it useful for other projects and accounts. It lists every project now, has a view of all of them together, and shows the accounts of the chosen one. The file `.xray/publishing.json` and the inner name of the page stay, so nothing that uses them breaks.
