@@ -12,7 +12,9 @@ Reviewed read-only by Codex in five rounds. The first ones found real faults (ri
 
 Checked with `scripts/phone-check.mjs` in Safari's engine and in Chrome against a pretend computer; the keyboard is imitated there.
 
-An iPhone simulator with its own keyboard (`.github/workflows/iphone.yml`) then found one more: when the keyboard opened again, the text box could sit behind it, or the bar stayed while typing. The page compared two heights that Safari sometimes shortens together. It remembers the height without a keyboard now.
+An iPhone simulator with its own keyboard (`.github/workflows/iphone.yml`) then found one more: when the keyboard opened again, the text box could sit behind it, or the bar stayed while typing. The page compared two heights that Safari sometimes shortens together. It remembers the height without a keyboard now. With the old page the simulator fails at that point, with the new one it passes four times in a row. Reviewed read-only by Codex in five more rounds: all findings repaired, the last verdict is ship.
+
+**Out** for Windows, Android, the Mac and as the phone page. The Mac files are from run 52057954756; both were built and checked there, and the Intel one was opened and used on an Intel Mac. Not tried: a real iPhone in a hand, and the Mac app on an Apple chip, unless the job `open-arm64` of that run got such a Mac.
 
 ## 2026-12-27: v0.1.0-alpha.27, the title bar, Alt+Q in Agents, and all shortcuts in Settings
 
