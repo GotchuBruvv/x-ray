@@ -354,7 +354,7 @@ import {
 } from "./agent/profile-generation";
 import { ProfileSave, standingProfileChanged, toProfileSaveFailed } from "./agent/profile-save";
 import { pickPoolAccount, pickSpreadPoolAccount } from "./agent/provider-account-pool";
-import type { ProviderAccountStore } from "./agent/provider-account-store";
+import type { ProviderAccountStore, ProviderProfile } from "./agent/provider-account-store";
 import { ProviderAccounts } from "./agent/provider-accounts";
 import {
   isBalanceDiagnostic,
@@ -7095,6 +7095,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "cancelProviderAccountSignIn", cause: failure.cause }),
         ),
       );
+  }
+
+  linkProfiles(list: ProviderProfile[]) {
+    return this.#providers.linkProfiles(list);
   }
 
   renameProviderAccount(

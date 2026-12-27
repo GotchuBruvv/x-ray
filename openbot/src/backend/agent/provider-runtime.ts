@@ -126,7 +126,7 @@ import type { FailureContext } from "./failure-signal";
 import { ModelCatalog } from "./model-catalog";
 import { startMuseDeviceLogin } from "./muse-login";
 import type { PoolCandidate } from "./provider-account-pool";
-import type { ProviderAccountStore, StoredProviderAccount } from "./provider-account-store";
+import type { ProviderAccountStore, ProviderProfile, StoredProviderAccount } from "./provider-account-store";
 import { defaultUsageModel, ownApiKeyNotice, ProviderAccountFailed, ProviderAccounts } from "./provider-accounts";
 import {
   createAcpRequestEchoReader,
@@ -2104,6 +2104,10 @@ export class ProviderRuntime implements ProviderPort {
     yield* accounts.cancel(provider, accountId);
     return this.status();
   }).bind(this);
+
+  linkProfiles(list: ProviderProfile[]) {
+    return this.#providerAccounts?.linkProfiles(list) ?? Effect.void;
+  }
 
   readonly renameProviderAccount = Effect.fn("ProviderRuntime.renameProviderAccount")(function* (
     this: ProviderRuntime,
