@@ -9,7 +9,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 - **Goals and tasks on the phone, as on the computer.** Open a build in Build: add a goal or task, change its words or state, make a task a goal, remove it. Goals and tasks come first now, and the map and the files are a tap away. You can also name a build and take an ended one off the list. The phone needs "May control builds" and "May start builds" for this, and the remote desktop too while a build has full permissions.
 - **Remove in Build on the computer** works for every goal and task, also finished ones and in ended builds. Press twice.
 ### Fixed
-- **Typing on the iPhone.** The keyboard no longer closes and the text is no longer lost when the connection drops for a moment. The text box stays in sight above the keyboard, Safari no longer zooms into it, and sending a message or adding a task keeps the keyboard open.
+- **Typing on the iPhone.** The keyboard no longer closes and the text is no longer lost when the connection drops for a moment. The text box stays in sight above the keyboard, each time it opens, Safari no longer zooms into it, and sending a message or adding a task keeps the keyboard open.
 - **The bar at the bottom of the phone** gives way while you type and answers the first touch afterwards. Pressing Build again goes back to the list of builds.
 - A connection that dropped right after pairing was called "Pairing was rejected", and did not come back by itself.
 - Remote desktop on the phone: delete works on after the field is empty, and the keyboard no longer turns the layout round.

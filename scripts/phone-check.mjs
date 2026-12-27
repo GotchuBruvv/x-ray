@@ -12,9 +12,11 @@ const until = async (what, test, ms = 8000) => { let last; for (const end = Date
 /** an iPhone keyboard: the visible part gets shorter and Safari pushes the page up; the page itself keeps its height */
 const keyboard = () => {
   const v = new EventTarget(); let open = 0, up = 0;
-  Object.defineProperties(v, { width: { get: () => innerWidth }, height: { get: () => innerHeight - open }, offsetTop: { get: () => up }, offsetLeft: { value: 0 }, pageTop: { get: () => up }, scale: { value: 1.0000001 } });
+  Object.defineProperties(v, { width: { get: () => innerWidth }, height: { get: () => whole.call(window) - open }, offsetTop: { get: () => up }, offsetLeft: { value: 0 }, pageTop: { get: () => up }, scale: { value: 1.0000001 } });
   Object.defineProperty(window, "visualViewport", { configurable: true, value: v });
-  window.keys = (height, pushed = 0) => { open = height; up = pushed; v.dispatchEvent(new Event("resize")); v.dispatchEvent(new Event("scroll")); };
+  const whole = Object.getOwnPropertyDescriptor(window, "innerHeight").get; let short = 0; Object.defineProperty(window, "innerHeight", { configurable: true, get: () => whole.call(window) - short });
+  /** short: Safari makes innerHeight as short as the visible part, which it sometimes does when the keyboard opens again */
+  window.keys = (height, pushed = 0, shorter = false, silent = false) => { open = height; up = pushed; short = shorter ? height : 0; if (silent) return; v.dispatchEvent(new Event("resize")); v.dispatchEvent(new Event("scroll")); };
   addEventListener("focusout", () => setTimeout(() => { if (open && !document.activeElement?.matches("input, textarea")) window.keys(0); }, 60));
 };
 let failed = 0;
@@ -54,6 +56,27 @@ async function run(name) {
       await page.keyboard.type("Write the opening hours"); await shot("adding"); await page.getByRole("button", { name: "Add", exact: true }).last().tap();
       await until("the task", () => page.getByText("Waiting for the lead to pick it up").count()); if (await task.inputValue() !== "") throw new Error("the box was not emptied");
       if (!await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "New task")) throw new Error("the keyboard closed"); await page.evaluate(() => document.activeElement.blur()); await until("the bar", () => bar.count());
+    });
+    await step("the keyboard opens again and Safari gives a short page: the box is in sight and the bar is away", async () => {
+      await task.tap(); await page.evaluate(() => keys(380, 0, true)); await until("the bar to go", async () => !await bar.count()); await wait(100); if (!inside(await task.boundingBox(), 0, 464)) throw new Error("the box is behind the keyboard: " + JSON.stringify(await task.boundingBox()));
+      await page.evaluate(() => document.activeElement.blur()); await until("the bar", () => bar.count()); const box = await bar.boundingBox(); if (Math.round(box.y + box.height) !== 844) throw new Error("the bar is not at the bottom");
+    });
+    const writing = () => task.evaluate((e) => e === document.activeElement);
+    await step("a change of the size that Safari does not tell is noticed", async () => {
+      await task.tap(); await wait(100); await page.evaluate(() => keys(380, 0, true, true)); await until("the bar to go", async () => !await bar.count(), 2000); await wait(100); if (!inside(await task.boundingBox(), 0, 464)) throw new Error("the box is behind the keyboard");
+    });
+    await step("turned round with the keyboard open, the page stays in the visible part", async () => {
+      await wait(1600); await page.setViewportSize({ width: 844, height: 390 }); await page.evaluate(() => keys(-74)); await wait(300); await page.evaluate(() => keys(200, 0, true)); await wait(1300); if (await bar.count()) throw new Error("the bar is there while typing"); if (!inside(await task.boundingBox(), 0, 190)) throw new Error("the box is behind the keyboard: " + JSON.stringify(await task.boundingBox()));
+      await page.evaluate(() => keys(0)); await until("the bar, with the cursor still in the box", () => bar.count()); if (!await writing()) throw new Error("the cursor is gone");
+      await page.evaluate(() => document.activeElement.blur()); await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => keys(0)); await wait(300);
+    });
+    await step("a lower window with a real keyboard keeps the bar", async () => {
+      await page.setViewportSize({ width: 390, height: 650 }); await page.evaluate(() => keys(0)); await task.tap(); await wait(1300); if (!await writing()) throw new Error("the cursor is not in the box"); if (!await bar.count()) throw new Error("the bar went away without a keyboard on the screen");
+      await page.evaluate(() => document.activeElement.blur()); await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => keys(0)); await wait(1200);
+    });
+    await step("a window made lower with the mouse while typing keeps the bar", async () => {
+      const p = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(); p.setDefaultTimeout(8000); await p.addInitScript(keyboard); await p.goto(host.link()); await p.getByRole("tab", { name: "Build", exact: true }).click(); await p.getByLabel("What should be built").click();
+      await p.setViewportSize({ width: 390, height: 650 }); await p.evaluate(() => keys(0)); await wait(1200); const box = await p.getByRole("tablist").boundingBox({ timeout: 1000 }); if (Math.round(box.y + box.height) !== 650) throw new Error("the bar is not at the bottom"); await p.context().close();
     });
     await step("a task whose answer was lost is not added twice", async () => {
       host.loseAnswer(); await task.fill("Only once"); await page.getByRole("button", { name: "Add", exact: true }).last().tap(); await until("the first try", () => host.seen.some((a) => a.text === "Only once")); await until("the message", () => page.getByText("The connection was lost. Try again.").count());
