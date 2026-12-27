@@ -303,3 +303,4 @@ Not tried: the microphone of the Android app on a real phone, and a person speak
 ## 2026-12-28: alpha.33, Dashboard instead of Publishing
 
 - Asked for: call the page Dashboard and make it useful for other projects and accounts. It lists every project now, has a view of all of them together, and shows the accounts of the chosen one. The file `.xray/publishing.json` and the inner name of the page stay, so nothing that uses them breaks.
+- The Mac files are of this version again. On the way a test of alpha.31 failed on the Mac: it expected the resolved path of a linked profile folder, but the app keeps the path as it is written there, on purpose. The test was corrected.
