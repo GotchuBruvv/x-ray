@@ -1,5 +1,9 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.29", items: [
+    "Publishing, a new page under Usage: what is uploaded, scheduled, planned for later or blocked on each platform, with a link to every post.",
+    "It reads .xray/publishing.json in your project. Ask the AI that publishes to keep that file up to date.",
+  ] },
   { version: "0.1.0-alpha.25", items: [
     "OpenDive listens for the languages of your region, also mixed with English. You can change them on its page.",
     "OpenDive is on your phone: say or type it there, and see each step with a picture. For a phone you connected before, tick OpenDive under Phone.",

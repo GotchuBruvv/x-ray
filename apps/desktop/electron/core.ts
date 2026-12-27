@@ -24,7 +24,7 @@ import { hideFields, SECRET_FILE, skipped } from "./hidden.ts";
 import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
 import { Machines } from "./machines.ts";
 import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, Terminals } from "./terminals.ts";
-import { BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
+import { BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, readPublishing, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
@@ -343,7 +343,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
 
   function registerIpc() {
     if (!shellApp) handle("xray:hostPage", (name: unknown) => {
-      if (!isStr(name, 32) || !["home", "build", "usage", "accounts", "auto", "profiles", "hutch", "settings", "machines", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "opendive", "chat"].includes(name)) throw new Error("Invalid page");
+      if (!isStr(name, 32) || !["home", "build", "usage", "accounts", "auto", "profiles", "hutch", "settings", "machines", "publishing", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "opendive", "chat"].includes(name)) throw new Error("Invalid page");
       host.onNavigate(name);
     });
     handle("xray:mapWindow", (kind: unknown) => { if ((kind !== "build" && kind !== "bots") || !host.onMapWindow) throw new Error("Maps cannot open in their own window here."); host.onMapWindow(kind); });
@@ -657,6 +657,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     };
     const projects = async (): Promise<Project[]> => { if (seen.of !== roots().join("|") || Date.now() - seen.at > 3000) await look(); return known(); };
     const folders = () => [...new Set([...roots(), ...known().slice(0, 30).map((p) => p.folder)])];
+    /** What the projects have put online, from the file each of them keeps. */
+    handle("xray:publishing", async () => (await projects()).flatMap(({ folder, name }) => { try { const board = readPublishing(authorizedRoot(folder)); return board ? [{ folder, name, board }] : []; } catch { return []; } }));
     handle("xray:connectors", async (again: unknown) => { await projects(); const v = connectors.view(folders()); if (again === true || !v.at) await connectors.check(); return { ...connectors.view(folders()), browser: !!hub.command() }; });
     const SERVICES = ["github", "vercel", "cloudflare", "supabase", "hostinger"];
     handle("xray:connectorAdd", async (o: unknown) => {

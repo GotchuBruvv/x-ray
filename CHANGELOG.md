@@ -4,6 +4,10 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.29] - 2026-12-27
+### Added
+- **Publishing.** A new page shows, for each platform, what of a project is uploaded, scheduled, planned for later or blocked, with the reason, and a link to every post. It reads `.xray/publishing.json`, which the AI that publishes keeps, and follows changes by itself.
+
 ## [0.1.0-alpha.28] - 2026-12-27
 ### Added
 - **Goals and tasks on the phone, as on the computer.** Open a build in Build: add a goal or task, change its words or state, make a task a goal, remove it. Goals and tasks come first now, and the map and the files are a tap away. You can also name a build and take an ended one off the list. The phone needs "May control builds" and "May start builds" for this, and the remote desktop too while a build has full permissions.

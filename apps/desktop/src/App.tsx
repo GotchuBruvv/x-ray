@@ -25,6 +25,7 @@ const OpenDive = lazy(() => import("./components/OpenDive").then((m) => ({ defau
 const PhonePage = lazy(() => import("./components/PhonePage").then((m) => ({ default: m.PhonePage })));
 const ConnectorsPage = lazy(() => import("./components/ConnectorsPage").then((m) => ({ default: m.ConnectorsPage })));
 const Machines = lazy(() => import("./components/Machines").then((m) => ({ default: m.Machines })));
+const PublishingPage = lazy(() => import("./components/PublishingPage").then((m) => ({ default: m.PublishingPage })));
 const SchedulePage = lazy(() => import("./components/SchedulePage").then((m) => ({ default: m.SchedulePage })));
 const IdeView = lazy(() => import("./components/IdeView").then((m) => ({ default: m.IdeView })));
 const ChangesPanel = lazy(() => import("./components/ChangesPanel").then((m) => ({ default: m.ChangesPanel })));
@@ -32,20 +33,20 @@ const Tour = lazy(() => import("./components/Tour").then((m) => ({ default: m.To
 const HardwareView = lazy(() => import("./components/Views").then((m) => ({ default: m.HardwareView })));
 const SettingsView = lazy(() => import("./components/Views").then((m) => ({ default: m.SettingsView })));
 
-type Tab = "opendive" | "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "machines" | "graph" | "usage" | "connectors" | "phone" | "hardware" | "settings" | "bots" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone";
+type Tab = "publishing" | "opendive" | "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "machines" | "graph" | "usage" | "connectors" | "phone" | "hardware" | "settings" | "bots" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone";
 /** The pages that can stand in a menu; the setup steps are only opened by the first start. */
 type MenuTab = Exclude<Tab, "bots" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone">;
 /** Grouped navigation order. Single-digit shortcuts 1-9 follow the first nine items in visual order. */
 const OVERVIEW: [MenuTab, string][] = [["home", "Home"]];
 const HERE: [MenuTab, string][] = [["graph", "Map"]];
-const MONITOR: [MenuTab, string][] = [["usage", "Usage"], ["hardware", "AI computer use"]];
+const MONITOR: [MenuTab, string][] = [["usage", "Usage"], ["publishing", "Publishing"], ["hardware", "AI computer use"]];
 const CONNECT: [MenuTab, string][] = [["connectors", "Connectors"], ["schedule", "Schedule"], ["machines", "Machines"], ["phone", "Phone"]];
 const SYSTEM: [MenuTab, string][] = [["settings", "Settings"]];
 /** pages with the details panel beside them */
 const PANEL = new Set<Tab>(["graph", "bots"]);
 const isBot = (n: { sessionId?: string | null }) => !!n.sessionId?.startsWith("bot:");
 const TABS: [MenuTab, string][] = embedded
-  ? [["home", "Home"], ["opendive", "OpenDive"], ["graph", "Build"], ["usage", "Usage"], ["accounts", "Accounts"], ["auto", "Automatic setup"], ["profiles", "Browser profiles"], ["hutch", "Browser automation"], ...CONNECT, ...SYSTEM]
+  ? [["home", "Home"], ["opendive", "OpenDive"], ["graph", "Build"], ["usage", "Usage"], ["publishing", "Publishing"], ["accounts", "Accounts"], ["auto", "Automatic setup"], ["profiles", "Browser profiles"], ["hutch", "Browser automation"], ...CONNECT, ...SYSTEM]
   : [...OVERVIEW, ...HERE, ...MONITOR, ...CONNECT, ...SYSTEM];
 
 type ToastTone = "info" | "ok" | "error";
@@ -500,6 +501,7 @@ export default function App() {
               }} />}
               {(tab === "setup-install" || tab === "setup-build" || tab === "setup-accounts" || tab === "setup-opendive" || tab === "setup-phone") && <SetupPages page={tab} app={app} onApp={setApp} />}
               {tab === "usage" && <UsagePage say={notify} onTerminal={(id) => openBuild(undefined, id)} />}
+              {tab === "publishing" && <PublishingPage say={notify} />}
               {tab === "opendive" && <OpenDive />}
               {tab === "phone" && <PhonePage app={app} />}
               {(tab === "accounts" || tab === "auto" || tab === "profiles" || tab === "hutch") && <ConnectorsPage key={tab} only={tab} app={app} say={notify} onTerminal={openBuild} onAuto={() => setTab("auto")} />}
