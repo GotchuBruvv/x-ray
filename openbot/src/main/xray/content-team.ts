@@ -77,7 +77,7 @@ export function createContentTeam({
 }: {
   folder: string;
   service: Service;
-  sidebarPins: Pick<SidebarPinStore, "snapshot" | "set">;
+  sidebarPins: SidebarPinStore;
   sender: () => ConversationMessageSender | undefined;
 }) {
   const file = join(dataFolder, FILE);
@@ -111,7 +111,7 @@ export function createContentTeam({
         model: agent.model,
         working: busy.has(agent.id),
         on: spec.routine ? (routine?.active ?? false) : null,
-        next: routine?.active ? routine.nextRunAt : "",
+        next: routine?.active && "nextRunAt" in routine.trigger ? routine.trigger.nextRunAt : "",
       };
     });
   };

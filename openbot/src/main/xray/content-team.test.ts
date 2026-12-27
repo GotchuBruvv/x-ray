@@ -27,7 +27,7 @@ function setup(folder = mkdtempSync(join(tmpdir(), "content-team-"))) {
     getRuntimeSnapshot: () => ({ activeTurns: agents.slice(0, 1).map((agent) => ({ agentId: agent.id })) }),
     createAgentProfile: (input: any) => Effect.sync(() => { const agent = { ...input, id: `a${agents.length + 1}` }; agents.push(agent); return agent; }),
     updateAgent: ({ agentId, ...rest }: any) => Effect.sync(() => Object.assign(agents.find((agent) => agent.id === agentId), rest)),
-    createRoutine: (input: any) => { if (failRoutine) throw new Error("no"); const routine = { ...input, id: `r${routines.length + 1}`, nextRunAt: "2026-12-28T10:20:00.000Z" }; routines.push(routine); return routine; },
+    createRoutine: (input: any) => { if (failRoutine) throw new Error("no"); const routine = { ...input, id: `r${routines.length + 1}`, trigger: { nextRunAt: "2026-12-28T10:20:00.000Z" } }; routines.push(routine); return routine; },
     updateRoutine: ({ routineId, active }: any) => Object.assign(routines.find((routine) => routine.id === routineId), { active }),
     testRoutine: (input: any) => Effect.sync(() => sent.push(input)),
     sendMessage: (input: any) => Effect.sync(() => sent.push(input)),
@@ -58,7 +58,7 @@ describe("content team", () => {
     expect(s.routines[0]).toMatchObject({ active: true, schedule: { kind: "daily", time: "15:50" }, missedPolicy: "run-once" });
     expect(s.pins).toHaveLength(3);
     expect(bots.map((bot) => [bot.role, bot.working, bot.on])).toEqual([["maker", true, null], ["poster", false, true], ["checker", false, true]]);
-    expect((await setup(s.folder).team.ask("C:/p", specs, { what: "state" }))[0].id).toBe(""); // its agents were deleted
+    expect((await setup(s.folder).team.ask("C:/p", specs, { what: "state" }))[0]?.id).toBe(""); // its agents were deleted
   });
   it("goes on where a try failed, and brings back only a deleted one", async () => {
     const s = setup();
