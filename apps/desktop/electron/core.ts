@@ -374,13 +374,21 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       pushStatus();
     });
     handle("xray:remoteAway", async (on: unknown) => { if (!isBool(on) || stopping || shellApp?.quitting()) throw new Error("Invalid remote setting"); await service.remoteAwayEnable(on); pushStatus(); });
-    const offers: { last?: object; page?: WebContents } = {};
+    /** Calls `over` once when this page ends, reloads or crashes. The answer takes the listeners away again. */
+    const untilGone = (page: WebContents, over: () => void) => {
+      const off = () => { page.off("destroyed", end); page.off("render-process-gone", end); page.off("did-start-navigation", went); };
+      const end = () => { off(); over(); };
+      const went = (e: { isMainFrame: boolean; isSameDocument: boolean }) => { if (e.isMainFrame && !e.isSameDocument) end(); }; // a frame inside it or a new #part leaves the code on screen
+      page.on("destroyed", end); page.on("render-process-gone", end); page.on("did-start-navigation", went);
+      return off;
+    };
+    const offers: { last?: object; page?: WebContents; off?: () => void } = {};
     handleFrom("xray:remoteOffer", async (page) => {
       const offer = service.remoteOffer();
       // The code ends with the page that shows it, however that page ends.
       const own = offers.last = {}; offers.page = page;
       const over = () => { if (offers.last === own) service.remoteOfferCancel(); }; // a newer code may stand in another window
-      page.once("destroyed", over); page.once("render-process-gone", over); page.once("did-start-navigation", over);
+      offers.off?.(); offers.off = untilGone(page, over);
       try {
         const qrSvg = await QRCode.toString(offer.qrPayload, { type: "svg", margin: 2, errorCorrectionLevel: "M", width: 244 });
         return { ...offer, qrSvg };
@@ -458,8 +466,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       await service.browserEnable(enabled);
       pushStatus();
     });
-    let pairing: WebContents | undefined; // only the window that shows the code ends it
-    handleFrom("xray:browserPair", (page) => { pairing = page; page.once("destroyed", () => { if (pairing === page) service.browser.cancelCode(); }); return service.browser.createCode(); });
+    let pairing: WebContents | undefined, pairingOff: (() => void) | undefined; // only the window that shows the code ends it
+    handleFrom("xray:browserPair", (page) => { pairing = page; pairingOff?.(); pairingOff = untilGone(page, () => service.browser.cancelCode()); return service.browser.createCode(); });
     handleFrom("xray:browserCancelPair", (page) => { if (!pairing || pairing === page) service.browser.cancelCode(); });
     handle("xray:browserList", () => service.browser.list());
     handle("xray:browserRevoke", (id: unknown) => {
