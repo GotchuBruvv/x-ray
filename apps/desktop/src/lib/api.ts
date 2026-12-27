@@ -30,7 +30,7 @@ export interface Limit { agent: import("@xray/engine").Builder; /** a second sig
 export interface Limits { list: Limit[]; at: number; checking: boolean; silent: import("@xray/engine").Builder[]; profiles?: { agent: import("@xray/engine").Builder; name: string }[] }
 /** A second sign-in of an AI app on this computer, such as claude2. */
 export type AiProfileRow = import("../../electron/aiProfiles").ProfileRow;
-export interface Account { id: string; name: string; found: boolean; signedIn: boolean | null; plan: string; canLead: boolean }
+export interface Account { id: string; name: string; found: boolean; signedIn: boolean | null; plan: string; mail?: string; canLead: boolean }
 export interface TermInfo { /** what the person calls it */ name?: string; needs?: import("@xray/engine").Service[]; plan: import("@xray/engine").BuildPlan | null; spent: boolean; asking: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
 
 export type Connectors = import("../../electron/connectors").ConnectorView & { browser: boolean };

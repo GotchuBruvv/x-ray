@@ -5,7 +5,7 @@ import { ProviderIcon } from "./Icon";
 import { LimitBars, useLimits } from "./LimitBars";
 import { seatName } from "../../../../packages/engine/src/team";
 import { seatOf } from "../../../../packages/engine/src/seat";
-import { seats } from "../lib/profiles";
+import { seats, useTitles } from "../lib/profiles";
 import { AddAi } from "./AddAi";
 import { act, size } from "../lib/process";
 
@@ -51,10 +51,11 @@ export function UsagePage({ say, onTerminal }: { say: (m: string) => void; onTer
     const name = m.model.includes("/") ? serviceName(m.model.split("/")[0]) : "OpenCode Zen", s = all.get(name) ?? { name, tokens: 0, cost: 0, models: 0 };
     s.tokens += total(m); s.cost += m.cost ?? 0; s.models++; return all.set(name, s);
   }, new Map<string, { name: string; tokens: number; cost: number; models: number }>()).values()];
+  const title = useTitles();
   /** Apps with more than one profile, each profile added up. */
   const several = seats(limits?.profiles ?? []).filter((s, _i, all) => all.some((x) => x.agent === s.agent && x.profile)).map((s) => {
     const mine = (u?.models ?? []).filter((m) => m.provider === s.agent && (m.profile ?? "") === (s.profile ?? ""));
-    return { key: seatOf(s), name: s.profile ? seatName(s) : `${seatName(s)}, the usual one`, tokens: mine.reduce((n, m) => n + total(m), 0), replies: mine.reduce((n, m) => n + m.requests, 0) };
+    return { key: seatOf(s), name: title(s), tokens: mine.reduce((n, m) => n + total(m), 0), replies: mine.reduce((n, m) => n + m.requests, 0) };
   });
   const doing = async (what: "stop" | "pause" | "resume" | "slow", a: RunningAgent) => { await act(what, a.pid, a.start, say); void look(); };
   return (
@@ -71,7 +72,7 @@ export function UsagePage({ say, onTerminal }: { say: (m: string) => void; onTer
 
       <h3 className="sect">Limits</h3>
       <LimitBars />
-      {several.length > 0 && <><h3 className="sect">Profiles</h3><div className="service-use">{several.map((s) => <div key={s.key}><b>{s.name}</b><span className="mono">{tokens(s.tokens)}</span><small className="muted">{s.replies.toLocaleString()} {s.replies === 1 ? "reply" : "replies"}, {days === 1 ? "today" : `${days} days`}</small></div>)}</div></>}
+      {several.length > 0 && <><h3 className="sect">Profiles</h3><div className="service-use wide">{several.map((s) => <div key={s.key}><b>{s.name}</b><span className="mono">{tokens(s.tokens)}</span><small className="muted">{s.replies.toLocaleString()} {s.replies === 1 ? "reply" : "replies"}, {days === 1 ? "today" : `${days} days`}</small></div>)}</div></>}
       {by.length > 0 && <><h3 className="sect">Services</h3><div className="service-use">{by.map((s) => <div key={s.name}><b>{s.name}</b><span className="mono">{tokens(s.tokens)}</span><small className="muted">{s.models} {s.models === 1 ? "model" : "models"}{s.cost > 0 ? `, ${money(s.cost)}` : s.name === "OpenCode Zen" ? ", free" : ""}</small></div>)}</div></>}
 
       <div className="line"><h3 className="sect">Tokens</h3><div className="seg" role="group" aria-label="Period">{[[1, "Today"], [7, "7 days"], [30, "30 days"]].map(([d, l]) => <button key={d} aria-pressed={days === d} onClick={() => setDays(d as number)}>{l}</button>)}</div></div>

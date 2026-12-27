@@ -33,7 +33,7 @@ export interface UsageReport {
 type Provider = ModelUsage["provider"];
 type Counts = Omit<ModelUsage, "provider" | "model" | "profile" | "requests" | "cost">;
 type Entry = Counts & { model: string; at: number };
-type FileUsage = { entries: Map<string, Entry>; limits: UsageLimit[] };
+type FileUsage = { entries: Map<string, Entry>; limits: UsageLimit[]; /** when the app said how much is left, each time */ answers: number[] };
 const cache = new Map<string, FileUsage>();
 const hash = (...parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 const total = (c: Counts) => c.input + c.cachedInput + c.cacheWrite + c.output;
@@ -70,6 +70,7 @@ async function scan(path: string, consume: (line: string) => void) {
 
 async function parseFile(path: string, provider: Provider, since: number): Promise<FileUsage> {
   const entries = new Map<string, Entry>();
+  const answers: number[] = [];
   let limits: UsageLimit[] = [], model = "unknown";
   let prev: Counts = { input: 0, cachedInput: 0, cacheWrite: 0, output: 0 };
   await scan(path, line => {
@@ -101,7 +102,7 @@ async function parseFile(path: string, provider: Provider, since: number): Promi
         if (Number.isFinite(r?.used_percent) && Number.isFinite(r.window_minutes) && Number.isFinite(r.resets_at))
           next.push({ usedPercent: r.used_percent, windowMinutes: r.window_minutes, resetsAt: r.resets_at * 1000, seenAt: at });
       }
-      if (next.length) limits = next;
+      if (next.length) { limits = next; answers.push(at); }
     }
     const u = p.info?.total_token_usage;
     if (!u || !Number.isSafeInteger(u.input_tokens) && !Number.isSafeInteger(u.output_tokens)) return;
@@ -113,7 +114,7 @@ async function parseFile(path: string, provider: Provider, since: number): Promi
     prev = curr;
     if (at >= since && total(entry)) entries.set(String(entries.size), entry);
   });
-  return { entries, limits };
+  return { entries, limits, answers };
 }
 
 /** What `opencode stats --json --models --cost` says: tokens and cost of each model, whoever offers it. */
@@ -158,9 +159,6 @@ export async function readUsage(opts: { since: number; claudeDir?: string; codex
 
   /** A Codex folder that was copied for a second profile brings its old sessions along: what stands in the same session of both counts once. */
   const counted = new Map<string, string>();
-  const seenLimits = new Map<string, { at: number; by: string }>();
-  /** An answer about limits that is not newer than the last one in the original session came with the copy. */
-  const ownLimit = (path: string, at: number, profile: string) => { const old = seenLimits.get(basename(path)); if (old && old.by !== profile && at <= old.at) return false; seenLimits.set(basename(path), { at, by: profile }); return true; };
   const first = (path: string, what: string, profile: string) => { const key = `${basename(path)}|${what}`, by = counted.get(key) ?? profile; counted.set(key, by); return by === profile; };
   async function visit(path: string, provider: Provider, root = false, profile = ""): Promise<void> {
     try {
@@ -179,7 +177,9 @@ export async function readUsage(opts: { since: number; claudeDir?: string; codex
         if (cache.size >= 512) cache.delete(cache.keys().next().value!);
         cache.set(key, file);
       }
-      if (file.limits.length && ownLimit(path, file.limits[0].seenAt, profile) && file.limits[0].seenAt >= (limits.get(profile)?.[0]?.seenAt ?? -Infinity))
+      // every answer about limits is noted, so that one that came along with a copy is known as such
+      const own = new Set(file.answers.filter((at) => first(path, `limit ${at}`, profile)));
+      if (file.limits.length && own.has(file.limits[0].seenAt) && file.limits[0].seenAt >= (limits.get(profile)?.[0]?.seenAt ?? -Infinity))
         limits.set(profile, file.limits.map(l => ({ ...l })));
       for (const [id, e] of file.entries) {
         if (provider === "codex") { if (first(path, `${e.at} ${total(e)}`, profile)) add(provider, e, profile); }

@@ -5,7 +5,7 @@ import { plainErr } from "../lib/hub";
 import { newerVersion } from "../lib/version";
 import { seatName } from "../../../../packages/engine/src/team";
 import { hasProfiles } from "../../../../packages/engine/src/seat";
-import { useProfiles } from "../lib/profiles";
+import { useProfiles, useTitles } from "../lib/profiles";
 import { ProviderIcon } from "./Icon";
 
 /** Reads the apps again when one was added, signed in or updated. */
@@ -27,7 +27,7 @@ export function AddAi({ onTerminal, label = "Add AI", className = "btn small" }:
 
 /** Second sign-ins of an app, such as a work account beside a private one. */
 function Profiles({ apps, onTerminal, onError }: { apps: AiApps["apps"]; onTerminal: (id: string) => void; onError: (e: string) => void }) {
-  const list = useProfiles(), can = apps.filter((a) => a.found && hasProfiles(a.id)), [hidden, setHidden] = useState(0);
+  const title = useTitles(), list = useProfiles(), can = apps.filter((a) => a.found && hasProfiles(a.id)), [hidden, setHidden] = useState(0);
   const [app, setApp] = useState(""), [name, setName] = useState(""), [busy, setBusy] = useState(false), agent = app || can[0]?.id || "";
   useEffect(() => { void api.aiProfiles().then((r) => setHidden(r.hidden)).catch(() => {}); }, [list]);
   if (!can.length) return null;
@@ -36,7 +36,7 @@ function Profiles({ apps, onTerminal, onError }: { apps: AiApps["apps"]; onTermi
     <h3>Profiles</h3>
     <p className="muted">A second sign-in of the same app, with limits of its own. X-RAY finds those that you use in a terminal, such as a command claude2. Antigravity can keep only one.</p>
     <ul className="add-ai-list">{(list ?? []).map((p) => <li key={`${p.agent}:${p.name}`}><ProviderIcon provider={p.agent} size={30} />
-      <div><b>{seatName({ agent: p.agent, profile: p.name })}</b><p className="muted" title={p.folder}>{p.signedIn === false ? "Not signed in" : p.plan || (p.signedIn ? "Signed in" : p.folder)}</p></div>
+      <div><b>{title({ agent: p.agent, profile: p.name })}</b><p className="muted" title={p.folder}>{p.signedIn === false ? "Not signed in" : p.plan || (p.signedIn ? "Signed in" : p.folder)}</p></div>
       <button type="button" className="btn small" disabled={busy} onClick={() => void ask({ what: "signin", agent: p.agent, name: p.name })}>Sign in</button>
       <button type="button" className="btn small" disabled={busy} title="Its folder and its sign-in stay on this computer" onClick={() => void ask({ what: "forget", agent: p.agent, name: p.name })}>Take off the list</button></li>)}</ul>
     <form className="add-ai-profile" onSubmit={(e) => { e.preventDefault(); void ask({ what: "add", agent, name: name.trim() }); }}>
@@ -57,6 +57,7 @@ function AddAiDialog({ onClose, onTerminal }: { onClose: () => void; onTerminal:
     setBusy(id ?? "all"); setErr(""); setSaid("");
     try { const names = await api.aiUpdate(id); setSaid(names.length ? `Updated: ${names.join(", ")}.` : "Everything is on the newest version."); again(); } catch (e) { setErr(plainErr(e)); } finally { setBusy(""); }
   };
+  const title = useTitles();
   const has = (t: string) => t.toLowerCase().includes(find.trim().toLowerCase()), openCode = all?.apps.find((a) => a.id === "opencode");
   const services = (all?.services ?? []).filter((s) => has(`${s.name} ${s.about}`));
   return (
@@ -71,7 +72,7 @@ function AddAiDialog({ onClose, onTerminal }: { onClose: () => void; onTerminal:
         <ul className="add-ai-list">{(all?.apps ?? []).filter((a) => has(`${a.name} ${a.about}`)).map((a) => {
           const old = a.found && !!a.latest && !!a.version && newerVersion(a.latest, a.version);
           return <li key={a.id}><ProviderIcon provider={a.id} size={30} />
-            <div><b>{a.name}</b><p className="muted">{!a.found ? a.about : old ? `${a.version}, and ${a.latest} is out` : a.version ? `${a.version}${a.latest ? ", the newest" : ""}` : a.about}</p></div>
+            <div><b>{a.id === "claude-code" ? title({ agent: a.id }) : a.name}</b><p className="muted">{!a.found ? a.about : old ? `${a.version}, and ${a.latest} is out` : a.version ? `${a.version}${a.latest ? ", the newest" : ""}` : a.about}</p></div>
             {a.found ? <>{old && <button type="button" className="btn small" disabled={!!busy} onClick={() => void update(a.id)}>{busy === a.id ? "Updating..." : "Update"}</button>}<button type="button" className="btn small" onClick={() => void connect("signin", a.id)}>{a.id === "opencode" ? "Add any service" : "Sign in"}</button></>
               : a.canInstall ? <button type="button" className="btn small primary" onClick={() => void connect("install", a.id)}>Install</button>
               : <button type="button" className="btn small" onClick={() => void api.openExternal("https://antigravity.google/")}>Get it</button>}</li>; })}</ul>

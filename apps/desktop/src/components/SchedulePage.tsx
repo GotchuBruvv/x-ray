@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { Builder } from "@xray/engine";
 import { seatName } from "../../../../packages/engine/src/team";
 import { seatFrom, seatOf } from "../../../../packages/engine/src/seat";
-import { seats, useProfiles } from "../lib/profiles";
+import { seats, useProfiles, useTitles } from "../lib/profiles";
 import { selectTeam, ShareSwitch, WorkerPicker, type Team, type Models } from "./WorkerPicker";
 import { api, type AppState } from "../lib/api";
 import { getHub, plainErr, type Schedule, type ScheduleInput, type When } from "../lib/hub";
@@ -290,7 +290,7 @@ function ScheduleEditor({
   const [goal, setGoal] = useState(initial.goal);
   const [lead, setLead] = useState(initial.lead || "claude-code");
   const [model, setModel] = useState(initial.leadModel ?? "");
-  const [profile, setProfile] = useState(initial.leadProfile), profiles = useProfiles();
+  const [profile, setProfile] = useState(initial.leadProfile), profiles = useProfiles(), title = useTitles();
   const leader = { agent: lead as Builder, model, ...(profile ? { profile } : {}) };
   const [models, setModels] = useState<Models>({});
   const [team, setTeam] = useState<Team>(() => selectTeam({ workers: initial.workers ?? [], atOnce: initial.atOnce ?? 1, shareEqually: initial.shareEqually }, leader));
@@ -387,7 +387,7 @@ function ScheduleEditor({
         <span>Which AI leads</span>
         <select className="btn small" value={seatOf(leader)} onChange={(e) => { const s = seatFrom(e.target.value); setLead(s.agent); setProfile(s.profile); setModel(""); setTeam(selectTeam(team, { ...s, model: "" })); }}>
           {profile && !profiles?.some((x) => x.agent === lead && x.name === profile) && <option value={seatOf(leader)}>{seatName(leader)}</option>}
-          {seats(profiles).map((s) => <option key={seatOf(s)} value={seatOf(s)}>{seatName(s)}</option>)}
+          {seats(profiles).map((s) => <option key={seatOf(s)} value={seatOf(s)}>{title(s)}</option>)}
         </select>
       </label>
       <label className="field">Lead model

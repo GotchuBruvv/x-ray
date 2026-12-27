@@ -49,8 +49,8 @@ describe("finding profiles", () => {
   it("sees when a link of the same name leads to another sign-in", async () => {
     const a = used("a"), b = used("b"), link = join(home, ".claude-work");
     symlinkSync(b, link, "junction");
-    const [now] = await findProfiles(at(), [], [], [{ agent: "claude-code", name: "work", folder: link, real: a }]);
-    expect(now).toMatchObject({ name: "work-2", real: b });
+    const [now] = await findProfiles(at(), [], [], [{ agent: "claude-code", name: "work", folder: a }]);
+    expect(now).toMatchObject({ name: "work-2", folder: realpathSync(b) });
   });
   it("leaves out notes in scripts, folders that programs fill and network places", async () => {
     used("Downloads/x/.c"); used(".claude-real");

@@ -269,9 +269,9 @@ export class Terminals {
 
 }
 
-export interface Account { id: string; name: string; found: boolean; /** null: it does not say */ signedIn: boolean | null; plan: string; canLead: boolean }
+export interface Account { id: string; name: string; found: boolean; /** null: it does not say */ signedIn: boolean | null; plan: string; /** the address it is signed in with, when the app says it. Only for the pages on this computer: it is never stored and never sent. */ mail?: string; canLead: boolean }
 
-/** Which AI apps are on this computer and whether they are signed in, asked from the apps themselves. Names and addresses are not kept. */
+/** Which AI apps are on this computer and whether they are signed in, asked from the apps themselves. Nothing of it is stored. */
 export async function accounts(): Promise<Account[]> {
   const ask = (name: string, args: string[]) => { const p = findProgram(name); return p ? output(p, args, 12_000) : Promise.resolve(null); };
   const [claude, codex] = await Promise.all([ask("claude", ["auth", "status"]), ask("codex", ["login", "status"])]);
@@ -293,14 +293,14 @@ export function profileEnv(p: Pick<AiProfile, "agent" | "folder">): NodeJS.Proce
   return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !gone.includes(k.toUpperCase()))), [PROFILE_VARIABLE[p.agent]]: p.folder };
 }
 const claudeState = (text: string | null) => {
-  let c: { loggedIn?: unknown; subscriptionType?: unknown } = {};
+  let c: { loggedIn?: unknown; subscriptionType?: unknown; email?: unknown } = {};
   try { c = JSON.parse(text ?? ""); } catch { /* an older version that says it in words */ }
   const kind = typeof c.subscriptionType === "string" && /^[a-z0-9_ -]{1,24}$/i.test(c.subscriptionType) ? c.subscriptionType : "";
-  return { signedIn: typeof c.loggedIn === "boolean" ? c.loggedIn : null, plan: kind ? kind[0].toUpperCase() + kind.slice(1) : "" };
+  return { signedIn: typeof c.loggedIn === "boolean" ? c.loggedIn : null, plan: kind ? kind[0].toUpperCase() + kind.slice(1) : "", ...(c.loggedIn === true && typeof c.email === "string" && /^[^\s@<>]{1,120}@[^\s@<>]{1,120}$/.test(c.email) ? { mail: c.email } : {}) };
 };
 const codexState = (text: string | null) => ({ signedIn: text === null ? null : /not logged in/i.test(text) ? false : /logged in/i.test(text) ? true : null, plan: /chatgpt/i.test(text ?? "") ? "ChatGPT" : /api key/i.test(text ?? "") ? "API key" : "" });
 /** Whether a profile is signed in, asked from the app itself. */
-export async function profileState(p: AiProfile): Promise<{ signedIn: boolean | null; plan: string }> {
+export async function profileState(p: AiProfile): Promise<{ signedIn: boolean | null; plan: string; mail?: string }> {
   const program = p.agent === "claude-code" ? findProgram("claude") : p.agent === "codex" ? findProgram("codex") : null;
   if (!program) return { signedIn: null, plan: "" };
   const said = await output(program, p.agent === "codex" ? ["login", "status"] : ["auth", "status"], 12_000, true, profileEnv(p));

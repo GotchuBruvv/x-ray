@@ -1,7 +1,7 @@
 import type { BuildPlan, Worker } from "@xray/engine";
 import { seatName } from "../../../../packages/engine/src/team";
 import { sameModel, seatOf, type Seat } from "../../../../packages/engine/src/seat";
-import { seats, useProfiles } from "../lib/profiles";
+import { seats, useProfiles, useTitles } from "../lib/profiles";
 import { ProviderIcon } from "./Icon";
 
 export type Team = Pick<BuildPlan, "workers" | "shareEqually" | "atOnce">;
@@ -25,11 +25,11 @@ export function ShareSwitch({ team, change }: { team: Team; change: (patch: Part
   </div>;
 }
 
-export function WorkerPicker({ team, lead: leader, models, change, missing = () => false, about, fixed = false }: {
+export function WorkerPicker({ team, lead: leader, models, change, missing = () => false, about, names, fixed = false }: {
   team: Team; lead: Lead; models: Models; change: (patch: Partial<Team>) => void;
-  missing?: (s: Seat) => boolean; about?: (s: Seat) => string; /** without the choice of how many at once */ fixed?: boolean;
+  missing?: (s: Seat) => boolean; about?: (s: Seat) => string; /** other names than those of this computer */ names?: (s: Seat) => string; /** without the choice of how many at once */ fixed?: boolean;
 }) {
-  const profiles = useProfiles(), known = seats(profiles).map(seatOf);
+  const title = useTitles(), profiles = useProfiles(), known = seats(profiles).map(seatOf);
   // one that was chosen and is gone stays visible, so that it can be taken out
   const gone = team.workers.filter((w, i, all) => profiles && w.profile && !known.includes(seatOf(w)) && all.findIndex((x) => seatOf(x) === seatOf(w)) === i);
   return <>
@@ -42,7 +42,7 @@ export function WorkerPicker({ team, lead: leader, models, change, missing = () 
       const update = (list: Worker[]) => change(selectTeam(team, leader, [...team.workers.filter(w => seatOf(w) !== key), ...list]));
       const make = (id: string): Worker => chosen.find(w => w.model === id) ?? { ...s, model: id, job: "any" };
       return <details className="model-group" key={key}>
-        <summary><ProviderIcon provider={a} size={20} /> {seatName(s)} &middot; {chosen.length} {chosen.length === 1 ? "helper" : "helpers"} <small className="muted">{gone.some(w => seatOf(w) === key) ? "Not on this computer any more" : about?.(s)}</small></summary>
+        <summary><ProviderIcon provider={a} size={20} /> {(names ?? title)(s)} &middot; {chosen.length} {chosen.length === 1 ? "helper" : "helpers"} <small className="muted">{gone.some(w => seatOf(w) === key) ? "Not on this computer any more" : about?.(s)}</small></summary>
         {(!missing(s) || chosen.length > 0) && <>
           <div className="actions">
             <button type="button" className="btn small" onClick={() => update([...choices.keys()].slice(0, 20).map(make))}>All</button>

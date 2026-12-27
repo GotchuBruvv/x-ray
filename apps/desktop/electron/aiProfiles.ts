@@ -6,7 +6,7 @@ import { findProfiles, MOST_PROFILES, hasProfiles, hiddenKey, isProfile, samePro
 import { APPS } from "./aiApps.ts";
 import { findProgram, profileEnv, profileState } from "./terminals.ts";
 
-export interface ProfileRow extends AiProfile { /** null: it does not say */ signedIn: boolean | null; plan: string }
+export interface ProfileRow extends AiProfile { /** null: it does not say */ signedIn: boolean | null; plan: string; /** see Account */ mail?: string }
 interface Saved { added: AiProfile[]; hidden: string[]; /** every folder that ever had a name here, so that no other one gets it */ known: AiProfile[] }
 
 /** The second sign-ins of the AI apps on this computer. The sign-ins stay with the apps: only names and folders are kept here. */
@@ -14,7 +14,7 @@ export class AiProfiles {
   private saved: Saved = { added: [], hidden: [], known: [] };
   private found: AiProfile[] = [];
   private told = false;
-  private states = new Map<string, { at: number; signedIn: boolean | null; plan: string }>();
+  private states = new Map<string, { at: number; signedIn: boolean | null; plan: string; mail?: string }>();
   private looking: Promise<void> | null = null;
   private timer: ReturnType<typeof setInterval>;
   private file: string;
@@ -23,7 +23,7 @@ export class AiProfiles {
     this.file = join(dir, "ai-profiles.json");
     try {
       const o = JSON.parse(readFileSync(this.file, "utf8")) as Partial<Saved>, text = (x: unknown): x is string => typeof x === "string" && x.length < 1000;
-      const list = (x: unknown, most: number): AiProfile[] => (Array.isArray(x) ? x as AiProfile[] : []).filter((p) => p && hasProfiles(p.agent) && isProfile(p.name) && text(p.folder)).slice(-most).map(({ agent, name, folder, real }) => ({ agent, name, folder, ...(text(real) ? { real } : {}) }));
+      const list = (x: unknown, most: number): AiProfile[] => (Array.isArray(x) ? x as AiProfile[] : []).filter((p) => p && hasProfiles(p.agent) && isProfile(p.name) && text(p.folder)).slice(-most).map(({ agent, name, folder }) => ({ agent, name, folder }));
       this.saved = { added: list(o.added, 36), known: list(o.known, 1000), hidden: (Array.isArray(o.hidden) ? o.hidden : []).filter(text).slice(0, 100) };
     } catch { /* none yet */ }
     void this.look();
@@ -48,7 +48,7 @@ export class AiProfiles {
     return Promise.all(this.found.map(async (p) => {
       const id = `${p.agent}|${p.folder}`, old = this.states.get(id), s = !fresh && old && Date.now() - old.at < 60_000 ? old : { at: Date.now(), ...await profileState(p) };
       this.states.set(id, s);
-      return { ...p, signedIn: s.signedIn, plan: s.plan };
+      return { ...p, signedIn: s.signedIn, plan: s.plan, ...(s.mail ? { mail: s.mail } : {}) };
     }));
   }
   get(agent: unknown, name: unknown): AiProfile {
@@ -71,14 +71,14 @@ export class AiProfiles {
     await this.again();
     if (this.found.filter((p) => p.agent === agent).length >= MOST_PROFILES) throw new Error("There are twelve profiles of that app already. Take one off the list first.");
     const program = APPS.find((a) => a.id === agent)!.program, folder = join(this.home, `.${program}-${name.toLowerCase()}`);
-    if (this.found.some((p) => p.agent === agent && p.folder.toLowerCase() === folder.toLowerCase())) throw new Error("There is a profile in that folder already.");
-    if ([...this.found, ...this.saved.known].some((p) => p.agent === agent && p.name.toLowerCase() === name.toLowerCase() && (p.real ?? p.folder).toLowerCase() !== folder.toLowerCase() && p.folder.toLowerCase() !== folder.toLowerCase())) throw new Error("Another profile has or had that name. Choose a different one.");
+    if (this.found.some((p) => p.agent === agent && same(p.folder) === same(folder))) throw new Error("There is a profile in that folder already.");
+    if ([...this.found, ...this.saved.known].some((p) => p.agent === agent && p.name.toLowerCase() === name.toLowerCase() && same(p.folder) !== same(folder))) throw new Error("Another profile has or had that name. Choose a different one.");
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     const p: AiProfile = { agent: agent as ProfileApp, name, folder }, off = await hiddenKey(p);
     const before = this.saved;
     this.keep({ ...before, added: [...before.added.filter((x) => !sameProfile(x, p)), p], hidden: before.hidden.filter((h) => h !== off) });
     await this.again();
-    const made = this.found.find((x) => sameProfile(x, p)); // it keeps the name it had before
+    const made = this.found.find((x) => x.agent === p.agent && same(x.folder) === same(p.folder)); // it keeps the name it had before
     if (!made) { this.keep({ ...this.saved, added: before.added, hidden: before.hidden }); throw new Error("That folder is used for the usual sign-in already. Choose a different name."); }
     return made;
   }

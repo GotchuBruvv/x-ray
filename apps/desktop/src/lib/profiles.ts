@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Builder } from "@xray/engine";
-import { NAME } from "../../../../packages/engine/src/team";
-import type { Seat } from "../../../../packages/engine/src/seat";
+import { NAME, seatName } from "../../../../packages/engine/src/team";
+import { seatOf, type Seat } from "../../../../packages/engine/src/seat";
 import { api, hasBridge, type AiProfileRow } from "./api";
 
 /** The last answer, so that a page shows them at once when it is opened again. */
@@ -19,6 +19,25 @@ export function useProfiles(): AiProfileRow[] | null {
     return () => { on = false; off(); };
   }, []);
   return list;
+}
+
+let mails: Record<string, string> = {};
+/** Names a sign-in for the person, with the address it belongs to: "Claude Code claude2 (me@gmail.com)". Only for the screen: a build,
+ *  its files and its instructions use seatName, which holds no address. */
+export function useTitles(): (s: Seat) => string {
+  const profiles = useProfiles(), [usual, setUsual] = useState(mails);
+  useEffect(() => {
+    if (!hasBridge || typeof api.buildAgents !== "function") return;
+    let on = true;
+    const read = () => void api.buildAgents().then((all) => { mails = Object.fromEntries(all.flatMap((a) => a.mail ? [[a.id, a.mail]] : [])); if (on) setUsual(mails); }).catch(() => {});
+    read();
+    const off = api.onAiChanged(read);
+    return () => { on = false; off(); };
+  }, []);
+  return (s) => {
+    const mail = s.profile ? profiles?.find((p) => seatOf({ agent: p.agent, profile: p.name }) === seatOf(s))?.mail : usual[s.agent];
+    return mail ? `${seatName(s)} (${mail})` : seatName(s);
+  };
 }
 
 /** Every app, each followed by its other profiles. */

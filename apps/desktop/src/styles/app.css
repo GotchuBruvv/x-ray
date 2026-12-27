@@ -496,7 +496,7 @@ table.pc tr.pc-more td { padding: 16px 10px 24px; background: var(--surface); cu
 .chart figcaption { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
 .chart b { font: 400 12.5px/1 var(--mono); color: var(--text); }
 .choice small { display: block; font-size: 11px; color: var(--muted); }
-.choice button { text-align: left; }
+.choice.wide { grid-template-columns: repeat(2, 1fr); } .choice small.mail { color: var(--text-2); } .choice button { text-align: left; } .choice button > span { min-width: 0; overflow-wrap: anywhere; } .limit-name b, .add-ai-list b { overflow-wrap: anywhere; }
 .plan-pane .seg { align-self: flex-start; }
 .field[hidden] { display: none; }
 :root[data-os="mac"] .titlebar { padding: 0 14px 0 86px; }
@@ -1213,3 +1213,4 @@ button.stat:hover { border-color: var(--text); }
   .chg-view { grid-template-columns: minmax(190px, 240px) minmax(0, 1fr); }
   .chg-comment, .chg-comment-form { padding-left: 12px; }
 }
+.service-use.wide { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); } .service-use b { min-width: 0; overflow-wrap: anywhere; }
