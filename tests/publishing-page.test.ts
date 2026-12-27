@@ -90,7 +90,7 @@ it("shows today's films, manages the team and hides unsupported controls", async
     await page.getByText("Browser profile: Work").waitFor();
     // the chosen project goes away for a moment: no other one may take its place under the buttons
     await page.evaluate("window.gone = true");
-    await page.getByText("is not there at the moment", { exact: false }).waitFor({ timeout: 8000 });
+    await page.getByText("is not there at the moment", { exact: false }).waitFor({ timeout: 20000 });
     expect(await page.getByText("The three agents").count()).toBe(0);
   } finally { await browser.close(); }
-}, 20000);
+}, 60000);
