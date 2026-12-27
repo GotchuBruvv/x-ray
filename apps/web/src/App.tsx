@@ -10,6 +10,7 @@ import { logo } from './lib/logos';
 import { Get } from './components/Get';
 import { DiveDemo } from './components/Dive';
 import { Relay } from './components/Relay';
+import { Socials } from './components/Socials';
 import { REPO, VERSION } from './release';
 
 const NAV = [['bots', 'Bots'], ['agents', 'Agents'], ['graph', 'Graph'], ['dive', 'OpenDive'], ['harness', 'Harness'], ['privacy', 'Privacy']] as const;
@@ -21,7 +22,7 @@ const NEW: [SceneId, string, string][] = [
   ['ide', 'Changes view', 'A third view beside Visual map and IDE mode. See every changed file, send line comments to the lead, commit, push, check pull requests, and restore checkpoints. Tabs in Build can be closed and named.'],
   ['modal', 'OpenDive listens better', 'It acts on the first part of a sentence while you still speak, puts what you said last first, stops inside a sentence, and lets your voice interrupt reading aloud.'],
   ['account', 'OpenDive stops better', 'A click of yours stops it while it clicks and types (you can switch that off), nothing stays on the screen after a stop, and every card and the island have an X.'],
-  ['agent', 'OpenDive waits for changes', 'It waits for a change on the screen and clicks without asking the AI.'],
+  ['graph', 'Publishing', 'One page shows what is uploaded, scheduled, planned for later or blocked on each platform, with a link to every post. An AI does the publishing and keeps the list.'],
 ];
 
 const MACHINES_FAQ: [string, string][] = [
@@ -120,13 +121,13 @@ function Header() {
   );
   return (
     <header className="nav">
-      <a href="#top" className="nav-name">X-RAY</a>
+      <div className="nav-start"><a href="#top" className="nav-name">X-RAY</a><Socials /></div>
       <nav aria-label="Sections">
         {NAV.slice(0, 3).map((x, i) => link(x, i))}
         <a href="#top" className="nav-mark" aria-label="Back to top"><BrandMark size={28} /></a>
         {NAV.slice(3).map((x, i) => link(x, i + 3))}
       </nav>
-      <div className="nav-end"><a href={REPO}>GitHub</a><a href="#download" className="on">Download</a></div>
+      <div className="nav-end"><a href="#download" className="on">Download</a></div>
     </header>
   );
 }
@@ -164,7 +165,7 @@ export function App() {
       <main>
         <Hero />
 
-        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="Ask an agent about anything on your screen with Alt+Q, build on any Linux or macOS machine over ssh, review every change in a new Changes view, and get faster listening and stopping in OpenDive.">
+        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="See on one page what you have published and what comes next, ask an agent about anything on your screen with Alt+Q, build on any Linux or macOS machine over ssh, review every change in a new Changes view, and get faster listening and stopping in OpenDive.">
           <ul className="news">{NEW.map(([id, t, d]) => <li key={t}><Scene id={id} /><strong>{t}</strong><p>{d}</p></li>)}</ul>
           <p className="fine"><a href={`${REPO}/blob/main/CHANGELOG.md`}>Everything that changed</a></p>
         </Section>
