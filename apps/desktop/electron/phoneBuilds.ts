@@ -1,5 +1,6 @@
 import type { Builds } from "@xray/remote";
 import { sortItems, type Item } from "@xray/engine";
+import { seatOf } from "../../../packages/engine/src/seat.ts"; // the phone check knows only the progress part of the engine
 import type { TermInfo } from "./terminals.ts";
 import type { Limit } from "./limits.ts";
 
@@ -19,7 +20,7 @@ export function phoneBuilds(terms: TermInfo[], usage: Limit[], paused = new Set<
       asking: running && (t.asking || p?.ask === "plan"), waitUntil: t.waitUntil, auto: !!t.plan?.auto,
     };
   });
-  const limits = usage.map(({ agent, name, used, resetsAt }) => ({ agent, name, used, resetsAt }));
+  const limits = usage.map(({ agent, profile, name, used, resetsAt }) => ({ agent: seatOf({ agent, profile }), name, used, resetsAt }));
   return { builds, limits, projects };
 }
 

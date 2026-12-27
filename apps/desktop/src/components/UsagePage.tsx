@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import type { UsageReport } from "@xray/engine";
 import { api, type RunningAgent } from "../lib/api";
 import { ProviderIcon } from "./Icon";
-import { LimitBars } from "./LimitBars";
+import { LimitBars, useLimits } from "./LimitBars";
+import { seatName } from "../../../../packages/engine/src/team";
+import { seatOf } from "../../../../packages/engine/src/seat";
+import { seats, useTitles } from "../lib/profiles";
 import { AddAi } from "./AddAi";
 import { act, size } from "../lib/process";
 
@@ -16,7 +19,7 @@ const midnight = (days: number) => { const d = new Date(); d.setHours(0, 0, 0, 0
 /** What each model has used, what is left, and what is running right now, with a way to stop it. */
 export function UsagePage({ say, onTerminal }: { say: (m: string) => void; onTerminal: (id: string) => void }) {
   const [days, setDays] = useState(7);
-  const [u, setU] = useState<UsageReport | null>(null);
+  const [u, setU] = useState<UsageReport | null>(null), limits = useLimits();
   const [run, setRun] = useState<RunningAgent[] | null>(null);
   useEffect(() => {
     let on = true, inflight = false, failed = false;
@@ -48,6 +51,12 @@ export function UsagePage({ say, onTerminal }: { say: (m: string) => void; onTer
     const name = m.model.includes("/") ? serviceName(m.model.split("/")[0]) : "OpenCode Zen", s = all.get(name) ?? { name, tokens: 0, cost: 0, models: 0 };
     s.tokens += total(m); s.cost += m.cost ?? 0; s.models++; return all.set(name, s);
   }, new Map<string, { name: string; tokens: number; cost: number; models: number }>()).values()];
+  const title = useTitles();
+  /** Apps with more than one profile, each profile added up. */
+  const several = seats(limits?.profiles ?? []).filter((s, _i, all) => all.some((x) => x.agent === s.agent && x.profile)).map((s) => {
+    const mine = (u?.models ?? []).filter((m) => m.provider === s.agent && (m.profile ?? "") === (s.profile ?? ""));
+    return { key: seatOf(s), name: title(s), tokens: mine.reduce((n, m) => n + total(m), 0), replies: mine.reduce((n, m) => n + m.requests, 0) };
+  });
   const doing = async (what: "stop" | "pause" | "resume" | "slow", a: RunningAgent) => { await act(what, a.pid, a.start, say); void look(); };
   return (
     <div className="view">
@@ -63,6 +72,7 @@ export function UsagePage({ say, onTerminal }: { say: (m: string) => void; onTer
 
       <h3 className="sect">Limits</h3>
       <LimitBars />
+      {several.length > 0 && <><h3 className="sect">Profiles</h3><div className="service-use wide">{several.map((s) => <div key={s.key}><b>{s.name}</b><span className="mono">{tokens(s.tokens)}</span><small className="muted">{s.replies.toLocaleString()} {s.replies === 1 ? "reply" : "replies"}, {days === 1 ? "today" : `${days} days`}</small></div>)}</div></>}
       {by.length > 0 && <><h3 className="sect">Services</h3><div className="service-use">{by.map((s) => <div key={s.name}><b>{s.name}</b><span className="mono">{tokens(s.tokens)}</span><small className="muted">{s.models} {s.models === 1 ? "model" : "models"}{s.cost > 0 ? `, ${money(s.cost)}` : s.name === "OpenCode Zen" ? ", free" : ""}</small></div>)}</div></>}
 
       <div className="line"><h3 className="sect">Tokens</h3><div className="seg" role="group" aria-label="Period">{[[1, "Today"], [7, "7 days"], [30, "30 days"]].map(([d, l]) => <button key={d} aria-pressed={days === d} onClick={() => setDays(d as number)}>{l}</button>)}</div></div>
@@ -71,7 +81,7 @@ export function UsagePage({ say, onTerminal }: { say: (m: string) => void; onTer
       {u && u.models.length > 0 && <>
         {days > 1 && <div className="days" role="img" aria-label={`Tokens per day: ${dates.map((d) => `${key(d)} ${tokens(of(d))}`).join(", ")}`}>{dates.map((d, i) => <div key={i} title={`${d.toLocaleDateString()}: ${tokens(of(d))}`}><span>{days <= 7 ? tokens(of(d)) : ""}</span><i style={{ height: `${Math.max(1, (of(d) / top) * 100)}%` }} /><small>{days <= 7 ? d.toLocaleDateString([], { weekday: "short" }) : d.getDate()}</small></div>)}</div>}
         <table className="data pc"><thead><tr><th>Model</th><th>Total</th><th>New input</th><th>Reused input</th><th>Written</th><th>Replies</th><th>Cost</th></tr></thead>
-          <tbody>{u.models.map((m) => <tr key={m.provider + m.model}><td><ProviderIcon provider={m.provider} size={20} /> <b>{m.model}</b></td><td className="mono">{tokens(total(m))}</td><td className="mono">{tokens(m.input + m.cacheWrite)}</td><td className="mono">{tokens(m.cachedInput)}</td><td className="mono">{tokens(m.output)}</td><td className="mono">{m.requests.toLocaleString()}</td><td className="mono">{m.cost === undefined ? "in the plan" : m.cost ? money(m.cost) : "free"}</td></tr>)}</tbody></table>
+          <tbody>{u.models.map((m) => <tr key={`${m.provider}|${m.profile ?? ""}|${m.model}`}><td><ProviderIcon provider={m.provider} profile={m.profile} size={20} /> <b>{m.model}</b>{m.profile && <span className="muted"> {m.profile}</span>}</td><td className="mono">{tokens(total(m))}</td><td className="mono">{tokens(m.input + m.cacheWrite)}</td><td className="mono">{tokens(m.cachedInput)}</td><td className="mono">{tokens(m.output)}</td><td className="mono">{m.requests.toLocaleString()}</td><td className="mono">{m.cost === undefined ? "in the plan" : m.cost ? money(m.cost) : "free"}</td></tr>)}</tbody></table>
         <p className="muted">Reused input is text the model had already seen. It costs far less than new input. Antigravity keeps no token counts here.</p>
       </>}
       {u?.notes.map((n) => <p key={n} className="muted">{n}.</p>)}

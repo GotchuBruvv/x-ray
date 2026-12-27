@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { checkPlan, mainFolder, type BuildPlan } from "@xray/engine";
+import { checkPlan, mainFolder, seatOf, type BuildPlan } from "@xray/engine";
 import { sameKey } from "./manager.ts";
 
 /** What the person chose the last time they started a build in a project, and what they agreed to for good. It lies in X-RAY's own
@@ -10,7 +10,7 @@ export interface Rights { edits: boolean; auto: boolean; outside: boolean; full:
 export type Choices = Omit<BuildPlan, "folder" | "goal" | "goals" | "tasks" | "owners" | "sessions" | "resume" | "fullPermissions">;
 interface Kept { plan?: Choices; /** each as it was agreed to: two of them never add up to something that nobody saw */ agreed?: Rights[] }
 
-export const rightsOf = (p: BuildPlan, earlier = p.sessions.length > 0): Rights => ({ edits: p.freedom === "edits", auto: !!p.auto, outside: !!p.outside, full: !!p.fullPermissions, earlier, yes: !!p.yesMode, browser: !!p.browser, apps: [...new Set([p.lead.agent, ...p.workers.map((w) => w.agent)])] });
+export const rightsOf = (p: BuildPlan, earlier = p.sessions.length > 0): Rights => ({ edits: p.freedom === "edits", auto: !!p.auto, outside: !!p.outside, full: !!p.fullPermissions, earlier, yes: !!p.yesMode, browser: !!p.browser, apps: [...new Set([p.lead, ...p.workers].map(seatOf))] });
 /** Nothing is asked for that was not allowed before. */
 export const within = (want: Rights, agreed: Rights | undefined): boolean => !!agreed && (["edits", "auto", "outside", "full", "earlier", "yes", "browser"] as const).every((k) => !want[k] || agreed[k]) && want.apps.every((a) => agreed.apps.includes(a));
 

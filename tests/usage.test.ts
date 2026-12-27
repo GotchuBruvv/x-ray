@@ -79,9 +79,42 @@ test("newest limits across files survive null info and the time filter", async (
   expect(JSON.stringify(report)).not.toContain("PRIVATE");
 });
 
+test("other profiles are counted apart, and a reply that stands in two of them once", async () => {
+  const second = join(root, ".claude-second"), work = join(root, ".codex-work");
+  log(claudeDir, "a", assistant(8, "both"));
+  log(join(second, "projects", "p"), "b", assistant(8, "both"), assistant(3, "own"));
+  log(join(work, "sessions", "2024", "05", "01"), "c", context("first"), { ...tokens(1, 10, 4, 5), payload: { ...tokens(1, 10, 4, 5).payload, rate_limits: { primary: { used_percent: 40, window_minutes: 300, resets_at: 9 } } } });
+  const r = await readUsage({ claudeDir, codexDir, since, now: since + 100, profiles: [{ agent: "claude-code", name: "claude2", folder: second }, { agent: "codex", name: "work", folder: work }] });
+  expect(r.models.map((m) => [m.provider, m.profile, m.requests])).toEqual(expect.arrayContaining([["claude-code", undefined, 1], ["claude-code", "claude2", 1], ["codex", "work", 1]]));
+  expect(r.codexLimits).toEqual([]);
+  expect(r.profileLimits.work?.[0]).toMatchObject({ usedPercent: 40 });
+  expect(r.notes).toEqual(["No Codex logs found"]);
+});
+
+test("a copied Codex folder counts once, and new work in it for the profile", async () => {
+  const work = join(root, ".codex-work"), day = ["2024", "05", "01"];
+  log(join(codexDir, ...day), "s", context("m"), tokens(1, 10, 0, 5));
+  log(join(work, "sessions", ...day), "s", context("m"), tokens(1, 10, 0, 5), tokens(2, 30, 0, 9));
+  const r = await readUsage({ claudeDir, codexDir, since, now: since + 100, profiles: [{ agent: "codex", name: "work", folder: work }] });
+  expect(r.models.map((m) => [m.profile ?? "", m.input, m.output]).sort()).toEqual([["", 10, 5], ["work", 20, 4]]);
+});
+
+test("limits that came along with a copy stay with the original, and each account keeps its own when both go on", async () => {
+  const work = join(root, ".codex-work"), day = ["2024", "05", "01"];
+  const says = (at: number, used: number) => ({ ...tokens(at, 10, 0, 5), payload: { ...tokens(at, 10, 0, 5).payload, rate_limits: { primary: { used_percent: used, window_minutes: 300, resets_at: 9 } } } });
+  log(join(codexDir, ...day), "s", says(1, 98), says(9, 40));
+  log(join(work, "sessions", ...day), "s", says(1, 98));
+  const look = () => readUsage({ claudeDir, codexDir, since, now: since + 100, profiles: [{ agent: "codex", name: "work", folder: work }] });
+  expect((await look()).profileLimits.work).toBeUndefined();
+  log(join(work, "sessions", ...day), "s", says(1, 98), says(5, 97));
+  const r = await look();
+  expect(r.codexLimits[0]?.usedPercent).toBe(40);
+  expect(r.profileLimits.work?.[0]?.usedPercent).toBe(97);
+});
+
 test("missing directories give plain notes", async () => {
   expect(await read()).toEqual({ since, at: since + 100, models: [], days: [], codexLimits: [],
-    notes: ["No Claude Code logs found", "No Codex logs found"] });
+    profileLimits: {}, notes: ["No Claude Code logs found", "No Codex logs found"] });
 });
 
 test("skips oversized records and resumes on the next line", async () => {

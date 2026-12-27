@@ -1,5 +1,5 @@
 import { ProviderLogo } from "@openbot/brand";
-import { agentProviderName, poolsProviderAccounts } from "@openbot/contracts/ipc";
+import { agentProviderName, DEFAULT_PROVIDER_ACCOUNT_ID, poolsProviderAccounts } from "@openbot/contracts/ipc";
 import { planLimitWindowKind, usagePaceRemainingPercent } from "@openbot/team-client/plan-limits";
 import { Button, ChartArea, Layers, RefreshCw, toast } from "@openbot/ui";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
@@ -22,6 +22,8 @@ interface ProviderUsage {
   provider: Row["provider"];
   rows: Row[];
   reading: Row;
+  /** 2 for the second account of a provider, when each has a ring of its own */
+  place?: number;
 }
 
 function order(a: Row, b: Row) {
@@ -31,6 +33,9 @@ function order(a: Row, b: Row) {
     (a.remainingPercent ?? 101) - (b.remainingPercent ?? 101)
   );
 }
+
+/** An account besides the usual one, whichever of them has something to show. */
+const isSecond = (row: Row | undefined) => !!row?.accountId && row.accountId !== DEFAULT_PROVIDER_ACCOUNT_ID;
 
 export function usageRingLayout(rows: readonly Row[], slots: number) {
   const providers = new Set(
@@ -51,6 +56,15 @@ export function usageRingLayout(rows: readonly Row[], slots: number) {
   }
   const rings: ProviderUsage[] = [];
   for (const [provider, accounts] of groups) {
+    // Accounts that do not take turns are used on their own, so each one shows what is left of it.
+    const apart = accounts.filter((row) => row.provider === provider && (row.windows.length || row.readFailed));
+    if (apart.length > 1 && !accounts.some((row) => row.pool)) {
+      const others = accounts.filter((row) => !apart.includes(row));
+      apart.forEach((row, index) => {
+        rings.push({ provider, rows: index ? [row] : [row, ...others], reading: row, ...(index ? { place: index + 1 } : {}) });
+      });
+      continue;
+    }
     accounts.sort(order);
     const first = accounts.find((row) => row.provider === provider);
     if (!first) continue;
@@ -320,7 +334,7 @@ interface UsageActions {
   onOpen: (button: HTMLElement) => void;
 }
 
-function ProviderSection(props: UsageActions & { rows: Row[]; first: Row; now: number }) {
+function ProviderSection(props: UsageActions & { rows: Row[]; first: Row; now: number; second: boolean }) {
   const { t } = useText();
   const [selected, select] = createSignal<string | null>();
   const active = () => props.rows.find((row) => row.pool === "active");
@@ -346,7 +360,10 @@ function ProviderSection(props: UsageActions & { rows: Row[]; first: Row; now: n
     <section class="usage-rail-section">
       <div class="usage-rail-heading">
         <div class="usage-rail-provider">
-          <ProviderLogo class="account-usage-provider-logo" provider={props.first.provider} />
+          <ProviderLogo
+            class={props.second ? "account-usage-provider-logo usage-rail-second" : "account-usage-provider-logo"}
+            provider={props.first.provider}
+          />
           {agentProviderName(props.first.provider)}
           <Show when={!multiple() && props.first.accountName}>
             {(name) => (
@@ -456,6 +473,7 @@ export function RailUsage(props: UsageActions & { groups: ProviderUsage[]; overf
         aria-haspopup="dialog"
         aria-expanded={card.open() ? "true" : "false"}
         data-provider={props.groups[0]?.provider}
+        data-second={!props.overflow && isSecond(props.groups[0]?.reading) ? "" : undefined}
         onPointerEnter={card.enter}
         onPointerLeave={card.leave}
         onClick={card.press}
@@ -468,7 +486,18 @@ export function RailUsage(props: UsageActions & { groups: ProviderUsage[]; overf
             </span>
           }
         >
-          {(group) => <UsageRing group={group()} pace={props.pace} now={now()} />}
+          {(group) => (
+            <>
+              <UsageRing group={group()} pace={props.pace} now={now()} />
+              <Show when={group().place}>
+                {(place) => (
+                  <span class="window-rail-usage-place" aria-hidden="true">
+                    {place()}
+                  </span>
+                )}
+              </Show>
+            </>
+          )}
         </Show>
       </Button>
       <RailHoverCardPopover
@@ -483,6 +512,7 @@ export function RailUsage(props: UsageActions & { groups: ProviderUsage[]; overf
                 <ProviderSection
                   rows={rows()}
                   first={first()}
+                  second={!props.overflow && first().provider === "claude" && isSecond(props.groups[0]?.reading)}
                   now={now()}
                   pace={props.pace}
                   onRefresh={props.onRefresh}

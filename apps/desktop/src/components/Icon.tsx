@@ -18,5 +18,6 @@ export function Icon({ name, color, live, size = 20, label }: { name: string | n
   );
 }
 
-export const ProviderIcon = ({ provider, ...rest }: { provider: string | null } & Omit<Parameters<typeof Icon>[0], "name">) =>
-  <Icon name={provider && provider !== "unknown" ? `brand/${provider}` : null} {...rest} />;
+/** A second profile of Claude Code is red, so that nobody takes one for the other. */
+export const ProviderIcon = ({ provider, profile, ...rest }: { provider: string | null; profile?: string } & Omit<Parameters<typeof Icon>[0], "name">) =>
+  provider === "claude-code" && profile ? <span className="icon-second"><Icon name="brand/claude-code" {...rest} /></span> : <Icon name={provider && provider !== "unknown" ? `brand/${provider}` : null} {...rest} />;

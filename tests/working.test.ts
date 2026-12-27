@@ -20,6 +20,13 @@ describe("who works on a build", () => {
     expect(rows.map((r) => [r.agent, r.lead, r.doing.map((t) => t.id).join(), `${r.done}/${r.total}`])).toEqual([["claude-code", true, "3", "0/1"], ["codex", false, "1", "1/2"], ["antigravity", false, "3", "0/1"]]);
     expect(rows[1]!.models).toEqual(["gpt-6.1-terra", "gpt-6-luna"]);
   });
+  it("tells two profiles of one app apart", () => {
+    const two = { lead: { agent: "claude-code", model: "" }, workers: [{ agent: "claude-code", model: "opus", profile: "claude2", job: "any" }, { agent: "codex", model: "", job: "any" }] } as unknown as BuildPlan;
+    const rows = whoWorks(two, [task("1", "done", "Claude Code"), task("2", "doing", "Claude Code claude2 (opus)"), task("3", "todo", "Claude Code claude2 + Codex"), task("4", "todo", "Claude Code (usual model)")], graph([agent("a", "claude-code")], [wrote("a", "C:/p/a.ts", 20)]), "C:/p", 0);
+    expect(rows.map((r) => [r.agent, r.profile, `${r.done}/${r.total}`])).toEqual([["claude-code", undefined, "1/2"], ["claude-code", "claude2", "0/2"], ["codex", undefined, "0/1"]]);
+    expect(rows.map((r) => r.files)).toEqual([0, 0, 0]); // both have work, and the session does not say whose it is
+    expect(whoWorks({ ...two, workers: two.workers.slice(1) }, [], graph([agent("a", "claude-code")], [wrote("a", "C:/p/a.ts", 20)]), "C:/p", 0)[0]!.files).toBe(1);
+  });
   it("shows what changed last, also in a worktree beside the folder, and the tool in use", () => {
     const s = graph([agent("a", "codex", { current_tool: "Bash" })], [wrote("a", "c:\\P\\one.ts", 20, { linesAdded: 4, linesRemoved: 1 }), wrote("a", "C:/p-work/two.ts", 30), wrote("a", "C:/p/old.ts", 5)]);
     const codex = whoWorks(plan, [], s, "C:\\p\\", 10)[1]!;

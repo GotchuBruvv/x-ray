@@ -61,7 +61,7 @@ export function cleanBuilds(input: unknown): Builds {
       asking: x.asking === true, waitUntil: x.waitUntil === -1 ? -1 : time(x.waitUntil), auto: x.auto === true,
     }];
   });
-  const limits = rows(data?.limits, 60).flatMap(x => {
+  const limits = rows(data?.limits, 160).flatMap(x => {
     const agent = line(x.agent, 40), name = line(x.name, 80);
     return agent && name ? [{ agent, name, used: percent(x.used), resetsAt: time(x.resetsAt) ?? 0 }] : [];
   });

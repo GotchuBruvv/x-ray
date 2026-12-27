@@ -3,6 +3,9 @@ import type { AiApps } from "../../electron/aiApps";
 import { api, embedded, hasBridge } from "../lib/api";
 import { plainErr } from "../lib/hub";
 import { newerVersion } from "../lib/version";
+import { seatName } from "../../../../packages/engine/src/team";
+import { hasProfiles } from "../../../../packages/engine/src/seat";
+import { useProfiles, useTitles } from "../lib/profiles";
 import { ProviderIcon } from "./Icon";
 
 /** Reads the apps again when one was added, signed in or updated. */
@@ -22,6 +25,29 @@ export function AddAi({ onTerminal, label = "Add AI", className = "btn small" }:
   </>;
 }
 
+/** Second sign-ins of an app, such as a work account beside a private one. */
+function Profiles({ apps, onTerminal, onError }: { apps: AiApps["apps"]; onTerminal: (id: string) => void; onError: (e: string) => void }) {
+  const title = useTitles(), list = useProfiles(), can = apps.filter((a) => a.found && hasProfiles(a.id)), [hidden, setHidden] = useState(0);
+  const [app, setApp] = useState(""), [name, setName] = useState(""), [busy, setBusy] = useState(false), agent = app || can[0]?.id || "";
+  useEffect(() => { void api.aiProfiles().then((r) => setHidden(r.hidden)).catch(() => {}); }, [list]);
+  if (!can.length) return null;
+  const ask = async (o: Parameters<typeof api.aiProfile>[0]) => { onError(""); setBusy(true); try { const t = await api.aiProfile(o); if (t) onTerminal(t); } catch (e) { onError(plainErr(e)); } finally { setBusy(false); } };
+  return <>
+    <h3>Profiles</h3>
+    <p className="muted">A second sign-in of the same app, with limits of its own. X-RAY finds those that you use in a terminal, such as a command claude2. Antigravity can keep only one.</p>
+    <ul className="add-ai-list">{(list ?? []).map((p) => <li key={`${p.agent}:${p.name}`}><ProviderIcon provider={p.agent} profile={p.name} size={30} />
+      <div><b>{title({ agent: p.agent, profile: p.name })}</b><p className="muted" title={p.folder}>{p.signedIn === false ? "Not signed in" : p.plan || (p.signedIn ? "Signed in" : p.folder)}</p></div>
+      <button type="button" className="btn small" disabled={busy} onClick={() => void ask({ what: "signin", agent: p.agent, name: p.name })}>Sign in</button>
+      <button type="button" className="btn small" disabled={busy} title="Its folder and its sign-in stay on this computer" onClick={() => void ask({ what: "forget", agent: p.agent, name: p.name })}>Take off the list</button></li>)}</ul>
+    <form className="add-ai-profile" onSubmit={(e) => { e.preventDefault(); void ask({ what: "add", agent, name: name.trim() }); }}>
+      <select className="btn small" aria-label="App of the new profile" value={agent} onChange={(e) => setApp(e.target.value)}>{can.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+      <input aria-label="Name of the new profile" placeholder="Name, such as work" maxLength={24} value={name} onChange={(e) => setName(e.target.value)} />
+      <button className="btn small" disabled={busy || !name.trim()}>Add profile</button>
+      {hidden > 0 && <button type="button" className="btn small" disabled={busy} onClick={() => void ask({ what: "all" })}>Show all again</button>}
+    </form>
+  </>;
+}
+
 function AddAiDialog({ onClose, onTerminal }: { onClose: () => void; onTerminal: (id: string) => void }) {
   const box = useRef<HTMLDialogElement>(null), [all, again] = useAiApps();
   const [find, setFind] = useState(""), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [said, setSaid] = useState("");
@@ -31,6 +57,7 @@ function AddAiDialog({ onClose, onTerminal }: { onClose: () => void; onTerminal:
     setBusy(id ?? "all"); setErr(""); setSaid("");
     try { const names = await api.aiUpdate(id); setSaid(names.length ? `Updated: ${names.join(", ")}.` : "Everything is on the newest version."); again(); } catch (e) { setErr(plainErr(e)); } finally { setBusy(""); }
   };
+  const title = useTitles();
   const has = (t: string) => t.toLowerCase().includes(find.trim().toLowerCase()), openCode = all?.apps.find((a) => a.id === "opencode");
   const services = (all?.services ?? []).filter((s) => has(`${s.name} ${s.about}`));
   return (
@@ -45,11 +72,12 @@ function AddAiDialog({ onClose, onTerminal }: { onClose: () => void; onTerminal:
         <ul className="add-ai-list">{(all?.apps ?? []).filter((a) => has(`${a.name} ${a.about}`)).map((a) => {
           const old = a.found && !!a.latest && !!a.version && newerVersion(a.latest, a.version);
           return <li key={a.id}><ProviderIcon provider={a.id} size={30} />
-            <div><b>{a.name}</b><p className="muted">{!a.found ? a.about : old ? `${a.version}, and ${a.latest} is out` : a.version ? `${a.version}${a.latest ? ", the newest" : ""}` : a.about}</p></div>
+            <div><b>{a.id === "claude-code" ? title({ agent: a.id }) : a.name}</b><p className="muted">{!a.found ? a.about : old ? `${a.version}, and ${a.latest} is out` : a.version ? `${a.version}${a.latest ? ", the newest" : ""}` : a.about}</p></div>
             {a.found ? <>{old && <button type="button" className="btn small" disabled={!!busy} onClick={() => void update(a.id)}>{busy === a.id ? "Updating..." : "Update"}</button>}<button type="button" className="btn small" onClick={() => void connect("signin", a.id)}>{a.id === "opencode" ? "Add any service" : "Sign in"}</button></>
               : a.canInstall ? <button type="button" className="btn small primary" onClick={() => void connect("install", a.id)}>Install</button>
               : <button type="button" className="btn small" onClick={() => void api.openExternal("https://antigravity.google/")}>Get it</button>}</li>; })}</ul>
         {all && <label className="filter-row add-ai-keep"><input type="checkbox" className="sr-only" checked={all.keepNew} onChange={(e) => { const on = e.target.checked; void api.aiKeepNew(on).then(again).catch((x) => setErr(plainErr(x))); }} /><span className={"check " + (all.keepNew ? "on" : "")} aria-hidden="true" />Keep them on the newest version, while nothing is being built</label>}
+        {all && !find.trim() && <Profiles apps={all.apps} onTerminal={onTerminal} onError={setErr} />}
         <h3>Services through OpenCode</h3>
         <p className="muted">{openCode && !openCode.found ? "Install OpenCode above first. It runs the models of all these services." : "Their models then appear in Build. You enter the key in OpenCode's own terminal: X-RAY does not see it."}</p>
         <ul className="add-ai-services">{services.map((s) => <li key={s.id}><button type="button" disabled={!openCode?.found} onClick={() => void connect("service", s.id)}><b>{s.name}</b><small>{s.about}</small></button></li>)}{all && !services.length && <li className="muted">Nothing found. OpenCode knows more: choose "Add any service" above.</li>}</ul>

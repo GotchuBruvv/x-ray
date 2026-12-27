@@ -1,12 +1,16 @@
-import type { Builder, BuildPlan, Worker } from "@xray/engine";
-import { NAME } from "../../../../packages/engine/src/team";
+import type { BuildPlan, Worker } from "@xray/engine";
+import { seatName } from "../../../../packages/engine/src/team";
+import { sameModel, seatOf, type Seat } from "../../../../packages/engine/src/seat";
+import { seats, useProfiles, useTitles } from "../lib/profiles";
 import { ProviderIcon } from "./Icon";
 
 export type Team = Pick<BuildPlan, "workers" | "shareEqually" | "atOnce">;
 export type Models = Record<string, { id: string; name: string }[]>;
 
-export function selectTeam(team: Team, agent: string, model: string, list = team.workers): Team {
-  const workers = list.filter(w => w.agent !== agent || w.model !== model);
+export type Lead = Seat & { model: string };
+
+export function selectTeam(team: Team, lead: Lead, list = team.workers): Team {
+  const workers = list.filter(w => !sameModel(w, lead));
   const shareEqually = !!team.shareEqually && workers.length > 0;
   return { workers, shareEqually, atOnce: shareEqually && workers.length !== team.workers.length ? Math.min(12, workers.length + 1) : team.atOnce };
 }
@@ -21,32 +25,35 @@ export function ShareSwitch({ team, change }: { team: Team; change: (patch: Part
   </div>;
 }
 
-export function WorkerPicker({ team, agent, model, models, change, missing = () => false, about, fixed = false }: {
-  team: Team; agent: string; model: string; models: Models; change: (patch: Partial<Team>) => void;
-  missing?: (a: Builder) => boolean; about?: (a: Builder) => string; /** without the choice of how many at once */ fixed?: boolean;
+export function WorkerPicker({ team, lead: leader, models, change, missing = () => false, about, names, fixed = false }: {
+  team: Team; lead: Lead; models: Models; change: (patch: Partial<Team>) => void;
+  missing?: (s: Seat) => boolean; about?: (s: Seat) => string; /** other names than those of this computer */ names?: (s: Seat) => string; /** without the choice of how many at once */ fixed?: boolean;
 }) {
+  const title = useTitles(), profiles = useProfiles(), known = seats(profiles).map(seatOf);
+  // one that was chosen and is gone stays visible, so that it can be taken out
+  const gone = team.workers.filter((w, i, all) => profiles && w.profile && !known.includes(seatOf(w)) && all.findIndex((x) => seatOf(x) === seatOf(w)) === i);
   return <>
-    {(Object.keys(NAME) as Builder[]).map(a => {
-      const chosen = team.workers.filter(w => w.agent === a);
+    {[...seats(profiles), ...gone.map(({ agent, profile }) => ({ agent, profile }))].map(s => {
+      const a = s.agent, key = seatOf(s), leads = seatOf(leader) === key, model = leader.model, chosen = team.workers.filter(w => seatOf(w) === key);
       const choices = new Map([["", a === "opencode" ? "A free model" : "Its usual model"]]);
       for (const m of models[a] ?? []) if (m.id) choices.set(m.id, m.name || m.id);
       for (const w of chosen) if (!choices.has(w.model)) choices.set(w.model, w.model);
-      if (agent === a && !choices.has(model)) choices.set(model, model);
-      const update = (list: Worker[]) => change(selectTeam(team, agent, model, [...team.workers.filter(w => w.agent !== a), ...list]));
-      const make = (id: string): Worker => chosen.find(w => w.model === id) ?? { agent: a, model: id, job: "any" };
-      return <details className="model-group" key={a}>
-        <summary><ProviderIcon provider={a} size={20} /> {NAME[a]} &middot; {chosen.length} {chosen.length === 1 ? "helper" : "helpers"} <small className="muted">{about?.(a)}</small></summary>
-        {!missing(a) && <>
+      if (leads && !choices.has(model)) choices.set(model, model);
+      const update = (list: Worker[]) => change(selectTeam(team, leader, [...team.workers.filter(w => seatOf(w) !== key), ...list]));
+      const make = (id: string): Worker => chosen.find(w => w.model === id) ?? { ...s, model: id, job: "any" };
+      return <details className="model-group" key={key}>
+        <summary><ProviderIcon provider={a} profile={s.profile} size={20} /> {(names ?? title)(s)} &middot; {chosen.length} {chosen.length === 1 ? "helper" : "helpers"} <small className="muted">{gone.some(w => seatOf(w) === key) ? "Not on this computer any more" : about?.(s)}</small></summary>
+        {(!missing(s) || chosen.length > 0) && <>
           <div className="actions">
             <button type="button" className="btn small" onClick={() => update([...choices.keys()].slice(0, 20).map(make))}>All</button>
             <button type="button" className="btn small" onClick={() => update([])}>None</button>
           </div>
           {[...choices].map(([id, name]) => {
-            const lead = agent === a && model === id, w = chosen.find(x => x.model === id);
+            const lead = leads && model === id, w = chosen.find(x => x.model === id);
             return <div className="worker" key={id}>
-              <label title={id}><input type="checkbox" disabled={lead} checked={lead || !!w} aria-label={NAME[a] + " " + name}
+              <label title={id}><input type="checkbox" disabled={lead} checked={lead || !!w} aria-label={seatName(s) + " " + name}
                 onChange={() => update(w ? chosen.filter(x => x !== w) : [...chosen, make(id)])} /> {name}{lead && " (lead)"}</label>
-              {w && !team.shareEqually && <select className="btn small" aria-label={`Work for ${NAME[a]} ${name}`} value={w.job}
+              {w && !team.shareEqually && <select className="btn small" aria-label={`Work for ${seatName(s)} ${name}`} value={w.job}
                 onChange={e => update(chosen.map(x => x === w ? { ...w, job: e.target.value as Worker["job"] } : x))}>
                 <option value="any">Any work</option><option value="build">Building</option><option value="check">Testing and checking</option>
               </select>}

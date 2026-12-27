@@ -6,7 +6,7 @@ import { cpus, freemem, homedir, tmpdir, totalmem } from "node:os";
 import { join, relative, resolve } from "node:path";
 import {
   attachCommand, awayNote, beatScript, brief, bringScript, cancelScript, checkMachine, chooseMachine, endScript, goScript, inboxScript, isBuildId, isMachineId, isTarget, leadCommand, missingFor, MODES, parseProgress, probeScript,
-  PROGRAMS, quote, readProbe, type Moved, receiveScript, runScript, sshArgs, sshHosts, standScript, startScript, stopScript, type BuildPlan, type Health, type Machine, type MachineMode, type Progress, type RemotePhase, type Tool,
+  PROGRAMS, quote, readProbe, type Moved, receiveScript, runScript, sshArgs, sshHosts, standScript, startScript, stopScript, type BuildPlan, type Health, type Machine, type MachineMode, type Progress, type RemotePhase, type Tool, withoutProfiles,
 } from "@xray/engine";
 import { redactString } from "@xray/schema";
 import { findProgram } from "./terminals.ts";
@@ -204,7 +204,8 @@ export class Machines {
     const h = await this.check(m.id, true); if (!h) throw new Error(`${m.name}: ${this.live.get(m.id)?.note || "It does not answer."}`);
     const lacks = missingFor(h, plan); if (lacks.length) throw new Error(`${m.name} needs ${lacks.map((t) => h.out.includes(t) ? `a sign-in for ${LABEL[t]}` : LABEL[t]).join(" and ")} first. Open Machines to add it.`);
     // helpers that are not there are left out, so that nobody waits for them
-    return { ...plan, workers: plan.workers.filter((w) => h.tools.includes(PROGRAMS[w.agent]) && !h.out.includes(PROGRAMS[w.agent])) };
+    const p = withoutProfiles(plan);
+    return { ...p, workers: p.workers.filter((w) => h.tools.includes(PROGRAMS[w.agent]) && !h.out.includes(PROGRAMS[w.agent])) };
   }
   /** Fails with the reason when a build of this kind cannot run there. */
   async able(id: string, plan: BuildPlan) { await this.ready(this.machine(id), plan); await this.snapshot(plan.folder); }

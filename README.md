@@ -40,14 +40,14 @@
 
 | | |
 |---|---|
-| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.30/X-RAY-0.1.0-alpha.30-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
+| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.31/X-RAY-0.1.0-alpha.31-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
 | **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.30/X-RAY-0.1.0-alpha.30-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.30/X-RAY-0.1.0-alpha.30-mac-x64.dmg), macOS 13 or later, without OpenDive. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. The Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
-| **Android** | [X-RAY for Android](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.30/X-RAY-phone.apk), our own app. Open **Phone** in X-RAY, choose **Connect a phone**, and scan the code. The phone then connects by itself, with every right, until you untick one. No account is needed. On a network you do not trust, switch on **Away from home** first. |
+| **Android** | [X-RAY for Android](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.31/X-RAY-phone.apk), our own app. Open **Phone** in X-RAY, choose **Connect a phone**, and scan the code. The phone then connects by itself, with every right, until you untick one. No account is needed. On a network you do not trust, switch on **Away from home** first. |
 | **iPhone** | The same code with the camera, then **Share, Add to Home Screen** in Safari. Works on Android too. |
-| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.30/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connectors, Browser automation**. |
+| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.31/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connectors, Browser automation**. |
 | **Safari** | The same zip through **Settings, Developer, Add Temporary Extension**. It lasts a day at most, and hasn't been tested. |
 
-Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.30).
+Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.31).
 
 ## What it is
 
@@ -62,6 +62,12 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Multi-project** | Several projects build at the same time. |
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
+
+### New in alpha.31
+
+- **More than one profile of an AI app.** X-RAY finds a second sign-in of Claude Code or Codex, such as a command `claude2`, and shows its limits and tokens beside the first.
+- **Each profile can lead or help in a build,** where you choose it.
+- **Add profile** in Add AI makes one more sign-in for Claude Code, Codex or OpenCode.
 
 ### New in alpha.30
 
@@ -173,7 +179,8 @@ You need no X-RAY account, and there are no X-RAY servers with your bots or chat
 - **Work on its own** goes on without asking you. **Yes mode** answers ordinary questions such as folder trust, and still stops for passwords, sign-ins, codes, CAPTCHAs, `sudo` and deleting. **Full permissions** is a switch of its own for each build, behind a confirmation.
 - **From one sentence.** "Add dark mode to the shop, and fix the sign-in of the blog": the **Build** bot knows the projects in your folders and starts a build in each, each led by another AI. You confirm once.
 - **Add any AI.** One plus button, in **Usage** and **Build**, installs an AI app, signs you in, or adds a service. OpenCode brings free models and, with your own key, DeepSeek, OpenRouter, Grok, Gemini, Kimi, GLM, MiniMax, Mistral, Groq, GitHub Copilot and more. You type the key into OpenCode's own terminal; X-RAY does not see it.
-- **Usage** shows the tokens of each model and service, every limit, and a way to pause or stop any running agent.
+- **Several profiles of one app,** such as a private and a work account of Claude Code or Codex, each with its own limits. X-RAY finds those you use in a terminal, and Add AI makes new ones.
+- **Usage** shows the tokens of each model, profile and service, every limit, and a way to pause or stop any running agent.
 
 X-RAY never goes around a limit, and has to stay open while agents work.
 

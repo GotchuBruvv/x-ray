@@ -176,7 +176,10 @@ function usageRow(
   const id = accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
   const accounts = info?.accounts ?? [];
   const account = accounts.find((item) => item.id === id);
-  const accountName = account ? providerAccountName(text.t, accounts, id) : undefined;
+  const plainName = account ? providerAccountName(text.t, accounts, id) : undefined;
+  // The address stands in brackets: "Claude (me@mail.com)", and "claude2 (me@mail.com)" for one with a name.
+  const accountName =
+    account?.email && plainName ? (plainName === account.email ? `(${plainName})` : `${plainName} (${account.email})`) : plainName;
   const pool = info?.accountPool;
   const excluded = pool && (pool.leftOut.includes(id) || account?.usesApiKey || isPlanlessAccount(id, provider));
   return {
@@ -186,7 +189,7 @@ function usageRow(
     pool: !pool ? undefined : excluded ? "excluded" : pool.inUse === id ? "active" : "member",
     name:
       accounts.length > 1 && accountName
-        ? `${agentProviderName(provider)} · ${accountName}`
+        ? `${agentProviderName(provider)}${accountName.startsWith("(") ? " " : " · "}${accountName}`
         : agentProviderName(provider),
     remainingPercent,
     tone: usageTone(remainingPercent),

@@ -1,6 +1,6 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentProviderId } from "@openbot/contracts/agent-providers";
 import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
@@ -22,7 +22,14 @@ export interface StoredProviderAccountPool {
   strategy?: ProviderAccountPoolStrategy;
 }
 
+export interface ProviderProfile {
+  provider: "claude" | "codex";
+  folder: string;
+  name: string;
+}
+
 export interface StoredProviderAccount {
+  folder?: string;
   id: string;
   provider: AccountProvider;
   label: string | null;
@@ -34,11 +41,29 @@ const POOL_STRATEGY_MAX_LENGTH = 64;
 const Provider = Schema.Literals(AGENT_PROVIDERS.filter((provider) => provider !== "acp"));
 const LabelText = Schema.String.check(Schema.isMaxLength(PROVIDER_ACCOUNT_LABEL_MAX_LENGTH));
 const Label = Schema.NullOr(LabelText);
+const Folder = Schema.String.check(Schema.isMaxLength(1024), Schema.makeFilter(isAbsolute));
+export const isProviderProfile = Schema.is(
+  Schema.Struct({
+    provider: Schema.Literals(["claude", "codex"]),
+    folder: Folder,
+    name: LabelText,
+  }),
+);
+const AccountId = Schema.String.check(Schema.isPattern(ACCOUNT_ID));
+const MAX_UNLINKED = 1024;
+
+export function profileId(provider: ProviderProfile["provider"], folder: string): string {
+  const path = resolve(folder);
+  const normalized = process.platform === "win32" ? path.toLowerCase() : path;
+  return `a${createHash("sha256").update(provider).update("\0").update(normalized).digest("hex").slice(0, 16)}`;
+}
+
 const ProviderAccountsFile = Schema.Struct({
   version: Schema.Literal(1),
   accounts: Schema.Array(
-    Schema.Struct({ id: Schema.String.check(Schema.isPattern(ACCOUNT_ID)), provider: Provider, label: Label }),
+    Schema.Struct({ id: AccountId, provider: Provider, label: Label, folder: Schema.optionalKey(Folder) }),
   ),
+  unlinked: Schema.optionalKey(Schema.Array(AccountId).check(Schema.isMaxLength(MAX_UNLINKED))),
   defaultLabels: Schema.Record(Schema.String, LabelText),
   pools: Schema.optionalKey(
     Schema.Record(
@@ -152,8 +177,22 @@ export class ProviderAccountStore {
 
   home(account: StoredProviderAccount): string {
     if (!ACCOUNT_ID.test(account.id)) throw new Error("Invalid provider account.");
-    return join(this.#root, account.id);
+    return account.folder ?? join(this.#root, account.id);
   }
+
+  get readOnly(): boolean {
+    return this.#readOnly;
+  }
+
+  readonly link = Effect.fn("ProviderAccountStore.link")(function* (
+    this: ProviderAccountStore,
+    provider: ProviderProfile["provider"],
+    folder: string,
+    label: string,
+  ) {
+    if (this.#readOnly || !isProviderProfile({ provider, folder, name: label })) return null;
+    return yield* this.#add(provider, profileId(provider, folder), { folder, label });
+  }).bind(this);
 
   readonly create = Effect.fn("ProviderAccountStore.create")(function* (
     this: ProviderAccountStore,
@@ -174,24 +213,28 @@ export class ProviderAccountStore {
     return this.get(provider, accountId) ?? (yield* this.#add(provider, accountId));
   }).bind(this);
 
-  #add(provider: AccountProvider, accountId: string) {
+  #add(provider: AccountProvider, accountId: string, linked?: { folder: string; label: string }) {
     return this.#change((file) =>
       Effect.gen({ self: this }, function* () {
         const existing = file.accounts.find((account) => account.id === accountId && account.provider === provider);
         if (existing) return { file, result: existing };
+        if (linked && file.unlinked?.includes(accountId)) return { file, result: null };
         if (file.accounts.filter((account) => account.provider === provider).length + 1 >= MAX_PROVIDER_ACCOUNTS)
           return { file, result: null };
-        const account: StoredProviderAccount = { id: accountId, provider, label: null };
-        const home = this.home(account);
-        yield* Effect.tryPromise({
-          try: async () => {
-            await mkdir(this.#root, { recursive: true, mode: 0o700 });
-            await chmod(this.#root, 0o700);
-            await mkdir(home, { recursive: false, mode: 0o700 });
-          },
-          catch: (cause) => new ProviderAccountStoreFailed({ cause }),
-        });
-        return { file: { ...file, accounts: [...file.accounts, account] }, result: account };
+        const account: StoredProviderAccount = { id: accountId, provider, label: null, ...linked };
+        if (!linked)
+          yield* Effect.tryPromise({
+            try: async () => {
+              await mkdir(this.#root, { recursive: true, mode: 0o700 });
+              await chmod(this.#root, 0o700);
+              await mkdir(this.home(account), { recursive: false, mode: 0o700 });
+            },
+            catch: (cause) => new ProviderAccountStoreFailed({ cause }),
+          });
+        // Bots that take turns between accounts use a found one only once the person says so.
+        const pool = linked && file.pools?.[provider];
+        const pools = pool ? { pools: { ...file.pools, [provider]: { ...pool, leftOut: [...pool.leftOut, accountId] } } } : {};
+        return { file: { ...file, ...pools, accounts: [...file.accounts, account] }, result: account };
       }),
     );
   }
@@ -225,6 +268,7 @@ export class ProviderAccountStore {
   readonly remove = Effect.fn("ProviderAccountStore.remove")(function* (
     this: ProviderAccountStore,
     account: StoredProviderAccount,
+    remember = true,
   ) {
     const home = this.home(account);
     yield* this.#change((file) => {
@@ -232,6 +276,9 @@ export class ProviderAccountStore {
       return Effect.succeed({
         file: {
           ...rest,
+          ...(account.folder && remember
+            ? { unlinked: [...(file.unlinked ?? []), account.id].slice(-MAX_UNLINKED) }
+            : {}),
           accounts: file.accounts.filter((candidate) => candidate.id !== account.id),
           ...(file.pools ? { pools: withoutPoolAccount(file.pools, account.id) } : {}),
           ...(liveVoiceAccount && liveVoiceAccount !== account.id ? { liveVoiceAccount } : {}),
@@ -239,6 +286,7 @@ export class ProviderAccountStore {
         result: undefined,
       });
     });
+    if (account.folder) return;
     yield* Effect.tryPromise({
       try: () => rm(home, { recursive: true, force: true }),
       catch: (cause) => new ProviderAccountStoreFailed({ cause }),

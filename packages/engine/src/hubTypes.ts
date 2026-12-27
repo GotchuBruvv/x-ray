@@ -23,6 +23,8 @@ export interface TokenWait { profile: string; service: string; state: "waiting" 
 export type When = { every: "once"; at: string } | { every: "hour"; minute: number } | { every: "day"; time: string } | { every: "weekdays"; time: string } | { every: "week"; days: number[]; time: string } | { every: "month"; day: number; time: string };
 export interface ScheduleTeam {
   leadModel?: string;
+  /** a second sign-in of the app that leads */
+  leadProfile?: string;
   workers?: import("./build.ts").Worker[];
   atOnce?: number;
   shareEqually?: boolean;

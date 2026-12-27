@@ -25,6 +25,8 @@ extraResources:
     to: adapters/codex
   - from: ../../adapters/claude-code/xray-hook.mjs
     to: adapters/claude-code/xray-hook.mjs
+  - from: ../../adapters/profile/xray-profile.mjs
+    to: adapters/profile/xray-profile.mjs
 asar: true
 asarUnpack:
   - node_modules/node-pty/**

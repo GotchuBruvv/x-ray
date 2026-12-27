@@ -57,6 +57,8 @@ extraResources:
     to: xray/adapters/codex
   - from: ../adapters/claude-code/xray-hook.mjs
     to: xray/adapters/claude-code/xray-hook.mjs
+  - from: ../adapters/profile/xray-profile.mjs
+    to: xray/adapters/profile/xray-profile.mjs
   - from: ../apps/desktop/dist-phone
     to: xray/phone
   - from: ../apps/extension/dist

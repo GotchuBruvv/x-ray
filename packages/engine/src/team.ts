@@ -1,10 +1,13 @@
 import type { BuildPlan, Builder, Worker } from "./build.ts";
 import type { Item } from "./progress.ts";
+import type { Seat } from "./seat.ts";
 
 export const NAME: Record<Builder, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity", opencode: "OpenCode" };
 
-type Model = Pick<Worker, "agent" | "model">;
-export const modelName = (w: Model) => `${NAME[w.agent]} (${w.model || "usual model"})`;
+type Model = Pick<Worker, "agent" | "model" | "profile">;
+/** "Codex", or "Claude Code claude2" for a second profile. */
+export const seatName = (s: Seat) => s.profile ? `${NAME[s.agent]} ${s.profile}` : NAME[s.agent];
+export const modelName = (w: Model) => `${seatName(w)} (${w.model || "usual model"})`;
 
 export function taskCounts(plan: BuildPlan, tasks: Item[]) {
   const counts = new Map([plan.lead, ...plan.workers].map(w => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { destination, Handoff, remoteApp, useMachines, Where } from "./Machines";
 import { FitAddon } from "@xterm/addon-fit";
@@ -7,7 +7,9 @@ import type { BuildPlan, Builder, EarlierSession, Item, ItemState } from "@xray/
 import { api, type Account, type AppState, type TermInfo } from "../lib/api";
 import type { Project } from "../../electron/manager";
 import { ProviderIcon } from "./Icon";
-import { NAME, taskCounts } from "../../../../packages/engine/src/team";
+import { NAME, seatName, taskCounts } from "../../../../packages/engine/src/team";
+import { sameModel, seatFrom, seatOf, type Seat } from "../../../../packages/engine/src/seat";
+import { seats, useProfiles, useTitles } from "../lib/profiles";
 import { selectTeam, ShareSwitch, WorkerPicker, type Models } from "./WorkerPicker";
 import { ResizeHandle } from "./ResizeHandle";
 import { getHub } from "../lib/hub";
@@ -46,7 +48,11 @@ function loadProgressPrefs(): { basis: BasisMode; sort: SortMode } {
   } catch { return { basis: "all", sort: "status" }; }
 }
 
-type ExtPlan = BuildPlan & { /** the models a lead may take when it chooses its helpers itself; all apps when empty */ pool?: BuildPlan["workers"]; yesMode?: boolean; fullPermissions?: boolean };
+/** The helpers that were chosen by hand for an earlier build. Older plans do not say it: there, every app with its usual model means that nobody chose. */
+const poolOf = (p: Partial<BuildPlan>) => p.pool ? p.pool : p.autoTeam && p.workers?.some((w) => w.model || w.profile) ? p.workers : [];
+/** A plan says only what is switched on. What it leaves out must not stay from the plan before. */
+const teamOf = (p: BuildPlan) => ({ pool: poolOf(p), autoTeam: p.autoTeam === true || !!p.pool, shareEqually: p.shareEqually });
+type ExtPlan = BuildPlan & { yesMode?: boolean; fullPermissions?: boolean };
 const FRESH: ExtPlan = {
   folder: "", goal: "", goals: [], tasks: [], resume: false, autoSwitch: true, planFirst: true, auto: false, outside: false, browser: true, yesMode: false, fullPermissions: false, sessions: [], lead: { agent: "claude-code", model: "", effort: "" },
   workers: [{ agent: "codex", model: "", job: "any" }, { agent: "antigravity", model: "", job: "check" }], autoTeam: true, atOnce: 4, crossCheck: true, branch: true, freedom: "ask",
@@ -144,15 +150,17 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
   const folder = roots.includes(p.folder) ? p.folder : roots[0] ?? "";
   const machines = useMachines(say), machine = destination(machines, p.machine), remote = machines?.machines.find(m => m.id === machine)?.health;
   const account = (a: Builder) => found?.find((x) => x.id === a);
-  const missing = (a: Builder) => remote ? remoteApp(remote, a) !== "Installed" : !!found && (!account(a)?.found || account(a)?.signedIn === false);
-  const about = (a: Builder) => { if (remote) return remoteApp(remote, a); const x = account(a); return !x ? "" : !x.found ? "Not installed" : x.signedIn === false ? "Not signed in" : x.plan || (x.signedIn ? "Signed in" : "Installed"); };
+  const profiles = useProfiles(), row = (s: Seat) => profiles?.find((x) => x.agent === s.agent && x.name === s.profile);
+  const title = useTitles();
+  const missing = (s: Seat) => { const a = s.agent; return remote ? !!s.profile || remoteApp(remote, a) !== "Installed" : !!found && (!account(a)?.found || (s.profile ? !!profiles && (!row(s) || row(s)?.signedIn === false) : account(a)?.signedIn === false)); };
+  const about = (s: Seat) => { const a = s.agent; if (remote) return s.profile ? "Only on this computer" : remoteApp(remote, a); if (s.profile) { const x = row(s); return !x ? "" : x.signedIn === false ? "Not signed in" : x.plan || "Signed in"; } const x = account(a); return !x ? "" : !x.found ? "Not installed" : x.signedIn === false ? "Not signed in" : x.plan || (x.signedIn ? "Signed in" : "Installed"); };
   useEffect(() => { let on = true; setLast(null); if (folder) void api.buildLast(folder).then((l) => { if (on) setLast(l); }).catch(() => {}); return () => { on = false; }; }, [folder]);
   /** The answers of the last build of this project come back by themselves, so that nobody chooses them twice. */
   const [kept, setKept] = useState<{ agreed: boolean } | null>(null);
   useEffect(() => {
     let on = true; setKept(null);
     if (folder && typeof api.buildChoices === "function") void api.buildChoices(folder).then((c) => { if (!on) return; if (c?.plan) setKept({ agreed: c.agreed }); // a project without choices of its own does not get the right to deploy from the one before
-      setP((x) => x.resume ? x : { ...x, ...(c?.plan ?? { outside: false }), fullPermissions: false }); }).catch(() => {});
+      setP((x) => x.resume ? x : { ...x, ...(c?.plan ? { ...c.plan, ...teamOf(c.plan as BuildPlan) } : { outside: false }), fullPermissions: false }); }).catch(() => {});
     return () => { on = false; };
   }, [folder]);
   const [earlier, setEarlier] = useState<EarlierSession[]>([]);
@@ -160,7 +168,7 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
   const move = (to: string) => { if (to !== folder) change({ folder: to, sessions: [], ...(p.resume ? { resume: false, goal: "", goals: [], tasks: [] } : {}) }); };
   const goal = p.goal.trim() || (p.sessions.length ? CARRY_ON : "");
   const left = last ? [...last.progress.goals, ...last.progress.tasks].filter((x) => x.state !== "done").length : 0;
-  const change = (x: Partial<ExtPlan>) => { const next = { ...p, ...x }; setP({ ...next, ...selectTeam(next, next.lead.agent, next.lead.model) }); setPreview(""); };
+  const change = (x: Partial<ExtPlan>) => { const next = { ...p, ...x }; setP({ ...next, ...selectTeam(next, next.lead) }); setPreview(""); };
   const [turn, setTurn] = useState(0);
   useEffect(() => api.onAiChanged(() => setTurn((n) => n + 1)), []);
   useEffect(() => {
@@ -172,13 +180,15 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
     }).catch(() => {});
     for (const [a] of AGENTS) void api.buildModels(a).then((m) => setModels((x) => ({ ...x, [a]: m }))).catch(() => {});
   }, [turn]);
-  const auto = !!p.autoTeam && !p.shareEqually, ready = AGENTS.map(([a]) => a).filter((a) => remote || found ? !missing(a) : a !== "opencode");
-  /** left to the lead: every app that is ready, with its usual model */
-  const pool = (p.pool ?? []).filter((w) => !missing(w.agent)), base = auto ? pool.length ? pool : ready.map((agent) => ({ agent, model: "", job: "any" as const })) : p.workers.filter(w => !missing(w.agent));
+  const auto = !!p.autoTeam && !p.shareEqually, ready = seats(profiles).filter((s) => remote || found ? !missing(s) : s.agent !== "opencode" && !s.profile);
+  /** left to the lead: every app that is ready, with its usual model and sign-in. Another profile helps only when it was chosen. */
+  const pool = (p.pool ?? []).filter((w) => !missing(w)), usual = ready.filter((s) => !s.profile), base = auto ? p.pool?.length ? pool : usual.map(({ agent }) => ({ agent, model: "", job: "any" as const })) : p.workers.filter(w => !missing(w));
   // whoever gets a task belongs to the team
-  const asked = p.tasks.map((t) => t.trim()), owners = p.resume ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && ready.includes(o.agent));
-  const team = owners.reduce((l, o) => l.some((w) => w.agent === o.agent && w.model === o.model) ? l : [...l, { agent: o.agent, model: o.model, job: "any" as const }], base);
-  const plan: ExtPlan = { ...p, goal, folder, machine, ...selectTeam(p, p.lead.agent, p.lead.model, team), owners, autoTeam: auto && (pool.length > 0 || team.length > 1) };
+  const asked = p.tasks.map((t) => t.trim()), owners = p.resume ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && ready.some((s) => seatOf(s) === seatOf(o)));
+  const team = owners.reduce((l, o) => l.some((w) => sameModel(w, o)) ? l : [...l, { agent: o.agent, model: o.model, ...(o.profile ? { profile: o.profile } : {}), job: "any" as const }], base);
+  const plan: ExtPlan = { ...p, goal, folder, machine, ...selectTeam(p, p.lead, team), owners, pool: auto ? p.pool ?? [] : undefined, autoTeam: auto && (pool.length > 0 || team.length > 1) };
+  /** Tasks for a profile that is gone or signed out: the person decides who does them instead. */
+  const lost = p.resume || !found && !remote || !profiles ? [] : (p.owners ?? []).filter((o) => o.profile && asked.includes(o.task) && !ready.some((s) => seatOf(s) === seatOf(o)));
   const start = async () => {
     setBusy(true); setErr("");
     try { localStorage.setItem(KEY, JSON.stringify({ ...plan, machine: undefined, goal: "", goals: [], tasks: [], owners: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) onOpen(id, true); }
@@ -191,7 +201,7 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={p.auto} aria-label="Work on its own" onClick={() => change({ auto: !p.auto, ...(!p.auto ? { autoSwitch: true } : {}) })}><i /></button><div><b>Work on its own</b><p className="muted">It makes every decision itself and goes on until the goal is reached, without asking you. It starts again when it stops early.</p></div></div>
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={!!p.yesMode} aria-label="Yes mode" onClick={() => change({ yesMode: !p.yesMode })}><i /></button><div><b>Yes mode</b><p className="muted">Answers ordinary interactive prompts (folder trust, plan approval, y/n) automatically. Never answers passwords, sign-ins, codes, CAPTCHAs, or delete prompts.</p></div></div>
       <ShareSwitch team={plan} change={(x) => change({ ...x, ...(x.shareEqually ? { autoTeam: false, workers: plan.workers } : {}) })} />
-      {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { setP({ ...FRESH, ...last!.plan, freedom: p.freedom, auto: p.auto, yesMode: p.yesMode, outside: p.outside, planFirst: p.planFirst, browser: p.browser, folder, fullPermissions: false }); }}>Continue it</button></div></div>}
+      {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { setP({ ...FRESH, ...last!.plan, ...teamOf(last!.plan), freedom: p.freedom, auto: p.auto, yesMode: p.yesMode, outside: p.outside, planFirst: p.planFirst, browser: p.browser, folder, fullPermissions: false }); }}>Continue it</button></div></div>}
       {p.resume && <div className="callout"><b>Continuing the last build.</b> It keeps the goals and tasks that are already there. Choose who carries on below.<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => setP({ ...p, resume: false, goal: "", goals: [], tasks: [] })}>Start something new instead</button></div></div>}
       {kept && !p.resume && <div className="callout"><b>Your answers for this project are filled in.</b> {kept.agreed ? "It starts without asking you again." : ""}{kept.agreed && <div className="actions" style={{ marginTop: 10 }}><button type="button" className="btn small" onClick={() => void api.buildChoices(folder, true).then(() => setKept({ agreed: false })).catch((e) => say(plain(e)))}>Ask me again</button></div>}</div>}
       <label className="field"><span>Project folder</span>
@@ -205,19 +215,21 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
       {!p.resume && <label className="field"><span>Tasks <span className="muted">(optional)</span></span><textarea rows={3} value={p.tasks.join("\n")} onChange={(e) => change({ tasks: e.target.value.split("\n") })} placeholder="Small things you already know, one per line. The lead adds the rest, and you can add more while it works." /></label>}
       {!p.resume && <TaskOwners tasks={p.tasks} owners={p.owners} models={models} agents={ready} onChange={(owners) => change({ owners })} />}
 
+      {lost.length > 0 && <p className="callout">{seatName(lost[0]!)} is not ready. Choose somebody else for: {lost.map((o) => o.task).join(", ")}</p>}
+
       <fieldset><legend>Who leads?</legend>
         <p className="muted">The lead plans, hands out work and puts it together.</p>
-        <div className="choice">{AGENTS.map(([a, l]) => <button key={a} aria-pressed={p.lead.agent === a} disabled={!!missing(a)} onClick={() => change({ lead: { agent: a, model: "", effort: p.lead.effort }, workers: p.workers })}><ProviderIcon provider={a} size={22} /><span>{l}<small>{about(a)}</small></span></button>)}<AddAi className="choice-add" onTerminal={(id) => onOpen(id, false)} /></div>
+        <div className={"choice" + (!remote && seats(profiles).some((s) => title(s) !== seatName(s)) ? " wide" : "")}>{seats(profiles).map((s) => <button key={seatOf(s)} aria-pressed={seatOf(p.lead) === seatOf(s)} disabled={missing(s)} onClick={() => change({ lead: { ...s, model: "", effort: p.lead.effort }, workers: p.workers })}><ProviderIcon provider={s.agent} profile={s.profile} size={22} /><span>{seatName(s)}{!remote && title(s) !== seatName(s) && <small className="mail">{title(s).slice(seatName(s).length + 1).split("@").map((x, i) => i ? <Fragment key={i}><wbr />@{x}</Fragment> : x)}</small>}<small>{about(s)}</small></span></button>)}<AddAi className="choice-add" onTerminal={(id) => onOpen(id, false)} /></div>
         <div className="actions"><ModelSelect models={models[p.lead.agent]} value={p.lead.model} onChange={(model) => change({ lead: { ...p.lead, model } })} label="Model for the lead" usual={p.lead.agent === "opencode" ? "A free model" : undefined} />
           {p.lead.agent !== "opencode" && <select className="btn small" aria-label="How hard it thinks" value={p.lead.effort} onChange={(e) => change({ lead: { ...p.lead, effort: e.target.value as BuildPlan["lead"]["effort"] } })}><option value="">Usual thinking</option><option value="low">Thinks briefly</option><option value="medium">Thinks</option><option value="high">Thinks hard</option><option value="xhigh">Thinks very hard</option></select>}</div>
       </fieldset>
 
       <fieldset><legend>Who helps?</legend>
-        <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={auto} aria-label="Choose helpers by itself" onClick={() => change(auto ? { autoTeam: false } : { autoTeam: true, shareEqually: false })}><i /></button><div><b>Choose helpers by itself</b><p className="muted">The lead decides from your request whom it needs: nobody for a small change, several at once for a large one. {pool.length ? `It may use the ${plan.workers.length} ${plan.workers.length === 1 ? "model" : "models"} you chose.` : `It may use ${ready.filter((a) => a !== p.lead.agent).map((a) => NAME[a]).join(", ") || "nobody yet: add an AI above"}.`}</p></div></div>
-        {auto && <details className="model-pool"><summary>{pool.length ? "Change the models it may use" : "Choose the models it may use"}</summary>
-          {pool.length > 0 && <button type="button" className="btn small" onClick={() => change({ pool: [] })}>Use every app again</button>}
-          <WorkerPicker team={{ workers: pool, atOnce: p.atOnce }} agent={p.lead.agent} model={p.lead.model} models={models} change={(x) => change({ ...(x.workers ? { pool: x.workers } : {}), ...(x.atOnce ? { atOnce: x.atOnce } : {}) })} missing={missing} about={about} /></details>}
-        {!auto && <WorkerPicker team={plan} agent={p.lead.agent} model={p.lead.model} models={models} change={change} missing={missing} about={about} />}
+        <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={auto} aria-label="Choose helpers by itself" onClick={() => change(auto ? { autoTeam: false } : { autoTeam: true, shareEqually: false })}><i /></button><div><b>Choose helpers by itself</b><p className="muted">The lead decides from your request whom it needs: nobody for a small change, several at once for a large one. {p.pool?.length ? pool.length ? `It may use the ${plan.workers.length} ${plan.workers.length === 1 ? "model" : "models"} you chose.` : "The models you chose are not ready. Choose others below, or it works alone." : `It may use ${usual.filter((s) => seatOf(s) !== seatOf(p.lead)).map(seatName).join(", ") || "nobody yet: add an AI above"}.`}</p></div></div>
+        {auto && <details className="model-pool"><summary>{p.pool?.length ? "Change the models it may use" : "Choose the models it may use"}</summary>
+          {!!p.pool?.length && <button type="button" className="btn small" onClick={() => change({ pool: [] })}>Use every app again</button>}
+          <WorkerPicker names={remote ? seatName : undefined} team={{ workers: p.pool ?? [], atOnce: p.atOnce }} lead={p.lead} models={models} change={(x) => change({ ...(x.workers ? { pool: x.workers } : {}), ...(x.atOnce ? { atOnce: x.atOnce } : {}) })} missing={missing} about={about} /></details>}
+        {!auto && <WorkerPicker names={remote ? seatName : undefined} team={plan} lead={p.lead} models={models} change={change} missing={missing} about={about} />}
         {!!found?.some((x) => !x.canLead && x.found) && <p className="muted">Also found: {found.filter((x) => !x.canLead && x.found).map((x) => x.name).join(", ")}. X-RAY can watch {found.filter((x) => !x.canLead && x.found).length === 1 ? "it" : "them"}, but not give {found.filter((x) => !x.canLead && x.found).length === 1 ? "it" : "them"} work yet.</p>}
       </fieldset>
 
@@ -239,7 +251,7 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
 
       {err && <p className="callout err" role="alert">{err}</p>}
       <div className="actions">
-        <button className="btn primary" disabled={busy || !goal || !folder || !!missing(p.lead.agent)} onClick={() => void start()}>{busy ? "Starting..." : p.auto ? "Start on its own" : p.planFirst ? "Make the plan" : p.resume ? "Continue building" : "Start building"}</button>
+        <button className="btn primary" disabled={busy || !goal || !folder || missing(p.lead) || lost.length > 0} onClick={() => void start()}>{busy ? "Starting..." : p.auto ? "Start on its own" : p.planFirst ? "Make the plan" : p.resume ? "Continue building" : "Start building"}</button>
         <button className="btn" disabled={!goal || !folder} onClick={async () => { try { setPreview(preview ? "" : await api.buildPreview(plan)); } catch (e) { setErr(plain(e)); } }}>{preview ? "Hide instructions" : "See its instructions"}</button>
         <button className="btn" disabled={!folder} onClick={async () => { try { const id = await api.termShell(folder); if (id) onOpen(id, false); } catch (e) { setErr(plain(e)); } }}>Just a terminal</button>
       </div>
@@ -259,10 +271,11 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
   const [filter, setFilter] = useState<FilterMode>("all");
   const [prefs, setPrefs] = useState<{ basis: BasisMode; sort: SortMode }>(loadProgressPrefs);
   const [models, setModels] = useState<Models>({});
-  const [next, setNext] = useState<Builder>(() => info.plan?.workers[0]?.agent ?? "codex");
+  const [next, setNext] = useState(() => seatOf(info.plan?.workers[0] ?? { agent: "codex" })), nextAgent = seatFrom(next).agent, profiles = useProfiles();
+  const title = useTitles();
   const [nextModel, setNextModel] = useState(info.plan?.workers[0]?.model ?? "");
   const [moving, setMoving] = useState(false);
-  const [here, setHere] = useState<Builder[] | null>(null);
+  const [here, setHere] = useState<Account[] | null>(null);
   const [pendingAdds, setPendingAdds] = useState<{ id: string; kind: "goal" | "task"; text: string }[]>([]);
   const on = info.exit === null;
   const planExt = info.plan as ExtPlan | null;
@@ -274,7 +287,7 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
 
   useEffect(() => {
     for (const [a] of AGENTS) void api.buildModels(a).then((m) => setModels((x) => ({ ...x, [a]: m }))).catch(() => {});
-    void api.buildAgents().then((l) => setHere(l.filter((x) => x.canLead && x.found && x.signedIn !== false).map((x) => x.id as Builder))).catch(() => {});
+    void api.buildAgents().then((l) => setHere(l.filter((x) => x.canLead && x.found))).catch(() => {});
   }, []);
 
   // Drop optimistic adds once they show up in progress.json or info.asked.
@@ -312,13 +325,13 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
   };
 
   const handOver = async () => {
-    if (next === info.agent && nextModel === (info.plan?.lead.model ?? "")) {
+    if (info.plan && next === seatOf(info.plan.lead) && nextModel === info.plan.lead.model) {
       say("Choose a different agent or model to switch to.");
       return;
     }
     setMoving(true);
     try {
-      const id = await api.buildHandOver(info.id, next, nextModel);
+      const id = await api.buildHandOver(info.id, nextAgent, nextModel, seatFrom(next).profile);
       if (id) onOpen(id);
     } catch (e) { say(plain(e)); }
     finally { setMoving(false); }
@@ -434,22 +447,22 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
           <span className="muted">Done / total</span>
           {taskCounts(info.plan, p?.tasks ?? []).map(row => <span key={row.name}>{row.name} <b>{row.done}/{row.total}</b></span>)}
         </div>}
-        {on && info.plan && <TeamPanel key={info.id} info={info} models={models} agents={here ?? AGENTS.map(([a]) => a)} say={say} typed={() => term.current?.focus()} />}
+        {on && info.plan && <TeamPanel key={info.id} info={info} models={models} agents={seats(profiles?.filter((x) => x.signedIn !== false) ?? null).filter((s) => !here || here.some((x) => x.id === s.agent && (s.profile || x.signedIn !== false)))} say={say} typed={() => term.current?.focus()} />}
         {(info.spent || !on) && (info.waitUntil ?? -1) < 0 && share < 100 && <div className="callout">{info.spent ? <><b>{info.title} seems to have used up its limit.</b> </> : null}Another AI or model can carry on with what is left.</div>}
         {info.plan && (
           <div className="actions">
             <span className="muted">{on ? "Switch to" : "Continue with"}</span>
             <select className="btn small" aria-label="Who carries on" value={next} onChange={(e) => {
-              const agent = e.target.value as Builder;
-              setNext(agent);
-              setNextModel(info.plan?.workers.find(w => w.agent === agent)?.model ?? "");
+              const key = e.target.value;
+              setNext(key);
+              setNextModel(info.plan?.workers.find(w => seatOf(w) === key)?.model ?? "");
             }}>
-              {AGENTS.map(([a, l]) => <option key={a} value={a}>{l}{a === info.agent ? " (current)" : ""}</option>)}
+              {seats(profiles).map((s) => <option key={seatOf(s)} value={seatOf(s)}>{title(s)}{seatOf(s) === seatOf(info.plan!.lead) ? ", leads now" : ""}</option>)}
             </select>
             <select className="btn small" aria-label="Model to switch to" value={nextModel} onChange={(e) => setNextModel(e.target.value)}>
               <option value="">Its usual model</option>
-              {nextModel && !models[next]?.some(m => m.id === nextModel) && <option>{nextModel}</option>}
-              {(models[next] ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              {nextModel && !models[nextAgent]?.some(m => m.id === nextModel) && <option>{nextModel}</option>}
+              {(models[nextAgent] ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
             <button className={"btn small" + (info.spent || !on ? " primary" : "")} disabled={moving} onClick={() => void handOver()}>{moving ? "Switching..." : on ? "Switch / Hand over" : "Continue"}</button>
           </div>

@@ -102,6 +102,9 @@ export function createXrayServices({
       const { text, also } = await runCauseEffect(voice.transcribe(wav));
       return { text: text.trim(), ...(also ? { also } : {}), stop: meansStop(text) };
     },
+    async aiProfiles(list) {
+      await runCauseEffect(service.linkProfiles(list));
+    },
     async botUsage(days, bot) {
       const start = new Date();
       start.setDate(start.getDate() - days + 1);

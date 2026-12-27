@@ -1,5 +1,9 @@
 // Schedule page UI modelled on OpenBot (https://github.com/CopilotKit/openbot), MIT License, Copyright (c) 2026 CopilotKit
 import { useEffect, useState } from "react";
+import type { Builder } from "@xray/engine";
+import { seatName } from "../../../../packages/engine/src/team";
+import { seatFrom, seatOf } from "../../../../packages/engine/src/seat";
+import { seats, useProfiles, useTitles } from "../lib/profiles";
 import { selectTeam, ShareSwitch, WorkerPicker, type Team, type Models } from "./WorkerPicker";
 import { api, type AppState } from "../lib/api";
 import { getHub, plainErr, type Schedule, type ScheduleInput, type When } from "../lib/hub";
@@ -197,7 +201,7 @@ export function SchedulePage({ app, say }: { app: AppState | null; say: (m: stri
       ) : (
         <div className="hub-list" role="list" aria-label="Schedules">
           {list.map((s) => {
-            const leadName = LEAD_OPTIONS.find((l) => l.id === s.lead)?.name ?? s.lead;
+            const leadName = seatName({ agent: s.lead as Builder, profile: s.leadProfile });
             const showRuns = openRuns === s.id;
             return (
               <article className="hub-card" role="listitem" key={s.id}>
@@ -286,8 +290,10 @@ function ScheduleEditor({
   const [goal, setGoal] = useState(initial.goal);
   const [lead, setLead] = useState(initial.lead || "claude-code");
   const [model, setModel] = useState(initial.leadModel ?? "");
+  const [profile, setProfile] = useState(initial.leadProfile), profiles = useProfiles(), title = useTitles();
+  const leader = { agent: lead as Builder, model, ...(profile ? { profile } : {}) };
   const [models, setModels] = useState<Models>({});
-  const [team, setTeam] = useState<Team>(() => selectTeam({ workers: initial.workers ?? [], atOnce: initial.atOnce ?? 1, shareEqually: initial.shareEqually }, lead, model));
+  const [team, setTeam] = useState<Team>(() => selectTeam({ workers: initial.workers ?? [], atOnce: initial.atOnce ?? 1, shareEqually: initial.shareEqually }, leader));
   const change = (patch: Partial<Team>) => setTeam({ ...team, ...patch });
   useEffect(() => {
     for (const { id } of LEAD_OPTIONS) void api.buildModels(id).then(list => setModels(m => ({ ...m, [id]: list }))).catch(() => {});
@@ -335,7 +341,7 @@ function ScheduleEditor({
       name: name.trim(),
       folder,
       goal: goal.trim(),
-      lead, leadModel: model, ...team,
+      lead, leadModel: model, leadProfile: profile, ...team,
       when: previewWhen,
       on,
     });
@@ -379,21 +385,20 @@ function ScheduleEditor({
 
       <label className="field">
         <span>Which AI leads</span>
-        <select className="btn small" value={lead} onChange={(e) => { setLead(e.target.value); setModel(""); setTeam(selectTeam(team, e.target.value, "")); }}>
-          {LEAD_OPTIONS.map((l) => (
-            <option key={l.id} value={l.id}>{l.name}</option>
-          ))}
+        <select className="btn small" value={seatOf(leader)} onChange={(e) => { const s = seatFrom(e.target.value); setLead(s.agent); setProfile(s.profile); setModel(""); setTeam(selectTeam(team, { ...s, model: "" })); }}>
+          {profile && !profiles?.some((x) => x.agent === lead && x.name === profile) && <option value={seatOf(leader)}>{seatName(leader)}</option>}
+          {seats(profiles).map((s) => <option key={seatOf(s)} value={seatOf(s)}>{title(s)}</option>)}
         </select>
       </label>
       <label className="field">Lead model
-        <select className="btn small" value={model} onChange={e => { setModel(e.target.value); setTeam(selectTeam(team, lead, e.target.value)); }}>
+        <select className="btn small" value={model} onChange={e => { setModel(e.target.value); setTeam(selectTeam(team, { ...leader, model: e.target.value })); }}>
           <option value="">Its usual model</option>
           {model && !models[lead]?.some(m => m.id === model) && <option>{model}</option>}
           {models[lead]?.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
       </label>
       <ShareSwitch team={team} change={change} />
-      <WorkerPicker team={team} agent={lead} model={model} models={models} change={change} />
+      <WorkerPicker team={team} lead={leader} models={models} change={change} />
 
 
       <fieldset className="hub-fieldset">

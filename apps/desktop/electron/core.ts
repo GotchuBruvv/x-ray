@@ -23,8 +23,8 @@ import { revealTarget } from "./fileReveal.ts";
 import { hideFields, SECRET_FILE, skipped } from "./hidden.ts";
 import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
 import { Machines } from "./machines.ts";
-import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, Terminals } from "./terminals.ts";
-import { BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, readPublishing, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
+import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, PROFILE_CLEAR, Terminals } from "./terminals.ts";
+import { BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, seatName, sameModel, seatFrom, isProfile, hasProfiles, PROFILE_VARIABLE, chosen as chosenModel, type ProfileApp, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, readPublishing, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
@@ -32,7 +32,8 @@ import type { Service } from "@xray/engine";
 import { BuildChoices } from "./buildChoices.ts";
 import { Connectors, restartForAccounts } from "./connectors.ts";
 import { signInAccount } from "./signIn.ts";
-import { freeAgain, FULL, LimitWatch, nextModel, usedUp, worst } from "./limits.ts";
+import { freeAgain, FULL, LimitWatch, nextModel, usedUp, worst, type Who } from "./limits.ts";
+import { AiProfiles } from "./aiProfiles.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
 import { isDiveAsk, isEdit, type Edit } from "@xray/remote";
@@ -145,6 +146,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
   let unawake = () => {};
   let updates: Updates | null = null;
   let limits: LimitWatch | null = null;
+  let profiles: AiProfiles | null = null;
   let searcher: Worker | null = null, searches = 0;
   /** Reads the AI apps' own records in another thread, so that a long history never holds up the window. */
   function searchSessions(folder: string): Promise<EarlierText[]> {
@@ -156,10 +158,11 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const got = (m: { id: number; list: EarlierText[] }) => { if (m.id === id) { end(); done(m.list); } };
       const bad = () => { end(); if (searcher === w) searcher = null; void w.terminate(); fail(new Error("X-RAY could not read the earlier sessions.")); };
       const t = setTimeout(bad, 45_000);
-      w.on("message", got); w.on("error", bad); w.on("exit", bad); w.postMessage({ id, folder, home: homedir() });
+      w.on("message", got); w.on("error", bad); w.on("exit", bad); w.postMessage({ id, folder, home: homedir(), more: [...(["claude-code", "codex"] as const).flatMap((agent) => { const folder = process.env[PROFILE_VARIABLE[agent]]; return folder ? [{ agent, folder }] : []; }), ...(profiles?.list() ?? [])] });
     });
   }
   const codexWrapper = resources ? join(resources, "adapters", "codex", "xray-codex.mjs") : resolve(appRoot, "../../adapters/codex/xray-codex.mjs");
+  const profileStarter = resources ? join(resources, "adapters", "profile", "xray-profile.mjs") : resolve(appRoot, "../../adapters/profile/xray-profile.mjs");
   const extensionDir = resources ? join(resources, "browser-extension") : resolve(appRoot, "../extension/dist");
   const hookScript = resolve(appRoot, resources ? "adapters/claude-code/xray-hook.mjs" : "../../adapters/claude-code/xray-hook.mjs");
 
@@ -644,6 +647,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const buildsChanged = throttleBuilds(() => service.buildsChanged());
     terminals = new Terminals((id, data, end) => toWin("xray:term", { id, data, end }), () => { toWin("xray:terms", terminals!.list()); pointOut(); buildsChanged(); });
     const terms = terminals;
+    profiles = new AiProfiles(service.dataDir, (list) => {
+      toWin("xray:aiChanged");
+      void host.aiProfiles?.(list.flatMap(({ agent, name, folder }) => agent === "opencode" ? [] : [{ provider: agent === "codex" ? "codex" as const : "claude" as const, folder, name }])).catch(() => {});
+    });
     /** Tells the person outside the window, only when they are not looking at it. */
     const notify = (body: string) => {
       if (!parent() || parent()?.isFocused() || !Notification.isSupported()) return;
@@ -842,7 +849,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const file = join(service.dataDir, "build-hooks.json"), node = findProgram("node"), programs: BuildParts["programs"] = {};
       for (const n of ["claude", "codex", "agy", "opencode", "node"] as const) { const p = findProgram(n); if (p) programs[n] = [p.file, ...p.before]; }
       if (node) writeFileSync(file, previewClaudeHook(join(service.dataDir, "none.json"), hookScript, `"${node.file.replace(/\\/g, "/")}"`).after);
-      return { claudeSettings: node ? file : null, codexWrapper: node && existsSync(codexWrapper) ? codexWrapper : null, programs, browser: hub.command(), ...hub.parts() };
+      return { claudeSettings: node ? file : null, codexWrapper: node && existsSync(codexWrapper) ? codexWrapper : null, aiProfiles: profiles?.list() ?? [], starter: existsSync(profileStarter) ? profileStarter : null, usualFolders: { "claude-code": process.env.CLAUDE_CONFIG_DIR, codex: process.env.CODEX_HOME, opencode: process.env.XDG_DATA_HOME }, programs, browser: hub.command(), ...hub.parts() };
     };
     const planIn = (raw: unknown) => {
       const p = checkPlan(raw), folder = canonicalizePath(p.folder);
@@ -864,6 +871,23 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const t = terms.open({ title, agent: null, folder: homedir(), file, args });
       void (async () => { while (terms.get(t)?.exit === null) await new Promise((r) => setTimeout(r, 1500)); await openCodeModels(true); toWin("xray:aiChanged"); })(); // a new service brings new models
       return t;
+    });
+    // ---------------------------------------------------------------- second sign-ins of the AI apps
+    handle("xray:aiProfiles", async (fresh: unknown) => ({ list: await profiles!.rows(fresh === true), hidden: profiles!.hidden }));
+    const openSignIn = (agent: unknown, name: unknown) => {
+      const { env, ...o } = profiles!.signIn(agent, name), variable = PROFILE_VARIABLE[agent as ProfileApp];
+      const t = terms.open({ ...o, agent: null, folder: homedir(), env: { [variable]: env[variable] }, clear: PROFILE_CLEAR[agent as ProfileApp] });
+      void (async () => { while (terms.get(t)?.exit === null) await new Promise((r) => setTimeout(r, 1500)); await profiles?.rows(true); toWin("xray:aiChanged"); })().catch(() => {});
+      return t;
+    };
+    handle("xray:aiProfile", async (o: unknown) => {
+      const { what, agent, name } = (o ?? {}) as { what?: unknown; agent?: unknown; name?: unknown };
+      if (what === "add") { const p = await profiles!.add(agent, name); return openSignIn(p.agent, p.name); }
+      if (what === "signin") return openSignIn(agent, name);
+      if (what === "all") { await profiles!.all(); return null; }
+      if (what !== "forget") throw new Error("Invalid request");
+      if (terms.list().some((t) => t.plan && t.exit === null && [t.plan.lead, ...t.plan.workers].some((w) => w.agent === agent && w.profile === name))) throw new Error("A build uses that profile. Stop it or take the profile out first.");
+      await profiles!.forget(agent, name); return null;
     });
     handle("xray:aiUpdate", async (id: unknown) => {
       if (id !== null && !BUILDERS.includes(id as never)) throw new Error("Invalid agent");
@@ -894,7 +918,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const NAMES: Record<Builder, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity", opencode: "OpenCode" };
     /** Throws, before anything is changed, when one of the apps in a plan is not there. */
     const ready = (plan: BuildPlan, accounts: string[] = [], missing: Service[] = []) => {
-      const { program, args, env = {} } = leadCommand(plan, { ...parts(), accounts, missing, session: connectors.browserOf(plan.folder) ?? undefined }), found = findProgram(program);
+      const own = parts(), { program, args, env = {} } = leadCommand(plan, { ...own, accounts, missing, session: connectors.browserOf(plan.folder) ?? undefined }), found = findProgram(program);
       if (!found) throw new Error(`X-RAY could not find ${NAMES[plan.lead.agent]} on this computer. Install it, sign in once, then try again.`);
       for (const agent of new Set(plan.workers.map(w => w.agent))) if (!findProgram({ "claude-code": "claude", codex: "codex", antigravity: "agy", opencode: "opencode" }[agent])) throw new Error(`${NAMES[agent]} is not installed. Take it off the list.`);
       return { found, args, env };
@@ -925,7 +949,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const open = (x: { agent: Builder; model: string }) => x.agent === "opencode" && !x.model;
       const usual = open(wanted.lead) || wanted.workers.some(open) || wanted.owners?.some(open) ? openCodeUsual(await openCodeModels()) : "";
       const plan: BuildPlan = usual ? { ...wanted, lead: open(wanted.lead) ? { ...wanted.lead, model: usual } : wanted.lead, workers: wanted.workers.map((w) => open(w) ? { ...w, model: usual } : w), ...(wanted.owners ? { owners: wanted.owners.map((w) => open(w) ? { ...w, model: usual } : w) } : {}) } : wanted;
-      const there = first ? await machines.choose(plan.machine, plan) : null; // a build that is handed over stays where it is
+      // another computer has its own accounts: a build with a chosen profile goes there only when the person says so
+      const stays = (!plan.machine || plan.machine === "auto") && [plan.lead, ...plan.workers, ...(plan.owners ?? [])].some((w) => w.profile);
+      const there = first && !stays ? await machines.choose(plan.machine, plan) : null; // a build that is handed over stays where it is
       const asked = !!plan.machine && plan.machine !== "auto"; // a phone or a schedule sends nothing where the person never agreed to it: then it is built here
       if (there && (!agreed || asked || machines.agreed(there, plan.folder))) return launchAway(plan, there, agreed, still);
       if (first) await free(plan.folder); else { const b = machines.busy(plan.folder); if (b) throw new Error(`This build runs on ${machines.name(b.machine)} now.`); }
@@ -933,12 +959,12 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       terms.room();
       if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Add a task there, or stop it first.");
       const earlier = first ? await earlierOf(plan) : []; // on a hand-over they are in the folder already
-      const inside = [...new Set(plan.workers.map(w => NAMES[w.agent]))].join(" and ");
+      const inside = [...new Set(plan.workers.map(seatName))].join(" and "), leads = seatName(plan.lead);
       if (plan.fullPermissions && !agreed && !parent()) throw new Error("Open X-RAY to confirm full permissions.");
       const asks = plan.fullPermissions || plan.freedom === "edits" || earlier.length > 0;
       if (asks && parent() && !agreed && !choices.allows(plan, earlier.length > 0)) {
         const free = plan.freedom === "edits";
-        const { response, checkboxChecked } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", checkboxLabel: "Do not ask again for this project", checkboxChecked: !plan.fullPermissions, buttons: [plan.planFirst ? "Make the plan" : "Start building", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: plan.fullPermissions ? "Start this build with all approvals and sandbox protections off?" : plan.auto ? `Let ${NAMES[plan.lead.agent]} work on its own until the goal is reached?` : free ? `Let ${NAMES[plan.lead.agent]} change files here without asking?` : `Let ${NAMES[plan.lead.agent]} read ${earlier.length} earlier ${earlier.length === 1 ? "session" : "sessions"}?`,
+        const { response, checkboxChecked } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", checkboxLabel: "Do not ask again for this project", checkboxChecked: !plan.fullPermissions, buttons: [plan.planFirst ? "Make the plan" : "Start building", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: plan.fullPermissions ? "Start this build with all approvals and sandbox protections off?" : plan.auto ? `Let ${leads} work on its own until the goal is reached?` : free ? `Let ${leads} change files here without asking?` : `Let ${leads} read ${earlier.length} earlier ${earlier.length === 1 ? "session" : "sessions"}?`,
           detail: [plan.folder, plan.fullPermissions ? "Full permissions apply for this build, including handovers. Commands can change files outside this project." : "", plan.auto ? `Nobody is asked anything on the way. It decides, changes files, runs commands and uses the internet, and is started again when it stops early.${plan.workers.length ? ` ${inside} may work for it or take over.` : ""} ${plan.fullPermissions ? "Full permissions stay on" : "The safety checks of each AI app stay on"}${plan.outside ? ". It may also push and deploy this project with the accounts chosen for it" : ", and it does not push or deploy"}. You can stop it at any time.` : free ? `${plan.workers.length ? `It may also start ${inside}.` : "It works alone."}${plan.autoSwitch && plan.workers.length ? " When its limit is used up, one of them takes over by itself with the same permission." : ""}` : "", earlier.length ? `${plan.workers.length ? `It and ${inside}` : "It"} can read what you asked in ${earlier.length === 1 ? "that session" : "those sessions"} and what the AI answered. Passwords and keys that X-RAY recognises are blanked out first.` : ""].filter(Boolean).join("\n\n") });
         if (response !== 0) return null;
         choices.keep(plan, checkboxChecked, earlier.length > 0);
@@ -961,7 +987,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         if (cpTimer) clearTimeout(cpTimer);
       }
       const extra = hub.environment(plan);
-      const id = terms.open({ title: NAMES[plan.lead.agent], agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]), ...own, ...mine.env, ...extra.env }, clear: mine.clear, secrets: [...mine.secrets, ...extra.secrets] });
+      const id = terms.open({ title: leads, agent: plan.lead.agent, folder: plan.folder, plan, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(parts().programs.codex ?? ["codex"]), ...own, ...mine.env, ...extra.env }, clear: [...mine.clear, ...(plan.lead.profile && hasProfiles(plan.lead.agent) ? PROFILE_CLEAR[plan.lead.agent] : [])], secrets: [...mine.secrets, ...extra.secrets] });
       if (plan.outside) {
         initialNeeds.set(id, new Set(mine.missing));
         terms.set(id, { needs: mine.missing });
@@ -1086,14 +1112,17 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return known().map((p) => ({ ...p, id: createHash("sha256").update("project\0" + normPath(p.folder)).digest("hex").slice(0, 16) }));
     };
     /** From one request to builds that run: chooses the projects, asks the person once, and starts a build in each. `phone` says whether the phone that asked may still do that. */
-    const manage = async (request: string, chosen: string[], phone?: () => boolean, lead?: { agent: Builder; model: string }, helpers: Helper[] = []): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null> => {
+    const manage = async (request: string, chosen: string[], phone?: () => boolean, lead?: Who, helpers: Helper[] = []): Promise<{ started: { id: string; folder: string }[]; failed: { folder: string; why: string }[] } | null> => {
       const all = await projects();
       let room: string | null = null;
       for (const r of roots()) if (!room && existsSync(r) && !await isProject(r)) room = r;
       const planFolder = (folder: string) => { const f = canonicalizePath(folder); if (!all.some((p) => normPath(canonicalizePath(p.folder)) === normPath(f)) || !mayUse(f) || !isRealDirectory(f)) throw new Error("Choose a project from the list."); return f; };
-      const here = await accounts(), used = (a: Builder) => worst(limits!.now, a) ?? 0;
-      const ready: Builder[] = BUILDERS.filter((a) => here.some((x) => x.id === a && x.found && x.signedIn !== false) && used(a) < FULL).sort((a, b) => Math.round((used(a) - used(b)) / 25)); // small differences keep the usual order
-      if (lead) { if (!ready.includes(lead.agent)) throw new Error(`${NAMES[lead.agent]} is not ready, or its limit is used up. Choose another one.`); }
+      const here = await accounts(), own = await profiles!.rows(), out = (w: Who) => !!w.profile && (!here.some((x) => x.id === w.agent && x.found) || own.find((p) => p.agent === w.agent && p.name === w.profile)?.signedIn !== true);
+      if (lead && out(lead)) throw new Error(`${seatName(lead)} is not signed in. Choose another one.`);
+      helpers = helpers.filter((w) => !out(w));
+      const used = (a: Builder) => worst(limits!.now, a) ?? 0;
+      const ready: Builder[] = BUILDERS.filter((a) => here.some((x) => x.id === a && x.found && (x.signedIn !== false && used(a) < FULL || a === lead?.agent && !!lead.profile))).sort((a, b) => Math.round((used(a) - used(b)) / 25)); // small differences keep the usual order
+      if (lead) { if (!ready.includes(lead.agent)) throw new Error(`${NAMES[lead.agent]} is not ready, or its limit is used up. Choose another one.`); if (lead.profile && (worst(limits!.now, lead) ?? 0) >= FULL) throw new Error(`The limit of ${seatName(lead)} is used up. Choose another one.`); }
       let jobs = chosen.map((folder) => ({ folder: planFolder(folder), goal: request, goals: [] as string[] }));
       const fresh = new Set<string>();
       const undo = () => { for (const f of fresh) try { rmdirSync(f); } catch { /* something is in it by now */ } }; // only ever removes a folder that is still empty
@@ -1109,7 +1138,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
           jobs = settle(pickAnswer(reply, request, all, !!room), room, (f) => fresh.add(f));
         }
       }
-        const plans = plansFor(jobs, [...ready], (f) => choices.get(f).plan?.outside ?? !!connectors.browserOf(f), lead, helpers).map(planIn), leader = (p: BuildPlan) => NAMES[p.lead.agent];
+        const plans = plansFor(jobs, [...ready], (f) => choices.get(f).plan?.outside ?? !!connectors.browserOf(f), lead, helpers).map(planIn), leader = (p: BuildPlan) => seatName(p.lead);
         const push = plans.filter((p) => p.outside);
         if (!phone && !plans.every((p) => choices.allows(p))) { const { response, checkboxChecked } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", checkboxLabel: plans.length === 1 ? "Do not ask again for this project" : "Do not ask again for these projects", checkboxChecked: true, buttons: [plans.length === 1 ? "Start building" : `Start ${plans.length} builds`, "Cancel"], defaultId: 0, cancelId: 1, noLink: true,
           message: plans.length === 1 ? `Let ${leader(plans[0])} build this in ${basename(plans[0].folder)} on its own?` : `Let the Build Manager start ${plans.length} builds?`,
@@ -1123,15 +1152,17 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       } finally { undo(); }
     };
     const manageIn = (raw: unknown, phone?: () => boolean) => {
-      const { request, folders: list, lead, helpers = [] } = (raw ?? {}) as { helpers?: unknown; request?: unknown; folders?: unknown; lead?: { agent?: unknown; model?: unknown } };
+      const { request, folders: list, lead, helpers = [] } = (raw ?? {}) as { helpers?: unknown; request?: unknown; folders?: unknown; lead?: { agent?: unknown; model?: unknown; profile?: unknown } };
+      const known = (w: any) => w?.profile === undefined || isProfile(w.profile) && hasProfiles(w.agent);
+      if (!known(lead) || Array.isArray(helpers) && !helpers.every(known)) throw new Error("Choose the profile again.");
       if (lead !== undefined && (!BUILDERS.includes(lead?.agent as never) || !isModel(lead.model))) throw new Error("Choose who leads.");
       if (!Array.isArray(helpers) || helpers.length > 12 || !helpers.every((w) => BUILDERS.includes(w?.agent) && isModel(w.model))) throw new Error("Choose up to 12 helpers.");
-      const team: Helper[] = helpers.map((w): Helper => ({ agent: w.agent, model: w.model, job: w.job === "build" || w.job === "check" ? w.job : "any" })).filter((w, i, l) => l.findIndex((x) => x.agent === w.agent && x.model === w.model) === i);
+      const team: Helper[] = helpers.map((w): Helper => ({ ...chosenModel(w), job: w.job === "build" || w.job === "check" ? w.job : "any" })).filter((w, i, l) => l.findIndex((x) => sameModel(x, w)) === i);
       if (!isStr(request, 12_000) || !request.trim()) throw new Error("Say what to build.");
       if (list !== undefined && (!Array.isArray(list) || list.length > 6 || !list.every((f) => isStr(f)))) throw new Error("Choose up to six projects.");
       if (managing) throw new Error("The Build Manager is just starting something. Try again in a moment.");
       managing = true;
-      return manage(request.trim(), [...new Set((list ?? []) as string[])], phone, lead as { agent: Builder; model: string } | undefined, team).finally(() => { managing = false; });
+      return manage(request.trim(), [...new Set((list ?? []) as string[])], phone, lead ? chosenModel(lead as Who) : undefined, team).finally(() => { managing = false; });
     };
     let managing = false;
     handle("xray:recent", () => service.state === "stopped" ? [] : recent);
@@ -1157,17 +1188,18 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (ask.what === "accounts") {
         const apps = (await accounts()).map(a => ({ name: a.id, state: !a.found ? "Not installed" : a.signedIn === true ? "Connected" : a.signedIn === false ? "Signed out" : "Unknown" }));
         const services = connectors.view([]).profiles.map(p => ({ name: p.service, state: p.signedIn === true ? "Connected" : p.signedIn === false ? "Signed out" : "Unknown" }));
-        return { accounts: [...apps, ...services] };
+        const more = (await profiles!.rows()).map((p) => ({ name: seatName({ agent: p.agent, profile: p.name }), state: p.signedIn === true ? "Connected" : p.signedIn === false ? "Signed out" : "Unknown" }));
+        return { accounts: [...apps, ...more, ...services] };
       }
       if (ask.what === "usage") {
         const date = new Date();
         date.setHours(0, 0, 0, 0);
         date.setDate(date.getDate() - ask.days + 1);
-        const [u, oc] = await Promise.all([readUsage({ since: date.getTime() }), ocStats(ask.days - 1)]);
+        const [u, oc] = await Promise.all([readUsage({ since: date.getTime(), profiles: profiles!.list() }), ocStats(ask.days - 1)]);
         const totals = new Map<string, number>();
         for (const { day, tokens } of u.days) totals.set(day, (totals.get(day) ?? 0) + tokens);
-        return { daily: Array.from(totals, ([day, tokens]) => ({ day, tokens })), usage: [...u.models, ...oc].map(({ provider, model, input, cachedInput, cacheWrite, output, requests, cost }) =>
-          ({ provider, model: phoneText(model).slice(0, 160), input, cachedInput, cacheWrite, output, requests, cost })) };
+        return { daily: Array.from(totals, ([day, tokens]) => ({ day, tokens })), usage: [...u.models, ...oc].map(({ provider, model, profile, input, cachedInput, cacheWrite, output, requests, cost }) =>
+          ({ provider, model: `${phoneText(model).slice(0, 130)}${profile ? ` (${profile})` : ""}`, input, cachedInput, cacheWrite, output, requests, cost })) };
       }
       if (ask.what === "plans" || ask.what === "savePlan" || ask.what === "removePlan") {
         const offered = phoneProjects();
@@ -1181,7 +1213,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
             if (!folder || (old && old.folder !== folder) || !mayUse(folder) || !isRealDirectory(folder)) throw new Error("Choose a listed project.");
             list = await hub.scheduleSave({ id: ask.plan, folder, goal: ask.goal ?? old?.goal ?? "", name: ask.name, lead: ask.lead,
               when: planWhen(old?.when, ask.time), on: old?.on ?? true,
-              leadModel: old?.lead === ask.lead ? old.leadModel : "" });
+              leadModel: old?.lead === ask.lead ? old.leadModel : "", leadProfile: old?.lead === ask.lead ? old.leadProfile : undefined });
           }
         }
         return { plans: list.flatMap(p => {
@@ -1282,7 +1314,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return { missing: connectors.selection(root).missing, profiles: connectors.view([]).profiles };
     });
     stopSetup = () => guide("cancel", null);
-    const leaveLimits = (folder: string) => { try { leaveNote(folder, "limits.json", JSON.stringify({ checked: new Date(limits!.now.at).toISOString(), limits: limits!.now.list.map((x) => ({ ai: NAMES[x.agent], window: x.name, usedPercent: Math.round(x.used), startsAgain: x.resetsAt ? new Date(x.resetsAt).toISOString() : null })) }, null, 2)); } catch { /* the build works without it */ } };
+    const leaveLimits = (folder: string) => { try { leaveNote(folder, "limits.json", JSON.stringify({ checked: new Date(limits!.now.at).toISOString(), limits: limits!.now.list.map((x) => ({ ai: seatName(x), window: x.name, usedPercent: Math.round(x.used), startsAgain: x.resetsAt ? new Date(x.resetsAt).toISOString() : null })) }, null, 2)); } catch { /* the build works without it */ } };
     handle("xray:buildStart", (raw: unknown) => { const plan = planIn(raw); return alone(plan.folder, () => launch(plan)); });
     handle("xray:buildLast", (folder: unknown) => {
       if (!isStr(folder)) return null;
@@ -1305,17 +1337,18 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     });
     /** Another AI, or the same one again, carries on from the progress file. */
     const buildHandOver = async (o: unknown, phone: boolean) => {
-      const { id, agent, model } = (o ?? {}) as { id?: unknown; agent?: unknown; model?: unknown }, t = terms.get(termId(id));
+      const { id, agent, model, profile } = (o ?? {}) as { id?: unknown; agent?: unknown; model?: unknown; profile?: unknown }, t = terms.get(termId(id));
       if (!t?.plan || (!phone && !parent()) || !BUILDERS.includes(agent as Builder)) throw new Error("That build cannot be continued.");
       if (model !== undefined && (phone || !isModel(model))) throw new Error("Choose a valid model.");
-      const next = agent as Builder, old = t.plan.lead.agent;
+      if (profile !== undefined && (phone || !isProfile(profile) || !hasProfiles(agent as string))) throw new Error("Choose the profile again.");
+      const next = agent as Builder, old = t.plan.lead.agent, whom = seatName({ agent: next, profile: phone ? t.plan.workers.find((w) => w.agent === next)?.profile : profile as string | undefined });
       // a phone may only choose among the helpers that the person approved for this build
       if (phone && (t.exit !== null || next === old || !t.plan.workers.some((w) => w.agent === next))) throw new Error("Cannot hand over this build.");
       if (!phone && parent() && t.exit === null) {
-        const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: ["Hand over", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${NAMES[next]} carry on?`, detail: `${NAMES[old]} stops now, with every worker it started. ${NAMES[next]} gets the goals, the tasks, the notes and the end of this terminal, and continues with what is left${t.plan.fullPermissions ? ", with all approvals and sandbox protections off" : t.plan.freedom === "edits" ? ", with the same permission to change files" : ""}.` });
+        const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: ["Hand over", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: `Let ${whom} carry on?`, detail: `${seatName(t.plan.lead)} stops now, with every worker it started. ${whom} gets the goals, the tasks, the notes and the end of this terminal, and continues with what is left${t.plan.fullPermissions ? ", with all approvals and sandbox protections off" : t.plan.freedom === "edits" ? ", with the same permission to change files" : ""}.` });
         if (response !== 0) return null;
       }
-      return handOver(t.id, next, t.exit === null, {}, false, model);
+      return handOver(t.id, next, t.exit === null, {}, false, model as string | undefined, false, profile as string | undefined);
     };
     handle("xray:buildHandOver", (o: unknown) => buildHandOver(o, false));
     /** Ends a lead with everything it started. False: it was not wanted any more, and nothing was stopped. */
@@ -1336,14 +1369,15 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return true;
     };
     /** Ends a build's lead with everything it started, leaves its last words for the next one, and starts that one. */
-    const handOver = (id: string, next: Builder, agreed = false, change: Partial<BuildPlan> = {}, byItself = false, model?: string, accounts = false) => {
+    const handOver = (id: string, next: Builder, agreed = false, change: Partial<BuildPlan> = {}, byItself = false, model?: string, accounts = false, profile?: string) => {
       const t = terms.get(id);
       if (!t?.plan) throw new Error("That build cannot be continued.");
       if (lost.has(id)) throw new Error("The goals of this build could not be put back after another start failed. Start a new build in this folder.");
       const old = t.plan.lead;
-      const chosen = model ?? (next === old.agent ? old.model : t.plan.workers.find(w => w.agent === next)?.model ?? "");
+      // without a model it was only said which app: then its sign-in is the one that was chosen for this build
+      const usual = next === old.agent ? old : t.plan.workers.find(w => w.agent === next), chosen = model ?? usual?.model ?? "", by = model === undefined ? usual?.profile : profile;
       const begun = t.progress?.tasks.some((x) => x.state !== "todo" && !/^E\d/.test(x.id)); // work on the agreed plan has started
-      const plan = checkPlan({ ...t.plan, resume: true, planFirst: t.plan.planFirst && !begun, ...change, ...switchLead(t.plan, next, chosen) });
+      const plan = checkPlan({ ...t.plan, resume: true, planFirst: t.plan.planFirst && !begun, ...change, ...switchLead(t.plan, next, chosen, by) });
       return alone(t.folder, async () => {
         const still = () => { if (byItself && (stopped.has(t.id) || paused.has(t.id))) throw new Error("It was stopped."); };
         still(); ready(plan); // nothing is stopped before the next one is known to be there
@@ -1371,7 +1405,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         for (const s of missing) initial.add(s);
         if (missing.join() !== t.needs?.join()) terms.set(id, { needs: missing });
         if (t.exit !== null || !initial.size || missing.length || !canRefresh(id)) continue;
-        void handOver(id, t.plan.lead.agent, true, {}, true, t.plan.lead.model, true)
+        void handOver(id, t.plan.lead.agent, true, {}, true, t.plan.lead.model, true, t.plan.lead.profile)
           .then(next => { if (next) toWin("xray:switched", { from: t.title, to: t.title, id: next, at: 0 }); })
           .catch(e => notify("Could not continue with the new account. " + (e as Error).message));
       }
@@ -1387,7 +1421,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const { id, on } = (o ?? {}) as { id?: unknown; on?: unknown }, t = terms.get(termId(id));
       if (!t?.plan || !isBool(on) || !parent()) throw new Error("That build cannot be continued.");
       // asked before anything is stopped, so that "Cancel" leaves the build as it is
-      const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: [on ? "Let it work" : "Ask me again", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: on ? `Let ${NAMES[t.plan.lead.agent]} work on its own until the goal is reached?` : `Should ${NAMES[t.plan.lead.agent]} ask you again?`, detail: `${t.plan.fullPermissions ? "All approvals and sandbox protections remain off for this build." : on ? "Nobody is asked anything on the way. It decides, changes files, runs commands and uses the internet, and is started again when it stops early. The safety checks of each AI app stay on, and you can stop it at any time." : "It asks before commands that need your permission."}\n\nThe lead starts again now and continues with what is left.` });
+      const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: [on ? "Let it work" : "Ask me again", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: on ? `Let ${seatName(t.plan.lead)} work on its own until the goal is reached?` : `Should ${seatName(t.plan.lead)} ask you again?`, detail: `${t.plan.fullPermissions ? "All approvals and sandbox protections remain off for this build." : on ? "Nobody is asked anything on the way. It decides, changes files, runs commands and uses the internet, and is started again when it stops early. The safety checks of each AI app stay on, and you can stop it at any time." : "It asks before commands that need your permission."}\n\nThe lead starts again now and continues with what is left.` });
       if (response !== 0) return null;
       return handOver(t.id, t.plan.lead.agent, true, { auto: on, planFirst: false, ...(on ? { autoSwitch: true } : {}) });
     });
@@ -1431,9 +1465,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
           if (t.waitUntil === null && !usedUp(now, plan.lead, t.startedAt)) { await keepGoing(t).catch(() => { failed.set(t.id, Date.now() + 5 * 60_000); }); continue; }
           const items = t.progress ? [...t.progress.goals, ...t.progress.tasks] : [];
           if (items.length && items.every((x) => x.state === "done")) continue; // nothing is left to do
-          const next = nextModel(now, plan.workers.filter(w => w.agent !== plan.lead.agent || w.model !== plan.lead.model)) ?? (t.waitUntil !== null && (worst(now, plan.lead.agent, plan.lead.model) ?? (t.waitUntil > 0 && Date.now() > t.waitUntil ? 0 : 100)) < FULL - 3 ? plan.lead : null);
+          const next = nextModel(now, plan.workers.filter(w => !sameModel(w, plan.lead))) ?? (t.waitUntil !== null && (worst(now, plan.lead) ?? (t.waitUntil > 0 && Date.now() > t.waitUntil ? 0 : 100)) < FULL - 3 ? plan.lead : null);
           if (!next) { const at = freeAgain(now, all) || Math.max(0, t.waitUntil ?? 0); if (t.waitUntil === null) toWin("xray:switched", { from: t.title, to: null, id: null, at }); terms.set(t.id, { waitUntil: at }); continue; }
-          try { const id = await handOver(t.id, next.agent, true, {}, true, next.model); toWin("xray:switched", { from: t.title, to: terms.get(id ?? "")?.title ?? null, id, at: 0 }); }
+          try { const id = await handOver(t.id, next.agent, true, {}, true, next.model, false, next.profile); toWin("xray:switched", { from: t.title, to: terms.get(id ?? "")?.title ?? null, id, at: 0 }); }
           catch (e) { failed.set(t.id, Date.now() + 5 * 60_000); terms.set(t.id, { waitUntil: lost.has(t.id) ? null : -1 }); toWin("xray:switched", { from: t.title, to: null, id: null, at: 0, problem: (e as Error).message }); }
         }
       } finally { watching = false; }
@@ -1441,7 +1475,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const builds = () => terms.list().filter((t) => t.plan?.autoSwitch && (t.exit === null || t.waitUntil !== null));
     limits = new LimitWatch((l) => { toWin("xray:limitsNow", l); buildsChanged(); if (l.checking) return; for (const t of builds()) leaveLimits(t.folder); void watchLeads(); }, () => builds().length > 0 || (service.phoneWatching() && Date.now() - limits!.now.at > 60_000),
       // for trying out hand-overs in a development copy: "codex 99 60" means 99% used, and a new limit in 60 seconds
-      !app.isPackaged && process.env.XRAY_FAKE_LIMITS ? () => readFileSync(process.env.XRAY_FAKE_LIMITS!, "utf8").trim().split("\n").map((l) => l.split(" ")).map(([agent, used, reset]) => ({ agent: agent as Builder, name: "5 hours", used: Number(used), resetsAt: Number(reset) * 1000, seenAt: Date.now() })) : undefined);
+      !app.isPackaged && process.env.XRAY_FAKE_LIMITS ? () => readFileSync(process.env.XRAY_FAKE_LIMITS!, "utf8").trim().split("\n").map((l) => l.split(" ")).map(([agent, used, reset]) => ({ agent: agent as Builder, name: "5 hours", used: Number(used), resetsAt: Number(reset) * 1000, seenAt: Date.now() })).map((x) => ({ ...x, ...seatFrom(x.agent) })) : undefined, () => profiles?.list() ?? []);
     resetCheck = setInterval(() => { refreshAccounts(); void watchLeads(); }, 15_000);
     resetCheck.unref();
     let shellAllowed = false;
@@ -1481,17 +1515,20 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     };
     /** Other helpers for a build that runs, and tasks that the person gives to one model. The lead reads both from the project. */
     handle("xray:buildTeam", async (o: unknown) => {
-      const { id, workers, give } = (o ?? {}) as { id?: unknown; workers?: unknown; give?: { tasks?: unknown; agent?: unknown; model?: unknown } }, t = terms.get(termId(id));
+      const { id, workers, give } = (o ?? {}) as { id?: unknown; workers?: unknown; give?: { tasks?: unknown; agent?: unknown; model?: unknown; profile?: unknown } }, t = terms.get(termId(id));
       if (!t?.plan || t.exit !== null) throw new Error("Choose a running build.");
       const usual = openCodeUsual(await openCodeModels()), named = <T extends { agent: unknown; model: unknown }>(w: T) => w.agent === "opencode" && !w.model ? { ...w, model: usual } : w;
-      let team = (Array.isArray(workers) ? workers : t.plan.workers).map(named) as Helper[], tasks: string[] = [], to: Pick<Helper, "agent" | "model"> | null = null;
+      let team = (Array.isArray(workers) ? workers : t.plan.workers).map(named) as Helper[], tasks: string[] = [], to: Who | null = null;
       if (give) {
-        if (!Array.isArray(give.tasks) || !give.tasks.length || give.tasks.length > 60 || !give.tasks.every((x) => isStr(x, 12)) || !BUILDERS.includes(give.agent as never) || !isModel(give.model)) throw new Error("Choose tasks and a model.");
-        tasks = give.tasks; to = named({ agent: give.agent as Builder, model: give.model });
-        if (![t.plan.lead, ...team].some((w) => w.agent === to!.agent && w.model === to!.model)) team = [...team, { ...to, job: "any" }];
+        if (!Array.isArray(give.tasks) || !give.tasks.length || give.tasks.length > 60 || !give.tasks.every((x) => isStr(x, 12)) || !BUILDERS.includes(give.agent as never) || !isModel(give.model) || give.profile !== undefined && !(isProfile(give.profile) && hasProfiles(give.agent as string))) throw new Error("Choose tasks and a model.");
+        tasks = give.tasks; to = named(chosenModel({ agent: give.agent as Builder, model: give.model, profile: give.profile as string | undefined }));
+        if (![t.plan.lead, ...team].some((w) => sameModel(w, to!))) team = [...team, { ...to, job: "any" }];
       }
-      team = team.filter((w, i) => team.findIndex((x) => x.agent === w.agent && x.model === w.model) === i);
-      const plan = checkPlan({ ...t.plan, workers: team });
+      team = team.filter((w, i) => team.findIndex((x) => sameModel(x, w)) === i);
+      // What the person chose here also counts when the build is continued. A helper that only has a task of its own is not part of that choice.
+      const { pool, workers: before } = t.plan, only = (w: Helper) => before.some((x) => sameModel(x, w)) && (pool?.length ? !pool.some((x) => sameModel(named(x), w)) : !!(w.profile || w.model && !(w.agent === "opencode" && w.model === usual)));
+      const chosenPool = Array.isArray(workers) && pool ? (workers as Helper[]).filter((w) => !only(named(w))) : pool;
+      const plan = checkPlan({ ...t.plan, workers: team, ...(Array.isArray(workers) && !chosenPool?.length ? { pool: undefined, autoTeam: false } : { pool: chosenPool }) });
       ready(plan); // every app is there
       if (terms.get(t.id)?.exit !== null) throw new Error("That build has ended.");
       const now = readProgress(t.folder);
@@ -1589,7 +1626,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const id = action.build, t = terms.get(id);
       if (!t?.plan || t.exit !== null || replaced.has(id) || stopped.has(id) ||
           !service.phoneBuilds().builds.some(b => b.id === id)) return { ok: false, message: "Build unavailable." };
-      const name = NAMES[t.plan.lead.agent], project = basename(t.folder);
+      const name = seatName(t.plan.lead), project = basename(t.folder);
       const verb = { pause: "paused", resume: "resumed", stop: "stopped", handover: "handed over" }[action.what];
       let ok = false, partial = false;
       try {
@@ -1609,12 +1646,12 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       return { ok, message };
     };
     handle("xray:usage", async (since: unknown) => { if (typeof since !== "number" || !(since > Date.now() - 40 * 864e5)) throw new Error("Invalid period");
-      const days = Math.max(0, Math.round((new Date().setHours(0, 0, 0, 0) - since) / 864e5)), [u, oc] = await Promise.all([readUsage({ since }), ocStats(days)]);
+      const days = Math.max(0, Math.round((new Date().setHours(0, 0, 0, 0) - since) / 864e5)), [u, oc] = await Promise.all([readUsage({ since, profiles: profiles!.list() }), ocStats(days)]);
       const sum = (m: typeof u.models[number]) => m.input + m.cachedInput + m.cacheWrite + m.output;
       return { ...u, models: [...u.models, ...oc].sort((a, b) => sum(b) - sum(a)) };
     });
     let ocLast: { at: number; days: number; list: ReturnType<typeof openCodeUsage> } | null = null;
-    const ocStats = async (days: number) => { if (!ocLast || ocLast.days !== days || Date.now() - ocLast.at > 30_000) ocLast = { at: Date.now(), days, list: openCodeUsage(await openCodeStats(days)) }; return ocLast.list; };
+    const ocStats = async (days: number) => { if (!ocLast || ocLast.days !== days || Date.now() - ocLast.at > 30_000) ocLast = { at: Date.now(), days, list: [...openCodeUsage(await openCodeStats(days)), ...(await Promise.all((profiles?.list() ?? []).filter((p) => p.agent === "opencode").map(async (p) => openCodeUsage(await openCodeStats(days, p.folder)).map((m) => ({ ...m, profile: p.name }))))).flat()] }; return ocLast.list; };
     handle("xray:limits", () => limits!.want());
     handle("xray:runningAgents", async () => agentsIn(await service.pc.list()).filter((a) => a.pid !== process.pid));
     handle("xray:processAct", async (input: unknown) => {
@@ -1796,6 +1833,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     clearTimeout(botsQuiet);
     sharing?.abort();
     limits?.stop();
+    profiles?.stop();
     unawake();
     const later = away?.leaving() ?? [];
     await Promise.allSettled([stopHub(), searcher?.terminate()]);

@@ -3,7 +3,7 @@ import { accessSync, constants, existsSync, readFileSync, statSync } from "node:
 import { homedir } from "node:os";
 import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import type { IPty } from "node-pty";
-import { watchProgress, type BuildPlan, type Item, type Progress } from "@xray/engine";
+import { PROFILE_VARIABLE, watchProgress, type AiProfile, type BuildPlan, type Item, type ProfileApp, type Progress } from "@xray/engine";
 
 export interface TermInfo { needs?: import("@xray/engine").Service[]; id: string; title: string; agent: string | null; /** what the person calls it */ name?: string; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null }
 interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; /** counts what the person did there */ touched?: number; /** the person has begun to write something there */ writing?: boolean; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
@@ -269,23 +269,42 @@ export class Terminals {
 
 }
 
-export interface Account { id: string; name: string; found: boolean; /** null: it does not say */ signedIn: boolean | null; plan: string; canLead: boolean }
+export interface Account { id: string; name: string; found: boolean; /** null: it does not say */ signedIn: boolean | null; plan: string; /** the address it is signed in with, when the app says it. Only for the pages on this computer: it is never stored and never sent. */ mail?: string; canLead: boolean }
 
-/** Which AI apps are on this computer and whether they are signed in, asked from the apps themselves. Names and addresses are not kept. */
+/** Which AI apps are on this computer and whether they are signed in, asked from the apps themselves. Nothing of it is stored. */
 export async function accounts(): Promise<Account[]> {
   const ask = (name: string, args: string[]) => { const p = findProgram(name); return p ? output(p, args, 12_000) : Promise.resolve(null); };
   const [claude, codex] = await Promise.all([ask("claude", ["auth", "status"]), ask("codex", ["login", "status"])]);
-  let c: { loggedIn?: unknown; subscriptionType?: unknown } = {};
-  try { c = JSON.parse(claude ?? ""); } catch { /* an older version that says it in words */ }
-  const kind = typeof c.subscriptionType === "string" && /^[a-z0-9_ -]{1,24}$/i.test(c.subscriptionType) ? c.subscriptionType : "";
   const others: [string, string, string][] = [["gemini-cli", "Gemini CLI", "gemini"], ["ollama", "Ollama", "ollama"]];
   return [
-    { id: "claude-code", name: "Claude Code", found: claude !== null, signedIn: typeof c.loggedIn === "boolean" ? c.loggedIn : null, plan: kind ? kind[0].toUpperCase() + kind.slice(1) : "", canLead: true },
-    { id: "codex", name: "Codex", found: codex !== null, signedIn: codex === null ? null : /not logged in/i.test(codex) ? false : /logged in/i.test(codex) ? true : null, plan: /chatgpt/i.test(codex ?? "") ? "ChatGPT" : /api key/i.test(codex ?? "") ? "API key" : "", canLead: true },
+    { id: "claude-code", name: "Claude Code", found: claude !== null, ...claudeState(claude), canLead: true },
+    { id: "codex", name: "Codex", found: codex !== null, ...codexState(codex), canLead: true },
     { id: "antigravity", name: "Antigravity", found: !!findProgram("agy"), signedIn: null, plan: "", canLead: true },
     { id: "opencode", name: "OpenCode", found: !!findProgram("opencode"), signedIn: null, plan: findProgram("opencode") ? "Free models and your own keys" : "", canLead: true },
     ...others.map(([id, name, file]) => ({ id, name, found: !!findProgram(file), signedIn: null, plan: "", canLead: false })),
   ];
+}
+
+/** Keys and tokens that an app would use instead of the sign-in in the folder of a profile. */
+export const PROFILE_CLEAR: Record<ProfileApp, string[]> = { "claude-code": ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"], codex: ["OPENAI_API_KEY", "CODEX_API_KEY"], opencode: [] };
+/** The environment in which an app uses one of its other profiles. */
+export function profileEnv(p: Pick<AiProfile, "agent" | "folder">): NodeJS.ProcessEnv {
+  const gone = [...PROFILE_CLEAR[p.agent], PROFILE_VARIABLE[p.agent]];
+  return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !gone.includes(k.toUpperCase()))), [PROFILE_VARIABLE[p.agent]]: p.folder };
+}
+const claudeState = (text: string | null) => {
+  let c: { loggedIn?: unknown; subscriptionType?: unknown; email?: unknown } = {};
+  try { c = JSON.parse(text ?? ""); } catch { /* an older version that says it in words */ }
+  const kind = typeof c.subscriptionType === "string" && /^[a-z0-9_ -]{1,24}$/i.test(c.subscriptionType) ? c.subscriptionType : "";
+  return { signedIn: typeof c.loggedIn === "boolean" ? c.loggedIn : null, plan: kind ? kind[0].toUpperCase() + kind.slice(1) : "", ...(c.loggedIn === true && typeof c.email === "string" && /^[^\s@<>]{1,120}@[^\s@<>]{1,120}$/.test(c.email) ? { mail: c.email } : {}) };
+};
+const codexState = (text: string | null) => ({ signedIn: text === null ? null : /not logged in/i.test(text) ? false : /logged in/i.test(text) ? true : null, plan: /chatgpt/i.test(text ?? "") ? "ChatGPT" : /api key/i.test(text ?? "") ? "API key" : "" });
+/** Whether a profile is signed in, asked from the app itself. */
+export async function profileState(p: AiProfile): Promise<{ signedIn: boolean | null; plan: string; mail?: string }> {
+  const program = p.agent === "claude-code" ? findProgram("claude") : p.agent === "codex" ? findProgram("codex") : null;
+  if (!program) return { signedIn: null, plan: "" };
+  const said = await output(program, p.agent === "codex" ? ["login", "status"] : ["auth", "status"], 12_000, true, profileEnv(p));
+  return p.agent === "codex" ? codexState(said) : claudeState(said);
 }
 
 /** Models an agent offers, from what its own app already knows. An empty list means only its default can be chosen. */
@@ -318,9 +337,9 @@ export function openCodeUsual(list: { id: string }[]): string {
   const free = list.filter((m) => /^opencode\/.*-free$/.test(m.id));
   return (free.find((m) => m.id.includes("deepseek")) ?? free[0])?.id ?? "";
 }
-export async function openCodeStats(days: number): Promise<string> {
+export async function openCodeStats(days: number, folder?: string): Promise<string> {
   const p = findProgram("opencode");
-  return p ? output(p, ["stats", "--json", "--models", "--cost", "--days", String(days), "--limit", "100"], 20_000, false) : "";
+  return p ? output(p, ["stats", "--json", "--models", "--cost", "--days", String(days), "--limit", "100"], 20_000, false, folder ? profileEnv({ agent: "opencode", folder }) : undefined) : "";
 }
 
 /** Antigravity's own report of what is left. It asks Google. */
@@ -332,15 +351,15 @@ export async function antigravityLimits(): Promise<{ name: string; left: number;
 }
 
 /** What a program prints. Its input is closed at once: some wait for it and then add a warning to their errors. */
-function output(p: { file: string; before: string[] }, args: string[], timeout: number, errors = true): Promise<string> {
-  return new Promise((done) => { const c = execFile(p.file, [...p.before, ...args], { windowsHide: true, timeout, cwd: homedir(), maxBuffer: 1 << 20 }, (_e, out, err) => done(`${out ?? ""}${errors ? err ?? "" : ""}`)); c.stdin?.on("error", () => {}); c.stdin?.end(); });
+function output(p: { file: string; before: string[] }, args: string[], timeout: number, errors = true, env?: NodeJS.ProcessEnv): Promise<string> {
+  return new Promise((done) => { const c = execFile(p.file, [...p.before, ...args], { windowsHide: true, timeout, cwd: homedir(), maxBuffer: 1 << 20, ...(env ? { env } : {}) }, (_e, out, err) => done(`${out ?? ""}${errors ? err ?? "" : ""}`)); c.stdin?.on("error", () => {}); c.stdin?.end(); });
 }
 
 /** Claude Code's own answer to /usage. It uses no tokens, and settings, hooks and extensions of the user are left out. */
-export async function askClaude(): Promise<string> {
+export async function askClaude(/** of another profile */ folder?: string): Promise<string> {
   const p = findProgram("claude");
   if (!p) return "";
-  try { return String(JSON.parse(await output(p, ["-p", "/usage", "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--output-format", "json"], 40_000, false)).result ?? ""); } catch { return ""; }
+  try { return String(JSON.parse(await output(p, ["-p", "/usage", "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--output-format", "json"], 40_000, false, folder ? profileEnv({ agent: "claude-code", folder }) : undefined)).result ?? ""); } catch { return ""; }
 }
 
 async function agy(args: string[]): Promise<string[]> {
