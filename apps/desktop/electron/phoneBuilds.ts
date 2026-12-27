@@ -1,5 +1,6 @@
 import type { Builds } from "@xray/remote";
-import { seatOf, sortItems, type Item } from "@xray/engine";
+import { sortItems, type Item } from "@xray/engine";
+import { seatOf } from "../../../packages/engine/src/seat.ts"; // the phone check knows only the progress part of the engine
 import type { TermInfo } from "./terminals.ts";
 import type { Limit } from "./limits.ts";
 

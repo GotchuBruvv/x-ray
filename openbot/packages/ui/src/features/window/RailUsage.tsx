@@ -1,5 +1,5 @@
 import { ProviderLogo } from "@openbot/brand";
-import { agentProviderName, poolsProviderAccounts } from "@openbot/contracts/ipc";
+import { agentProviderName, DEFAULT_PROVIDER_ACCOUNT_ID, poolsProviderAccounts } from "@openbot/contracts/ipc";
 import { planLimitWindowKind, usagePaceRemainingPercent } from "@openbot/team-client/plan-limits";
 import { Button, ChartArea, Layers, RefreshCw, toast } from "@openbot/ui";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
@@ -33,6 +33,9 @@ function order(a: Row, b: Row) {
     (a.remainingPercent ?? 101) - (b.remainingPercent ?? 101)
   );
 }
+
+/** An account besides the usual one, whichever of them has something to show. */
+const isSecond = (row: Row | undefined) => !!row?.accountId && row.accountId !== DEFAULT_PROVIDER_ACCOUNT_ID;
 
 export function usageRingLayout(rows: readonly Row[], slots: number) {
   const providers = new Set(
@@ -470,7 +473,7 @@ export function RailUsage(props: UsageActions & { groups: ProviderUsage[]; overf
         aria-haspopup="dialog"
         aria-expanded={card.open() ? "true" : "false"}
         data-provider={props.groups[0]?.provider}
-        data-second={!props.overflow && props.groups[0]?.place ? "" : undefined}
+        data-second={!props.overflow && isSecond(props.groups[0]?.reading) ? "" : undefined}
         onPointerEnter={card.enter}
         onPointerLeave={card.leave}
         onClick={card.press}
@@ -509,7 +512,7 @@ export function RailUsage(props: UsageActions & { groups: ProviderUsage[]; overf
                 <ProviderSection
                   rows={rows()}
                   first={first()}
-                  second={!props.overflow && !!props.groups[0]?.place && first().provider === "claude"}
+                  second={!props.overflow && first().provider === "claude" && isSecond(props.groups[0]?.reading)}
                   now={now()}
                   pace={props.pace}
                   onRefresh={props.onRefresh}
