@@ -25,7 +25,7 @@ import { phoneBuilds, phoneTeams, throttleBuilds } from "./phoneBuilds.ts";
 import { BuildWatch } from "./buildWatch.ts";
 import { Machines } from "./machines.ts";
 import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, PROFILE_CLEAR, Terminals } from "./terminals.ts";
-import { contentSettings, filmPicture, listFilms, withFilms, contentSpecs, isContentRole, writePlaybooks, type ContentAsk, BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, seatName, sameModel, seatFrom, isProfile, hasProfiles, PROFILE_VARIABLE, chosen as chosenModel, type ProfileApp, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, readPublishing, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
+import { contentSettings, filmPicture, jpegSize, listFilms, withFilms, contentSpecs, isContentRole, writePlaybooks, type ContentAsk, BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, seatName, sameModel, seatFrom, isProfile, hasProfiles, PROFILE_VARIABLE, chosen as chosenModel, type ProfileApp, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, readPublishing, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
@@ -699,7 +699,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (!path) return "";
       const id = `${path}|${statSync(path).mtimeMs}`, had = pictures.get(id);
       if (had !== undefined) return had;
-      const image = nativeImage.createFromPath(path), made = image.isEmpty() ? "" : `data:image/jpeg;base64,${image.resize({ width: 224, quality: "good" }).toJPEG(78).toString("base64")}`;
+      const size = jpegSize(path);
+      if (!size || size.width * size.height > 24e6) return ""; // decoding a huge one would hold up the window
+      const image = nativeImage.createFromPath(path), made = image.isEmpty() ? "" : `data:image/jpeg;base64,${image.resize({ ...(size.height > size.width ? { height: 224 } : { width: 224 }), quality: "good" }).toJPEG(78).toString("base64")}`;
       if (pictures.size >= 300) pictures.delete(pictures.keys().next().value!);
       pictures.set(id, made);
       return made;

@@ -29,7 +29,7 @@ export function whoWorks(plan: BuildPlan, tasks: Item[], state: Pick<GraphState,
     if (!file) continue;
     const path = plain(edge.to.slice(5));
     if (path.startsWith(root)) touched.add(edge.from);
-    if ((edge.verb === "WRITES" || edge.verb === "MODIFIES") && !own(path, root)) wrote.set(edge.from, [...(wrote.get(edge.from) ?? []), { edge, file }]);
+    if ((edge.verb === "WRITES" || edge.verb === "MODIFIES") && !own(path, root)) { const list = wrote.get(edge.from); if (list) list.push({ edge, file }); else wrote.set(edge.from, [{ edge, file }]); }
   }
   const team = new Map<string, { agent: Builder; profile?: string; lead: boolean; models: string[] }>();
   for (const [i, w] of [plan.lead, ...plan.workers].entries()) {

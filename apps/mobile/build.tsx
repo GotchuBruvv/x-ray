@@ -181,10 +181,12 @@ const status = (b: Build) => b.waitUntil !== null ? b.waitUntil > 0 ? `Waits unt
 const Bar = ({ share }: { share: number }) => <View style={{ height: 6, backgroundColor: "rgba(242,242,238,0.14)" }}><View style={{ height: 6, width: `${share}%`, backgroundColor: white }} /></View>;
 
 const good = "#7CE0B0", WORKS: Record<Working["state"], [word: string, color: string]> = { working: ["Working", good], waiting: ["Waiting", muted], asks: ["Waits for you", warn], paused: ["Paused", muted], stopped: ["Stopped", muted] };
+/** a second profile of Claude Code is red, as on the computer */
+const toneOf = (w: Working) => w.agent === "claude-code" && w.profile ? error : providerColor(w.agent);
 const nameOf = (w: Working) => agentNames[w.agent] + (w.profile ? ` ${w.profile}` : "");
 const nowOf = (w: Working) => w.state === "working" && w.tool ? `Using ${w.tool}` : WORKS[w.state][0];
 function Face({ who, size = 38 }: { who: Working; size?: number }) {
-  return <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center", backgroundColor: surface2, borderWidth: 1, borderColor: who.state === "working" ? providerColor(who.agent) : line2 }}><ProviderLogo provider={who.agent} size={Math.round(size * 0.58)} />
+  return <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center", backgroundColor: surface2, borderWidth: 1, borderColor: who.state === "working" ? toneOf(who) : line2 }}><ProviderLogo provider={who.agent} size={Math.round(size * 0.58)} />
     <View style={{ position: "absolute", right: -3, bottom: -3, width: 10, height: 10, borderWidth: 2, borderColor: bg, backgroundColor: WORKS[who.state][1] }} /></View>;
 }
 /** Who works on a build, on what, and what they changed last, as beside the build on the computer. */
@@ -198,7 +200,7 @@ export function Team({ team }: { team: Working[] }) {
         <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}><Text style={{ color: white, fontSize: 15, fontWeight: "600", flexShrink: 1 }}>{nameOf(w)}</Text><Text numberOfLines={1} style={{ color: WORKS[w.state][1], fontSize: 13, flexShrink: 1 }}>{nowOf(w)}</Text></View>
         {(w.lead || w.models.length > 0) && <Text numberOfLines={1} style={{ color: muted, fontSize: 13 }}>{[w.lead ? "leads" : "", ...w.models].filter(Boolean).join(" · ")}</Text>}
         {w.doing.map((t, i) => <Text key={i} numberOfLines={2} style={{ color: text2, fontSize: 14, lineHeight: 19 }}>{t}</Text>)}
-        {w.total > 0 && <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><View style={{ flex: 1, height: 5, backgroundColor: "rgba(242,242,238,0.14)" }}><View style={{ height: 5, width: `${Math.min(100, w.done / w.total * 100)}%`, backgroundColor: providerColor(w.agent) }} /></View><Text style={{ color: muted, fontSize: 12.5 }}>{w.done} of {w.total} tasks</Text></View>}
+        {w.total > 0 && <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><View style={{ flex: 1, height: 5, backgroundColor: "rgba(242,242,238,0.14)" }}><View style={{ height: 5, width: `${Math.min(100, w.done / w.total * 100)}%`, backgroundColor: toneOf(w) }} /></View><Text style={{ color: muted, fontSize: 12.5 }}>{w.done} of {w.total} tasks</Text></View>}
         {w.changes.length > 0 && <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 2 }}>{w.changes.map((c, i) => <Text key={i} style={{ fontFamily: monoFont, color: text2, fontSize: 12 }}>{c.name}{c.added !== undefined && <Text style={{ color: good }}> +{c.added}</Text>}{c.removed !== undefined && <Text style={{ color: error }}> −{c.removed}</Text>}</Text>)}{w.files > w.changes.length && <Text style={{ color: muted, fontSize: 12 }}>and {w.files - w.changes.length} more</Text>}</View>}
       </View></View>)}
   </View>;

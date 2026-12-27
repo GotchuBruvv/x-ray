@@ -114,7 +114,7 @@ export function PublishingBoard({ board, open, goal = 5, folder = "", children }
     {shown.length === 0 ? <p className="muted">Nothing here.</p> : <div className="table-wrap"><table className="data pub-table">
       <thead><tr><th>Content</th>{columns.map((p) => <th key={p.id}><span className="pub-col"><SiteLogo name={p.name} size={18} />{siteName(board.platforms, p)}</span></th>)}</tr></thead>
       <tbody>{shown.map((it) => <tr key={it.id}>
-        <td className="pub-title"><div className="pub-film"><FilmPicture folder={folder} file={it.file} kind={it.kind} /><div><b>{it.title}</b><small title={it.file || undefined}>{[it.kind, it.group].filter(Boolean).join(" · ")}</small>{!!it.missing?.length && <small>Still missing: {it.missing.join(", ")}</small>}{it.note && <small className="pub-note">{it.note}</small>}</div></div></td>
+        <td className="pub-title"><div className="pub-film"><FilmPicture folder={folder} file={it.file} kind={it.kind} there={!it.missing?.includes("thumbnail")} /><div><b>{it.title}</b><small title={it.file || undefined}>{[it.kind, it.group].filter(Boolean).join(" · ")}</small>{!!it.missing?.length && <small>Still missing: {it.missing.join(", ")}</small>}{it.note && <small className="pub-note">{it.note}</small>}</div></div></td>
         {columns.map((p) => <Cell film={!!it.missing} key={p.id} post={it.on[p.id]} where={siteName(board.platforms, p)} title={it.title} open={open} />)}
       </tr>)}</tbody></table></div>}
   </>;

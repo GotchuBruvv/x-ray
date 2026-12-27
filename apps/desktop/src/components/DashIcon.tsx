@@ -59,12 +59,12 @@ export function GoalRing({ done, goal, size = 76 }: { done: number; goal: number
 }
 
 /** The film's own picture. It is asked for only once the row comes into sight. */
-export function FilmPicture({ folder, file, kind }: { folder: string; file: string; kind: string }) {
+export function FilmPicture({ folder, file, kind, there = true }: { folder: string; file: string; kind: string; /** false while the film still misses its thumbnail */ there?: boolean }) {
   const place = useRef<HTMLSpanElement>(null), [picture, setPicture] = useState("");
   useEffect(() => {
     setPicture("");
     const box = place.current;
-    if (!box || !folder || !file) return;
+    if (!box || !folder || !file || !there) return;
     let on = true;
     const sight = new IntersectionObserver((seen) => {
       if (!seen.some((x) => x.isIntersecting)) return;
@@ -73,6 +73,6 @@ export function FilmPicture({ folder, file, kind }: { folder: string; file: stri
     }, { rootMargin: "200px" });
     sight.observe(box);
     return () => { on = false; sight.disconnect(); };
-  }, [folder, file]);
+  }, [folder, file, there]);
   return <span ref={place} className="film-picture" aria-hidden="true">{picture ? <img src={picture} alt="" draggable={false} /> : <DashIcon name={kindIcon(kind)} size={24} />}</span>;
 }

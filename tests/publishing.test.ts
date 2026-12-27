@@ -64,7 +64,7 @@ it("reads the file of a project, and no link in its place", () => {
 });
 it("shows totals, dates, reasons and links", () => {
   const html = renderToStaticMarkup(createElement(PublishingBoard, { board: board(), open: vi.fn() })) as string;
-  for (const text of ["First film", "Uploaded", "Scheduled", "Removed by the site", 'aria-label="Open First film on YouTube"', "of 2 uploaded"]) expect(html).toContain(text);
+  for (const text of ["First film", "Uploaded", "Scheduled", "Removed by the site", 'aria-label="Open First film on YouTube"', "</b> uploaded"]) expect(html).toContain(text);
   expect(html).not.toContain("javascript:"); expect(html).not.toContain("Open Second film");
 });
 it("counts only today's activity and sorts the selected platform", () => {

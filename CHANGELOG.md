@@ -4,6 +4,13 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.34] - 2026-12-28
+### Added
+- **See your agents work, on the phone.** A build on the phone now shows "Who is working", as the computer does: each AI with its logo, the tool it uses, its task, how many of its tasks are done, and the files it changed last. It follows by itself. The cards on the phone's Home and in the list of builds show who is at work too. Names of files are sent, never their folders.
+### Changed
+- **A Dashboard to look at.** Real logos of YouTube, Instagram, X, Reddit and your accounts, a ring that closes when today's goal is reached, the last seven days as bars, and clear coloured icons for uploaded, scheduled, later and blocked. Every film in the list shows its own thumbnail, and the three agents show the bots they are.
+- The Videos line on Home shows the same logos and rings.
+
 ## [0.1.0-alpha.33] - 2026-12-28
 ### Changed
 - **Publishing is now the Dashboard, for every project.** Choose any of your projects at the top, also one that has put nothing online yet, or see all of them together: what went out today, how much each one has, and its browser profile. Your choice is remembered.

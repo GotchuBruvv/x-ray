@@ -72,6 +72,23 @@ export function filmPicture(folder: string, file: string, known?: ContentSetting
   return null;
 }
 
+/** Width and height of a JPEG from its head, without decoding it; null when it is none. */
+export function jpegSize(path: string): { width: number; height: number } | null {
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, "r");
+    const b = Buffer.alloc(9), at = (place: number) => readSync(fd!, b, 0, 9, place) === 9;
+    if (!at(0) || b.readUInt16BE(0) !== 0xffd8) return null;
+    for (let i = 2, steps = 0; steps < 2000 && at(i) && b[0] === 0xff; steps++) { // from one part to the next, however long they are
+      const mark = b[1]!;
+      if (mark === 0xff) { i++; continue; } // filler
+      if (mark >= 0xc0 && mark <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(mark)) return { height: b.readUInt16BE(5), width: b.readUInt16BE(7) };
+      i += 2 + b.readUInt16BE(2);
+    }
+  } catch { /* not readable */ } finally { if (fd !== undefined) closeSync(fd); }
+  return null;
+}
+
 const key = (file: string) => file.replaceAll("\\", "/").toLowerCase();
 function details({ kind, missing }: Film) {
   const label = kind === "shorts" ? "Short" : kind === "videos-16x9" ? "Video 16:9" : kind === "behind-tech" ? "Behind Tech" : readable(kind);

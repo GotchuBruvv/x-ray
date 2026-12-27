@@ -98,6 +98,31 @@ it("stays small in a long build and keeps what was counted", () => {
   expect(phoneTeams([build], new Set(), watch.state).builds[0].team[1].changes).toEqual([{ name: "a.ts", added: 21000, removed: undefined }]);
 });
 
+it("forgets the oldest of very many files, and still learns who made a change just before it tidied up", () => {
+  const watch = new BuildWatch(), at = (e: XEvent, more: object) => ({ ...e, ...more }) as XEvent;
+  watch.ingest(Array.from({ length: 20_000 }, (_, i) => event("file.write", `C:/work/shop/f${i}.ts`)), true);
+  const seen = at(event("file.write", "C:/work/shop/late.ts"), { source: "fallback.fs", actor: {}, evidence: { classification: "os-observed", confidence: "exact", reason: "" } });
+  watch.ingest([event("file.write", "C:/work/shop/new.ts"), seen], true);
+  expect(watch.state.edges.size).toBeLessThanOrEqual(4001);
+  expect(watch.state.nodes.size).toBeLessThan(4010);
+  watch.ingest([at(event("link.inferred", "C:/work/shop/late.ts"), { links: { path_from: seen.event_id }, evidence: { classification: "inferred", confidence: "probable", reason: "" } })], true);
+  const from = Date.now(), changes = phoneTeams([build], new Set(), watch.state).builds[0].team[1].changes;
+  expect(changes.slice(0, 2).map((c) => c.name)).toEqual(["new.ts", "late.ts"]);
+  expect(Date.now() - from).toBeLessThan(1000);
+});
+
+it("does not grow with sessions, or with one file that always has an unclaimed change", () => {
+  const watch = new BuildWatch(), of = (e: XEvent, more: object) => ({ ...e, ...more }) as XEvent;
+  const unclaimed = () => of(event("file.write", "C:/work/shop/a.ts"), { source: "fallback.fs", actor: {}, evidence: { classification: "os-observed", confidence: "exact", reason: "" } });
+  for (let i = 0; i < 6; i++) { // far apart in time, so that only the last ones can still be claimed
+    const later = (e: XEvent, j: number) => of(e, { occurred_at: new Date(1e9 + i * 1e6 + j).toISOString() });
+    watch.ingest(Array.from({ length: 20_001 }, (_, j) => later(j === 20_000 ? unclaimed() : j % 2 ? event("file.write", "C:/work/shop/a.ts") : of(event("session.start", ""), { actor: { provider: "codex", session_id: `s${i}-${j}` } }), j < 19_990 ? j / 10 : 100_000 + j)), true);
+  }
+  let long = 0; for (let m = watch.state.mutations.get("file:C:/work/shop/a.ts"); m; m = m.previous) long++;
+  expect(long).toBeGreaterThan(0); expect(long).toBeLessThan(20);
+  expect(watch.state.nodes.size).toBeLessThan(210); expect(watch.state.sessions.size).toBeLessThan(210);
+});
+
 it("keeps hostile teams inside one frame", () => {
   const long = "\u4e00".repeat(500), w = { agent: "codex", state: "working", models: Array(9).fill(long), doing: Array(9).fill(long), tool: long, profile: long, changes: Array(9).fill({ name: long, added: -1, removed: 1e30 }), done: "3", total: Infinity, files: 2, secret: "private" };
   const teams = cleanTeams({ builds: Array(20).fill({ id: "t1", team: Array(40).fill(w) }) }), all = cleanBuilds({ builds: Array(20).fill({ id: "t1", title: "x", team: Array(40).fill(w), goals: Array(90).fill({ text: long, state: "todo" }) }) });
