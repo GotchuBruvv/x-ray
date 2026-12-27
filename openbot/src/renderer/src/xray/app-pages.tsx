@@ -12,6 +12,7 @@ const ICONS: Partial<Record<XrayPage, string>> = {
   phone: "M7 2h10v20H7zM11 18.500h2",
   bots: "M5 5h4v4H5zM15 3h5v5h-5zM14 15h5v5h-5zM9 7h6M8 9l7 7",
   usage: "M4 20V11M10 20V4M16 20v-6M22 20H2",
+  publishing: "M12 16V4M7 9l5-5 5 5M4 15v5h16v-5",
   accounts: "M16 21v-2a6 6 0 0 0-12 0v2M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M17 5a4 4 0 0 1 0 7m1 2q4 1 4 6",
   auto: "M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z",
   profiles: "M3 5h18v14H3zM3 10h18M6 7.5h1m3 0h1",
@@ -64,7 +65,13 @@ export function addXrayPages(): void {
   void followDownloads();
   setAppPages({
     first: [page("home", "Home"), page("opendive", "OpenDive", diveMark), page("build", "Build", buildMark)],
-    after: [page("accounts", "Accounts"), page("usage", "Usage"), page("machines", "Machines"), page("phone", "Phone")],
+    after: [
+      page("accounts", "Accounts"),
+      page("usage", "Usage"),
+      page("publishing", "Publishing"),
+      page("machines", "Machines"),
+      page("phone", "Phone"),
+    ],
     more: [page("bots", "Agents map", botsMark)],
     marketplace: [],
     settings: [page("settings", "First start, live view & folders")],

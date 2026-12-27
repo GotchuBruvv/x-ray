@@ -110,6 +110,8 @@ interface Bridge {
   termRename(id: string, name: string): Promise<void>;
   onTerm(fn: (id: string, data: string, end: number) => void): () => void;
   onTerms(fn: (t: TermInfo[]) => void): () => void;
+  /** what each project has put online and what is still to come */
+  publishing(): Promise<import("../components/PublishingPage").PublishingProject[]>;
   usage(since: number): Promise<import("@xray/engine").UsageReport>;
   /** what is left of each AI's limit; keeps being checked once a minute while this is called now and then */
   limits(): Promise<Limits>;

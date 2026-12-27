@@ -133,6 +133,7 @@ contextBridge.exposeInMainWorld("xray", {
   termAct: (id: string, what: string) => invoke("xray:termAct", { id, what }),
   termClose: (id: string) => invoke("xray:termClose", id),
   termRename: (id: string, name: string) => invoke("xray:termRename", { id, name }),
+  publishing: () => invoke("xray:publishing"),
   usage: (since: number) => invoke("xray:usage", since),
   limits: () => invoke("xray:limits"),
   sessions: (folder: string) => invoke("xray:sessions", folder),
