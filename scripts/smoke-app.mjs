@@ -65,8 +65,11 @@ try {
     if (process.platform !== "win32") return;
     const free = await x.evaluate(() => { document.getElementById("smoke-in-the-way") ?? document.body.append(Object.assign(document.createElement("div"), { id: "smoke-in-the-way", style: "position:absolute;left:30%;top:0;width:40%;height:30px;pointer-events:none;-webkit-app-region:no-drag" })); return navigator.windowControlsOverlay?.getTitlebarAreaRect().width || innerWidth - 150; });
     await wait(700);
-    const at = Array.from({ length: 24 }, (_, i) => 12 + i * (free - 24) / 23).flatMap((a) => [14, 30].map((b) => `${Math.round(a)}/${b},${a},${b}`));
+    const own = await x.evaluate(() => { const r = document.querySelector(".xray-own-window").getBoundingClientRect(); return { left: r.left, right: r.right }; });
+    const at = [...Array.from({ length: 24 }, (_, i) => 12 + i * (free - 24) / 23).filter((a) => a < own.left || a > own.right), own.left - 6].flatMap((a) => [14, 30].map((b) => `${Math.round(a)}/${b},${a},${b}`));
+    at.push(`own window,${(own.left + own.right) / 2},18`); // the one button in the strip
     const said = execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", fileURLToPath(new URL("./window-hit.ps1", import.meta.url)), "-Id", String(app.pid), "-Points", at.join(";")], { windowsHide: true }).toString().trim().split(/\r?\n/);
+    if (!said.pop()?.endsWith("| 1")) problems.push(`${page}: Windows does not give the click to the button for a window of its own`); at.pop();
     const stuck = said.filter((l) => !l.endsWith("| 2")); if (said.length !== at.length || stuck.length) problems.push(`${page}: the title bar does not move the window at ${stuck.join(", ") || "any place"}`); else console.log(`  ${page}: the title bar moves the window everywhere`);
   };
   const more = async (name) => { await x.locator('.window-rail-button[aria-label="More"], .window-rail-button[aria-haspopup]').first().click(); await wait(600); await x.getByRole("menuitem", { name }).first().click(); await wait(1500); };
