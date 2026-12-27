@@ -37,7 +37,7 @@ const keys = new Map(), type = async (text) => { for (const c of text) {
   const k = keys.get(c); await run("mobile: tap", { x: k.x + k.width / 2, y: k.y + k.height / 2 }); await wait(150);
 } };
 /** what the keyboard gave to the page, letter by letter: a key that never came is not the fault of the page */
-const listen = () => inPage(`(window.given = [], window.hears || (window.hears = document.addEventListener("beforeinput", (e) => window.given.push([e.inputType, e.data]), true), true), 1)`), given = () => inPage("window.given");
+const listen = () => inPage(`(window.given = [], window.hears || (document.addEventListener("beforeinput", (e) => window.given.push([e.inputType, e.data]), true), window.hears = true), 1)`), given = () => inPage("window.given");
 const typed = async (whole, last) => { const v = await inPage("document.activeElement.value"), g = await given(), came = g.filter(([t]) => t === "insertText").map(([, d]) => d).join(""); console.log(`     the keyboard gave ${JSON.stringify(came)}, the box has ${JSON.stringify(v)}${g.some(([t]) => t !== "insertText") ? ", also " + JSON.stringify(g.filter(([t]) => t !== "insertText")) : ""}`);
   if (!v.toLowerCase().endsWith(came.toLowerCase())) throw new Error("the box lost what the keyboard gave"); if (came.split(" ").length !== last.split(" ").length) throw new Error("a space is missing"); if (came.length < last.length - 1) throw new Error(`only ${came.length} of ${last.length} keys came`); return v; };
 /** a button of the page's own bar: Safari has a "More" of its own below it */
@@ -45,6 +45,8 @@ const lowest = async (label) => { const all = await Promise.all((await send("POS
 let failed = 0, web;
 const step = async (what, test) => { try { await test(); console.log("ok   " + what); } catch (e) { failed++; console.log(`FAIL ${what}: ${e.message.split("\n")[0]}`); await shot("failed-" + failed).catch(() => {}); } };
 const inPage = async (script) => { await context(web); try { return await page(script); } finally { await context("NATIVE_APP"); } };
+/** the sizes Safari gives: innerHeight is not always the height without the keyboard */
+const sizes = async (when) => console.log(`     ${when}: ` + JSON.stringify(await inPage("({ inner: innerHeight, client: document.documentElement.clientHeight, seen: Math.round(visualViewport.height), top: Math.round(visualViewport.offsetTop), scrolled: Math.round(scrollY), bar: !!document.querySelector('[role=tablist]') })")));
 /** the text box is in sight and above the keyboard */
 const above = async (label) => { const k = await until("the keyboard", board), b = await rect(await box(label)); if (b.y < 40 || b.y + Math.min(b.height, 46) > k.y + 2) throw new Error(`${label} at ${b.y} to ${b.y + b.height}, the keyboard begins at ${k.y}`); };
 try {
@@ -54,7 +56,7 @@ try {
   const link = host.link(); await inPage(`(setTimeout(() => { history.replaceState(null, "", ${JSON.stringify(link)}); location.reload(); }, 50), 1)`); await wait(3000);
   await until("the page", () => inPage(`!!document.querySelector('[role=tab][aria-label=Build]')`), 90000);
   await shot("open"); await click(await button("Build"));
-  await step("the keyboard opens and the text box is in sight", async () => { await click(await box("What should be built")); await wait(1500); await shot("keyboard"); await above("What should be built"); });
+  await step("the keyboard opens and the text box is in sight", async () => { await sizes("before"); await click(await box("What should be built")); await wait(1500); await shot("keyboard"); await sizes("typing"); await above("What should be built"); });
   await step("the space bar types spaces and the keyboard stays", async () => {
     await listen(); await type("add a dark mode "); await shot("spaces-0"); await wait(3000); await shot("spaces-3"); await wait(12000); await shot("spaces-15"); await typed("", "add a dark mode "); await above("What should be built");
   });
@@ -66,8 +68,14 @@ try {
   });
   await step("a task is added to a build", async () => {
     await inPage(`document.querySelector('[role=button][aria-label^="shop, "]').scrollIntoView({ block: "center" })`); const name = await inPage(`document.querySelector('[role=button][aria-label^="shop, "]').getAttribute("aria-label")`); await click(await until(name, () => find(`label == "${name}" AND type != "XCUIElementTypeStaticText"`))); await until("the list", () => inPage(`!!document.querySelector('[aria-label="New task"]')`));
-    await inPage(`document.querySelector('[aria-label="New task"]').scrollIntoView({ block: "center" })`); await click(await box("New task")); await wait(1500); await shot("task"); await above("New task"); await listen(); await type("bigger title"); await typed("", "bigger title"); await shot("task-typed"); await above("New task");
+    await inPage(`document.querySelector('[aria-label="New task"]').scrollIntoView({ block: "center" })`); await click(await box("New task")); await wait(1500); await shot("task"); await sizes("typing"); await above("New task"); await listen(); await type("bigger title"); await typed("", "bigger title"); await shot("task-typed"); await above("New task");
     await click(await until("Add", () => find(`label == "Add" AND visible == 1 AND type == "XCUIElementTypeButton" AND enabled == 1`))); await until("the task at the computer", () => host.seen.some((a) => a.what === "add" && /^big+er title$/i.test(a.text)), 8000); await wait(500); await shot("task-added"); if (!await board()) throw new Error("the keyboard closed");
+  });
+  await step("the keyboard opens again and again, and each time the box is above it and the bar is away", async () => {
+    for (let i = 1; i <= 4; i++) {
+      await inPage("document.activeElement.blur()"); await until("no keyboard", async () => !await board()); await wait(700); await sizes(`closed ${i}`); if (!await inPage("!!document.querySelector('[role=tablist]')")) throw new Error("the bar did not come back");
+      await inPage(`document.querySelector('[aria-label="New task"]').scrollIntoView({ block: "${i % 2 ? "end" : "center"}" })`); await click(await box("New task")); await wait(1500); await shot(`again-${i}`); await sizes(`typing ${i}`); await above("New task"); if (await inPage("!!document.querySelector('[role=tablist]')")) throw new Error("the bar is there while typing");
+    }
   });
 } catch (e) { failed++; console.log("FAIL " + e.message.split("\n")[0]); await shot("failed").catch(() => {}); }
 await send("DELETE", s).catch(() => {}); await host.stop();

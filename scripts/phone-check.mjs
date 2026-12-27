@@ -12,9 +12,11 @@ const until = async (what, test, ms = 8000) => { let last; for (const end = Date
 /** an iPhone keyboard: the visible part gets shorter and Safari pushes the page up; the page itself keeps its height */
 const keyboard = () => {
   const v = new EventTarget(); let open = 0, up = 0;
-  Object.defineProperties(v, { width: { get: () => innerWidth }, height: { get: () => innerHeight - open }, offsetTop: { get: () => up }, offsetLeft: { value: 0 }, pageTop: { get: () => up }, scale: { value: 1.0000001 } });
+  Object.defineProperties(v, { width: { get: () => innerWidth }, height: { get: () => whole.call(window) - open }, offsetTop: { get: () => up }, offsetLeft: { value: 0 }, pageTop: { get: () => up }, scale: { value: 1.0000001 } });
   Object.defineProperty(window, "visualViewport", { configurable: true, value: v });
-  window.keys = (height, pushed = 0) => { open = height; up = pushed; v.dispatchEvent(new Event("resize")); v.dispatchEvent(new Event("scroll")); };
+  const whole = Object.getOwnPropertyDescriptor(window, "innerHeight").get; let short = 0; Object.defineProperty(window, "innerHeight", { configurable: true, get: () => whole.call(window) - short });
+  /** short: Safari makes innerHeight as short as the visible part, which it sometimes does when the keyboard opens again */
+  window.keys = (height, pushed = 0, shorter = false) => { open = height; up = pushed; short = shorter ? height : 0; v.dispatchEvent(new Event("resize")); v.dispatchEvent(new Event("scroll")); };
   addEventListener("focusout", () => setTimeout(() => { if (open && !document.activeElement?.matches("input, textarea")) window.keys(0); }, 60));
 };
 let failed = 0;
@@ -54,6 +56,10 @@ async function run(name) {
       await page.keyboard.type("Write the opening hours"); await shot("adding"); await page.getByRole("button", { name: "Add", exact: true }).last().tap();
       await until("the task", () => page.getByText("Waiting for the lead to pick it up").count()); if (await task.inputValue() !== "") throw new Error("the box was not emptied");
       if (!await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "New task")) throw new Error("the keyboard closed"); await page.evaluate(() => document.activeElement.blur()); await until("the bar", () => bar.count());
+    });
+    await step("the keyboard opens again and Safari gives a short page: the box is in sight and the bar is away", async () => {
+      await task.tap(); await page.evaluate(() => keys(380, 0, true)); await until("the bar to go", async () => !await bar.count()); await wait(100); if (!inside(await task.boundingBox(), 0, 464)) throw new Error("the box is behind the keyboard: " + JSON.stringify(await task.boundingBox()));
+      await page.evaluate(() => document.activeElement.blur()); await until("the bar", () => bar.count()); const box = await bar.boundingBox(); if (Math.round(box.y + box.height) !== 844) throw new Error("the bar is not at the bottom");
     });
     await step("a task whose answer was lost is not added twice", async () => {
       host.loseAnswer(); await task.fill("Only once"); await page.getByRole("button", { name: "Add", exact: true }).last().tap(); await until("the first try", () => host.seen.some((a) => a.text === "Only once")); await until("the message", () => page.getByText("The connection was lost. Try again.").count());

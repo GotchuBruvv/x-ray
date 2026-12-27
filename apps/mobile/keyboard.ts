@@ -18,10 +18,17 @@ export function useVisible(web: boolean): Visible | null {
   useEffect(() => {
     const v = web ? window.visualViewport : null;
     if (!v) return;
-    let later: ReturnType<typeof setTimeout> | undefined, was: Visible | null = null;
+    let later: ReturnType<typeof setTimeout> | undefined, settled: ReturnType<typeof setTimeout>[] = [], was: Visible | null = null, tall = { width: 0, height: 0 };
     const field = () => { const e = document.activeElement; return e instanceof HTMLElement && e.matches("input, textarea, [contenteditable=true]") ? e : null; };
+    // Safari sometimes makes innerHeight as short as the visible part when the keyboard opens again, so the height without a keyboard is remembered.
+    const page = () => {
+      const width = document.documentElement.clientWidth;
+      if (width !== tall.width) tall = { width, height: 0 };
+      if (!field()) tall.height = Math.max(tall.height, window.innerHeight);
+      return Math.max(tall.height, window.innerHeight);
+    };
     const put = () => {
-      const next = visibleWhile(!!field(), v, window.innerHeight);
+      const next = visibleWhile(!!field(), v, page());
       if (next?.top === was?.top && next?.height === was?.height) return;
       const opened = next && next.height !== was?.height, closed = was && !next;
       was = next;
@@ -31,15 +38,18 @@ export function useVisible(web: boolean): Visible | null {
     };
     // A tap on a button takes the focus away before the button hears of it. If everything moved at once, the finger would miss.
     const measure = () => { clearTimeout(later); if (field()) put(); else later = setTimeout(put, 180); };
+    const focused = () => { measure(); settled.forEach(clearTimeout); settled = [400, 1000].map((ms) => setTimeout(measure, ms)); }; // the last change of the size can come without an event
+    page();
     v.addEventListener("resize", measure);
     v.addEventListener("scroll", measure);
-    document.addEventListener("focusin", measure);
+    document.addEventListener("focusin", focused);
     document.addEventListener("focusout", measure);
     return () => {
       clearTimeout(later);
+      settled.forEach(clearTimeout);
       v.removeEventListener("resize", measure);
       v.removeEventListener("scroll", measure);
-      document.removeEventListener("focusin", measure);
+      document.removeEventListener("focusin", focused);
       document.removeEventListener("focusout", measure);
     };
   }, [web]);
