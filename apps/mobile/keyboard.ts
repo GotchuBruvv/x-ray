@@ -22,7 +22,9 @@ export function useVisible(web: boolean): Visible | null {
     const wide = () => document.documentElement.clientWidth, field = () => { const e = document.activeElement; return e instanceof HTMLElement && e.matches("input, textarea, [contenteditable=true]") ? e : null; };
     // Safari sometimes makes innerHeight as short as the visible part when the keyboard opens again, so the height without a keyboard is remembered.
     let tall = { width: wide(), height: window.innerHeight }, closing = false, frame = 0;
+    const finger = window.matchMedia("(pointer: coarse)").matches; // with a mouse there is no keyboard on the screen, and the window can be made lower while typing
     const page = () => {
+      if (!finger) return window.innerHeight;
       const width = wide(), turned = width !== tall.width;
       // Turned round while the keyboard is open: the height without it is not known yet. A keyboard leaves less than 70% of the screen, the bars of a browser leave more.
       if (field()) { if (turned) tall = { width, height: was ? Math.max(window.innerHeight, 100 + 0.7 * (width > tall.width ? Math.min : Math.max)(screen.width, screen.height)) : window.innerHeight }; }
@@ -32,9 +34,9 @@ export function useVisible(web: boolean): Visible | null {
     /** the field may be where the keyboard is now */
     const reveal = () => { const e = field(); cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { if (e && field() === e) e.scrollIntoView({ block: "nearest" }); }); }); };
     const put = () => {
-      const next = visibleWhile(!!field(), v, page());
+      const width = tall.width, next = visibleWhile(!!field(), v, page()), turned = width !== tall.width;
       if (next?.top === was?.top && next?.height === was?.height) return;
-      const opened = next && (!was || next.height !== was.height && Date.now() - focusedAt < 1500), closed = was && !next; // later the person may have scrolled away on purpose
+      const opened = next && (!was || turned || next.height !== was.height && Date.now() - focusedAt < 1500), closed = was && !next; // later the person may have scrolled away on purpose
       was = next; if (next) closing = false;
       set(next);
       if (opened) reveal();
