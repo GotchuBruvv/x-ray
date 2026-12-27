@@ -66,7 +66,7 @@ async function run(name) {
       await task.tap(); await wait(100); await page.evaluate(() => keys(380, 0, true, true)); await until("the bar to go", async () => !await bar.count(), 2000); await wait(100); if (!inside(await task.boundingBox(), 0, 464)) throw new Error("the box is behind the keyboard");
     });
     await step("turned round with the keyboard open, the page stays in the visible part", async () => {
-      await wait(1600); await page.setViewportSize({ width: 844, height: 390 }); await page.evaluate(() => keys(200, 0, true)); await wait(1300); if (await bar.count()) throw new Error("the bar is there while typing"); if (!inside(await task.boundingBox(), 0, 190)) throw new Error("the box is behind the keyboard: " + JSON.stringify(await task.boundingBox()));
+      await wait(1600); await page.setViewportSize({ width: 844, height: 390 }); await page.evaluate(() => keys(-74)); await wait(300); await page.evaluate(() => keys(200, 0, true)); await wait(1300); if (await bar.count()) throw new Error("the bar is there while typing"); if (!inside(await task.boundingBox(), 0, 190)) throw new Error("the box is behind the keyboard: " + JSON.stringify(await task.boundingBox()));
       await page.evaluate(() => keys(0)); await until("the bar, with the cursor still in the box", () => bar.count()); if (!await writing()) throw new Error("the cursor is gone");
       await page.evaluate(() => document.activeElement.blur()); await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => keys(0)); await wait(300);
     });

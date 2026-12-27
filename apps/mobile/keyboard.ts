@@ -34,9 +34,10 @@ export function useVisible(web: boolean): Visible | null {
     /** the field may be where the keyboard is now */
     const reveal = () => { const e = field(); cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { if (e && field() === e) e.scrollIntoView({ block: "nearest" }); }); }); };
     const put = () => {
-      const width = tall.width, next = visibleWhile(!!field(), v, page()), turned = width !== tall.width;
+      const width = tall.width, next = visibleWhile(!!field(), v, page());
+      if (width !== tall.width) focusedAt = Date.now(); // turned round: the new height can come a little later than the new width
       if (next?.top === was?.top && next?.height === was?.height) return;
-      const opened = next && (!was || turned || next.height !== was.height && Date.now() - focusedAt < 1500), closed = was && !next; // later the person may have scrolled away on purpose
+      const opened = next && (!was || next.height !== was.height && Date.now() - focusedAt < 1500), closed = was && !next; // later the person may have scrolled away on purpose
       was = next; if (next) closing = false;
       set(next);
       if (opened) reveal();
