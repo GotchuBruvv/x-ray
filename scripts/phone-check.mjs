@@ -16,7 +16,7 @@ const keyboard = () => {
   Object.defineProperty(window, "visualViewport", { configurable: true, value: v });
   const whole = Object.getOwnPropertyDescriptor(window, "innerHeight").get; let short = 0; Object.defineProperty(window, "innerHeight", { configurable: true, get: () => whole.call(window) - short });
   /** short: Safari makes innerHeight as short as the visible part, which it sometimes does when the keyboard opens again */
-  window.keys = (height, pushed = 0, shorter = false) => { open = height; up = pushed; short = shorter ? height : 0; v.dispatchEvent(new Event("resize")); v.dispatchEvent(new Event("scroll")); };
+  window.keys = (height, pushed = 0, shorter = false, silent = false) => { open = height; up = pushed; short = shorter ? height : 0; if (silent) return; v.dispatchEvent(new Event("resize")); v.dispatchEvent(new Event("scroll")); };
   addEventListener("focusout", () => setTimeout(() => { if (open && !document.activeElement?.matches("input, textarea")) window.keys(0); }, 60));
 };
 let failed = 0;
@@ -60,6 +60,17 @@ async function run(name) {
     await step("the keyboard opens again and Safari gives a short page: the box is in sight and the bar is away", async () => {
       await task.tap(); await page.evaluate(() => keys(380, 0, true)); await until("the bar to go", async () => !await bar.count()); await wait(100); if (!inside(await task.boundingBox(), 0, 464)) throw new Error("the box is behind the keyboard: " + JSON.stringify(await task.boundingBox()));
       await page.evaluate(() => document.activeElement.blur()); await until("the bar", () => bar.count()); const box = await bar.boundingBox(); if (Math.round(box.y + box.height) !== 844) throw new Error("the bar is not at the bottom");
+    });
+    await step("a change of the size that Safari does not tell is noticed", async () => {
+      await task.tap(); await wait(100); await page.evaluate(() => keys(380, 0, true, true)); await until("the bar to go", async () => !await bar.count(), 2000); await wait(100); if (!inside(await task.boundingBox(), 0, 464)) throw new Error("the box is behind the keyboard");
+    });
+    await step("turned round with the keyboard open, the page stays in the visible part", async () => {
+      await page.setViewportSize({ width: 844, height: 390 }); await page.evaluate(() => keys(200, 0, true)); await wait(1300); if (await bar.count()) throw new Error("the bar is there while typing"); if (!inside(await task.boundingBox(), 0, 190)) throw new Error("the box is behind the keyboard: " + JSON.stringify(await task.boundingBox()));
+      await page.evaluate(() => document.activeElement.blur()); await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => keys(0)); await until("the bar", () => bar.count()); await wait(1200);
+    });
+    await step("a lower window with a real keyboard keeps the bar", async () => {
+      await page.setViewportSize({ width: 390, height: 650 }); await page.evaluate(() => keys(0)); await wait(1300); await task.tap(); await wait(1300); if (!await bar.count()) throw new Error("the bar went away without a keyboard on the screen");
+      await page.evaluate(() => document.activeElement.blur()); await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => keys(0)); await wait(1200);
     });
     await step("a task whose answer was lost is not added twice", async () => {
       host.loseAnswer(); await task.fill("Only once"); await page.getByRole("button", { name: "Add", exact: true }).last().tap(); await until("the first try", () => host.seen.some((a) => a.text === "Only once")); await until("the message", () => page.getByText("The connection was lost. Try again.").count());

@@ -18,28 +18,31 @@ export function useVisible(web: boolean): Visible | null {
   useEffect(() => {
     const v = web ? window.visualViewport : null;
     if (!v) return;
-    let later: ReturnType<typeof setTimeout> | undefined, settled: ReturnType<typeof setTimeout>[] = [], was: Visible | null = null, tall = { width: 0, height: 0 };
-    const field = () => { const e = document.activeElement; return e instanceof HTMLElement && e.matches("input, textarea, [contenteditable=true]") ? e : null; };
+    let later: ReturnType<typeof setTimeout> | undefined, settled: ReturnType<typeof setTimeout>[] = [], was: Visible | null = null, focusedAt = 0;
+    const wide = () => document.documentElement.clientWidth, field = () => { const e = document.activeElement; return e instanceof HTMLElement && e.matches("input, textarea, [contenteditable=true]") ? e : null; };
     // Safari sometimes makes innerHeight as short as the visible part when the keyboard opens again, so the height without a keyboard is remembered.
-    const page = () => {
-      const width = document.documentElement.clientWidth;
-      if (width !== tall.width) tall = { width, height: 0 };
-      if (!field()) tall.height = Math.max(tall.height, window.innerHeight);
+    let tall = { width: wide(), height: window.innerHeight };
+    const page = (still: boolean) => {
+      if (field()) { if (wide() !== tall.width) tall = { width: wide(), height: was ? Infinity : window.innerHeight }; } // turned round while typing: the keyboard is still open
+      else tall = { width: wide(), height: still || wide() !== tall.width || tall.height === Infinity ? window.innerHeight : Math.max(tall.height, window.innerHeight) }; // while the keyboard closes the page can be short for a moment
       return Math.max(tall.height, window.innerHeight);
     };
-    const put = () => {
-      const next = visibleWhile(!!field(), v, page());
+    const put = (still = false) => {
+      const e = field(), next = visibleWhile(!!e, v, page(still));
       if (next?.top === was?.top && next?.height === was?.height) return;
-      const opened = next && next.height !== was?.height, closed = was && !next;
+      const opened = next && (!was || next.height !== was.height && Date.now() - focusedAt < 1500), closed = was && !next; // later the person may have scrolled away on purpose
       was = next;
       set(next);
-      if (opened) requestAnimationFrame(() => requestAnimationFrame(() => field()?.scrollIntoView({ block: "nearest" }))); // it may have been where the keyboard is now
+      if (opened) requestAnimationFrame(() => requestAnimationFrame(() => { if (field() === e) e?.scrollIntoView({ block: "nearest" }); })); // it may have been where the keyboard is now
       if (closed) window.scrollTo(0, 0); // Safari can leave the page pushed up
     };
-    // A tap on a button takes the focus away before the button hears of it. If everything moved at once, the finger would miss.
-    const measure = () => { clearTimeout(later); if (field()) put(); else later = setTimeout(put, 180); };
-    const focused = () => { measure(); settled.forEach(clearTimeout); settled = [400, 1000].map((ms) => setTimeout(measure, ms)); }; // the last change of the size can come without an event
-    page();
+    const measure = () => {
+      clearTimeout(later); settled.forEach(clearTimeout);
+      // A tap on a button takes the focus away before the button hears of it. If everything moved at once, the finger would miss.
+      if (field()) put(); else later = setTimeout(() => put(), 180);
+      settled = [setTimeout(() => put(), 400), setTimeout(() => put(true), 1000)]; // the last change of the size can come without an event
+    };
+    const focused = () => { focusedAt = Date.now(); measure(); };
     v.addEventListener("resize", measure);
     v.addEventListener("scroll", measure);
     document.addEventListener("focusin", focused);
