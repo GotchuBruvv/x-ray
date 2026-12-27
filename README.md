@@ -63,6 +63,11 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
 
+### New in alpha.34
+
+- **Your agents, live on the phone.** A build on the phone shows who is working: each AI with its tool, its task, how far it is and the files it changed last.
+- **A Dashboard to look at.** Real logos, a ring for today's goal, the last seven days as bars, and the thumbnail of every film.
+
 ### New in alpha.33
 
 - **Dashboard.** Publishing has become one place for all your projects: choose one, or see all of them together, each with its own accounts.
