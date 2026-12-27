@@ -60,9 +60,11 @@ export function startProgress(folder: string, goals: string[], tasks: string[] =
   if (before) {
     // The list counts from now on. What the person wrote anew into the request has to be in it, or it would look like something they took out.
     const ids = new Set([...before.goals, ...before.tasks].map((x) => x.id)); let n = 1; while (ids.has(`G${n}`)) n++;
-    const open = before.goals.some((g) => g.text === CHANGED && g.state !== "done"); // it compares with a request that is older still, which holds for this change as well
-    const goals: Item[] = was && wanted && was !== wanted && !open ? [...before.goals, { id: `G${n}`, text: CHANGED, state: "todo", who: "", note: `The whole request from before is in .xray/${BEFORE}. Only what WHAT TO BUILD says beyond it, or against it, is new. What it already said and is not in this list was taken out: leave that out.` }] : before.goals;
-    if (goals !== before.goals) place(dir, BEFORE, was + "\n");
+    const changed = !!was && !!wanted && was !== wanted, open = before.goals.find((g) => g.text === CHANGED && g.state !== "done");
+    const anew: Item = { id: open?.id ?? `G${n}`, text: CHANGED, state: "todo", who: "", note: `The whole request from before is in .xray/${BEFORE}. Only what WHAT TO BUILD says beyond it, or against it, is new. What it already said and is not in this list was taken out: leave that out.` };
+    // One that is still open, also a stuck one, is to do again: it compares with a request that is older still, which holds for this change as well.
+    const goals = !changed ? before.goals : open ? before.goals.map((g) => g === open ? anew : g) : [...before.goals, anew];
+    if (changed && !open) place(dir, BEFORE, was + "\n");
     const p: Progress = { ...before, goals, now: "Picking up where it stopped", ask: "", tasks: [...before.tasks, ...earlier.filter((e) => !before.tasks.some((t) => t.text === e.text))] };
     save(p);
     return p;
