@@ -683,10 +683,18 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const names = hub.linkedNames();
       return (await projects()).flatMap(({ folder, name, browser }) => {
         try {
-          const root = authorizedRoot(folder);
-          return [{ folder, name, board: withFilms(readPublishing(root), listFilms(root)), goal: contentSettings(root).goal, browser: (browser && names[browser]) || "" }];
+          const root = authorizedRoot(folder), set = contentSettings(root);
+          return [{ folder, name, board: withFilms(readPublishing(root), listFilms(root, set)), goal: set.goal, browser: (browser && names[browser]) || "" }];
         } catch { return []; }
       }).sort((a, b) => Number(b.board.items.length > 0) - Number(a.board.items.length > 0)); // those with something to show come first
+    });
+    /** The accounts that one project works with, whichever project it is. */
+    handle("xray:projectAccounts", async (where: unknown) => {
+      if (!isStr(where, 1024)) throw new Error("Invalid request");
+      const root = authorizedRoot(where), view = () => connectors.view([root]);
+      if (!view().at) await connectors.check();
+      const { projects: [one], profiles } = view();
+      return (one?.uses ?? []).flatMap((u) => { const p = profiles.find((x) => x.id === u.profile); return p ? [{ service: u.service, who: p.who || p.name, signedIn: p.signedIn }] : []; });
     });
     /** The three agents that make films, post them and look every day. */
     handle("xray:contentTeam", async (where: unknown, ask: unknown) => {

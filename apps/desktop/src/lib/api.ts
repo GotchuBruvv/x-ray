@@ -121,6 +121,7 @@ interface Bridge {
   /** what each project has put online and what is still to come */
   /** the three agents that make films, post them and look every day; makes, asks or switches them */
   contentTeam(folder: string, ask: import("@xray/engine").ContentAsk): Promise<import("@xray/engine").ContentBot[]>;
+  projectAccounts(folder: string): Promise<{ service: import("@xray/engine").Service; who: string; signedIn: boolean | null }[]>;
   publishing(): Promise<import("../components/PublishingPage").PublishingProject[]>;
   usage(since: number): Promise<import("@xray/engine").UsageReport>;
   /** what is left of each AI's limit; keeps being checked once a minute while this is called now and then */

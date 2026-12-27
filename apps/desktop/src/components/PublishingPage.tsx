@@ -119,10 +119,7 @@ function Accounts({ project, onAccounts }: { project: PublishingProject; onAccou
   const [list, setList] = useState<{ service: string; who: string }[]>([]);
   useEffect(() => {
     let on = true;
-    void api.connectors().then((view) => {
-      const uses = view.projects.find((p) => p.folder === project.folder)?.uses ?? [];
-      if (on) setList(uses.flatMap((u) => { const p = view.profiles.find((x) => x.id === u.profile); return p ? [{ service: SERVICE[u.service], who: p.who || p.name }] : []; }));
-    }).catch(() => { /* the page is of use without them */ });
+    void api.projectAccounts(project.folder).then((found) => { if (on) setList(found.map((a) => ({ service: SERVICE[a.service], who: a.who + (a.signedIn === false ? " (not signed in)" : "") }))); }).catch(() => { /* the page is of use without them */ });
     return () => { on = false; };
   }, [project.folder, project.browser]);
   return <div className="line pub-accounts" role="group" aria-label="Accounts of this project">
@@ -140,30 +137,37 @@ function Overview({ all, onChoose }: { all: PublishingProject[]; onChoose: (fold
       <td className="pub-title"><button className="link" onClick={() => onChoose(p.folder)}>{p.name}</button><small title={p.folder}>{p.folder}</small></td>
       <td>{p.browser || <span className="muted">none linked</span>}</td>
       <td>{has ? p.board.platforms.map((s) => <div key={s.id}>{siteName(p.board.platforms, s)} {daily(p.board, s.id).posted} of {p.goal}</div>) : <span className="muted">–</span>}</td>
-      <td>{has ? p.board.items.length : <span className="muted">Nothing yet</span>}</td>
-    </tr>; })}</tbody></table></div>;
+      <td>{has ? `${p.board.items.length}${p.board.items.length >= 2000 ? " or more" : ""}` : <span className="muted">Nothing yet</span>}</td>
+    </tr>; })}</tbody></table>{all.length >= 60 && <p className="muted">These are the 60 projects you worked on last.</p>}</div>;
 }
 
 const ALL = "*", KEPT = "xray.dashboard";
+/** The project that the Dashboard shows, also the next time. */
+export const keep = (folder: string) => { try { localStorage.setItem(KEPT, folder); } catch { /* only for this time */ } };
 const kept = () => { try { return localStorage.getItem(KEPT) ?? ""; } catch { return ""; } };
 
 export function PublishingPage({ say, onAccounts }: { say: (m: string) => void; onAccounts: () => void }) {
   const { all, problem } = usePublishing();
   const [folder, setFolder] = useState(kept);
-  const choose = (to: string) => { setFolder(to); try { localStorage.setItem(KEPT, to); } catch { /* only for this time */ } };
+  const choose = (to: string) => { setFolder(to); keep(to); };
+  // the first one is chosen once: a new order of the list must not put another project under the buttons
+  const first = all?.[0]?.folder;
+  useEffect(() => { if (!folder && first) setFolder(first); }, [folder, first]);
   const every = folder === ALL && (all?.length ?? 0) > 1;
-  const now = every ? undefined : all?.find((p) => p.folder === folder) ?? all?.[0];
+  const now = every ? undefined : all?.find((p) => p.folder === folder) ?? (folder === ALL ? all?.[0] : undefined);
+  const gone = !!all?.length && !!folder && !every && !now;
   const open = (url: string) => void api.openExternal(url).catch(() => say("Could not open the page."));
   const agents = now && <Agents key={now.folder} folder={now.folder} say={say} />;
   return <div className="view publishing">
-    <div className="line page-head"><h2>Dashboard</h2>{all && all.length > 1 && <select aria-label="Project" value={every ? ALL : now?.folder} onChange={(e) => choose(e.target.value)}><option value={ALL}>All projects</option>{all.map((p) => <option key={p.folder} value={p.folder}>{p.name}</option>)}</select>}</div>
+    <div className="line page-head"><h2>Dashboard</h2>{all && (all.length > 1 || gone) && <select aria-label="Project" value={every ? ALL : now?.folder ?? ""} onChange={(e) => choose(e.target.value)}>{!every && !now && <option value="" disabled>Choose a project</option>}{all.length > 1 && <option value={ALL}>All projects</option>}{all.map((p) => <option key={p.folder} value={p.folder}>{p.name}</option>)}</select>}</div>
     <p className="lede">{every ? "Every project, its accounts and what went out today." : "What is online, what is scheduled and what comes later."}{now && <> {now.name}{now.board.at > 0 && <>, last changed {day(stamp(now.board.at))}</>}.</>}{now?.board.note && <> {now.board.note}</>}</p>
     {problem && <p role="alert">Could not read the list. X-RAY tries again by itself.</p>}
     {!all && !problem && <p className="muted">Looking…</p>}
     {all?.length === 0 && <p className="muted">Choose a project folder in Build to get started.</p>}
+    {gone && <p className="muted">The project you chose is not there at the moment. Choose another one.</p>}
     {every && all && <Overview all={all} onChoose={choose} />}
     {now && <Accounts key={`a:${now.folder}`} project={now} onAccounts={onAccounts} />}
-    {now && (now.board.items.length > 0 ? <PublishingBoard key={now.folder} board={now.board} goal={now.goal} open={open}>{agents}</PublishingBoard> : <><p className="muted">Nothing here yet. What this project puts online shows up here.</p>{agents}</>)}
+    {now && (now.board.items.length > 0 || now.board.platforms.some((p) => p.account || p.url) ? <PublishingBoard key={now.folder} board={now.board} goal={now.goal} open={open}>{agents}</PublishingBoard> : <><p className="muted">Nothing here yet. What this project puts online shows up here.</p>{agents}</>)}
   </div>;
 }
 function stamp(ms: number) { const d = new Date(ms), z = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; }

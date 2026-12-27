@@ -24,8 +24,8 @@ it("shows today's films, manages the team and hides unsupported controls", async
       window.calls = [];
       Object.assign(window.bridge, {
         projects: async () => [project],
-        publishing: async () => window.empty ? [{...project,browser:"",board:{platforms:[],items:[],at:0,note:""}}] : [{...project,browser:"Work"}, {...project,folder:"b",name:"Standalone",browser:"",board:{...project.board,platforms:[{id:"x",name:"X",account:"one"},{id:"x-2",name:"X",account:"two"}]}}],
-        connectors: async () => ({projects:[{folder:"a",uses:[{service:"github",profile:"g"}]}],profiles:[{id:"g",name:"GitHub",who:"octo"}]}),
+        publishing: async () => window.gone ? [{...project,folder:"c",name:"Other",browser:""}] : window.empty ? [{...project,browser:"",board:{platforms:[],items:[],at:0,note:""}}] : [{...project,browser:"Work"}, {...project,folder:"b",name:"Standalone",browser:"",board:{...project.board,platforms:[{id:"x",name:"X",account:"one"},{id:"x-2",name:"X",account:"two"}]}}],
+        projectAccounts: async f => f === "a" ? [{service:"github",who:"octo",signedIn:true}] : [],
         contentTeam: async (folder, ask) => {
           window.calls.push(ask);
           if (folder === "b") throw Error("The agents are part of the X-RAY app.");
@@ -88,5 +88,9 @@ it("shows today's films, manages the team and hides unsupported controls", async
     expect(await page.locator("tbody").innerText()).toMatch(/Films[\s\S]*Work[\s\S]*X 1 of 7[\s\S]*Standalone[\s\S]*none linked/);
     await button("Films").click();
     await page.getByText("Browser profile: Work").waitFor();
+    // the chosen project goes away for a moment: no other one may take its place under the buttons
+    await page.evaluate("window.gone = true");
+    await page.getByText("is not there at the moment", { exact: false }).waitFor({ timeout: 8000 });
+    expect(await page.getByText("The three agents").count()).toBe(0);
   } finally { await browser.close(); }
 }, 20000);

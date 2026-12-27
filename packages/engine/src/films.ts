@@ -1,6 +1,6 @@
 import { closeSync, lstatSync, openSync, readSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { contentSettings } from "./content.ts";
+import { contentSettings, type ContentSettings } from "./content.ts";
 import type { Publishing } from "./publishing.ts";
 
 const parts = { script: "script.txt", thumbnail: "thumbnail-A.jpg", texts: "title-and-description.txt", captions: "captions-en.srt" };
@@ -33,11 +33,11 @@ function title(path: string) {
   } catch { return ""; }
 }
 
-export function listFilms(folder: string): Film[] {
+export function listFilms(folder: string, known?: ContentSettings): Film[] {
   const films: Film[] = [];
   try {
     if (!lstatSync(folder).isDirectory()) return films;
-    const base = contentSettings(folder).films, root = join(folder, base);
+    const base = (known ?? contentSettings(folder)).films, root = join(folder, base);
     for (const kind of directories(root).slice(0, 30)) {
       for (const name of directories(join(root, kind))) {
         try {

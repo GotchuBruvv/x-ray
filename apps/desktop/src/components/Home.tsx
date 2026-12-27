@@ -3,7 +3,7 @@ import type { EarlierSession } from "@xray/engine";
 import { api, embedded, hasBridge, type AppState, type TermInfo } from "../lib/api";
 import { ProviderIcon } from "./Icon";
 import { LinkIcon, type LinkIconName } from "./LinkIcon";
-import { daily, usePublishing } from "./PublishingPage";
+import { daily, keep, usePublishing } from "./PublishingPage";
 import "./home.css";
 
 type Place = "publishing" | "chat" | "opendive" | "accounts" | "phone" | "connectors";
@@ -60,7 +60,7 @@ function Videos({ onGo }: Pick<Props, "onGo">) {
       <div>{counts.length > 0 && <>Today, of {goal} each: {counts.join(", ")} </>}
         <span className="muted">{scheduled} scheduled, {unplanned} not planned{stopped.length ? `, ${stopped.map(d => d.name).join(" and ")} blocked` : ""}</span>
       </div>
-      <button className="btn small" onClick={() => onGo("publishing")}>Open</button>
+      <button className="btn small" onClick={() => { keep(project.folder); onGo("publishing"); }}>Open</button>
     </div>
   </section>;
 }
