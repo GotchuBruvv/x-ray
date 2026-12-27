@@ -331,7 +331,7 @@ interface UsageActions {
   onOpen: (button: HTMLElement) => void;
 }
 
-function ProviderSection(props: UsageActions & { rows: Row[]; first: Row; now: number }) {
+function ProviderSection(props: UsageActions & { rows: Row[]; first: Row; now: number; second: boolean }) {
   const { t } = useText();
   const [selected, select] = createSignal<string | null>();
   const active = () => props.rows.find((row) => row.pool === "active");
@@ -357,7 +357,10 @@ function ProviderSection(props: UsageActions & { rows: Row[]; first: Row; now: n
     <section class="usage-rail-section">
       <div class="usage-rail-heading">
         <div class="usage-rail-provider">
-          <ProviderLogo class="account-usage-provider-logo" provider={props.first.provider} />
+          <ProviderLogo
+            class={props.second ? "account-usage-provider-logo usage-rail-second" : "account-usage-provider-logo"}
+            provider={props.first.provider}
+          />
           {agentProviderName(props.first.provider)}
           <Show when={!multiple() && props.first.accountName}>
             {(name) => (
@@ -467,6 +470,7 @@ export function RailUsage(props: UsageActions & { groups: ProviderUsage[]; overf
         aria-haspopup="dialog"
         aria-expanded={card.open() ? "true" : "false"}
         data-provider={props.groups[0]?.provider}
+        data-second={!props.overflow && props.groups[0]?.place ? "" : undefined}
         onPointerEnter={card.enter}
         onPointerLeave={card.leave}
         onClick={card.press}
@@ -505,6 +509,7 @@ export function RailUsage(props: UsageActions & { groups: ProviderUsage[]; overf
                 <ProviderSection
                   rows={rows()}
                   first={first()}
+                  second={!props.overflow && !!props.groups[0]?.place && first().provider === "claude"}
                   now={now()}
                   pace={props.pace}
                   onRefresh={props.onRefresh}

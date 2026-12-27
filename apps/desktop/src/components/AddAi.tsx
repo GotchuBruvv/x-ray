@@ -35,7 +35,7 @@ function Profiles({ apps, onTerminal, onError }: { apps: AiApps["apps"]; onTermi
   return <>
     <h3>Profiles</h3>
     <p className="muted">A second sign-in of the same app, with limits of its own. X-RAY finds those that you use in a terminal, such as a command claude2. Antigravity can keep only one.</p>
-    <ul className="add-ai-list">{(list ?? []).map((p) => <li key={`${p.agent}:${p.name}`}><ProviderIcon provider={p.agent} size={30} />
+    <ul className="add-ai-list">{(list ?? []).map((p) => <li key={`${p.agent}:${p.name}`}><ProviderIcon provider={p.agent} profile={p.name} size={30} />
       <div><b>{title({ agent: p.agent, profile: p.name })}</b><p className="muted" title={p.folder}>{p.signedIn === false ? "Not signed in" : p.plan || (p.signedIn ? "Signed in" : p.folder)}</p></div>
       <button type="button" className="btn small" disabled={busy} onClick={() => void ask({ what: "signin", agent: p.agent, name: p.name })}>Sign in</button>
       <button type="button" className="btn small" disabled={busy} title="Its folder and its sign-in stay on this computer" onClick={() => void ask({ what: "forget", agent: p.agent, name: p.name })}>Take off the list</button></li>)}</ul>

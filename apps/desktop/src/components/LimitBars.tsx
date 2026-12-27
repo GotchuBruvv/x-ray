@@ -35,7 +35,7 @@ export function LimitBars({ small = false }: { small?: boolean }) {
     <div className={"limits" + (small ? " small" : "")}>
       <div className="limit-rows">{seats(l.profiles ?? []).map((s) => {
         const a = s.agent, title = titleOf(s), mine = l.list.filter((x) => seatOf(x) === seatOf(s)).sort((x, y) => length(x.name) - length(y.name));
-        return <div key={seatOf(s)} className="limit"><div className="limit-name"><ProviderIcon provider={a} size={18} /><b>{title}</b></div>
+        return <div key={seatOf(s)} className="limit"><div className="limit-name"><ProviderIcon provider={a} profile={s.profile} size={18} /><b>{title}</b></div>
           {mine.map((x) => { const old = x.resetsAt > 0 && x.resetsAt < Date.now(); return <div key={x.name} className="limit-line" title={old ? "" : again(x.resetsAt)}><span>{x.name}</span><div className="bar" role="img" aria-label={`${title}, ${x.name}: ${old ? "started again" : `${Math.round(x.used)}% used`}`}><i style={{ width: `${old ? 0 : Math.min(100, x.used)}%` }} data-high={(!old && x.used >= 90) || undefined} /></div><b>{old ? "new" : `${Math.round(x.used)}%`}</b>{!small && <small>{old ? "Started again. The next use shows the new number." : again(x.resetsAt)}</small>}</div>; })}
           {!mine.length && <span className="muted">{a === "opencode" ? "Free models and your own keys. There is no plan limit to show." : <>{l.checking && !l.at ? "Asking..." : s.profile ? a === "codex" ? "Nothing yet. Codex tells its limits when it is used." : "No answer. This profile may not be signed in." : "No answer. It may not be installed or signed in."}</>}</span>}</div>;
       })}</div>

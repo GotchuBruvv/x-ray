@@ -33,7 +33,7 @@ export interface UsageReport {
 type Provider = ModelUsage["provider"];
 type Counts = Omit<ModelUsage, "provider" | "model" | "profile" | "requests" | "cost">;
 type Entry = Counts & { model: string; at: number };
-type FileUsage = { entries: Map<string, Entry>; limits: UsageLimit[]; /** when the app said how much is left, each time */ answers: number[] };
+type FileUsage = { entries: Map<string, Entry>; limits: UsageLimit[]; /** when the app said how much is left, each time */ answers: string[] };
 const cache = new Map<string, FileUsage>();
 const hash = (...parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 const total = (c: Counts) => c.input + c.cachedInput + c.cacheWrite + c.output;
@@ -70,7 +70,7 @@ async function scan(path: string, consume: (line: string) => void) {
 
 async function parseFile(path: string, provider: Provider, since: number): Promise<FileUsage> {
   const entries = new Map<string, Entry>();
-  const answers: number[] = [];
+  const answers: string[] = [];
   let limits: UsageLimit[] = [], model = "unknown";
   let prev: Counts = { input: 0, cachedInput: 0, cacheWrite: 0, output: 0 };
   await scan(path, line => {
@@ -102,7 +102,7 @@ async function parseFile(path: string, provider: Provider, since: number): Promi
         if (Number.isFinite(r?.used_percent) && Number.isFinite(r.window_minutes) && Number.isFinite(r.resets_at))
           next.push({ usedPercent: r.used_percent, windowMinutes: r.window_minutes, resetsAt: r.resets_at * 1000, seenAt: at });
       }
-      if (next.length) { limits = next; answers.push(at); }
+      if (next.length) { limits = next; answers.push(JSON.stringify(next)); }
     }
     const u = p.info?.total_token_usage;
     if (!u || !Number.isSafeInteger(u.input_tokens) && !Number.isSafeInteger(u.output_tokens)) return;
@@ -178,8 +178,8 @@ export async function readUsage(opts: { since: number; claudeDir?: string; codex
         cache.set(key, file);
       }
       // every answer about limits is noted, so that one that came along with a copy is known as such
-      const own = new Set(file.answers.filter((at) => first(path, `limit ${at}`, profile)));
-      if (file.limits.length && own.has(file.limits[0].seenAt) && file.limits[0].seenAt >= (limits.get(profile)?.[0]?.seenAt ?? -Infinity))
+      const own = new Set(file.answers.filter((said) => first(path, `limit ${said}`, profile)));
+      if (file.limits.length && own.has(JSON.stringify(file.limits)) && file.limits[0].seenAt >= (limits.get(profile)?.[0]?.seenAt ?? -Infinity))
         limits.set(profile, file.limits.map(l => ({ ...l })));
       for (const [id, e] of file.entries) {
         if (provider === "codex") { if (first(path, `${e.at} ${total(e)}`, profile)) add(provider, e, profile); }

@@ -18,6 +18,17 @@
   stroke: var(--openbot-chart-series-claude);
 }
 
+/* A second Claude account is red, so that nobody takes one for the other. */
+.window-rail-provider[data-provider="claude"][data-second] .window-rail-usage-arc[data-usage-tone="neutral"] {
+  stroke: #ef3a3a;
+}
+
+.window-rail-provider[data-provider="claude"][data-second] .window-rail-usage-logo,
+.usage-rail-panel .usage-rail-second {
+  /* any one-coloured picture in this red */
+  filter: brightness(0) invert(32%) sepia(93%) saturate(2800%) hue-rotate(343deg);
+}
+
 .window-rail-provider[data-provider="codex"] .window-rail-usage-arc[data-usage-tone="neutral"] {
   stroke: var(--openbot-chart-series-codex);
 }
@@ -79,10 +90,9 @@
 }
 
 .usage-rail-panel .usage-rail-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--openbot-text-md);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--openbot-text-sm);
   font-weight: var(--openbot-weight-regular);
   color: var(--usage-rail-muted);
 }

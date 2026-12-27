@@ -42,7 +42,7 @@ export function WorkerPicker({ team, lead: leader, models, change, missing = () 
       const update = (list: Worker[]) => change(selectTeam(team, leader, [...team.workers.filter(w => seatOf(w) !== key), ...list]));
       const make = (id: string): Worker => chosen.find(w => w.model === id) ?? { ...s, model: id, job: "any" };
       return <details className="model-group" key={key}>
-        <summary><ProviderIcon provider={a} size={20} /> {(names ?? title)(s)} &middot; {chosen.length} {chosen.length === 1 ? "helper" : "helpers"} <small className="muted">{gone.some(w => seatOf(w) === key) ? "Not on this computer any more" : about?.(s)}</small></summary>
+        <summary><ProviderIcon provider={a} profile={s.profile} size={20} /> {(names ?? title)(s)} &middot; {chosen.length} {chosen.length === 1 ? "helper" : "helpers"} <small className="muted">{gone.some(w => seatOf(w) === key) ? "Not on this computer any more" : about?.(s)}</small></summary>
         {(!missing(s) || chosen.length > 0) && <>
           <div className="actions">
             <button type="button" className="btn small" onClick={() => update([...choices.keys()].slice(0, 20).map(make))}>All</button>

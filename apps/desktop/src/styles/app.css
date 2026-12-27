@@ -1214,3 +1214,4 @@ button.stat:hover { border-color: var(--text); }
   .chg-comment, .chg-comment-form { padding-left: 12px; }
 }
 .service-use.wide { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); } .service-use b { min-width: 0; overflow-wrap: anywhere; }
+.icon-second { display: inline-grid; flex: none; vertical-align: middle; } .icon-second .icon-tile img { filter: hue-rotate(-18deg) saturate(2.6) brightness(.92); }

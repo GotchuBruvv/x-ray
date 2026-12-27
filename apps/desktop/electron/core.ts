@@ -1526,7 +1526,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }
       team = team.filter((w, i) => team.findIndex((x) => sameModel(x, w)) === i);
       // What the person chose here also counts when the build is continued. A helper that only has a task of its own is not part of that choice.
-      const { pool, owners = [] } = t.plan, only = (w: Helper) => owners.some((x) => sameModel(x, w)) && (pool?.length ? !pool.some((x) => sameModel(x, w)) : !!(w.model || w.profile));
+      const { pool, workers: before } = t.plan, only = (w: Helper) => before.some((x) => sameModel(x, w)) && (pool?.length ? !pool.some((x) => sameModel(x, w)) : !!(w.model || w.profile));
       const chosenPool = Array.isArray(workers) && pool ? (workers as Helper[]).filter((w) => !only(w)) : pool;
       const plan = checkPlan({ ...t.plan, workers: team, ...(Array.isArray(workers) && !chosenPool?.length ? { pool: undefined, autoTeam: false } : { pool: chosenPool }) });
       ready(plan); // every app is there

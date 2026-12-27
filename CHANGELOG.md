@@ -9,7 +9,7 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 - **More than one profile of an AI app.** If you start a second sign-in of Claude Code or Codex in a terminal, for example with a command `claude2`, X-RAY finds it by itself. Its limits and its tokens stand beside those of the first one in Usage, on the phone and as a ring of its own on the left.
 - **Profiles in Build.** Such a profile can lead a build, help in it, take tasks and carry on for another one, also in schedules. It helps only where you choose it, and on this computer only.
 - **Add profile** in Add AI makes one more sign-in for Claude Code, Codex or OpenCode. "Take off the list" leaves its folder and its sign-in as they are. Antigravity can keep only one sign-in.
-- **Which account is which.** The address of each Claude account stands in brackets behind its name, in Build, Usage, Schedule and Add AI, and on the ring at the left. It stays on this computer.
+- **Which account is which.** The address of each Claude account stands in brackets behind its name, in Build, Usage, Schedule and Add AI, and on the ring at the left. A second one has a red icon and a red ring. The address stays on this computer.
 - Agents can use the profiles of Claude Code and Codex as accounts.
 ### Fixed
 - When you continue a build, the models you had chosen for the lead's team stay chosen. If none of them is ready, the lead works alone instead of taking every app.
