@@ -1,5 +1,13 @@
 # Progress log (orchestrator)
 
+## 2026-12-27: v0.1.0-alpha.29, Publishing
+
+Asked for: a dashboard inside X-RAY that shows what is uploaded, scheduled or still to come on YouTube, Instagram, X and Reddit.
+
+Done: the page Publishing. It reads `.xray/publishing.json` of the watched projects and looks again every 5 seconds. A state it does not know never counts as uploaded, and only https addresses become links. The dates are what the AI wrote down; X-RAY does not post anything by itself.
+
+Reviewed read-only by Codex: seven findings, six repaired. Left: swapping the file for a link in the moment it is read, as with progress.json. Checked in the packed Windows app with 50 rows, narrow and wide, and with a file that changes while the page is open.
+
 ## 2026-12-27: v0.1.0-alpha.28, typing and builds on the phone
 
 Asked for: the space bar and typing on the iPhone are blocked or the keyboard goes down; goals and tasks of a build cannot be edited or removed; the phone cannot add, edit or see them as the computer can; and something is wrong when the bar at the bottom is touched (the message broke off there).

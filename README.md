@@ -63,6 +63,10 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
 
+### New in alpha.29
+
+- **Publishing.** Let an AI publish your content, and see on one page what is uploaded, scheduled, planned for later or blocked on each platform, with a link to every post.
+
 ### New in alpha.28
 
 - **Goals and tasks on your phone, as on the computer.** Add, change, move and remove them while a build runs. On the computer, **Remove** works for every goal and task too.
