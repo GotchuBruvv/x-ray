@@ -497,7 +497,7 @@ export default function App() {
             </div>
           ) : (
             <div style={{ minHeight: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
-              {tab === "home" && <Home app={app} terms={terms} onBuild={openBuild} onGo={(p) => void api.hostPage(p)} onFolder={async () => {
+              {tab === "home" && <Home app={app} terms={terms} onBuild={openBuild} onGo={(p) => p === "chat" ? void api.hostPage(p) : setTab(p)} onFolder={async () => {
                 try {
                   const root = await api.pickRoot();
                   if (root && app) setApp(await api.saveSetup({ ...app.settings, roots: [...new Set([...app.settings.roots, root])] }));

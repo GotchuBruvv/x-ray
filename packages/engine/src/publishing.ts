@@ -7,7 +7,7 @@ export type PublishState = (typeof PUBLISH_STATES)[number];
 export interface Platform { id: string; name: string; account: string; url: string; note: string }
 /** `at` is a day (2026-12-28) or a minute (2026-12-28 15:39), in the time of this computer; "" when nobody knows. */
 export interface Post { state: PublishState; at: string; url: string; note: string }
-export interface PublishItem { id: string; title: string; kind: string; group: string; file: string; note: string; on: Record<string, Post> }
+export interface PublishItem { missing?: import("./films.ts").Film["missing"]; id: string; title: string; kind: string; group: string; file: string; note: string; on: Record<string, Post> }
 export interface Publishing { note: string; platforms: Platform[]; items: PublishItem[]; at: number }
 
 const DIR = ".xray", FILE = "publishing.json", MAX = 2 * 1024 * 1024, MOST = 2000;

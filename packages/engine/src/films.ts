@@ -1,0 +1,83 @@
+import { closeSync, lstatSync, openSync, readSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { contentSettings } from "./content.ts";
+import type { Publishing } from "./publishing.ts";
+
+const parts = { script: "script.txt", thumbnail: "thumbnail-A.jpg", texts: "title-and-description.txt", captions: "captions-en.srt" };
+export interface Film {
+  kind: string; name: string; file: string; title: string; missing: (keyof typeof parts)[]; at: number;
+}
+
+function readable(name: string) {
+  const words = name.replace(/[-_]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+function directories(path: string) {
+  try {
+    if (lstatSync(path).isDirectory()) return readdirSync(path, { withFileTypes: true })
+      .filter(d => d.isDirectory() && !/^[._]/.test(d.name)).map(d => d.name);
+  } catch { /* inaccessible folder */ }
+  return [];
+}
+function title(path: string) {
+  try {
+    const stat = lstatSync(path);
+    if (!stat.isFile() || !stat.size) return "";
+    const fd = openSync(path, "r");
+    try {
+      const buf = Buffer.allocUnsafe(Math.min(stat.size, 65536));
+      const lines = buf.toString("utf8", 0, readSync(fd, buf)).split(/\r?\n/);
+      const i = lines.findIndex(line => /^TITLE:?$/i.test(line.trim()));
+      return i < 0 ? "" : lines.slice(i + 1).find(line => line.trim())?.trim() || "";
+    } finally { closeSync(fd); }
+  } catch { return ""; }
+}
+
+export function listFilms(folder: string): Film[] {
+  const films: Film[] = [];
+  try {
+    if (!lstatSync(folder).isDirectory()) return films;
+    const base = contentSettings(folder).films, root = join(folder, base);
+    for (const kind of directories(root).slice(0, 30)) {
+      for (const name of directories(join(root, kind))) {
+        try {
+          const path = join(root, kind, name);
+          if (!lstatSync(path).isDirectory()) continue;
+          const files = new Set(readdirSync(path, { withFileTypes: true }).filter(f => f.isFile()).map(f => f.name));
+          const video = [...files].find(f => /\.mp4$/i.test(f));
+          if (!video) continue;
+          const stat = lstatSync(join(path, video));
+          if (!stat.isFile()) continue;
+          const missing = (Object.keys(parts) as Film["missing"]).filter(k => !files.has(parts[k]));
+          films.push({ kind, name, file: [base, kind, name, video].join("/"), at: stat.mtimeMs, missing,
+            title: (!missing.includes("texts") && title(join(path, parts.texts))) || readable(name) });
+          if (films.length === 2000) return films;
+        } catch { /* a film may be moving into place */ }
+      }
+    }
+  } catch { /* missing project */ }
+  return films;
+}
+
+const key = (file: string) => file.replaceAll("\\", "/").toLowerCase();
+function details({ kind, missing }: Film) {
+  const label = kind === "shorts" ? "Short" : kind === "videos-16x9" ? "Video 16:9" : kind === "behind-tech" ? "Behind Tech" : readable(kind);
+  return { kind: label, missing };
+}
+
+export function withFilms(board: Publishing | null, films: Film[]): Publishing {
+  const base = board ?? { note: "", at: 0, items: [], platforms: ["YouTube", "Instagram", "X", "Reddit"]
+    .map(name => ({ name, id: name.toLowerCase(), account: "", url: "", note: "" })) };
+  const byFile = new Map(films.map(f => [key(f.file), f]));
+  const items = base.items.map(item => {
+    const film = byFile.get(key(item.file));
+    return film ? { ...item, ...details(film) } : item;
+  });
+  const known = new Set(items.map(item => key(item.file)));
+  let at = base.at;
+  for (const film of films) {
+    at = Math.max(at, film.at);
+    if (!known.has(key(film.file))) items.push({ id: "film:" + film.file, title: film.title, ...details(film), group: "", file: film.file, note: "", on: {} });
+  }
+  return { ...base, items, at };
+}

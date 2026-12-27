@@ -1,10 +1,18 @@
-.pub-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); border: 1px solid var(--line); margin-bottom: 28px; }
-.pub-totals section { padding: 16px 18px; box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line); min-width: 0; }
+.publishing { min-width: 0; overflow-wrap: anywhere; }
+.publishing .line, .publishing .seg { flex-wrap: wrap; }
+.publishing :is(select, button, .seg) { max-width: 100%; white-space: normal; min-width: 0; }
+.publishing :focus-visible, .home-videos :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.pub-totals, .pub-team { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); margin-bottom: 14px; }
+.pub-team { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pub-totals section, .pub-team section, .pub-setup { outline: 1px solid var(--line); padding: 14px; min-width: 0; }
+.pub-team section { display: flex; flex-direction: column; align-items: start; gap: 6px; }
+.pub-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.pub-wish textarea { flex: 1 1 240px; min-width: 0; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); padding: 8px; font: inherit; }
+.pub-totals small { display: block; margin-top: 6px; }
+.pub-reason { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 720px) { .pub-team { grid-template-columns: minmax(0, 1fr); } }
 .pub-totals h3 { margin: 0; font-size: 15px; font-weight: 550; }
 .pub-big { margin: 12px 0 10px; } .pub-big b { font: 300 40px/1 var(--display); color: var(--text); font-variant-numeric: tabular-nums; }
-.pub-totals dl { margin: 12px 0 0; } .pub-totals dl div { display: flex; justify-content: space-between; padding: 3px 0; font-size: 12px; }
-.pub-totals dt { display: flex; align-items: center; gap: 8px; color: var(--muted); } .pub-totals dt i { width: 8px; height: 8px; }
-.pub-totals dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; }
 .pub-bar-posted { background: var(--live); } .pub-bar-scheduled { background: var(--codex); } .pub-bar-later { background: var(--line-2); } .pub-bar-blocked { background: var(--error); }
 .pub-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
 table.data.pub-table tr { cursor: default; } .pub-table td { vertical-align: top; }

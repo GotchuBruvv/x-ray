@@ -1,0 +1,80 @@
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { expect, it } from "vitest";
+
+// Mount just the React page, with an in-memory bridge. No Electron or real agents.
+const extension = createRequire(new URL("../apps/extension/package.json", import.meta.url));
+const { build } = extension("esbuild") as typeof import("../apps/extension/node_modules/esbuild");
+const { chromium } = extension("playwright-core") as typeof import("../apps/extension/node_modules/playwright-core");
+
+it("shows today's films, manages the team and hides unsupported controls", async () => {
+  const result = await build({
+    bundle: true, write: false, outdir: "out", jsx: "automatic", loader: { ".css": "css" },
+    stdin: { resolveDir: resolve("apps/desktop/src"), loader: "tsx", contents: `
+      import { createRoot } from "react-dom/client";
+      import { PublishingPage, today } from "./components/PublishingPage";
+      import "./styles/app.css";
+      let bots = [], makes = 0;
+      const project = { name: "Films", folder: "a", goal: 7, board: {
+        platforms: [{id:"x", name:"X"}], at: Date.now(), items: [
+          {id:"1", title:"Online", kind:"Short", on:{x:{state:"posted",at:today()}}},
+          {id:"2", title:"New", kind:"Short", missing:["captions"], on:{}}
+        ]
+      }};
+      window.calls = [];
+      Object.assign(window.bridge, {
+        projects: async () => [project],
+        publishing: async () => window.empty ? [] : [project, {...project,folder:"b",name:"Standalone"}],
+        contentTeam: async (folder, ask) => {
+          window.calls.push(ask);
+          if (folder === "b") throw Error("The agents are part of the X-RAY app.");
+          if (ask.what === "make") bots = ["maker","poster","checker"].slice(0, ++makes+1).map(role => ({role,id:role,on:role==="maker"?null:true}));
+          if (ask.what === "off") bots.forEach(b => b.on = false);
+          return bots.slice();
+        }
+      });
+      createRoot(document.body).render(<PublishingPage say={console.error}/>);
+    ` },
+    plugins: [{ name: "bridge", setup(ctx) {
+      ctx.onResolve({ filter: /\/lib\/api$/ }, () => ({ path: "bridge", namespace: "mock" }));
+      ctx.onLoad({ filter: /.*/, namespace: "mock" }, () => ({ contents: "export const api = window.bridge = {}" }));
+    } }],
+  });
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(3000);
+    const empty = await browser.newPage();
+    await empty.evaluate("window.empty = true");
+    for (const target of [empty, page]) for (const file of result.outputFiles) {
+      if (file.path.endsWith(".css")) await target.addStyleTag({ content: file.text });
+      else await target.addScriptTag({ content: file.text });
+    }
+    await empty.getByText("Set up the three agents").waitFor({ timeout: 3000 });
+    expect(await empty.getByLabel("Project").inputValue()).toBe("a");
+    await empty.close();
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.getByText("1 of 7 today").waitFor();
+    await button("Set up the three agents").click();
+    await button("Bring back").click();
+    await page.getByText("Content Checker", { exact: true }).waitFor();
+    const wish = page.getByRole("textbox");
+    await wish.fill("the ocean");
+    await wish.press("Control+Enter");
+    await page.getByText("Sent to Video Maker.").waitFor();
+    expect(await wish.inputValue()).toBe("");
+    await button("Daily work on").click();
+    await button("Daily work off").waitFor();
+    expect(await page.evaluate("window.calls")).toContainEqual({ what: "say", role: "maker", text: "Make a film about this and store it in its folder: the ocean" });
+    await button("Not planned").click();
+    expect(await page.locator("tbody").innerText()).toMatch(/New[\s\S]*Still missing: captions[\s\S]*Not planned/i);
+    expect(await page.locator("tbody tr").count()).toBe(1);
+    for (const width of [360, 900]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(await page.locator(".publishing").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await page.getByLabel("Project").selectOption("b");
+    await page.getByText("Standalone, last changed", { exact: false }).last().waitFor();
+    expect(await page.getByText("The three agents").count()).toBe(0);
+  } finally { await browser.close(); }
+}, 20000);

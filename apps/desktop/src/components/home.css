@@ -6,3 +6,5 @@
 .home-doors b { font-size: 21px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .home-doors button > span { color: var(--text-2, inherit); opacity: .8; }
 .home-next { display: flex; gap: 10px; flex-wrap: wrap; }
+.home-videos .line { flex-wrap: wrap; padding: 12px 0; border-block: 1px solid var(--line); overflow-wrap: anywhere; }
+.home-videos span { display: inline-block; margin-inline-start: 8px; }

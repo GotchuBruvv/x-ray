@@ -28,7 +28,14 @@ const real = (path: string) => { try { const s = lstatSync(path); return !s.isSy
 export function contentSettings(folder: string): ContentSettings {
   const usual: ContentSettings = { films: real(join(folder, "launch-video")) ? "launch-video" : "videos", goal: 5, post: "15:50", check: "20:30" };
   let o: Record<string, unknown> = {};
-  try { const x: unknown = JSON.parse(readFileSync(join(contentDir(folder), "settings.json"), "utf8")); if (x && typeof x === "object") o = x as Record<string, unknown>; } catch { return usual; }
+  try {
+    const path = join(contentDir(folder), "settings.json");
+    if (![join(folder, ".xray"), contentDir(folder)].every(d => lstatSync(d).isDirectory())) return usual;
+    const stat = lstatSync(path);
+    if (!stat.isFile() || stat.size > 65536) return usual;
+    const x: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (x && typeof x === "object") o = x as Record<string, unknown>;
+  } catch { return usual; }
   return {
     films: typeof o.films === "string" && /^[\w][\w .-]{0,80}$/.test(o.films) && !o.films.includes("..") ? o.films : usual.films,
     goal: typeof o.goal === "number" && Number.isInteger(o.goal) && o.goal >= 1 && o.goal <= 50 ? o.goal : usual.goal,

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { parsePublishing, readPublishing } from "../packages/engine/src/publishing.ts";
-import { choose, count, day, PublishingBoard } from "../apps/desktop/src/components/PublishingPage";
+import { choose, count, daily, day, PublishingBoard } from "../apps/desktop/src/components/PublishingPage";
 
 vi.mock("../apps/desktop/src/lib/api", () => ({ api: {}, hasBridge: false }));
 const desktop = createRequire(new URL("../apps/desktop/package.json", import.meta.url));
@@ -66,4 +66,16 @@ it("shows totals, dates, reasons and links", () => {
   const html = renderToStaticMarkup(createElement(PublishingBoard, { board: board(), open: vi.fn() })) as string;
   for (const text of ["First film", "Uploaded", "Scheduled", "Removed by the site", 'aria-label="Open First film on YouTube"', "of 2 uploaded"]) expect(html).toContain(text);
   expect(html).not.toContain("javascript:"); expect(html).not.toContain("Open Second film");
+});
+it("counts only today's activity and sorts the selected platform", () => {
+  const items = ["posted", "scheduled", "later", "", "skipped", "scheduled", "posted"].map((state, i) => ({
+    title: String(i), kind: i === 3 ? "Short" : "Other",
+    on: state ? { x: { state, at: "2026-12-2" + i } } : {},
+  }));
+  const b = parsePublishing(JSON.stringify({ platforms: raw.platforms, items }))!;
+  expect(daily(b, "x", "2026-12-26").posted).toBe(1);
+  expect(daily(b, "x", "2026-12-25").scheduled).toBe(1);
+  expect(choose(b, "all", "", "", "2026-12-25").map(i => i.title)).toEqual(["5", "1", "2", "3", "6", "0", "4"]);
+  expect(choose(b, "unplanned", "", "Short")).toHaveLength(1);
+  expect(choose(b, "unplanned", "youtube")).toHaveLength(7);
 });

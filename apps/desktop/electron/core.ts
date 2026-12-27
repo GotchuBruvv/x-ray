@@ -24,7 +24,7 @@ import { hideFields, SECRET_FILE, skipped } from "./hidden.ts";
 import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
 import { Machines } from "./machines.ts";
 import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, PROFILE_CLEAR, Terminals } from "./terminals.ts";
-import { contentSpecs, isContentRole, writePlaybooks, type ContentAsk, BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, seatName, sameModel, seatFrom, isProfile, hasProfiles, PROFILE_VARIABLE, chosen as chosenModel, type ProfileApp, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, readPublishing, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
+import { contentSettings, listFilms, withFilms, contentSpecs, isContentRole, writePlaybooks, type ContentAsk, BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, seatName, sameModel, seatFrom, isProfile, hasProfiles, PROFILE_VARIABLE, chosen as chosenModel, type ProfileApp, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, readPublishing, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
@@ -679,7 +679,12 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const projects = async (): Promise<Project[]> => { if (seen.of !== roots().join("|") || Date.now() - seen.at > 3000) await look(); return known(); };
     const folders = () => [...new Set([...roots(), ...known().slice(0, 30).map((p) => p.folder)])];
     /** What the projects have put online, from the file each of them keeps. */
-    handle("xray:publishing", async () => (await projects()).flatMap(({ folder, name }) => { try { const board = readPublishing(authorizedRoot(folder)); return board ? [{ folder, name, board }] : []; } catch { return []; } }));
+    handle("xray:publishing", async () => (await projects()).flatMap(({ folder, name }) => {
+      try {
+        const root = authorizedRoot(folder), board = readPublishing(root), films = listFilms(root);
+        return board || films.length ? [{ folder, name, board: withFilms(board, films), goal: contentSettings(root).goal }] : [];
+      } catch { return []; }
+    }));
     /** The three agents that make films, post them and look every day. */
     handle("xray:contentTeam", async (where: unknown, ask: unknown) => {
       if (!host.contentTeam) throw new Error("The agents are part of the X-RAY app.");
