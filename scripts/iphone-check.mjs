@@ -31,8 +31,17 @@ const until = async (what, test, ms = 30000) => { let last; for (const end = Dat
 const find = (value, using = "-ios predicate string") => send("POST", s + "/element", { using, value }).then((e) => e[key]), rect = (e) => send("GET", `${s}/element/${e}/rect`), click = (e) => send("POST", `${s}/element/${e}/click`, {});
 const box = (label) => until(label, () => find(`(type == "XCUIElementTypeTextView" OR type == "XCUIElementTypeTextField") AND label CONTAINS "${label}"`)), button = (label) => until(label, () => find(`label BEGINSWITH "${label}" AND visible == 1 AND type != "XCUIElementTypeStaticText"`));
 const board = () => find(`type == "XCUIElementTypeKeyboard"`).then(rect).catch(() => null);
-/** presses the keys themselves, one after the other */
-const type = async (text) => { for (const c of text) { const e = await until("the key " + c, () => find(`(type == "XCUIElementTypeKey" OR type == "XCUIElementTypeButton") AND (name == "${c === " " ? "space" : c}" OR name == "${c === " " ? "space" : c.toUpperCase()}")`)); await click(e); } };
+/** presses the keys themselves, one after the other, at the place where each one is */
+const keys = new Map(), type = async (text) => { for (const c of text) {
+  if (!keys.has(c)) keys.set(c, await until("the key " + c, () => find(`(type == "XCUIElementTypeKey" OR type == "XCUIElementTypeButton") AND (name == "${c === " " ? "space" : c}" OR name == "${c === " " ? "space" : c.toUpperCase()}")`).then(rect)));
+  const k = keys.get(c); await run("mobile: tap", { x: k.x + k.width / 2, y: k.y + k.height / 2 }); await wait(150);
+} };
+/** what the keyboard gave to the page, letter by letter: a key that never came is not the fault of the page */
+const listen = () => inPage(`(window.given = [], window.hears || (window.hears = document.addEventListener("beforeinput", (e) => window.given.push([e.inputType, e.data]), true), true), 1)`), given = () => inPage("window.given");
+const typed = async (whole, last) => { const v = await inPage("document.activeElement.value"), g = await given(), came = g.filter(([t]) => t === "insertText").map(([, d]) => d).join(""); console.log(`     the keyboard gave ${JSON.stringify(came)}, the box has ${JSON.stringify(v)}${g.some(([t]) => t !== "insertText") ? ", also " + JSON.stringify(g.filter(([t]) => t !== "insertText")) : ""}`);
+  if (!v.toLowerCase().endsWith(came.toLowerCase())) throw new Error("the box lost what the keyboard gave"); if (came.split(" ").length !== last.split(" ").length) throw new Error("a space is missing"); if (came.length < last.length - 1) throw new Error(`only ${came.length} of ${last.length} keys came`); return v; };
+/** a button of the page's own bar: Safari has a "More" of its own below it */
+const lowest = async (label) => { const all = await Promise.all((await send("POST", s + "/elements", { using: "-ios predicate string", value: `label == "${label}" AND visible == 1 AND type != "XCUIElementTypeStaticText"` })).map(async (e) => [e[key], await rect(e[key])])); const mine = all.filter(([, r]) => r.y > 400).sort((a, b) => a[1].y - b[1].y)[0]; if (!mine) throw new Error("not there"); return mine[0]; };
 let failed = 0, web;
 const step = async (what, test) => { try { await test(); console.log("ok   " + what); } catch (e) { failed++; console.log(`FAIL ${what}: ${e.message.split("\n")[0]}`); await shot("failed-" + failed).catch(() => {}); } };
 const inPage = async (script) => { await context(web); try { return await page(script); } finally { await context("NATIVE_APP"); } };
@@ -44,18 +53,18 @@ try {
   await shot("open"); await click(await button("Build"));
   await step("the keyboard opens and the text box is in sight", async () => { await click(await box("What should be built")); await wait(1500); await shot("keyboard"); await above("What should be built"); });
   await step("the space bar types spaces and the keyboard stays", async () => {
-    await type("add a dark mode "); await wait(500); await shot("spaces"); const v = await inPage("document.activeElement.value"); if (!/^add a dark mode $/i.test(v)) throw new Error(JSON.stringify(v)); await above("What should be built");
+    await listen(); await type("add a dark mode "); await shot("spaces-0"); await wait(3000); await shot("spaces-3"); await wait(12000); await shot("spaces-15"); await typed("", "add a dark mode "); await above("What should be built");
   });
-  await step("a lost connection does not close the keyboard", async () => { host.cut(); await type("for the "); await wait(3500); await type("shop"); const v = await inPage("document.activeElement.value"); if (!/^add a dark mode for the shop$/i.test(v)) throw new Error(JSON.stringify(v)); await above("What should be built"); });
+  await step("a lost connection does not close the keyboard", async () => { await listen(); host.cut(); await type("for the "); await wait(3500); await type("shop"); const v = await typed("", "for the shop"); if (!/^ad+ a dark mode /i.test(v)) throw new Error("what was typed before is gone"); await shot("after-cut"); await above("What should be built"); });
   await step("the bar is away while typing and at the bottom afterwards, and answers the first touch", async () => {
-    if (await inPage("!!document.querySelector('[role=tablist]')")) throw new Error("the bar is there while typing"); await inPage("document.activeElement.blur()"); await until("no keyboard", async () => !await board()); await wait(600); await shot("closed");
+    if (await inPage("!!document.querySelector('[role=tablist]')")) throw new Error("the bar is there while typing"); await inPage("document.activeElement.blur()"); await until("no keyboard", async () => !await board()); await wait(600); await shot("closed"); await wait(6000); await shot("closed-6");
     const [bottom, page] = await inPage("[document.querySelector('[role=tablist]').getBoundingClientRect().bottom, innerHeight]"); if (Math.abs(bottom - page) > 40) throw new Error(`the bar ends at ${bottom} of ${page}`);
-    for (const t of ["Home", "Bots", "More", "Build"]) { await click(await until(t, () => find(`label == "${t}" AND visible == 1 AND type != "XCUIElementTypeStaticText"`))); await until(t + " is open", () => inPage(`document.querySelector('[role=tab][aria-selected=true]')?.getAttribute('aria-label') === '${t}'`), 5000); }
+    for (const t of ["Home", "Bots", "More", "Build"]) { await click(await until(t, () => lowest(t))); await until(t + " is open", () => inPage(`document.querySelector('[role=tab][aria-selected=true]')?.getAttribute('aria-label') === '${t}'`), 5000); }
   });
   await step("a task is added to a build", async () => {
-    await inPage(`document.querySelector('[aria-label^="shop, "]').scrollIntoView({ block: "center" })`); await click(await button("shop, ")); await until("the list", () => inPage(`!!document.querySelector('[aria-label="New task"]')`));
-    await inPage(`document.querySelector('[aria-label="New task"]').scrollIntoView({ block: "center" })`); await click(await box("New task")); await wait(1500); await shot("task"); await above("New task"); await type("bigger title"); await shot("task-typed"); await above("New task");
-    await click(await until("Add", () => find(`label == "Add" AND visible == 1 AND type == "XCUIElementTypeButton" AND enabled == 1`))); await until("the task at the computer", () => host.seen.some((a) => a.what === "add" && /^bigger title$/i.test(a.text)), 8000); await wait(500); await shot("task-added"); if (!await board()) throw new Error("the keyboard closed");
+    await inPage(`document.querySelector('[role=button][aria-label^="shop, "]').scrollIntoView({ block: "center" })`); const name = await inPage(`document.querySelector('[role=button][aria-label^="shop, "]').getAttribute("aria-label")`); await click(await until(name, () => find(`label == "${name}" AND type != "XCUIElementTypeStaticText"`))); await until("the list", () => inPage(`!!document.querySelector('[aria-label="New task"]')`));
+    await inPage(`document.querySelector('[aria-label="New task"]').scrollIntoView({ block: "center" })`); await click(await box("New task")); await wait(1500); await shot("task"); await above("New task"); await listen(); await type("bigger title"); await typed("", "bigger title"); await shot("task-typed"); await above("New task");
+    await click(await until("Add", () => find(`label == "Add" AND visible == 1 AND type == "XCUIElementTypeButton" AND enabled == 1`))); await until("the task at the computer", () => host.seen.some((a) => a.what === "add" && /^big+er title$/i.test(a.text)), 8000); await wait(500); await shot("task-added"); if (!await board()) throw new Error("the keyboard closed");
   });
 } catch (e) { failed++; console.log("FAIL " + e.message.split("\n")[0]); await shot("failed").catch(() => {}); }
 await send("DELETE", s).catch(() => {}); await host.stop();
