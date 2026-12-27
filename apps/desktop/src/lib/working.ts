@@ -12,6 +12,12 @@ const names = (who: string, agent: Builder, profile: string | undefined, others:
 const own = (path: string, root: string) => path.startsWith(root) ? path.startsWith(root + ".xray/") : /\/(\.[^/]+|temp|tmp)\//.test(path);
 const plain = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 
+/** What one of them does at this moment. `waits`: the lead asks the person something, or shows a plan; `limit`: the build waits for a limit. */
+export function doingNow(r: Pick<Working, "lead" | "doing" | "tool">, build: { on: boolean; paused: boolean; waits: boolean; limit: boolean }): { state: "stopped" | "paused" | "asks" | "waiting" | "working"; busy: boolean } {
+  const busy = build.on && !build.paused && !build.limit && (r.lead ? !build.waits : r.doing.length > 0 || !!r.tool);
+  return { busy, state: !build.on ? "stopped" : build.paused ? "paused" : busy ? "working" : r.lead && !build.limit ? "asks" : "waiting" };
+}
+
 /** Who works on a build, on what, and what they changed last. The tasks come from the lead's own list, the changes from what X-RAY saw live.
  *  An AI can work in several projects at once, so only sessions that touched a file of this folder since the build began count for it. */
 export function whoWorks(plan: BuildPlan, tasks: Item[], state: Pick<GraphState, "nodes" | "edges"> | null, folder: string, since: number): Working[] {

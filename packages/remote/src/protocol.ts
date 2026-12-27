@@ -1,4 +1,4 @@
-import { cleanBuilds, type Builds } from "./builds";
+import { cleanBuilds, cleanTeams, type Builds, type Teams } from "./builds";
 export * from "./builds";
 import type { Answer, AskRequest, ChatChange, DiveView, PhoneBot } from "./ask";
 export * from "./ask";
@@ -160,6 +160,7 @@ export type Reply =
   | { t: "control"; allowed: boolean; /** may start builds */ start?: boolean; /** may use the bots and look at project files */ bots?: boolean; screen?: boolean; /** may use OpenDive */ dive?: boolean }
   | ({ t: "acted"; id: string } & ActionResult)
   | ({ t: "builds" } & Builds)
+  | ({ t: "teams" } & Teams)
   | { t: "answer"; id: string; ok: boolean; message?: string; data?: Answer }
   | { t: "chat"; change: ChatChange }
   | { t: "bots"; bots: PhoneBot[] }
@@ -236,7 +237,7 @@ export class RemoteClient {
           ready = true;
           this.channel = channel;
         } else if (msg.t === "hello") throw Error("duplicate");
-        this.onMessage(msg.t === "builds" ? { t: "builds", ...cleanBuilds(msg) } : msg);
+        this.onMessage(msg.t === "builds" ? { t: "builds", ...cleanBuilds(msg) } : msg.t === "teams" ? { t: "teams", ...cleanTeams(msg) } : msg);
       } catch {
         socket.close();
       }

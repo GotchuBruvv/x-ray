@@ -13,7 +13,7 @@ export interface ContentSettings { /** folder of the films, inside the project *
 export interface ContentSpec { role: ContentRole; name: string; title: string; description: string; routine: { name: string; instruction: string; time: string } | null }
 export interface ContentBot {
   role: ContentRole; name: string; /** "" while it does not exist */ id: string; model: string; working: boolean;
-  /** its daily work is switched on; null when it has none and waits to be asked */ on: boolean | null; /** the next time, as an ISO date; "" when none */ next: string;
+  /** its daily work is switched on; null when it has none and waits to be asked */ on: boolean | null; /** the next time, as an ISO date; "" when none */ next: string; /** how it looks among the bots */ look?: import("@xray/schema").BotLook;
 }
 export type ContentAsk =
   | { what: "state" | "make" | "on" | "off" }

@@ -12,13 +12,50 @@
 .pub-reason { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 @media (max-width: 720px) { .pub-team { grid-template-columns: minmax(0, 1fr); } }
 .pub-totals h3 { margin: 0; font-size: 15px; font-weight: 550; }
-.pub-big { margin: 12px 0 10px; } .pub-big b { font: 300 40px/1 var(--display); color: var(--text); font-variant-numeric: tabular-nums; }
-.pub-bar-posted { background: var(--live); } .pub-bar-scheduled { background: var(--codex); } .pub-bar-later { background: var(--line-2); } .pub-bar-blocked { background: var(--error); }
+.pub-big { margin: 0; } .pub-big b { display: block; font: 300 40px/1 var(--display); color: var(--text); font-variant-numeric: tabular-nums; }
+.pub-bar-posted { background: var(--good); } .pub-bar-scheduled { background: var(--codex); } .pub-bar-later { background: var(--line-2); } .pub-bar-blocked { background: var(--error); }
 .pub-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
 table.data.pub-table tr { cursor: default; } .pub-table td { vertical-align: top; }
 .pub-title { min-width: 220px; } .pub-title b { display: block; font-weight: 500; color: var(--text); font-size: 13px; }
 .pub-table small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; } .pub-table small.pub-note { max-width: 260px; } p.pub-note { font-size: 12px; margin: 10px 0 0; }
 .pub-cell { min-width: 120px; } .pub-state { font-size: 12px; color: var(--muted); }
-.pub-state.posted { color: var(--live); } .pub-state.scheduled { color: var(--codex); } .pub-state.blocked { color: var(--error); }
+.pub-state.posted { color: var(--good); } .pub-state.scheduled { color: var(--codex); } .pub-state.blocked { color: var(--error); }
 .publishing .link { border: 0; background: none; padding: 0; color: var(--text); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .pub-accounts { gap: 6px 18px; justify-content: flex-start; font-size: 12.5px; color: var(--muted); margin-bottom: 14px; }
+
+:root { --good: #5ee0a0; } :root[data-theme="light"] { --good: #0f7a4a; }
+.dash-icon { flex: none; }
+.pub-head { display: flex; align-items: center; gap: 8px; }
+.publishing :is(.btn, .seg button, .link, .pub-state, .pub-chip, .pub-col, .pub-status) { display: inline-flex; align-items: center; gap: 6px; }
+.publishing .btn { justify-content: center; }
+.publishing .link { gap: 4px; }
+.site-logo { display: inline-grid; place-items: center; flex: none; color: #fff; background: var(--surface-3); }
+.site-logo[data-site="instagram"] { background: linear-gradient(45deg, #feda75, #fa7e1e 28%, #d62976 58%, #962fbf 80%, #4f5bd5) !important; }
+.site-logo[data-site="x"] { background: var(--text); color: var(--bg); }
+.publishing .line:is(.pub-site, .pub-accounts) { justify-content: flex-start; } .pub-site { gap: 10px; } .pub-accounts .btn, .pub-site .link { margin-left: auto; }
+.pub-today { display: flex; align-items: center; gap: 14px; margin: 14px 0 12px; }
+.goal-ring { display: inline-block; flex: none; } .goal-ring svg { display: block; }
+.ring-rest { stroke: var(--surface-3); } .ring-done { stroke: var(--codex); transition: stroke-dasharray .4s var(--ease); } .goal-ring[data-full] .ring-done { stroke: var(--good); }
+.pub-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-bottom: 12px; }
+.pub-week span { display: grid; grid-template-rows: 44px auto; align-items: end; justify-items: stretch; background: linear-gradient(var(--line), var(--line)) 0 44px / 100% 1px no-repeat; }
+.pub-week i { display: block; background: var(--codex); min-height: 0; } .pub-week [data-goal] i { background: var(--good); }
+.pub-totals .pub-week small { margin-top: 5px; text-align: center; color: var(--faint); font-size: 10px; }
+.pub-counts { display: flex; flex-wrap: wrap; gap: 5px 12px; list-style: none; margin: 10px 0 0; padding: 0; }
+.pub-counts b { color: var(--text); font-weight: 550; }
+.publishing .seg button[aria-pressed="false"] :is(.di-posted) { color: var(--good); } .publishing .seg button[aria-pressed="false"] .di-scheduled { color: var(--codex); } .publishing .seg button[aria-pressed="false"] .di-blocked { color: var(--error); }
+.pub-film { display: flex; gap: 12px; align-items: flex-start; } .pub-film > div { min-width: 0; }
+.film-picture { display: grid; place-items: center; flex: none; width: 96px; aspect-ratio: 16 / 9; background: var(--surface-2); color: var(--muted); overflow: hidden; }
+.film-picture img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pub-agent { display: flex; gap: 12px; align-items: center; } .pub-agent small { display: block; }
+.pub-face { position: relative; display: grid; place-items: center; flex: none; width: 60px; height: 60px; background: var(--surface-2); }
+.pub-face i { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 24px; height: 24px; background: var(--bg); }
+.role-maker { color: #ff7aa8; } .role-poster { color: var(--codex); } .role-checker { color: var(--good); }
+.pub-face[data-busy] canvas { animation: pub-work 1s steps(2) infinite; } @keyframes pub-work { 50% { transform: translateY(-4px); } }
+.pub-status { color: var(--text-2); } .pub-status[data-busy] { color: var(--good); } .pub-status[data-off] { color: var(--muted); }
+.pub-role { display: flex; align-items: center; gap: 12px; }
+.sv-supabase { color: #3ecf8e; } .sv-cloudflare { color: #f38020; } .sv-hostinger { color: #8c6cff; } .pub-chip .sv-github, .pub-chip .sv-vercel { color: var(--text); }
+.home-sites { display: flex; flex-wrap: wrap; gap: 10px 22px; list-style: none; margin: 0; padding: 0; } .home-sites li { display: flex; align-items: center; gap: 8px; }
+.home-videos .home-sites span { margin: 0; } .home-videos .home-sites .site-logo { display: inline-grid; }
+.home-videos .home-planned { display: inline-flex; align-items: center; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { .pub-face[data-busy] canvas { animation: none; } }
+@media (max-width: 720px) { .film-picture { width: 64px; } }

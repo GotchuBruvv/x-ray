@@ -59,6 +59,19 @@ export function listFilms(folder: string, known?: ContentSettings): Film[] {
   return films;
 }
 
+/** The picture beside a film of the list. The name comes from a page or from a file an AI wrote, so only a film's own folder counts, and no link on the way. */
+export function filmPicture(folder: string, file: string, known?: ContentSettings): string | null {
+  const [base, kind, name, video, more] = file.split(/[\\/]/);
+  if (more !== undefined || !video || base !== (known ?? contentSettings(folder)).films || [kind, name].some(part => !part || /^\.|[:\0]/.test(part))) return null;
+  for (const at of [name, "_" + name]) try { // a film that is held back has the line in front
+    let path = folder;
+    for (const part of [base, kind, at]) { path = join(path, part); if (!lstatSync(path).isDirectory()) throw new Error("no folder"); }
+    const picture = join(path, parts.thumbnail), stat = lstatSync(picture);
+    if (stat.isFile() && stat.size > 0 && stat.size <= 10 * 1024 * 1024) return picture;
+  } catch { /* not there */ }
+  return null;
+}
+
 const key = (file: string) => file.replaceAll("\\", "/").toLowerCase();
 function details({ kind, missing }: Film) {
   const label = kind === "shorts" ? "Short" : kind === "videos-16x9" ? "Video 16:9" : kind === "behind-tech" ? "Behind Tech" : readable(kind);

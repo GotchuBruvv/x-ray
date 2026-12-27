@@ -21,10 +21,11 @@ import { XRayService, ALLOWED_PROVIDERS } from "./service.ts";
 import { checkFile, eligiblePath, readDiff } from "./fileDiff.ts";
 import { revealTarget } from "./fileReveal.ts";
 import { hideFields, SECRET_FILE, skipped } from "./hidden.ts";
-import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
+import { phoneBuilds, phoneTeams, throttleBuilds } from "./phoneBuilds.ts";
+import { BuildWatch } from "./buildWatch.ts";
 import { Machines } from "./machines.ts";
 import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, PROFILE_CLEAR, Terminals } from "./terminals.ts";
-import { contentSettings, listFilms, withFilms, contentSpecs, isContentRole, writePlaybooks, type ContentAsk, BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, seatName, sameModel, seatFrom, isProfile, hasProfiles, PROFILE_VARIABLE, chosen as chosenModel, type ProfileApp, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, readPublishing, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
+import { contentSettings, filmPicture, listFilms, withFilms, contentSpecs, isContentRole, writePlaybooks, type ContentAsk, BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, seatName, sameModel, seatFrom, isProfile, hasProfiles, PROFILE_VARIABLE, chosen as chosenModel, type ProfileApp, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, readPublishing, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
@@ -643,7 +644,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (channel === "xray:switched" && d?.from && d.from !== d.to) return void hostStatus({ title: d.from, what: "switched", to: d.to ?? null });
       hostTimer ??= setTimeout(() => { hostTimer = undefined; void hostStatus(); }, 1000);
     }
-    service.phoneBuilds = () => phoneBuilds(terminals?.list() ?? [], limits?.now.list ?? [], paused, phoneProjects().map(({ id, name, building }) => ({ id, name, building })));
+    const buildWatch = new BuildWatch(), teamsChanged = throttleBuilds(() => service.teamsChanged(() => phoneTeams(terminals?.list() ?? [], paused, buildWatch.state)), 2000);
+    service.onBatch((batch) => { if (buildWatch.ingest(batch, !!terminals?.list().some((t) => t.plan && t.exit === null)) && service.phoneWatching()) teamsChanged(); });
+    service.phoneBuilds = () => phoneBuilds(terminals?.list() ?? [], limits?.now.list ?? [], paused, phoneProjects().map(({ id, name, building }) => ({ id, name, building })), buildWatch.state);
     const buildsChanged = throttleBuilds(() => service.buildsChanged());
     terminals = new Terminals((id, data, end) => toWin("xray:term", { id, data, end }), () => { toWin("xray:terms", terminals!.list()); pointOut(); buildsChanged(); });
     const terms = terminals;
@@ -687,6 +690,19 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
           return [{ folder, name, board: withFilms(readPublishing(root), listFilms(root, set)), goal: set.goal, browser: (browser && names[browser]) || "" }];
         } catch { return []; }
       }).sort((a, b) => Number(b.board.items.length > 0) - Number(a.board.items.length > 0)); // those with something to show come first
+    });
+    /** The picture of one film, small. "" when there is none. */
+    const pictures = new Map<string, string>();
+    handle("xray:filmPicture", async (where: unknown, file: unknown) => {
+      if (!isStr(where, 1024) || !isStr(file, 500)) throw new Error("Invalid request");
+      const path = filmPicture(authorizedRoot(where), file);
+      if (!path) return "";
+      const id = `${path}|${statSync(path).mtimeMs}`, had = pictures.get(id);
+      if (had !== undefined) return had;
+      const image = nativeImage.createFromPath(path), made = image.isEmpty() ? "" : `data:image/jpeg;base64,${image.resize({ width: 224, quality: "good" }).toJPEG(78).toString("base64")}`;
+      if (pictures.size >= 300) pictures.delete(pictures.keys().next().value!);
+      pictures.set(id, made);
+      return made;
     });
     /** The accounts that one project works with, whichever project it is. */
     handle("xray:projectAccounts", async (where: unknown) => {

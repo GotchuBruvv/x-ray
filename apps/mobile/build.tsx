@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { agents, token, type Action, type Answer, type BuildAgent, type Builds, type Edit, type Step, type StepState, type PhoneBuilder, type PhoneFile } from "@xray/remote/protocol";
+import { agents, token, type Action, type Answer, type BuildAgent, type Builds, type Edit, type Step, type StepState, type Working, type PhoneBuilder, type PhoneFile } from "@xray/remote/protocol";
 import type { XEvent } from "@xray/schema";
 import { ModelPicker, NotAllowed, say, type AskFn } from "./chat";
 import { keepsKeyboard } from "./keyboard";
 import { LiveMap } from "./map";
 import { seat } from "./usage";
-import { bg, Button, error, faint, line, line2, monoFont, muted, ProviderLogo, s, surface, surface2, text2, warn, white } from "./views";
+import { bg, Button, error, faint, line, line2, monoFont, muted, providerColor, ProviderLogo, s, surface, surface2, text2, warn, white } from "./views";
 
 export const agentNames: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity", opencode: "OpenCode" };
 const when = (time: number) => new Date(time).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
@@ -180,6 +180,39 @@ function Manage({ build, change, gone }: { build: Build; change: Change; gone: (
 const status = (b: Build) => b.waitUntil !== null ? b.waitUntil > 0 ? `Waits until ${when(b.waitUntil)}` : "Waits for a limit" : b.asking ? "Asks you something on your computer" : b.paused ? "Paused" : b.running ? b.now || "Starting" : b.share === 100 ? "Finished" : "Ended";
 const Bar = ({ share }: { share: number }) => <View style={{ height: 6, backgroundColor: "rgba(242,242,238,0.14)" }}><View style={{ height: 6, width: `${share}%`, backgroundColor: white }} /></View>;
 
+const good = "#7CE0B0", WORKS: Record<Working["state"], [word: string, color: string]> = { working: ["Working", good], waiting: ["Waiting", muted], asks: ["Waits for you", warn], paused: ["Paused", muted], stopped: ["Stopped", muted] };
+const nameOf = (w: Working) => agentNames[w.agent] + (w.profile ? ` ${w.profile}` : "");
+const nowOf = (w: Working) => w.state === "working" && w.tool ? `Using ${w.tool}` : WORKS[w.state][0];
+function Face({ who, size = 38 }: { who: Working; size?: number }) {
+  return <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center", backgroundColor: surface2, borderWidth: 1, borderColor: who.state === "working" ? providerColor(who.agent) : line2 }}><ProviderLogo provider={who.agent} size={Math.round(size * 0.58)} />
+    <View style={{ position: "absolute", right: -3, bottom: -3, width: 10, height: 10, borderWidth: 2, borderColor: bg, backgroundColor: WORKS[who.state][1] }} /></View>;
+}
+/** Who works on a build, on what, and what they changed last, as beside the build on the computer. */
+export function Team({ team }: { team: Working[] }) {
+  const busy = team.filter((w) => w.state === "working").length;
+  return <View style={[s.card, { gap: 14 }]}>
+    <View style={s.rowBetween}><Text accessibilityRole="header" style={{ color: white, fontSize: 16, fontWeight: "600" }}>Who is working</Text><View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{busy > 0 && <ActivityIndicator size="small" color={good} />}<Text style={{ color: busy ? good : muted, fontSize: 13.5 }}>{busy} of {team.length}</Text></View></View>
+    {team.map((w) => <View key={w.agent + (w.profile ?? "")} style={{ flexDirection: "row", gap: 12, opacity: w.state === "working" || w.state === "asks" ? 1 : 0.62 }}>
+      <Face who={w} />
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}><Text style={{ color: white, fontSize: 15, fontWeight: "600", flexShrink: 1 }}>{nameOf(w)}</Text><Text numberOfLines={1} style={{ color: WORKS[w.state][1], fontSize: 13, flexShrink: 1 }}>{nowOf(w)}</Text></View>
+        {(w.lead || w.models.length > 0) && <Text numberOfLines={1} style={{ color: muted, fontSize: 13 }}>{[w.lead ? "leads" : "", ...w.models].filter(Boolean).join(" · ")}</Text>}
+        {w.doing.map((t, i) => <Text key={i} numberOfLines={2} style={{ color: text2, fontSize: 14, lineHeight: 19 }}>{t}</Text>)}
+        {w.total > 0 && <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><View style={{ flex: 1, height: 5, backgroundColor: "rgba(242,242,238,0.14)" }}><View style={{ height: 5, width: `${Math.min(100, w.done / w.total * 100)}%`, backgroundColor: providerColor(w.agent) }} /></View><Text style={{ color: muted, fontSize: 12.5 }}>{w.done} of {w.total} tasks</Text></View>}
+        {w.changes.length > 0 && <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 2 }}>{w.changes.map((c, i) => <Text key={i} style={{ fontFamily: monoFont, color: text2, fontSize: 12 }}>{c.name}{c.added !== undefined && <Text style={{ color: good }}> +{c.added}</Text>}{c.removed !== undefined && <Text style={{ color: error }}> −{c.removed}</Text>}</Text>)}{w.files > w.changes.length && <Text style={{ color: muted, fontSize: 12 }}>and {w.files - w.changes.length} more</Text>}</View>}
+      </View></View>)}
+  </View>;
+}
+/** A build at a glance: how far it is, what happens now and who is at it. */
+export function BuildCard({ build: b, open }: { build: Build; open: () => void }) {
+  const busy = b.running ? (b.team ?? []).filter((w) => w.state === "working") : [];
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${b.name || b.project || b.title}, ${b.share}% done${busy.length ? `, working: ${busy.map(nameOf).join(", ")}` : ""}`} onPress={open} style={({ pressed }) => [s.card, { gap: 9, opacity: pressed ? 0.7 : 1 }]}>
+    <View style={s.rowBetween}><View style={[s.row, { flex: 1 }]}><ProviderLogo provider={b.agent ?? null} size={20} /><Text numberOfLines={1} style={{ color: white, fontSize: 17, fontWeight: "600", flexShrink: 1 }}>{b.name || b.project || b.title}</Text></View><Text style={{ color: white, fontSize: 15 }}>{b.share}%</Text></View>
+    <Bar share={b.share} /><Text numberOfLines={2} style={{ color: b.asking ? warn : text2, fontSize: 14, lineHeight: 20 }}>{status(b)}</Text>
+    {busy.map((w) => <View key={w.agent + (w.profile ?? "")} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><Face who={w} size={26} /><Text numberOfLines={1} style={{ flex: 1, color: text2, fontSize: 13.5 }}><Text style={{ color: white }}>{nameOf(w)}</Text>  {w.doing[0] ?? nowOf(w)}</Text></View>)}
+  </Pressable>;
+}
+
 /** The Build pane: what is built, and the visual map or the files right beside it. */
 export function BuildView({ home, change, data, online, mayStart, allowed, mayAsk, answer, send, act, ask, events }: { /** changes when the person wants the list of builds again */ home: number; change: (build: string, edit: Edit, id?: string) => Promise<string>; data: Builds | null; online: boolean; mayStart: boolean; allowed: boolean; mayAsk: boolean; answer: string; send: Send; act: (a: Action) => void; ask: AskFn; events: XEvent[] }) {
   const { width, height } = useWindowDimensions(), wide = width >= 820;
@@ -202,6 +235,7 @@ export function BuildView({ home, change, data, online, mayStart, allowed, mayAs
       <Bar share={build.share} />
       {allowed && build.running && <Controls build={build} act={act} />}
       {!!answer && <Text accessibilityRole="alert" style={s.body}>{answer}</Text>}
+      {build.running && !!build.team?.length && <Team team={build.team} />}
       {!wide && <Segments label="What to see of this build" value={side} options={[["list", "Goals and tasks"], ["map", "Map"], ["ide", "Files"]]} onChange={setSide} />}
       {!wide && side !== "list" ? pane : <>
         <Steps key={buildKey(build) + "g"} title="Goals" kind="goal" list={build.goals} build={build} may={may} change={edit} /><Steps key={buildKey(build) + "t"} title="Tasks" kind="task" list={build.tasks} build={build} may={may} change={edit} />
@@ -212,9 +246,7 @@ export function BuildView({ home, change, data, online, mayStart, allowed, mayAs
       </>}
     </> : <>
       <Composer data={data} online={online} mayStart={mayStart} answer={answer} send={send} ask={ask} />
-      {builds.map((b) => <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`${b.name || b.project}, ${b.share}% done`} onPress={() => setOpen(b.id)} style={({ pressed }) => [s.card, { gap: 9, opacity: pressed ? 0.7 : 1 }]}>
-        <View style={s.rowBetween}><View style={[s.row, { flex: 1 }]}><ProviderLogo provider={b.agent ?? null} size={20} /><Text numberOfLines={1} style={{ color: white, fontSize: 17, fontWeight: "600", flexShrink: 1 }}>{b.name || b.project}</Text></View><Text style={{ color: white, fontSize: 15 }}>{b.share}%</Text></View>
-        <Bar share={b.share} /><Text numberOfLines={2} style={{ color: b.asking ? warn : text2, fontSize: 14, lineHeight: 20 }}>{status(b)}</Text></Pressable>)}
+      {builds.map((b) => <BuildCard key={b.id} build={b} open={() => setOpen(b.id)} />)}
     </>}
   </View>;
   // While a build is open on a phone, its goals and tasks come first, and the map and the files are a tap away.

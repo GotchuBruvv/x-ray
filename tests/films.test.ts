@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { listFilms, withFilms } from "../packages/engine/src/films.ts";
+import { filmPicture, listFilms, withFilms } from "../packages/engine/src/films.ts";
 
 const dirs: string[] = [];
 function project() {
@@ -53,4 +53,13 @@ it("merges paths without losing saved data or duplicating a matched film", () =>
   expect(merged.items.map(i => i.kind).sort()).toEqual(["Behind Tech", "My series", "Short", "Video 16:9"]);
   expect(merged.items[0].title).toBe("Saved");
   expect(board.items[0].kind).toBe("Old");
+});
+
+it("gives the picture of a film and of nothing else", () => {
+  const root = project(), dir = video(root, "launch-video/shorts/one"), held = video(root, "launch-video/behind-tech/_two");
+  for (const d of [dir, held, root]) writeFileSync(join(d, "thumbnail-A.jpg"), "x");
+  expect(filmPicture(root, "launch-video/shorts/one/cut.MP4")).toBe(join(dir, "thumbnail-A.jpg"));
+  expect(filmPicture(root, "launch-video\\behind-tech\\two\\cut.MP4")).toBe(join(held, "thumbnail-A.jpg"));
+  symlinkSync(root, join(root, "launch-video/shorts/link"), "junction");
+  for (const file of ["", "cut.mp4", "launch-video/shorts/none/a.mp4", "launch-video/shorts/link/a.mp4", "launch-video/../../a.mp4", "launch-video/shorts/../a.mp4", "other/shorts/one/a.mp4", "launch-video/shorts/one/deep/a.mp4", "C:/x/y/a.mp4"]) expect(filmPicture(root, file)).toBeNull();
 });

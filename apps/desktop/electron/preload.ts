@@ -136,6 +136,7 @@ contextBridge.exposeInMainWorld("xray", {
   termClose: (id: string) => invoke("xray:termClose", id),
   termRename: (id: string, name: string) => invoke("xray:termRename", { id, name }),
   publishing: () => invoke("xray:publishing"),
+  filmPicture: (folder: string, file: string) => invoke("xray:filmPicture", folder, file),
   projectAccounts: (folder: string) => invoke("xray:projectAccounts", folder),
   contentTeam: (folder: string, ask: unknown) => invoke("xray:contentTeam", folder, ask),
   usage: (since: number) => invoke("xray:usage", since),

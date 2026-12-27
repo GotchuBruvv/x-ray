@@ -45,6 +45,7 @@ import {
   encode,
   decode,
   type Builds,
+  withTeams,
   type Edit,
   type Target,
   type Status,
@@ -327,6 +328,9 @@ export default function App() {
         }
         case "builds":
           setBuilds(m);
+          break;
+        case "teams":
+          setBuilds((old) => old && withTeams(old, m));
           break;
         case "answer": {
           const w = waiting.current.get(m.id);

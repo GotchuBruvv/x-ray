@@ -99,6 +99,13 @@ async function run(name) {
       await page.getByRole("button", { name: /^Fix the cart/ }).tap(); await page.getByRole("button", { name: "Remove", exact: true }).tap(); await wait(200); if (!host.progress().tasks.some((t) => t.text === "Fix the cart")) throw new Error("one tap removed it");
       await page.getByRole("button", { name: "Tap again to remove" }).tap(); await until("the file", () => !host.progress().tasks.some((t) => t.text === "Fix the cart"));
     });
+    await step("who works on the build, on what and with which files is seen, and follows by itself", async () => {
+      const seen = (text) => page.getByText(text, { exact: false }).first().waitFor();
+      await page.getByText("Who is working", { exact: true }).scrollIntoViewIfNeeded(); for (const text of ["Using Edit", "Claude Code claude2", "cart.ts", "+14"]) await seen(text); await shot("team");
+      host.work("Bash", "prices.ts", 31); for (const text of ["Using Bash", "prices.ts", "+31"]) await seen(text);
+      if (/[\\/]src|shop[\\/]/.test(await page.locator("body").innerText())) throw new Error("a folder of the computer is shown");
+      await tab("Home").tap(); await page.getByRole("button", { name: /^shop, \d+% done, working: .*Codex/ }).waitFor(); await shot("home"); await tab("Build").tap(); await page.getByRole("button", { name: /^shop, /i }).tap();
+    });
     await step("the map and the files are a tap away, and Build goes back to the list", async () => { await page.getByRole("radio", { name: "Files" }).tap(); await wait(200); await shot("files"); await page.getByRole("radio", { name: "Goals and tasks" }).tap(); await tab("Build").tap(); await page.getByRole("button", { name: /^blog, / }).waitFor(); });
     await step("an ended build says why it is stuck, gets a name and leaves the list", async () => {
       await page.getByRole("button", { name: /^blog, / }).tap(); await page.getByText("Stuck. The reason is on your computer.").waitFor(); if (await page.getByText("password of the mail").count()) throw new Error("a private note reached the phone"); if (await page.getByLabel("New goal").count()) throw new Error("an ended build takes new goals");
