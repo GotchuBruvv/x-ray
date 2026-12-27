@@ -51,6 +51,19 @@ interface Made {
 }
 type Book = Record<string, Partial<Record<ContentRole, Made>>>;
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const isMade = (value: unknown): value is Made =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  value.id !== "" &&
+  typeof value.model === "string" &&
+  (value.routine === null || typeof value.routine === "string");
+const isBook = (value: unknown): value is Book =>
+  isRecord(value) &&
+  Object.values(value).every(
+    (team) => isRecord(team) && Object.entries(team).every(([role, made]) => ["maker", "poster", "checker"].includes(role) && isMade(made)),
+  );
+
 const FILE = "xray-content-team-v1.json";
 /** While Claude Code has not told its list yet. */
 const USUAL_OPUS = "claude-opus-5-6";
@@ -85,8 +98,8 @@ export function createContentTeam({
     if (!existsSync(file)) return {};
     // a file that cannot be read must not look like an empty one: the team would be made a second time and post twice
     const value: unknown = JSON.parse(readFileSync(file, "utf8"));
-    if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("The list of the content agents is damaged.");
-    return value as Book;
+    if (!isBook(value)) throw new Error("The list of the content agents is damaged.");
+    return value;
   };
   const write = (book: Book): void => {
     writeFileSync(`${file}.new`, JSON.stringify(book, null, 1));
@@ -123,28 +136,32 @@ export function createContentTeam({
     const fresh: string[] = [];
     for (const spec of specs) {
       let made = team[spec.role];
+      const seed = `xray-content-${spec.role}`;
       if (!made || !service.listAgents().some((agent) => agent.id === made?.id)) {
-        const agent = await runCauseEffect(
+        // the app may have ended between making it and writing it down
+        const known = service.listAgents().find((agent) => agent.avatarSeed === seed && agent.description.trim() === spec.description.trim());
+        const agent = known ?? await runCauseEffect(
           service.createAgentProfile({
             name: spec.name,
             title: spec.title,
             description: spec.description,
-            avatarSeed: `xray-content-${spec.role}`,
+            avatarSeed: seed,
             avatarHue: null,
             provider: "claude",
             model: model.id,
             reasoningEffort: model.defaultReasoningEffort,
           }),
         );
-        made = { id: agent.id, model: model.id, routine: null };
+        made = { id: agent.id, model: known ? known.model : model.id, routine: null };
         team[spec.role] = made;
         write(book); // at once: when the next step fails, trying again goes on from here
         fresh.push(agent.id);
       }
       if (spec.routine && !routineOf(made)) {
         const { name, instruction, time } = spec.routine;
-        made.routine = service.createRoutine({
-          agentId: made.id,
+        const agentId = made.id;
+        made.routine = service.listRoutines(agentId).find((routine) => routine.name === name)?.id ?? service.createRoutine({
+          agentId,
           name,
           instruction,
           active: true,

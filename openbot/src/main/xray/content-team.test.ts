@@ -95,6 +95,18 @@ describe("content team", () => {
     const s = setup();
     writeFileSync(join(s.folder, "xray-content-team-v1.json"), "{");
     await expect(s.team.ask("C:/p", specs, { what: "make" })).rejects.toThrow();
+    writeFileSync(join(s.folder, "xray-content-team-v1.json"), JSON.stringify({ "c:/p": { poster: { model: "x" } } }));
+    await expect(s.team.ask("C:/p", specs, { what: "make" })).rejects.toThrow("damaged");
     expect(s.agents).toHaveLength(0);
+  });
+  it("finds its agents and routines again when the app ended before it wrote them down", async () => {
+    const s = setup();
+    await s.team.ask("C:/p", specs, { what: "make" });
+    writeFileSync(join(s.folder, "xray-content-team-v1.json"), "{}");
+    const bots = await s.team.ask("C:/p", specs, { what: "make" });
+    expect([s.agents.length, s.routines.length]).toEqual([3, 2]);
+    expect(bots.map((bot) => bot.id)).toEqual(["a1", "a2", "a3"]);
+    await s.team.ask("C:/other", specs.map((spec) => ({ ...spec, description: "other" })), { what: "make" });
+    expect(s.agents).toHaveLength(6);
   });
 });
