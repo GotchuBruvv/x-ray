@@ -12,6 +12,7 @@ import { applicationContentType } from "../application-content-type";
 import type { PhoneScreen } from "./phone-screen";
 import type { PhoneBots } from "./phone-bots";
 import { handleTrusted } from "../trusted-ipc";
+import { followScreens } from "../window-fit";
 import { DiveCanvas } from "./dive-canvas";
 
 const logger = createOpenBotLogger("x-ray");
@@ -103,7 +104,7 @@ export class XrayHost {
   #contents: WebContents | null = null;
   #theme: "dark" | "light" = "dark";
   #stopped = false;
-  readonly #maps = new Map<"build" | "bots", BrowserWindow>();
+  readonly #windows = new Map<XrayPage | "map", BrowserWindow>();
   #status: XrayStatus | null = null;
   #island: Island | null = null;
   readonly #canvas = new DiveCanvas();
@@ -118,9 +119,16 @@ export class XrayHost {
       return (await this.start()).dive(action === "setup" ? "state" : action, input);
     });
     handleTrusted(XRAY_CHANNELS.open, decodePage, (page) => this.#runtime?.openPage(page));
+    handleTrusted(XRAY_CHANNELS.window, decodePage, async (page) => {
+      await this.start();
+      this.#openWindow(page);
+    });
     handleTrusted(XRAY_CHANNELS.theme, decodeTheme, (theme) => {
       this.#theme = theme;
-      if (this.#contents && !this.#contents.isDestroyed()) this.#contents.send("xray:theme", theme);
+      const own = [...this.#windows.values()].filter((window) => !window.isDestroyed());
+      for (const window of own) window.setBackgroundColor(background(theme));
+      for (const contents of [this.#contents, ...own.map((window) => window.webContents)])
+        if (contents && !contents.isDestroyed()) contents.send("xray:theme", theme);
     });
   }
 
@@ -245,7 +253,7 @@ export class XrayHost {
     if (globalShortcut.isRegistered(DIVE_KEYS)) globalShortcut.unregister(DIVE_KEYS);
     connectXray(null);
     this.#canvas.stop();
-    for (const window of this.#maps.values()) if (!window.isDestroyed()) window.destroy();
+    for (const window of this.#windows.values()) if (!window.isDestroyed()) window.destroy();
     const runtime = this.#runtime ?? (await this.#starting?.catch(() => null));
     await runtime?.stop();
   }
@@ -260,12 +268,18 @@ export class XrayHost {
     }
   }
 
-  /** A map in a window of its own, for a second screen. One of each kind. */
-  #openMap(kind: "build" | "bots"): void {
+  /** The window in front, when it is one that shows a page of X-RAY alone. */
+  #ownFocused(): BrowserWindow | null {
+    return [...this.#windows.values()].find((window) => !window.isDestroyed() && window.isFocused()) ?? null;
+  }
+
+  /** A page in a window of its own, for a second screen, or only the map of Build. One of each. */
+  #openWindow(kind: XrayPage | "map"): void {
     const runtime = this.#runtime;
     if (!runtime || this.#stopped) return;
-    const open = this.#maps.get(kind);
+    const open = this.#windows.get(kind);
     if (open && !open.isDestroyed()) {
+      if (kind !== "map") open.webContents.send("xray:page", kind); // it may have gone to another page since
       if (open.isMinimized()) open.restore();
       open.focus();
       return;
@@ -275,8 +289,8 @@ export class XrayHost {
       height: 760,
       minWidth: 480,
       minHeight: 360,
-      title: kind === "bots" ? "X-RAY: Agents map" : "X-RAY: Map",
-      backgroundColor: this.#theme === "dark" ? "#050505" : "#f2f2ee",
+      title: kind === "map" ? "X-RAY: Map" : "X-RAY",
+      backgroundColor: background(this.#theme),
       autoHideMenuBar: true,
       webPreferences: {
         partition: PARTITION,
@@ -287,13 +301,14 @@ export class XrayHost {
         webviewTag: false,
       },
     });
-    window.on("page-title-updated", (event) => event.preventDefault());
-    this.#maps.set(kind, window);
+    followScreens(window);
+    if (kind === "map") window.on("page-title-updated", (event) => event.preventDefault());
+    this.#windows.set(kind, window);
     window.on("closed", () => {
-      if (this.#maps.get(kind) === window) this.#maps.delete(kind);
+      if (this.#windows.get(kind) === window) this.#windows.delete(kind);
     });
     runtime.bindMap(window.webContents);
-    void window.loadURL(`${this.#url()}&only=${kind}`).catch((error) => logger.warn("The map did not open.", toLogValue(error)));
+    void window.loadURL(`${this.#url()}&only=${kind}`).catch((error) => logger.warn("The window did not open.", toLogValue(error)));
   }
 
   #url(): string {
@@ -331,7 +346,7 @@ export class XrayHost {
     const bundle: unknown = createRequire(import.meta.url)(file);
     if (!isXrayBundle(bundle)) throw new Error("X-RAY's pages do not fit this version.");
     const runtime = await bundle.startXray({
-      parent: this.#parent,
+      parent: () => this.#ownFocused() ?? this.#parent(),
       dataDir: join(app.getPath("userData"), "data"),
       resources: app.isPackaged ? root : null,
       social: async (input) => accounts?.request(input),
@@ -343,9 +358,14 @@ export class XrayHost {
       firstStart: () => this.#firstStart(),
       onNavigate: (page) => {
         const window = this.#parent();
-        if (window && !window.isDestroyed()) window.webContents.send(XRAY_CHANNELS.navigate, page);
+        if (!window || window.isDestroyed()) return;
+        window.webContents.send(XRAY_CHANNELS.navigate, page);
+        if (!this.#ownFocused()) return;
+        if (window.isMinimized()) window.restore();
+        window.show();
+        window.focus();
       },
-      onMapWindow: (kind) => this.#openMap(kind),
+      onMapWindow: (kind) => this.#openWindow(kind === "build" ? "map" : kind),
       onStatus: (status) => {
         const { builds, planned, bots, keepNew } = status;
         this.#status = { builds, planned, bots, keepNew }; // for a window that opens later; news is told once
@@ -362,6 +382,8 @@ export class XrayHost {
     return runtime;
   }
 }
+
+const background = (theme: "dark" | "light") => (theme === "dark" ? "#050505" : "#f2f2ee");
 
 function isXrayUrl(value: unknown): boolean {
   if (typeof value !== "string" || !URL.canParse(value)) return false;

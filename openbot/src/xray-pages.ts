@@ -25,6 +25,7 @@ export type XrayPage = (typeof XRAY_PAGES)[number];
 export const XRAY_CHANNELS = {
   info: "xray-host:info",
   open: "xray-host:open",
+  window: "xray-host:window",
   theme: "xray-host:theme",
   navigate: "xray-host:navigate",
   status: "xray-host:status",
@@ -90,6 +91,8 @@ export interface XrayStatus {
 export interface XrayHostApi {
   info(): Promise<XrayHostInfo>;
   open(page: XrayPage): Promise<void>;
+  /** shows a page in a window of its own */
+  window(page: XrayPage): Promise<void>;
   setTheme(theme: "dark" | "light"): Promise<void>;
   onNavigate(listener: (page: string) => void): () => void;
   status(): Promise<XrayStatus | null>;

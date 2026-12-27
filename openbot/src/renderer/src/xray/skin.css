@@ -1307,13 +1307,39 @@ body {
   padding-top: env(titlebar-area-height, 0px);
 }
 
+/* Opens the page below it in a window of its own. It stands left of the three buttons of Windows, and the strip for dragging ends before it. */
+.xray-own-window {
+  display: none;
+}
+
+@supports (height: env(titlebar-area-height)) {
+  :root:not([data-surface]):has(.xray-own-window) {
+    --xray-strip-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 44px);
+  }
+
+  :root:not([data-surface]) .xray-own-window {
+    position: fixed;
+    z-index: 2;
+    top: 0;
+    right: calc(var(--xray-strip-end) - 44px);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: env(titlebar-area-height, 0px);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    -webkit-app-region: no-drag;
+  }
+}
+
 /* Last in the page on purpose: each later place that is not for dragging cuts a piece out of the earlier ones, also a hidden one.
    As the first, this strip lost most of its length to a chat behind one of X-RAY's pages. */
 :root:not([data-surface]) body::after {
   content: "";
   position: fixed;
   z-index: 1;
-  inset: 0 0 auto;
+  inset: 0 var(--xray-strip-end, 0px) auto 0;
   height: env(titlebar-area-height, 0px);
   -webkit-app-region: drag;
 }

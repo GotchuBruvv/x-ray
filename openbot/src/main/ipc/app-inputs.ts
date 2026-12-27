@@ -26,6 +26,7 @@ import type {
   DynamicIslandPresentation,
   DynamicIslandPublishWake,
   EmailWindowTarget,
+  PageWindowTarget,
   ExternalDestination,
   ExternalLinkPreference,
   HostUpdateSettingsChange,
@@ -77,6 +78,7 @@ import {
   isAgentModel,
   isAgentProvider,
   isAppAppearance,
+  isPageWindowPage,
   isAppFontFamily,
   isAppInterfaceSize,
   isAppLanguage,
@@ -196,6 +198,12 @@ export function parseChatWindowTarget(input: unknown): ChatWindowTarget {
 export function parseEmailWindowTarget(input: unknown): EmailWindowTarget {
   if (!isDynamicRecord(input)) throw new Error("A server is required.");
   return { serverId: requireString(input.serverId, "Server") };
+}
+
+export function parsePageWindowTarget(input: unknown): PageWindowTarget {
+  if (!isDynamicRecord(input) || !isPageWindowPage(input.page)) throw new Error("A page is required.");
+  const section = typeof input.section === "string" && /^[a-z-]{1,40}$/u.test(input.section) ? input.section : undefined;
+  return { serverId: requireString(input.serverId, "Server"), page: input.page, section };
 }
 
 export function parseDashboardWindowTarget(input: unknown): DashboardWindowTarget {

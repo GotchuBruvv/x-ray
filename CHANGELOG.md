@@ -4,6 +4,14 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.30] - 2026-12-27
+### Added
+- **Every page in a window of its own.** The button at the top right opens the page you see in its own window, for a second screen; a right click on a page in the menu does the same. The button at the top is on Windows only, the right click works everywhere.
+- **Pins for everything behind the three dots.** Agents map and Connectors can stand in the menu too, and the pins are always in sight there. Right click and Unpin takes a page out again.
+### Fixed
+- **Windows fit the screen you put them on.** A window that you drag to a smaller or larger screen takes the same share of it, instead of keeping its old size and hanging over the edge. On Windows.
+- With a pairing code open in two windows, closing one no longer ends the code of the other.
+
 ## [0.1.0-alpha.29] - 2026-12-27
 ### Added
 - **Publishing.** A new page shows, for each platform, what of a project is uploaded, scheduled, planned for later or blocked, with the reason, and a link to every post. It reads `.xray/publishing.json`, which the AI that publishes keeps, and follows changes by itself.

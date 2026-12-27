@@ -420,6 +420,35 @@ export interface EmailWindowTarget {
   serverId: string;
 }
 
+/** Pages that can stand in a window of their own, besides chats, email and the dashboard. */
+export const PAGE_WINDOW_PAGES = [
+  "tasks",
+  "schedule",
+  "workflows",
+  "usage",
+  "library",
+  "crm",
+  "marketplace",
+  "settings",
+  "providers",
+  "server-settings",
+] as const;
+export type PageWindowPage = (typeof PAGE_WINDOW_PAGES)[number];
+
+export interface PageWindowTarget {
+  serverId: string;
+  page: PageWindowPage;
+  /** of the server settings */
+  section?: string | undefined;
+}
+
+/** At the end of the address of such a window while it shows something else than the page it was opened for. */
+export const PAGE_WINDOW_ELSEWHERE = "#elsewhere";
+
+export function isPageWindowPage(value: unknown): value is PageWindowPage {
+  return PAGE_WINDOW_PAGES.some((page) => page === value);
+}
+
 export interface SentMessageStats {
   firstSentAt: string | null;
   sentCount: number;

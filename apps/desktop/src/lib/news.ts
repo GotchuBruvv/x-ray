@@ -1,5 +1,10 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.30", items: [
+    "Open any page in a window of its own: the button at the top right, or a right click in the menu.",
+    "A window that you drag to another screen takes a size that suits it.",
+    "Pages behind the three dots, such as Agents map, can be pinned to the menu.",
+  ] },
   { version: "0.1.0-alpha.29", items: [
     "Publishing, a new page under Usage: what is uploaded, scheduled, planned for later or blocked on each platform, with a link to every post.",
     "It reads .xray/publishing.json in your project. Ask the AI that publishes to keep that file up to date.",
