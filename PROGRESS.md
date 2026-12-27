@@ -12,6 +12,8 @@ Reviewed read-only by Codex in five rounds. The first ones found real faults (ri
 
 Checked with `scripts/phone-check.mjs` in Safari's engine and in Chrome against a pretend computer; the keyboard is imitated there.
 
+An iPhone simulator with its own keyboard (`.github/workflows/iphone.yml`) then found one more: when the keyboard opened again, the text box could sit behind it, or the bar stayed while typing. The page compared two heights that Safari sometimes shortens together. It remembers the height without a keyboard now.
+
 ## 2026-12-27: v0.1.0-alpha.27, the title bar, Alt+Q in Agents, and all shortcuts in Settings
 
 **Asked for.** Finish what the earlier sessions left; make the title bar draggable everywhere; Alt+Q in Agents, named there with a small animation; one place for all shortcuts in Settings; push everything.
