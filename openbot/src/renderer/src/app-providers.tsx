@@ -2,6 +2,7 @@ import {
   type ChatWindowTarget,
   type DashboardWindowTarget,
   type EmailWindowTarget,
+  type PageWindowTarget,
   LOCAL_SERVER_ID,
 } from "@openbot/contracts/ipc";
 import type { JSX } from "@solidjs/web";
@@ -66,10 +67,13 @@ export interface AppProps {
   chatWindow?: ChatWindowTarget | null | undefined;
   emailWindow?: EmailWindowTarget | null | undefined;
   dashboardWindow?: DashboardWindowTarget | null | undefined;
+  pageWindow?: PageWindowTarget | null | undefined;
 }
 
 export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
-  const secondaryWindow = Boolean(props.chatWindow || props.emailWindow || props.dashboardWindow);
+  const secondaryWindow = Boolean(
+    props.chatWindow || props.emailWindow || props.dashboardWindow || props.pageWindow,
+  );
   const stableConversation = createStableConversationState(
     { onTypingChange: secondaryWindow ? () => undefined : notifyTeamTyping },
     !secondaryWindow,
@@ -84,6 +88,7 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
       chatWindow={props.chatWindow}
       emailWindow={props.emailWindow}
       dashboardWindow={props.dashboardWindow}
+      pageWindow={props.pageWindow}
     >
       <I18nProvider>
         <AuthProvider>

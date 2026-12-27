@@ -1,3 +1,4 @@
+import type { PageWindowTarget } from "@openbot/contracts/ipc";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { createEffect, createMemo, createSignal, createStore, untrack } from "solid-js";
 import { usePlatform } from "../../platform";
@@ -12,15 +13,24 @@ import { useServers } from "../servers/servers-context";
 
 type HostPaneView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard";
 
+const VIEWS_WITH_WINDOW = ["tasks", "schedule", "workflows", "usage", "library", "crm"] as const satisfies readonly HostPaneView[];
+
+/** Whether a window of its own began with one of these pages. From there it goes to the others, and to a chat, by itself. */
+export function beganWithView(target: PageWindowTarget | null) {
+  return VIEWS_WITH_WINDOW.find((view) => view === target?.page);
+}
+
 const context = createSimpleContext({
   name: "UsageProvider",
   init: () => {
     const platform = usePlatform();
     const emailWindow = platform.emailWindow;
     const dashboardWindow = platform.dashboardWindow;
+    const ownView = beganWithView(platform.pageWindow);
     const pageWindow = emailWindow ?? dashboardWindow;
     const windowView = (): HostPaneView => {
       if (emailWindow) return "email";
+      if (ownView) return ownView;
       return dashboardWindow ? "dashboard" : "usage";
     };
     const [state, setState] = createStore<{
@@ -28,7 +38,7 @@ const context = createSimpleContext({
       agentId?: string | undefined;
       view: HostPaneView;
     }>({
-      serverId: pageWindow?.serverId ?? null,
+      serverId: pageWindow?.serverId ?? (ownView && platform.pageWindow?.serverId) ?? null,
       view: windowView(),
     });
     const [workflowRequest, setWorkflowRequest] = createSignal<{ serverId: string; workflowId: string }>();
@@ -139,6 +149,7 @@ const context = createSimpleContext({
       crmConnectorsRequest,
       takeCrmConnectorsRequest: () => setCrmConnectorsRequest(undefined),
       closeUsage() {
+        if (ownView) return window.close();
         clear();
         queueMicrotask(() => {
           if (trigger?.isConnected) trigger.focus({ preventScroll: true });

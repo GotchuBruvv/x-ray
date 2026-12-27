@@ -8,6 +8,8 @@ export interface AppPage {
   icon: () => JSX.Element;
   current: () => boolean;
   open: () => void;
+  /** opens it in a window of its own */
+  openWindow?: () => void;
   /** something runs there, or waits for the person */
   mark?: () => "run" | "ask" | undefined;
 }
@@ -28,6 +30,29 @@ const [appPages, setAppPagesSignal] = createSignal<AppPages>(NONE);
 export { appPages };
 export function setAppPages(pages: AppPages): void {
   setAppPagesSignal(() => pages);
+}
+
+const PINNED_KEY = "xray.railPinned";
+function readPinned(): readonly string[] {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(PINNED_KEY) ?? "[]");
+    return Array.isArray(kept) ? kept.filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+const [pinnedAppPages, setPinnedAppPages] = createSignal<readonly string[]>(readPinned());
+
+/** Pages behind the three dots that the person also wants in the menu itself. */
+export { pinnedAppPages };
+export function pinAppPage(id: string, pinned: boolean): void {
+  const next = [...readPinned().filter((kept) => kept !== id), ...(pinned ? [id] : [])];
+  setPinnedAppPages(next);
+  try {
+    localStorage.setItem(PINNED_KEY, JSON.stringify(next));
+  } catch {
+    // The choice then holds until the app closes.
+  }
 }
 
 const EXPANDED_KEY = "xray.railExpanded";

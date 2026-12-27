@@ -1,5 +1,15 @@
 # Progress log (orchestrator)
 
+## 2026-12-27: v0.1.0-alpha.30, windows
+
+Asked for: windows dragged to another screen should resize by themselves; every pane needs a way to open in a separate window, at the top and by right click; pages behind the three dots, such as Agents map, should be pinnable; the social links in the website's footer.
+
+Done: all four. `scripts/windows-check.mjs` opens a copy with an empty profile, puts the window on every screen, opens each page in its own window from the top and by right click, and tries the pins. It passes on three real screens (2560x1440 and 1920x1080 at 100%, 2560x1600 at 150%). The drag is sent as Windows' own messages, not with a hand on the mouse.
+
+Reviewed read-only by Codex in four rounds, eleven findings repaired. Left: after a page's window went on to another page and a second one was opened, coming back in the first one can lead to two windows of the same page; a phone code that a newer one replaced in another window still shows until it runs out.
+
+Windows only: the resizing and the button at the top. The right click works on the Mac too, not tried there. Eight tests of the app around X-RAY fail on Windows, with and without this change (paths and file rights of Windows).
+
 ## 2026-12-27: v0.1.0-alpha.29, Publishing
 
 Asked for: a dashboard inside X-RAY that shows what is uploaded, scheduled or still to come on YouTube, Instagram, X and Reddit.

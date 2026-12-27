@@ -23,7 +23,7 @@ import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { CreditIcon } from "../credits/CreditIcon";
 import { CreditsRailChip, type CreditsRailChipProps } from "../credits/CreditsRailChip";
 import type { CreditsRailMenu } from "../credits/credits-store";
-import { type AppPage, appPages, railExpanded, setRailExpanded } from "./app-pages";
+import { type AppPage, appPages, pinAppPage, pinnedAppPages, railExpanded, setRailExpanded } from "./app-pages";
 import { RailIcon } from "./RailIcon";
 import { RailServerResources, type RailServerResourcesData } from "./RailServerResources";
 
@@ -105,6 +105,7 @@ function RailButton(props: {
                 element = trigger;
               }}
               class={`${buttonVariants({ variant: "ghost" })} window-rail-button`}
+              data-mark={props.mark}
               data-tone={props.tone}
               aria-label={props.label}
               aria-current={props.current ? "page" : undefined}
@@ -308,6 +309,8 @@ export interface PageRailProps {
   mediaCredits?: readonly MediaCreditsRailRow[] | undefined;
   onMediaCredits?: ((provider: MediaCreditsRailRow["provider"]) => void) | undefined;
   onAgents: () => void;
+  /** what opens a page in a window of its own, where it can */
+  windowOf?: ((page: PageRailPage) => (() => void) | undefined) | undefined;
   onDashboard?: ((button: HTMLElement) => void) | undefined;
   onDashboardWindow?: (() => void) | undefined;
   onWorkflows?: (() => void) | undefined;
@@ -357,6 +360,8 @@ function RailMoreMenu(props: {
   pages: readonly RailPage[];
   own: readonly AppPage[];
   onMarketplace?: (() => void) | undefined;
+  marketplacePinned: boolean;
+  onMarketplacePin: (pinned: boolean) => void;
   current: PageRailPage | null;
   pinned: readonly PageRailPinnablePage[];
   shown: readonly PageRailPinnablePage[];
@@ -370,7 +375,10 @@ function RailMoreMenu(props: {
     props.onOpenChange(next);
   };
   const pinned = (page: PageRailPinnablePage) => props.pinned.includes(page);
-  const currentInMenu = () => props.pages.some((page) => page.id === props.current && !props.shown.includes(page.id));
+  const ownPinned = (id: string) => pinnedAppPages().includes(id);
+  const currentInMenu = () =>
+    props.pages.some((page) => page.id === props.current && !props.shown.includes(page.id)) ||
+    props.own.some((page) => page.current() && !ownPinned(page.id));
   return (
     <DropdownMenu.Root
       placement="right-start"
@@ -394,18 +402,40 @@ function RailMoreMenu(props: {
         <DropdownMenu.Content class="agent-context-menu window-rail-more-menu" aria-label={t("app.rail.more")}>
           <For each={props.own} keyed={(page) => page.id}>
             {(page) => (
-              <DropdownMenu.Item onSelectAfterClose={() => page().open()}>
-                {page().icon()}
-                <span>{page().label}</span>
-              </DropdownMenu.Item>
+              <div role="none" class="window-rail-more-row" data-pinned={ownPinned(page().id) ? "" : undefined}>
+                <DropdownMenu.Item onSelectAfterClose={() => page().open()}>
+                  {page().icon()}
+                  <span>{page().label}</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.CheckboxItem
+                  class="window-rail-more-pin"
+                  closeOnSelect={false}
+                  checked={ownPinned(page().id)}
+                  onChange={(checked: boolean) => pinAppPage(page().id, checked)}
+                  aria-label={t("app.rail.pinPage", { name: page().label })}
+                >
+                  <Pin class="agent-context-icon size-4" aria-hidden="true" />
+                </DropdownMenu.CheckboxItem>
+              </div>
             )}
           </For>
           <Show when={props.own.length > 0 && props.onMarketplace}>
             {(open) => (
-              <DropdownMenu.Item onSelectAfterClose={() => open()()}>
-                <RailIcon name="marketplace" class="agent-context-icon size-4" />
-                <span>{t("app.rail.marketplace")}</span>
-              </DropdownMenu.Item>
+              <div role="none" class="window-rail-more-row" data-pinned={props.marketplacePinned ? "" : undefined}>
+                <DropdownMenu.Item onSelectAfterClose={() => open()()}>
+                  <RailIcon name="marketplace" class="agent-context-icon size-4" />
+                  <span>{t("app.rail.marketplace")}</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.CheckboxItem
+                  class="window-rail-more-pin"
+                  closeOnSelect={false}
+                  checked={props.marketplacePinned}
+                  onChange={(checked: boolean) => props.onMarketplacePin(checked)}
+                  aria-label={t("app.rail.pinPage", { name: t("app.rail.marketplace") })}
+                >
+                  <Pin class="agent-context-icon size-4" aria-hidden="true" />
+                </DropdownMenu.CheckboxItem>
+              </div>
             )}
           </Show>
           <For each={props.pages} keyed={(page) => page.id}>
@@ -516,7 +546,15 @@ function RailLogo(props: { variant: AppLogoVariant; href: string | undefined }) 
   );
 }
 
-function AppPageButtons(props: { pages: readonly AppPage[]; suppressTooltip: boolean }) {
+function AppPageButtons(props: { pages: readonly AppPage[]; suppressTooltip: boolean; unpin?: boolean }) {
+  const { t } = useText();
+  const menu = (page: AppPage): RailMenuItem[] | undefined => {
+    const { openWindow } = page;
+    const items: RailMenuItem[] = [];
+    if (openWindow) items.push({ label: t("sidebar.agentMenu.openWindow"), icon: AppWindow, open: openWindow });
+    if (props.unpin) items.push({ label: t("sidebar.unpin"), icon: PinOff, open: () => pinAppPage(page.id, false) });
+    return items.length ? items : undefined;
+  };
   return (
     <For each={props.pages} keyed={(page) => page.id}>
       {(page) => (
@@ -525,6 +563,7 @@ function AppPageButtons(props: { pages: readonly AppPage[]; suppressTooltip: boo
           label={page().label}
           current={page().current()}
           mark={page().mark?.()}
+          menu={menu(page())}
           suppressTooltip={props.suppressTooltip}
           onClick={() => page().open()}
         >
@@ -642,6 +681,10 @@ export function PageRail(props: PageRailProps) {
     }
     return list;
   });
+  const windowMenu = (page: PageRailPage): RailMenuItem[] | undefined => {
+    const open = props.windowOf?.(page);
+    return open && [{ label: t("sidebar.agentMenu.openWindow"), icon: AppWindow, open }];
+  };
   /** X-RAY's menu is short: places to go, and the usage. */
   const simple = () => appPages().first.length > 0;
   const pinnedPages = createMemo(() => pages().filter((page) => props.pinned.includes(page.id)));
@@ -691,6 +734,7 @@ export function PageRail(props: PageRailProps) {
             label={t("app.rail.agents")}
             current={props.current === "agents"}
             suppressTooltip={moreOpen()}
+            menu={windowMenu("agents")}
             onClick={props.onAgents}
           >
             <RailIcon name="agents" />
@@ -704,6 +748,7 @@ export function PageRail(props: PageRailProps) {
                 current={props.current === page().id}
                 suppressTooltip={moreOpen()}
                 menu={[
+                  ...((page().id !== "email" && page().id !== "dashboard" && windowMenu(page().id)) || []), // those two bring it along
                   ...(page().menu ?? []),
                   { label: t("sidebar.unpin"), icon: PinOff, open: () => props.onPinChange(page().id, false) },
                 ]}
@@ -714,12 +759,19 @@ export function PageRail(props: PageRailProps) {
               </RailButton>
             )}
           </For>
+          <AppPageButtons
+            pages={appPages().more.filter((page) => pinnedAppPages().includes(page.id))}
+            suppressTooltip={moreOpen()}
+            unpin
+          />
           <RailMoreMenu
             open={moreOpen()}
             onOpenChange={setMoreOpen}
             pages={simple() ? pages().filter((page) => PLAIN_MORE.has(page.id) || props.pinned.includes(page.id)) : pages()}
             own={appPages().more}
             onMarketplace={props.onMarketplace}
+            marketplacePinned={shown("marketplace")}
+            onMarketplacePin={(pinned) => props.onHiddenChange?.("marketplace", !pinned)}
             current={props.current}
             pinned={props.pinned}
             shown={shownPinnedPages().map((page) => page.id)}
@@ -812,6 +864,7 @@ export function PageRail(props: PageRailProps) {
                   tone="marketplace"
                   label={t("app.rail.marketplace")}
                   current={props.current === "marketplace"}
+                  menu={windowMenu("marketplace")}
                   onClick={() => onMarketplace()()}
                 >
                   <RailIcon name="marketplace" />
@@ -827,6 +880,7 @@ export function PageRail(props: PageRailProps) {
                   : t("app.rail.settings")
               }
               current={props.current === "settings"}
+              menu={windowMenu("settings")}
               onClick={props.onSettings}
             >
               <RailIcon name="settings" />

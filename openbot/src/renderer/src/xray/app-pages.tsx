@@ -27,6 +27,7 @@ function page(id: XrayPage, label: string, mark?: AppPage["mark"]): AppPage {
     label,
     current: () => xrayPage() === id,
     open: () => openXrayPage(id),
+    openWindow: () => void window.xrayHost?.window(id).catch(() => undefined),
     icon: () => (
       <svg
         class="rail-icon xray-icon"

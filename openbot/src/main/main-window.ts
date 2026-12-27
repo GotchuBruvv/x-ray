@@ -7,6 +7,8 @@ import {
   type ComputerUseHighlightPlacement,
   type DashboardWindowTarget,
   type EmailWindowTarget,
+  PAGE_WINDOW_ELSEWHERE,
+  type PageWindowTarget,
   type HostStatus,
   IPC_ENDPOINTS,
   LOCAL_SERVER_ID,
@@ -82,6 +84,7 @@ import { sendToRenderer } from "./renderer-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 import type { UpdateService } from "./update-service";
 import { followWindowGlass, glassWindowOptions, followTitleBar, ownTitleBar } from "./window-appearance";
+import { followScreens } from "./window-fit";
 import { followWindowButtonSide, WINDOW_BUTTON_INSET } from "./window-buttons";
 
 const MAIN_WINDOW_DARK_BACKGROUND = "#050505";
@@ -175,6 +178,7 @@ export interface MainWindowController {
   chatWindowTargets: () => ChatWindowTarget[];
   openChatWindow: (target: ChatWindowTarget) => void;
   openEmailWindow: (target: EmailWindowTarget) => void;
+  openPageWindow: (target: PageWindowTarget) => void;
   openDashboardWindow: (target: DashboardWindowTarget) => void;
   openMainWindow: () => BrowserWindow;
   ensureMainWindow: () => Promise<BrowserWindow>;
@@ -374,6 +378,7 @@ export function createMainWindowController({
     hideMenuBar(window);
     followWindowGlass(window, MAIN_WINDOW_DARK_BACKGROUND);
     followTitleBar(window);
+    followScreens(window);
 
     window.once("ready-to-show", () => {
       performance.mark("openbot:window-ready");
@@ -408,6 +413,7 @@ export function createMainWindowController({
       if (holder.current === window) holder.current = null;
       for (const chat of chatWindows.values()) chat.window.close();
       for (const email of emailWindows.values()) email.close();
+      for (const page of pageWindows.values()) page.close();
       for (const dashboard of dashboardWindows.values()) dashboard.close();
     });
     window.on("move", () => rememberMainWindowBounds(window.getNormalBounds()));
@@ -477,7 +483,12 @@ export function createMainWindowController({
     getServices()?.remoteServers.setChatWindowServers(new Set(targets.map((target) => target.serverId)));
   }
 
+  const pageWindows = new Map<string, BrowserWindow>();
   const emailWindows = new Map<string, BrowserWindow>();
+
+  function pageWindowList(): BrowserWindow[] {
+    return [...pageWindows.values()].filter((window) => !window.isDestroyed());
+  }
 
   function emailWindowList(): BrowserWindow[] {
     return [...emailWindows.values()].filter((window) => !window.isDestroyed());
@@ -490,7 +501,7 @@ export function createMainWindowController({
   }
 
   function secondaryWindowList(): BrowserWindow[] {
-    return [...chatWindowList(), ...emailWindowList(), ...dashboardWindowList()];
+    return [...chatWindowList(), ...emailWindowList(), ...dashboardWindowList(), ...pageWindowList()];
   }
 
   function chatWindowList(): BrowserWindow[] {
@@ -534,6 +545,7 @@ export function createMainWindowController({
     });
     hideMenuBar(window);
     followWindowGlass(window, MAIN_WINDOW_DARK_BACKGROUND);
+    followScreens(window);
     window.once("ready-to-show", () => window.show());
     window.on("closed", options.onClosed);
     keepDockWhileWindowShows(window);
@@ -580,6 +592,40 @@ export function createMainWindowController({
     chatWindows.set(key, { target: { serverId: target.serverId, agentId: target.agentId }, window });
     announceChatWindows();
     loadSecondaryWindow(window, query, "Could not load the chat window");
+  }
+
+  function openPageWindow(target: PageWindowTarget): void {
+    const page = `${target.page}:${target.section ?? ""}:${target.serverId}`;
+    const open = pageWindows.get(page);
+    // the window may have gone on to another page or a chat since: then it stays as it is, beside a new one
+    const elsewhere = open && !open.isDestroyed() && open.webContents.getURL().endsWith(PAGE_WINDOW_ELSEWHERE);
+    if (!elsewhere && focusExistingWindow(open)) return;
+    if (elsewhere) {
+      const key = `${page}:${Date.now()}`;
+      pageWindows.delete(page);
+      pageWindows.set(key, open);
+      open.once("closed", () => pageWindows.delete(key));
+    }
+    const window = createSecondaryWindow({
+      width: 1180,
+      height: 780,
+      minWidth: NARROWEST_LAYOUT_WIDTH,
+      minHeight: 480,
+      onClosed: () => {
+        if (pageWindows.get(page) === window) pageWindows.delete(page);
+      },
+    });
+    pageWindows.set(page, window);
+    loadSecondaryWindow(
+      window,
+      {
+        window: "page",
+        page: target.page,
+        server: target.serverId,
+        ...(target.section ? { section: target.section } : {}),
+      },
+      "Could not load the window of a page",
+    );
   }
 
   function openEmailWindow(target: EmailWindowTarget): void {
@@ -703,6 +749,7 @@ export function createMainWindowController({
     chatWindowTargets,
     openChatWindow,
     openEmailWindow,
+    openPageWindow,
     openDashboardWindow,
     openMainWindow,
     ensureMainWindow,

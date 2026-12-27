@@ -95,7 +95,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
   let resetCheck: NodeJS.Timeout | undefined;
   let stopping: Promise<void> | undefined;
   const active = () => contents && !contents.isDestroyed() ? contents : null;
-  /** windows of their own that show only a map */
+  /** windows of their own that show one page, or only a map */
   const extras = new Set<WebContents>();
   const send = (channel: string, ...args: unknown[]) => { active()?.send(channel, ...args); for (const w of extras) if (!w.isDestroyed()) w.send(channel, ...args); };
   function bindMap(target: WebContents) {
@@ -249,11 +249,13 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     }
   }
 
-  function handle(channel: string, fn: (...args: any[]) => unknown) {
+  const handle = (channel: string, fn: (...args: any[]) => unknown) => handleFrom(channel, (_page, ...args) => fn(...args));
+  /** also gets the page that asks */
+  function handleFrom(channel: string, fn: (page: WebContents, ...args: any[]) => unknown) {
     ipcMain.handle(channel, async (event, ...args) => {
       if (event.sender !== active() && !extras.has(event.sender)) throw new Error("unauthorized sender");
       if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) throw new Error("unauthorized frame");
-      return fn(...args);
+      return fn(event.sender, ...args);
     });
     channels.push(channel);
   }
@@ -342,8 +344,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
   }
 
   function registerIpc() {
-    if (!shellApp) handle("xray:hostPage", (name: unknown) => {
+    if (!shellApp) handleFrom("xray:hostPage", (from, name: unknown) => {
       if (!isStr(name, 32) || !["home", "build", "usage", "accounts", "auto", "profiles", "hutch", "settings", "machines", "publishing", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "opendive", "chat"].includes(name)) throw new Error("Invalid page");
+      // a page in a window of its own goes on there; only what the app around it shows needs the main window
+      if (extras.has(from) && !["schedule", "connectors", "ai-providers", "chat"].includes(name)) return from.send("xray:page", name);
       host.onNavigate(name);
     });
     handle("xray:mapWindow", (kind: unknown) => { if ((kind !== "build" && kind !== "bots") || !host.onMapWindow) throw new Error("Maps cannot open in their own window here."); host.onMapWindow(kind); });
@@ -370,11 +374,12 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       pushStatus();
     });
     handle("xray:remoteAway", async (on: unknown) => { if (!isBool(on) || stopping || shellApp?.quitting()) throw new Error("Invalid remote setting"); await service.remoteAwayEnable(on); pushStatus(); });
-    handle("xray:remoteOffer", async () => {
-      const offer = service.remoteOffer(), page = active();
+    const offers: { last?: object; page?: WebContents } = {};
+    handleFrom("xray:remoteOffer", async (page) => {
+      const offer = service.remoteOffer();
       // The code ends with the page that shows it, however that page ends.
-      const over = () => service.remoteOfferCancel();
-      if (!page) { over(); throw new Error("Open the Phone page first."); }
+      const own = offers.last = {}; offers.page = page;
+      const over = () => { if (offers.last === own) service.remoteOfferCancel(); }; // a newer code may stand in another window
       page.once("destroyed", over); page.once("render-process-gone", over); page.once("did-start-navigation", over);
       try {
         const qrSvg = await QRCode.toString(offer.qrPayload, { type: "svg", margin: 2, errorCorrectionLevel: "M", width: 244 });
@@ -447,14 +452,15 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id)) throw new Error("Invalid device ID");
       service.remoteRevoke(id);
     });
-    handle("xray:remoteOfferCancel", () => service.remoteOfferCancel());
+    handleFrom("xray:remoteOfferCancel", (page) => { if (!offers.page || offers.page === page) service.remoteOfferCancel(); });
     handle("xray:browserEnable", async (enabled: unknown) => {
       if (!isBool(enabled) || stopping || shellApp?.quitting()) throw new Error("Invalid browser setting");
       await service.browserEnable(enabled);
       pushStatus();
     });
-    handle("xray:browserPair", () => service.browser.createCode());
-    handle("xray:browserCancelPair", () => service.browser.cancelCode());
+    let pairing: WebContents | undefined; // only the window that shows the code ends it
+    handleFrom("xray:browserPair", (page) => { pairing = page; page.once("destroyed", () => { if (pairing === page) service.browser.cancelCode(); }); return service.browser.createCode(); });
+    handleFrom("xray:browserCancelPair", (page) => { if (!pairing || pairing === page) service.browser.cancelCode(); });
     handle("xray:browserList", () => service.browser.list());
     handle("xray:browserRevoke", (id: unknown) => {
       if (!isStr(id, 16) || !/^[0-9a-f]{16}$/.test(id)) throw new Error("Invalid browser ID");

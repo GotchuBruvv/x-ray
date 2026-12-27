@@ -1036,6 +1036,7 @@ function registerIpcHandlers({
       },
       openChatWindow: windows.openChatWindow,
       openEmailWindow: windows.openEmailWindow,
+      openPageWindow: windows.openPageWindow,
       openDashboardWindow: windows.openDashboardWindow,
       chatWindowTargets: windows.chatWindowTargets,
       trace,

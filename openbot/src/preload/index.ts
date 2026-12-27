@@ -975,6 +975,7 @@ const openbotApi: OpenBotDesktopApi = {
     getChatWindows: decodeChatWindowTargets,
     chatWindows: decodeChatWindowTargets,
     openEmailWindow: decodeVoid,
+    openPageWindow: decodeVoid,
     openDashboardWindow: decodeVoid,
     quitShortcutHint: decodeQuitShortcutHint,
   }),
@@ -2093,6 +2094,7 @@ const openbotApi: OpenBotDesktopApi = {
 const xrayHost: XrayHostApi = {
   info: () => ipcRenderer.invoke(XRAY_CHANNELS.info),
   open: (page) => ipcRenderer.invoke(XRAY_CHANNELS.open, page),
+  window: (page) => ipcRenderer.invoke(XRAY_CHANNELS.window, page),
   setTheme: (theme) => ipcRenderer.invoke(XRAY_CHANNELS.theme, theme),
   onNavigate: (listener) => {
     const receive = (_event: unknown, page: unknown) => {

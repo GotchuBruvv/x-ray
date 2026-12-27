@@ -1,6 +1,12 @@
-import type { CentralAuthUser } from "@openbot/contracts/ipc";
+import {
+  type CentralAuthUser,
+  isPageWindowPage,
+  PAGE_WINDOW_ELSEWHERE,
+  type PageWindowPage,
+} from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
+import type { AppTextKey } from "@openbot/i18n";
 import {
   ConversationLoadNotice,
   ServerConnectionNotice,
@@ -39,6 +45,8 @@ import { useRemoteChatContent } from "./features/servers/remote-chat-content";
 import { createRemoteSyncMarks } from "./features/servers/remote-sync-marks";
 import { renewServerPlan } from "./features/servers/server-actions";
 import { serverCanAdminister } from "./features/servers/server-capabilities";
+import { isServerSettingsSection } from "./features/servers/server-settings-sections";
+import { useServerSettings } from "./features/servers/server-settings";
 import { createServerConnectionToast } from "./features/servers/server-connection-toast";
 import { useServerScope } from "./features/servers/server-scope";
 import { followsServerUpdate, ServerUpdateDialogHost, serverUpdateBadge } from "./features/servers/server-update-flow";
@@ -49,8 +57,9 @@ import { useSettings } from "./features/settings/settings-context";
 import { WorkspaceSidebar } from "./features/sidebar/WorkspaceSidebar";
 import { TasksPanel } from "./features/tasks/TasksPanel";
 import { createHostRestartToasts, type HostRestartView, noteServerAgents } from "./features/updates/host-restart-toast";
-import { useUsage } from "./features/usage/usage-context";
+import { beganWithView, useUsage } from "./features/usage/usage-context";
 import { finishRestartedStart, startsAfterRestart } from "./features/window/restarted-start";
+import { OpenWindowButton } from "./features/window/OpenWindowButton";
 import { WindowBackdrop } from "./features/window/WindowBackdrop";
 import { WindowPageView } from "./features/window/WindowPageView";
 import { WorkspacePageRail } from "./features/window/WorkspacePageRail";
@@ -63,6 +72,19 @@ import { startupLoadingScene } from "./startup-animation-preference";
 import { WorkspaceFrame } from "./WorkspaceFrame";
 import { WorkspaceOverlays } from "./WorkspaceOverlays";
 
+const PAGE_WINDOW_TITLES = {
+  tasks: "app.rail.tasks",
+  schedule: "app.rail.schedule",
+  workflows: "app.rail.workflows",
+  usage: "app.rail.usage",
+  library: "app.rail.library",
+  crm: "app.rail.crm",
+  marketplace: "app.rail.marketplace",
+  settings: "app.rail.settings",
+  providers: "app.rail.providers",
+  "server-settings": "app.rail.settings",
+} as const satisfies Record<PageWindowPage, AppTextKey>;
+
 export function WorkspaceShell(props: {
   account: () => CentralAuthUser;
   behindSplash?: () => boolean;
@@ -72,10 +94,12 @@ export function WorkspaceShell(props: {
   const chatWindow = platform.chatWindow !== null;
   const emailWindow = platform.emailWindow;
   const dashboardWindow = platform.dashboardWindow;
+  const pageWindow = platform.pageWindow;
   const secondaryWindow = platform.secondaryWindow;
   const { sourceText, t, errorMessage } = useText();
   const scope = useServerScope();
   const settings = useSettings();
+  const serverSettings = useServerSettings();
   const channels = useChannels();
   const channelOpen = () => channels.state.selectedId !== null;
   const windowPage = useWindowPage();
@@ -161,6 +185,64 @@ export function WorkspaceShell(props: {
       },
       (closed) => {
         if (closed) window.close();
+      },
+    );
+  }
+  if (pageWindow) {
+    const { page, serverId, section } = pageWindow;
+    const [opened, setOpened] = createSignal(false);
+    createEffect(
+      () => {
+        const shown = windowPage.page();
+        return t(
+          isPageWindowPage(shown) && shown !== "server-settings"
+            ? PAGE_WINDOW_TITLES[shown]
+            : shown === "agents"
+              ? "app.rail.agents"
+              : PAGE_WINDOW_TITLES[page],
+        );
+      },
+      (title) => {
+        document.title = title;
+      },
+    );
+    createEffect(
+      () => serversLoaded() && !opened(),
+      (ready) => {
+        if (!ready) return;
+        if (page === "settings") settings.openAppSettings(null);
+        else if (page === "marketplace") settings.setSkillsMarketplaceOpen(true);
+        else if (page === "providers") serverSettings.openServerSettings(serverId, null, "providers");
+        else if (page === "server-settings")
+          serverSettings.openServerSettings(serverId, null, isServerSettingsSection(section) ? section : null);
+        setOpened(true);
+      },
+    );
+    createEffect(
+      () => {
+        if (!opened()) return false;
+        const inSettings = page === "providers" || page === "server-settings";
+        if (windowPage.page() !== (inSettings ? "server-settings" : page)) return true;
+        const wanted = page === "providers" ? page : section;
+        return inSettings && wanted !== undefined && serverSettings.serverSettingsShownSection() !== wanted;
+      },
+      (elsewhere) => {
+        const { pathname, search } = window.location;
+        window.history.replaceState(
+          window.history.state,
+          "",
+          pathname + search + (elsewhere ? PAGE_WINDOW_ELSEWHERE : ""),
+        );
+      },
+    );
+    // the page was closed, or its server is gone: then the window has nothing to show
+    createEffect(
+      () =>
+        opened() &&
+        ((windowPage.page() === "agents" && !beganWithView(pageWindow)) ||
+          !servers().some((candidate) => candidate.id === serverId)),
+      (gone) => {
+        if (gone) window.close();
       },
     );
   }
@@ -443,6 +525,7 @@ export function WorkspaceShell(props: {
     if (chatWindow) return "app-frame-chat-window";
     if (emailWindow) return "app-frame-email-window";
     if (dashboardWindow) return "app-frame-dashboard-window";
+    if (pageWindow) return "app-frame-page-window";
     return windowAgentDock() ? "app-frame-agent-dock" : undefined;
   };
   const frameNarrowPane = () => {
@@ -454,6 +537,7 @@ export function WorkspaceShell(props: {
     <ConnectorsProvider>
       <WindowBackdrop remoteContent={servers().every((server) => remoteChatContent.enabled(server.id))} />
       <div class="app-window">
+        <OpenWindowButton />
         <WorkspacePageRail hidden={secondaryWindow || remoteDesktopWorkspaceVisible() || noServers()} />
         <WorkspaceFrame
           class={frameClass()}

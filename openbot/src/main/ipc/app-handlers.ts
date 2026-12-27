@@ -9,6 +9,7 @@ import {
   type ChatWindowTarget,
   type DashboardWindowTarget,
   type EmailWindowTarget,
+  type PageWindowTarget,
   type ExternalDestination,
   type ExternalLinkBrowser,
   externalLinkAppName,
@@ -56,6 +57,7 @@ import {
   parseChatWindowTarget,
   parseDashboardWindowTarget,
   parseEmailWindowTarget,
+  parsePageWindowTarget,
   parseExternalDestination,
   parseExternalLinkPreference,
   parseRemoteNetworkRoutePreference,
@@ -148,6 +150,7 @@ export interface AppIpcDependencies {
   isMainWindow: (sender: WebContents) => boolean;
   openChatWindow: (target: ChatWindowTarget) => void;
   openEmailWindow: (target: EmailWindowTarget) => void;
+  openPageWindow: (target: PageWindowTarget) => void;
   openDashboardWindow: (target: DashboardWindowTarget) => void;
   chatWindowTargets: () => ChatWindowTarget[];
   trace: TraceFile;
@@ -187,6 +190,7 @@ export function appIpcHandlers({
   isMainWindow,
   openChatWindow,
   openEmailWindow,
+  openPageWindow,
   openDashboardWindow,
   chatWindowTargets,
   trace,
@@ -331,6 +335,7 @@ export function appIpcHandlers({
       openChatWindow: payloadHandler(parseChatWindowTarget, openChatWindow),
       getChatWindows: handler(chatWindowTargets),
       openEmailWindow: payloadHandler(parseEmailWindowTarget, openEmailWindow),
+      openPageWindow: payloadHandler(parsePageWindowTarget, openPageWindow),
       openDashboardWindow: payloadHandler(parseDashboardWindowTarget, openDashboardWindow),
     },
     maintenance: {

@@ -1,6 +1,9 @@
 import type { EmbedPage } from "../../electron/embed";
-/** A window of its own that shows one map and nothing else. */
-export const onlyMap = typeof location !== "undefined" ? (["build", "bots"] as const).find((k) => new URLSearchParams(location.search).get("only") === k) : undefined;
+const only = typeof location !== "undefined" ? new URLSearchParams(location.search).get("only") : null;
+/** A window of its own that shows the map of Build and nothing else. */
+export const onlyMap = only === "map";
+/** The page with which a window of its own began. From there it goes to X-RAY's other pages by itself. */
+export const ownPage = only && !onlyMap ? only as EmbedPage : undefined;
 export const embedded = typeof location !== "undefined" && new URLSearchParams(location.search).get("embed") === "1";
 import type { XEvent } from "@xray/schema";
 

@@ -19,6 +19,7 @@ import { usePresence } from "./features/team/team-context";
 import { useWindowPage } from "./features/window/window-page-context";
 import { createGlobalSearchVisibility } from "./global-search-visibility";
 import { createShortcut, insideOverlay } from "./keyboard-shortcut-preference";
+import { beganWithView } from "./features/usage/usage-context";
 import { usePlatform } from "./platform";
 import { createScopeGuard } from "./scope-lifetime";
 import { createSimpleContext } from "./simple-context";
@@ -80,7 +81,7 @@ const Navigation = createSimpleContext({
         void appPort().openChatWindow({ serverId: chatWindow.serverId, agentId });
         return false;
       }
-      const pageWindow = platform.emailWindow ?? platform.dashboardWindow;
+      const pageWindow = platform.emailWindow ?? platform.dashboardWindow ?? (beganWithView(platform.pageWindow) ? null : platform.pageWindow);
       if (pageWindow) {
         void appPort().openChatWindow({ serverId: pageWindow.serverId, agentId });
         return false;

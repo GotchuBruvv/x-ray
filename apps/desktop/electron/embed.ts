@@ -76,7 +76,7 @@ export interface EmbeddedXray {
   preload: string;
   url: string;
   bind(contents: WebContents): void;
-  /** lets another window show X-RAY's maps too */
+  /** lets another window show X-RAY's pages too */
   bindMap(contents: WebContents): void;
   openPage(page: EmbedPage): void;
   canClose(): Promise<boolean>;

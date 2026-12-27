@@ -63,6 +63,12 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
 
+### New in alpha.30
+
+- **Every page in a window of its own,** with the button at the top right (Windows) or a right click in the menu.
+- **Windows fit the screen you drag them to,** also when it is smaller or scaled differently.
+- **Pin any page** from behind the three dots, such as Agents map, to the menu.
+
 ### New in alpha.29
 
 - **Publishing.** Let an AI publish your content, and see on one page what is uploaded, scheduled, planned for later or blocked on each platform, with a link to every post.

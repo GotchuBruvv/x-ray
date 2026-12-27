@@ -236,7 +236,7 @@ export function App() {
         </Section>
       </main>
       <footer>
-        <span><BrandMark size={22} /> X-RAY</span><span>Free for noncommercial use</span><a href={REPO}>GitHub</a><a href="#top">Back to top ↑</a>
+        <span><BrandMark size={22} /> X-RAY</span><Socials /><span>Free for noncommercial use</span><a href="#top">Back to top ↑</a>
       </footer>
     </>
   );

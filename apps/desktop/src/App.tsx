@@ -14,7 +14,8 @@ import { NodeMenu } from "./components/NodeMenu";
 import { Logo, Setup, CommandPalette, type Command } from "./components/Chrome";
 import { Recording, usePane, type PaneView } from "./lib/usePane";
 import { LinkIcon } from "./components/LinkIcon";
-import { api, embedded, hasBridge, onlyMap, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
+import { api, embedded, hasBridge, onlyMap, ownPage, type AppState, type CaptureRow, type TermInfo } from "./lib/api";
+import type { EmbedPage } from "../electron/embed";
 
 // Each page is loaded when it is opened for the first time.
 const BuildPane = lazy(() => import("./components/BuildPane").then((m) => ({ default: m.BuildPane })));
@@ -49,6 +50,8 @@ const TABS: [MenuTab, string][] = embedded
   ? [["home", "Home"], ["opendive", "OpenDive"], ["graph", "Build"], ["usage", "Usage"], ["publishing", "Publishing"], ["accounts", "Accounts"], ["auto", "Automatic setup"], ["profiles", "Browser profiles"], ["hutch", "Browser automation"], ...CONNECT, ...SYSTEM]
   : [...OVERVIEW, ...HERE, ...MONITOR, ...CONNECT, ...SYSTEM];
 
+const tabOf = (page: EmbedPage): Tab => page === "build" ? "graph" : page === "build-schedule" ? "schedule" : page;
+
 type ToastTone = "info" | "ok" | "error";
 interface ToastItem { id: number; message: string; tone: ToastTone }
 const inferTone = (m: string): ToastTone => {
@@ -67,7 +70,8 @@ export default function App() {
   }, []);
   const handleResetLayout = useCallback(() => { setLayout(resetLayout()); }, []);
   const [app, setApp] = useState<AppState | null>(null);
-  const [tab, selectTab] = useState<Tab>(() => onlyMap ? (onlyMap === "bots" ? "bots" : "graph") : (!embedded && TABS.some(([t]) => t === layout.defaultTab) ? layout.defaultTab as Tab : "home"));
+  const [tab, selectTab] = useState<Tab>(() => onlyMap ? "graph" : ownPage ? tabOf(ownPage) : (!embedded && TABS.some(([t]) => t === layout.defaultTab) ? layout.defaultTab as Tab : "home"));
+  useEffect(() => { if (ownPage) document.title = "X-RAY: " + (TABS.find(([t]) => t === tab)?.[1] ?? "Agents map"); }, [tab]);
   useEffect(() => { document.documentElement.toggleAttribute("data-setup", tab.startsWith("setup-")); }, [tab]);
   const setTab = (next: Tab) => {
     if (onlyMap) return;
@@ -77,7 +81,7 @@ export default function App() {
   useEffect(() => {
     if (!embedded || !hasBridge || onlyMap) return;
     return api.onPage(page => {
-      selectTab(page === "build" ? "graph" : page === "build-schedule" ? "schedule" : page);
+      selectTab(tabOf(page));
       if (page === "build") setSide("build");
       if (page === "bots") { setSide("details"); setPrimaryId("live"); setSel(null); setFitSignal((x) => x + 1); }
     });
@@ -101,7 +105,7 @@ export default function App() {
     setTimeout(() => focusNode(id), folded.length ? 80 : 0);
   };
   const focusNode = (id: string) => setFocusOn((f) => ({ id, n: (f?.n ?? 0) + 1 }));
-  const [side, setSide] = useState<"details" | "build">("details");
+  const [side, setSide] = useState<"details" | "build">(ownPage === "build" ? "build" : "details");
   const [terms, setTerms] = useState<TermInfo[]>([]);
   useEffect(() => { if (!hasBridge) return; void api.terms().then(setTerms); return api.onTerms(setTerms); }, []);
   const [showSetup, setShowSetup] = useState(false);
@@ -136,7 +140,7 @@ export default function App() {
     toastTimers.current.set(id, timer);
   }, []);
   useEffect(() => () => { toastTimers.current.forEach((timer) => window.clearTimeout(timer)); toastTimers.current.clear(); }, []);
-  useEffect(() => { if (hasBridge) return api.onPhoneAction((m) => notify(m)); }, [notify]);
+  useEffect(() => { if (hasBridge && !onlyMap && !ownPage) return api.onPhoneAction((m) => notify(m)); }, [notify]);
 
   const refresh = useCallback(async () => {
     if (!hasBridge) return;
@@ -228,7 +232,7 @@ export default function App() {
     setTab("graph");
     setSide("build");
   };
-  useEffect(() => { if (hasBridge && !onlyMap) return api.onMachineTook(({ name }) => notify(name + " took over your build. Open its terminal under Machines.")); }, [notify]);
+  useEffect(() => { if (hasBridge && !onlyMap && !ownPage) return api.onMachineTook(({ name }) => notify(name + " took over your build. Open its terminal under Machines.")); }, [notify]);
   const [tour, setTour] = useState<null | "news" | "all">(null);
   const version = app?.version, setUp = app?.settings.firstRunDone;
   useEffect(() => { // once after the first setup, and once after every update
@@ -464,7 +468,7 @@ export default function App() {
                   <button type="button" aria-pressed={buildMode === "ide"} onClick={() => changeBuildMode("ide")}>IDE mode</button>
                   <button type="button" aria-pressed={buildMode === "changes"} onClick={() => changeBuildMode("changes")}>Changes</button>
                 </div>}
-                {embedded && !onlyMap && (buildMode === "visual" || onlyBots) && <button type="button" className="btn small own-window" onClick={() => void api.mapWindow(onlyBots ? "bots" : "build").catch((e) => notify(String((e as Error).message), "error"))}><LinkIcon name="expand" />Own window</button>}
+                {embedded && !onlyMap && !(ownPage && onlyBots) && (buildMode === "visual" || onlyBots) && <button type="button" className="btn small own-window" onClick={() => void api.mapWindow(onlyBots ? "bots" : "build").catch((e) => notify(String((e as Error).message), "error"))}><LinkIcon name="expand" />{onlyBots ? "Own window" : "Only the map"}</button>}
               </div>
               {onlyBots && <Suspense fallback={null}><BotUsage /></Suspense>}
               {buildMode === "ide" && !onlyBots && !onlyMap ? (
