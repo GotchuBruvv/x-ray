@@ -50,7 +50,8 @@ describe("finding profiles", () => {
     const a = used("a"), b = used("b"), link = join(home, ".claude-work");
     symlinkSync(b, link, "junction");
     const [now] = await findProfiles(at(), [], [], [{ agent: "claude-code", name: "work", folder: a }]);
-    expect(now).toMatchObject({ name: "work-2", folder: realpathSync(b) });
+    // on a Mac the path stays as it is written: Claude Code files its sign-in there under that path
+    expect(now).toMatchObject({ name: "work-2", folder: process.platform === "darwin" ? link : realpathSync(b) });
   });
   it("leaves out notes in scripts, folders that programs fill and network places", async () => {
     used("Downloads/x/.c"); used(".claude-real");
