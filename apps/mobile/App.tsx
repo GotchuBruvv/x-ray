@@ -587,7 +587,7 @@ export default function App() {
         {!immersive && saved && tab !== "Usage" && <UsageStrip limits={builds?.limits} onPress={() => go("Usage")} />}
         {screen ? <Desktop client={screen} inbox={desktop} foreground={foreground} onFull={setFull} /> : <ScrollView
           key={saved ? tab + (bot?.form ? "form" : "") : "pair"}
-          style={{ flex: 1 }}
+          style={native ? { flex: 1 } : { flex: 1, transform: "none" } as object} // a layer of its own stayed black in Safari below a text box while typing
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             paddingHorizontal: 18,
