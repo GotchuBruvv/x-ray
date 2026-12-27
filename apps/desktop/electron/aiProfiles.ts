@@ -2,17 +2,18 @@ import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { findProfiles, hasProfiles, hiddenKey, isProfile, seatOf, type AiProfile, type ProfileApp } from "@xray/engine";
+import { findProfiles, MOST_PROFILES, hasProfiles, hiddenKey, isProfile, seatOf, type AiProfile, type ProfileApp } from "@xray/engine";
 import { APPS } from "./aiApps.ts";
 import { findProgram, profileEnv, profileState } from "./terminals.ts";
 
 export interface ProfileRow extends AiProfile { /** null: it does not say */ signedIn: boolean | null; plan: string }
-interface Saved { added: AiProfile[]; hidden: string[] }
+interface Saved { added: AiProfile[]; hidden: string[]; /** every folder that ever had a name here, so that no other one gets it */ known: AiProfile[] }
 
 /** The second sign-ins of the AI apps on this computer. The sign-ins stay with the apps: only names and folders are kept here. */
 export class AiProfiles {
-  private saved: Saved = { added: [], hidden: [] };
+  private saved: Saved = { added: [], hidden: [], known: [] };
   private found: AiProfile[] = [];
+  private told = false;
   private states = new Map<string, { at: number; signedIn: boolean | null; plan: string }>();
   private looking: Promise<void> | null = null;
   private timer: ReturnType<typeof setInterval>;
@@ -22,7 +23,8 @@ export class AiProfiles {
     this.file = join(dir, "ai-profiles.json");
     try {
       const o = JSON.parse(readFileSync(this.file, "utf8")) as Partial<Saved>, text = (x: unknown): x is string => typeof x === "string" && x.length < 1000;
-      this.saved = { added: (Array.isArray(o.added) ? o.added : []).filter((p) => p && hasProfiles(p.agent) && isProfile(p.name) && text(p.folder)).slice(0, 36).map(({ agent, name, folder }) => ({ agent, name, folder })), hidden: (Array.isArray(o.hidden) ? o.hidden : []).filter(text).slice(0, 100) };
+      const list = (x: unknown, most: number): AiProfile[] => (Array.isArray(x) ? x as AiProfile[] : []).filter((p) => p && hasProfiles(p.agent) && isProfile(p.name) && text(p.folder)).slice(-most).map(({ agent, name, folder }) => ({ agent, name, folder }));
+      this.saved = { added: list(o.added, 36), known: list(o.known, 200), hidden: (Array.isArray(o.hidden) ? o.hidden : []).filter(text).slice(0, 100) };
     } catch { /* none yet */ }
     void this.look();
     this.timer = setInterval(() => void this.look(), 5 * 60_000);
@@ -32,9 +34,11 @@ export class AiProfiles {
   list(): AiProfile[] { return this.found; }
   /** Looks again which ones there are. Nothing is started for it. */
   look(): Promise<void> {
-    return this.looking ??= findProfiles({ home: this.home, path: this.path(), env: process.env }, this.saved.added, this.saved.hidden).then((list) => {
-      if (JSON.stringify(list) === JSON.stringify(this.found)) return;
-      this.found = list; this.changed(list);
+    return this.looking ??= findProfiles({ home: this.home, path: this.path(), env: process.env }, this.saved.added, this.saved.hidden, this.saved.known).then((list) => {
+      const fresh = list.filter((p) => !this.saved.known.some((k) => k.agent === p.agent && k.folder === p.folder));
+      if (fresh.length) this.keep({ ...this.saved, known: [...this.saved.known, ...fresh].slice(-200) });
+      if (this.told && JSON.stringify(list) === JSON.stringify(this.found)) return; // the first list is told also when it is empty
+      this.told = true; this.found = list; this.changed(list);
     }).catch(() => { /* the last list stays */ }).finally(() => { this.looking = null; });
   }
   private async again() { await this.looking; await this.look(); }
@@ -61,19 +65,20 @@ export class AiProfiles {
     if (typeof agent !== "string" || !hasProfiles(agent) || !APPS.some((a) => a.id === agent && findProgram(a.program))) throw new Error("Choose an AI app that is installed.");
     if (typeof name !== "string" || !isProfile(name)) throw new Error("Give it a short name with letters, numbers, - or _, such as work.");
     await this.again();
-    if (this.found.some((p) => p.agent === agent && p.name.toLowerCase() === name.toLowerCase())) throw new Error("There is a profile with that name already.");
+    if (this.found.filter((p) => p.agent === agent).length >= MOST_PROFILES) throw new Error("There are twelve profiles of that app already. Take one off the list first.");
     const program = APPS.find((a) => a.id === agent)!.program, folder = join(this.home, `.${program}-${name.toLowerCase()}`);
     if (this.found.some((p) => p.agent === agent && p.folder.toLowerCase() === folder.toLowerCase())) throw new Error("There is a profile in that folder already.");
+    if ([...this.found, ...this.saved.known].some((p) => p.agent === agent && p.name.toLowerCase() === name.toLowerCase() && p.folder.toLowerCase() !== folder.toLowerCase())) throw new Error("Another profile has or had that name. Choose a different one.");
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     const p: AiProfile = { agent: agent as ProfileApp, name, folder }, off = await hiddenKey(p);
-    this.keep({ added: [...this.saved.added.filter((x) => seatOf({ agent: x.agent, profile: x.name }) !== seatOf({ agent, profile: name })), p], hidden: this.saved.hidden.filter((h) => h !== off) });
+    this.keep({ ...this.saved, added: [...this.saved.added.filter((x) => seatOf({ agent: x.agent, profile: x.name }) !== seatOf({ agent, profile: name })), p], hidden: this.saved.hidden.filter((h) => h !== off) });
     await this.again();
     return this.get(agent, name);
   }
   /** Takes it off the list. The folder and the sign-in in it stay as they are. */
   async forget(agent: unknown, name: unknown) {
     const p = this.get(agent, name), off = await hiddenKey(p);
-    this.keep({ added: this.saved.added.filter((x) => x.agent !== p.agent || same(x.folder) !== same(p.folder)), hidden: [...new Set([...this.saved.hidden, off])].slice(-100) });
+    this.keep({ ...this.saved, added: this.saved.added.filter((x) => x.agent !== p.agent || same(x.folder) !== same(p.folder)), hidden: [...new Set([...this.saved.hidden, off])].slice(-100) });
     await this.again();
   }
   /** Shows those again that were taken off the list. */

@@ -65,7 +65,7 @@ export interface BuildParts {
   accounts?: string[];
   missing?: Service[];
   /** the second sign-ins of the apps, and the small program that starts an app with one of them */
-  aiProfiles?: AiProfile[]; starter?: string | null;
+  aiProfiles?: AiProfile[]; starter?: string | null; /** where the usual sign-in is, when a variable of this computer says so */ usualFolders?: Partial<Record<Builder, string>>;
   /** full path of each program, so that a file of the same name in the project can never be started instead */
   programs: Partial<Record<"claude" | "codex" | "agy" | "opencode" | "node", string[]>>;
 }
@@ -124,7 +124,7 @@ function profileFolder(s: Seat, parts: BuildParts): string {
 /** How a worker's command begins, as typed in a terminal. A worker of the lead's own app would get the lead's sign-in with its environment, so it says which one it uses. */
 function opener(w: Seat, parts: BuildParts, lead: Seat = { agent: w.agent }): string {
   const own = parts.programs[PROGRAM[w.agent]], program = w.agent === "codex" && parts.codexWrapper && parts.programs.node ? [...parts.programs.node, parts.codexWrapper] : own ?? [PROGRAM[w.agent]];
-  const other = hasProfiles(w.agent) && (w.profile || lead.agent === w.agent && lead.profile) ? `${PROFILE_VARIABLE[w.agent]}=${w.profile ? profileFolder(w, parts) : ""}` : null;
+  const other = hasProfiles(w.agent) && (w.profile || lead.agent === w.agent && lead.profile) ? `${PROFILE_VARIABLE[w.agent]}=${w.profile ? profileFolder(w, parts) : parts.usualFolders?.[w.agent] ?? ""}` : null;
   if (other !== null && (!parts.programs.node || !parts.starter)) throw new Error("A second profile needs Node.js. Install it from nodejs.org, then try again.");
   const words = other === null ? program : [...parts.programs.node!, parts.starter!, other, ...program];
   return words.map((x) => /[\\/\s]/.test(x) ? `"${slash(x)}"` : x).join(" ");

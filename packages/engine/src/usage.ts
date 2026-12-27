@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { AiProfile } from "./profiles.ts";
 
 export interface ModelUsage {
@@ -156,6 +156,9 @@ export async function readUsage(opts: { since: number; claudeDir?: string; codex
     days.set(id, d);
   }
 
+  /** A Codex folder that was copied for a second profile brings its old sessions along: what stands in the same session of both counts once. */
+  const counted = new Map<string, string>();
+  const first = (path: string, what: string, profile: string) => { const key = `${basename(path)}|${what}`, by = counted.get(key) ?? profile; counted.set(key, by); return by === profile; };
   async function visit(path: string, provider: Provider, root = false, profile = ""): Promise<void> {
     try {
       const stat = await lstat(path);
@@ -173,10 +176,10 @@ export async function readUsage(opts: { since: number; claudeDir?: string; codex
         if (cache.size >= 512) cache.delete(cache.keys().next().value!);
         cache.set(key, file);
       }
-      if (file.limits.length && file.limits[0].seenAt >= (limits.get(profile)?.[0]?.seenAt ?? -Infinity))
+      if (file.limits.length && first(path, `limit ${file.limits[0].seenAt}`, profile) && file.limits[0].seenAt >= (limits.get(profile)?.[0]?.seenAt ?? -Infinity))
         limits.set(profile, file.limits.map(l => ({ ...l })));
       for (const [id, e] of file.entries) {
-        if (provider === "codex") add(provider, e, profile);
+        if (provider === "codex") { if (first(path, `${e.at} ${total(e)}`, profile)) add(provider, e, profile); }
         else if ((claude.get(id)?.output ?? -1) < e.output) claude.set(id, { ...e, profile: claude.get(id)?.profile ?? profile });
       }
     } catch (err) {
@@ -186,8 +189,8 @@ export async function readUsage(opts: { since: number; claudeDir?: string; codex
     }
   }
 
-  await visit(opts.claudeDir ?? join(homedir(), ".claude", "projects"), "claude-code", true);
-  await visit(opts.codexDir ?? join(homedir(), ".codex", "sessions"), "codex", true);
+  await visit(opts.claudeDir ?? join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects"), "claude-code", true);
+  await visit(opts.codexDir ?? join(process.env.CODEX_HOME || join(homedir(), ".codex"), "sessions"), "codex", true);
   for (const p of opts.profiles ?? []) if (p.agent !== "opencode") await visit(join(p.folder, p.agent === "codex" ? "sessions" : "projects"), p.agent, true, p.name);
   for (const { profile, ...e } of claude.values()) add("claude-code", e, profile);
   if (unreadable) notes.push("Unreadable log files: " + unreadable);

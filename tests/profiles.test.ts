@@ -39,6 +39,21 @@ describe("finding profiles", () => {
     expect(all.map((p) => [p.name, p.folder])).toEqual([["work", b], ["work-2", a]]);
     expect((await findProfiles(at(), added, [await hiddenKey(all[1]!)])).map((p) => p.name)).toEqual(["work"]);
   });
+  it("never gives the name of one folder to another, also when the first is gone", async () => {
+    const a = used(".claude-work"), b = used("elsewhere");
+    const known = [{ agent: "claude-code" as const, name: "work", folder: b }, { agent: "claude-code" as const, name: "work-2", folder: a }];
+    expect((await findProfiles(at(), [], [], known)).map((p) => [p.name, p.folder])).toEqual([["work-2", a]]);
+    used(".claude2");
+    expect((await findProfiles(at(), [], [], [{ agent: "claude-code", name: "claude2", folder: b }])).map((p) => p.name)).toEqual(["work", "claude2-2"]);
+  });
+  it("leaves out notes in scripts, folders that programs fill and network places", async () => {
+    used("Downloads/x/.c"); used(".claude-real");
+    writeFileSync(join(home, ".bashrc"), "# CLAUDE_CONFIG_DIR=~/.claude-real\nalias bad='CLAUDE_CONFIG_DIR=~/Downloads/x/.c claude'\n");
+    expect((await findProfiles(at())).map((p) => p.name)).toEqual(["real"]);
+    expect(folderIn("//server/share/x", at())).toBeNull(); expect(folderIn("\\\\server\\share", at())).toBeNull();
+    expect(namedIn("rem set CLAUDE_CONFIG_DIR=C:\\x\n@REM set CODEX_HOME=C:\\y\nset claude_config_dir=C:\\z\n")).toEqual([{ agent: "claude-code", folder: "C:\\z", name: "" }]);
+    expect(namedIn("function cwork\n  set -lx CLAUDE_CONFIG_DIR ~/.claude-w\n  claude $argv\nend\nexport CODEX_HOME=/a/b\\ c")).toMatchObject([{ folder: "~/.claude-w", name: "cwork" }, { folder: "/a/b\\ c" }]);
+  });
   it("reads aliases, functions and plain settings", () => {
     expect(namedIn("alias c2='CLAUDE_CONFIG_DIR=~/.c2 claude'\nwork() {\n  CODEX_HOME=\"$HOME/.w\" codex \"$@\"\n}\nexport CLAUDE_CONFIG_DIR=$HOME/.x\n")).toEqual([
       { agent: "claude-code", folder: "~/.c2", name: "c2" }, { agent: "codex", folder: "$HOME/.w", name: "work" }, { agent: "claude-code", folder: "$HOME/.x", name: "" }]);
@@ -94,14 +109,14 @@ it("limits of one profile say nothing about the other", () => {
 
 it("keeps only names and folders, and leaves a folder alone when its profile is taken off", async () => {
   const data = join(home, "data"), folder = used(".claude-work"); mkdirSync(data);
-  let told: string[] = [];
+  let told: string[] | null = null;
   const open = () => new AiProfiles(data, (l) => { told = l.map((p) => p.name); }, home, () => bin);
   const p = open(); await p.look();
   expect(told).toEqual(["work"]);
   await p.forget("claude-code", "work"); expect(p.list()).toEqual([]); expect(p.hidden).toBe(1);
   expect(existsSync(join(folder, ".credentials.json"))).toBe(true);
   p.stop();
-  const q = open(); await q.look(); expect(q.list()).toEqual([]);
+  const q = open(); await q.look(); expect(q.list()).toEqual([]); expect(told).toEqual([]);
   await q.all(); expect(q.list().map((x) => x.name)).toEqual(["work"]); q.stop();
   expect(() => q.get("claude-code", "other")).toThrow();
   expect(readFileSync(join(data, "ai-profiles.json"), "utf8")).not.toContain("SECRET");

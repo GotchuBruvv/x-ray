@@ -799,7 +799,7 @@ export function PageRail(props: PageRailProps) {
                 />
               )}
             </Show>
-            <For each={ringLayout().shown} keyed={(ring) => ring.provider}>
+            <For each={ringLayout().shown} keyed={(ring) => `${ring.provider} ${ring.place ?? 1}`}>
               {(ring) => (
                 <RailUsage
                   groups={[ring()]}

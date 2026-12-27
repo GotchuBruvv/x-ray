@@ -29,9 +29,11 @@ export function WorkerPicker({ team, lead: leader, models, change, missing = () 
   team: Team; lead: Lead; models: Models; change: (patch: Partial<Team>) => void;
   missing?: (s: Seat) => boolean; about?: (s: Seat) => string; /** without the choice of how many at once */ fixed?: boolean;
 }) {
-  const profiles = useProfiles();
+  const profiles = useProfiles(), known = seats(profiles).map(seatOf);
+  // one that was chosen and is gone stays visible, so that it can be taken out
+  const gone = team.workers.filter((w, i, all) => profiles && w.profile && !known.includes(seatOf(w)) && all.findIndex((x) => seatOf(x) === seatOf(w)) === i);
   return <>
-    {seats(profiles).map(s => {
+    {[...seats(profiles), ...gone.map(({ agent, profile }) => ({ agent, profile }))].map(s => {
       const a = s.agent, key = seatOf(s), leads = seatOf(leader) === key, model = leader.model, chosen = team.workers.filter(w => seatOf(w) === key);
       const choices = new Map([["", a === "opencode" ? "A free model" : "Its usual model"]]);
       for (const m of models[a] ?? []) if (m.id) choices.set(m.id, m.name || m.id);
@@ -40,8 +42,8 @@ export function WorkerPicker({ team, lead: leader, models, change, missing = () 
       const update = (list: Worker[]) => change(selectTeam(team, leader, [...team.workers.filter(w => seatOf(w) !== key), ...list]));
       const make = (id: string): Worker => chosen.find(w => w.model === id) ?? { ...s, model: id, job: "any" };
       return <details className="model-group" key={key}>
-        <summary><ProviderIcon provider={a} size={20} /> {seatName(s)} &middot; {chosen.length} {chosen.length === 1 ? "helper" : "helpers"} <small className="muted">{about?.(s)}</small></summary>
-        {!missing(s) && <>
+        <summary><ProviderIcon provider={a} size={20} /> {seatName(s)} &middot; {chosen.length} {chosen.length === 1 ? "helper" : "helpers"} <small className="muted">{gone.some(w => seatOf(w) === key) ? "Not on this computer any more" : about?.(s)}</small></summary>
+        {(!missing(s) || chosen.length > 0) && <>
           <div className="actions">
             <button type="button" className="btn small" onClick={() => update([...choices.keys()].slice(0, 20).map(make))}>All</button>
             <button type="button" className="btn small" onClick={() => update([])}>None</button>

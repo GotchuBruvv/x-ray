@@ -325,3 +325,15 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.window-rail-provider .window-rail-usage-place {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: var(--openbot-space-3);
+  background: var(--openbot-bg-sidebar);
+  color: var(--openbot-text-primary);
+  font-size: 10px;
+  line-height: var(--openbot-space-3);
+  text-align: center;
+}

@@ -91,6 +91,14 @@ test("other profiles are counted apart, and a reply that stands in two of them o
   expect(r.notes).toEqual(["No Codex logs found"]);
 });
 
+test("a copied Codex folder counts once, and new work in it for the profile", async () => {
+  const work = join(root, ".codex-work"), day = ["2024", "05", "01"];
+  log(join(codexDir, ...day), "s", context("m"), tokens(1, 10, 0, 5));
+  log(join(work, "sessions", ...day), "s", context("m"), tokens(1, 10, 0, 5), tokens(2, 30, 0, 9));
+  const r = await readUsage({ claudeDir, codexDir, since, now: since + 100, profiles: [{ agent: "codex", name: "work", folder: work }] });
+  expect(r.models.map((m) => [m.profile ?? "", m.input, m.output]).sort()).toEqual([["", 10, 5], ["work", 20, 4]]);
+});
+
 test("missing directories give plain notes", async () => {
   expect(await read()).toEqual({ since, at: since + 100, models: [], days: [], codexLimits: [],
     profileLimits: {}, notes: ["No Claude Code logs found", "No Codex logs found"] });

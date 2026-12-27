@@ -8,13 +8,16 @@ export interface AiProfile { agent: ProfileApp; /** what the person calls it, su
 const APP: [ProfileApp, string][] = [["claude-code", "claude"], ["codex", "codex"]];
 const VARIABLE: Record<string, ProfileApp> = { CLAUDE_CONFIG_DIR: "claude-code", CODEX_HOME: "codex" };
 /** What only a folder that the app has used holds. */
-const PROOF: Record<ProfileApp, string[]> = { "claude-code": [".credentials.json", ".claude.json"], codex: ["auth.json", "config.toml", "sessions"], opencode: ["opencode"] };
-const MOST = 12, SMALL = 64 * 1024;
+const PROOF: Record<ProfileApp, string[]> = { "claude-code": [".credentials.json", ".claude.json"], codex: ["auth.json"], opencode: ["opencode"] };
+/** Folders that programs fill by themselves: a sign-in that somebody set up is not there. */
+const PASSING = /[\\/](node_modules|te?mp|downloads)[\\/]/i;
+export const MOST_PROFILES = 12;
+const MOST = MOST_PROFILES, SMALL = 64 * 1024;
 
 export interface Place { home: string; path: string; env: Record<string, string | undefined>; platform?: string }
 const key = (folder: string, platform = process.platform as string) => { const f = resolve(folder); return platform === "win32" ? f.toLowerCase() : f; };
 /** Such a folder also stands in commands, so it may hold nothing that a shell would read as more than text. */
-export const plainFolder = (folder: string) => isAbsolute(folder) && folder.length <= 400 && !/[&"'`$%!\r\n\0;|<>*?]/.test(folder);
+export const plainFolder = (folder: string) => isAbsolute(folder) && !/^[\\/]{2}/.test(folder) && folder.length <= 400 && !/[&"'`$%!\r\n\0;|<>*?]/.test(folder);
 
 /** The folder a script names, with the usual ways to say "my home". Null when it cannot be known without running the script. */
 export function folderIn(text: string, at: Place, script = ""): string | null {
@@ -25,16 +28,17 @@ export function folderIn(text: string, at: Place, script = ""): string | null {
   return plainFolder(folder) ? resolve(folder) : null;
 }
 
-const SET = /(?:^|[\s"'`;&({:])(CLAUDE_CONFIG_DIR|CODEX_HOME)\s*=\s*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s"';&|)}]+))/g;
-const SET_QUOTED = /"(CLAUDE_CONFIG_DIR|CODEX_HOME)=([^"\r\n]*)"/g; // set "NAME=C:\with space"
+const SET = /(?:^|[\s"'`;&({:])(CLAUDE_CONFIG_DIR|CODEX_HOME)(?:\s*=\s*|[ \t]+(?=[~$"'\/]))(?:"([^"\r\n]*)"|'([^'\r\n]*)'|((?:\\ |[^\s"';&|)}])+))/gi; // fish writes: set -x NAME folder
+const SET_QUOTED = /"(CLAUDE_CONFIG_DIR|CODEX_HOME)=([^"\r\n]*)"/gi; // set "NAME=C:\with space"
 /** Every place in a script that gives one of the apps another folder. `name` is the alias or function it stands in. */
-export function namedIn(text: string): { agent: ProfileApp; folder: string; name: string }[] {
+export function namedIn(script: string): { agent: ProfileApp; folder: string; name: string }[] {
+  const text = script.replace(/^[ \t]*(?:#|::|@?rem\b).*$/gim, ""); // what is only a note sets nothing
   const found: { agent: ProfileApp; folder: string; name: string; at: number }[] = [], taken = new Set<number>();
   const put = (variable: string, folder: string, at: number) => {
     const before = text.slice(Math.max(0, at - 600), at), line = before.slice(before.lastIndexOf("\n") + 1);
     const alias = /^\s*alias\s+(?:-\w+\s+)*([\w.-]+)[=\s]/.exec(line)?.[1];
-    const made = [...before.matchAll(/(?:^|\n)\s*(?:function\s+([\w.-]+)|([\w.-]+)\s*\(\)\s*\{)/gi)].at(-1), open = made && !/\n\}/.test(before.slice(made.index + 1));
-    found.push({ agent: VARIABLE[variable], folder, name: alias ?? (open ? made[1] ?? made[2] : "") ?? "", at });
+    const made = [...before.matchAll(/(?:^|\n)\s*(?:function\s+([\w.-]+)|([\w.-]+)\s*\(\)\s*\{)/gi)].at(-1), open = made && !/\n(?:\}|end\b)/.test(before.slice(made.index + 1));
+    found.push({ agent: VARIABLE[variable.toUpperCase()], folder, name: alias ?? (open ? made[1] ?? made[2] : "") ?? "", at });
   };
   for (const m of text.matchAll(SET_QUOTED)) { taken.add(m.index + 1); put(m[1], m[2], m.index); }
   for (const m of text.matchAll(SET)) { const at = m.index + m[0].indexOf(m[1]); if (!taken.has(at)) put(m[1], m[2] ?? m[3] ?? m[4] ?? "", at); }
@@ -56,17 +60,22 @@ const small = async (f: string) => { try { const s = await stat(f); return s.isF
  * Finds the other sign-ins of Claude Code and Codex on this computer, as people set them up for a terminal: a small script
  * such as claude2.cmd, an alias or function of the shell, or only a folder such as ~/.claude-work. Files are read, never run,
  * and nothing in them is kept except the name and the folder. `added` come first: the person gave those their names here.
+ * `known` are those of earlier times: a folder keeps the name it had, and no other folder ever gets that name, so that a saved plan
+ * can never mean another account.
  */
-export async function findProfiles(at: Place, added: AiProfile[] = [], hidden: string[] = []): Promise<AiProfile[]> {
+export async function findProfiles(at: Place, added: AiProfile[] = [], hidden: string[] = [], known: AiProfile[] = []): Promise<AiProfile[]> {
   const platform = at.platform ?? process.platform, win = platform === "win32", same = (f: string) => key(f, platform);
   const out: AiProfile[] = [], seen = new Set<string>(), off = new Set(hidden);
   for (const [agent, program] of APP) for (const f of [join(at.home, `.${program}`), at.env[PROFILE_VARIABLE[agent]] ?? ""]) if (f) seen.add(`${agent}|${same(await real(f))}`); // the usual ones
+  const inHome = (f: string) => { const all = resolve(f), root = resolve(at.home); return (same(all).startsWith(same(root)) ? all.slice(root.length) : all) + "/"; };
   const put = async (agent: ProfileApp, folder: string, wanted: string, own = false) => {
+    if (!plainFolder(folder) || out.filter((x) => x.agent === agent).length >= MOST || !own && PASSING.test(inHome(folder))) return;
     const place = await real(folder), id = `${agent}|${same(place)}`;
-    if (seen.has(id) || !plainFolder(folder) || (!own && off.has(id)) || out.filter((x) => x.agent === agent).length >= MOST) return;
+    if (seen.has(id) || (!own && off.has(id))) return;
     if (!own && !await used(agent, folder)) return;
     const program = agent === "claude-code" ? "claude" : agent, from = tidy(wanted), first = isProfile(from) && from.toLowerCase() !== program ? from : nameOf(folder, program);
-    let name = first; for (let n = 2; out.some((x) => x.agent === agent && x.name.toLowerCase() === name.toLowerCase()); n++) name = `${first.slice(0, 21)}-${n}`;
+    const before = known.find((x) => x.agent === agent && same(x.folder) === same(resolve(folder))), taken = [...out, ...known.filter((x) => x !== before)];
+    let name = before?.name ?? first; for (let n = 2; !before && taken.some((x) => x.agent === agent && x.name.toLowerCase() === name.toLowerCase()); n++) name = `${first.slice(0, 21)}-${n}`;
     seen.add(id); out.push({ agent, name, folder: resolve(folder) });
   };
   for (const p of added) await put(p.agent, p.folder, p.name, true);

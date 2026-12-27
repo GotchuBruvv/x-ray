@@ -22,6 +22,8 @@ interface ProviderUsage {
   provider: Row["provider"];
   rows: Row[];
   reading: Row;
+  /** 2 for the second account of a provider, when each has a ring of its own */
+  place?: number;
 }
 
 function order(a: Row, b: Row) {
@@ -51,6 +53,15 @@ export function usageRingLayout(rows: readonly Row[], slots: number) {
   }
   const rings: ProviderUsage[] = [];
   for (const [provider, accounts] of groups) {
+    // Accounts that do not take turns are used on their own, so each one shows what is left of it.
+    const apart = accounts.filter((row) => row.provider === provider && (row.windows.length || row.readFailed));
+    if (apart.length > 1 && !accounts.some((row) => row.pool)) {
+      const others = accounts.filter((row) => !apart.includes(row));
+      apart.forEach((row, index) => {
+        rings.push({ provider, rows: index ? [row] : [row, ...others], reading: row, ...(index ? { place: index + 1 } : {}) });
+      });
+      continue;
+    }
     accounts.sort(order);
     const first = accounts.find((row) => row.provider === provider);
     if (!first) continue;
@@ -468,7 +479,18 @@ export function RailUsage(props: UsageActions & { groups: ProviderUsage[]; overf
             </span>
           }
         >
-          {(group) => <UsageRing group={group()} pace={props.pace} now={now()} />}
+          {(group) => (
+            <>
+              <UsageRing group={group()} pace={props.pace} now={now()} />
+              <Show when={group().place}>
+                {(place) => (
+                  <span class="window-rail-usage-place" aria-hidden="true">
+                    {place()}
+                  </span>
+                )}
+              </Show>
+            </>
+          )}
         </Show>
       </Button>
       <RailHoverCardPopover

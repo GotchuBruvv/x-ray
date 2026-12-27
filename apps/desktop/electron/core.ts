@@ -849,7 +849,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const file = join(service.dataDir, "build-hooks.json"), node = findProgram("node"), programs: BuildParts["programs"] = {};
       for (const n of ["claude", "codex", "agy", "opencode", "node"] as const) { const p = findProgram(n); if (p) programs[n] = [p.file, ...p.before]; }
       if (node) writeFileSync(file, previewClaudeHook(join(service.dataDir, "none.json"), hookScript, `"${node.file.replace(/\\/g, "/")}"`).after);
-      return { claudeSettings: node ? file : null, codexWrapper: node && existsSync(codexWrapper) ? codexWrapper : null, aiProfiles: profiles?.list() ?? [], starter: existsSync(profileStarter) ? profileStarter : null, programs, browser: hub.command(), ...hub.parts() };
+      return { claudeSettings: node ? file : null, codexWrapper: node && existsSync(codexWrapper) ? codexWrapper : null, aiProfiles: profiles?.list() ?? [], starter: existsSync(profileStarter) ? profileStarter : null, usualFolders: { "claude-code": process.env.CLAUDE_CONFIG_DIR, codex: process.env.CODEX_HOME, opencode: process.env.XDG_DATA_HOME }, programs, browser: hub.command(), ...hub.parts() };
     };
     const planIn = (raw: unknown) => {
       const p = checkPlan(raw), folder = canonicalizePath(p.folder);
@@ -949,7 +949,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const open = (x: { agent: Builder; model: string }) => x.agent === "opencode" && !x.model;
       const usual = open(wanted.lead) || wanted.workers.some(open) || wanted.owners?.some(open) ? openCodeUsual(await openCodeModels()) : "";
       const plan: BuildPlan = usual ? { ...wanted, lead: open(wanted.lead) ? { ...wanted.lead, model: usual } : wanted.lead, workers: wanted.workers.map((w) => open(w) ? { ...w, model: usual } : w), ...(wanted.owners ? { owners: wanted.owners.map((w) => open(w) ? { ...w, model: usual } : w) } : {}) } : wanted;
-      const there = first ? await machines.choose(plan.machine, plan) : null; // a build that is handed over stays where it is
+      // another computer has its own accounts: a build with a chosen profile goes there only when the person says so
+      const stays = (!plan.machine || plan.machine === "auto") && [plan.lead, ...plan.workers, ...(plan.owners ?? [])].some((w) => w.profile);
+      const there = first && !stays ? await machines.choose(plan.machine, plan) : null; // a build that is handed over stays where it is
       const asked = !!plan.machine && plan.machine !== "auto"; // a phone or a schedule sends nothing where the person never agreed to it: then it is built here
       if (there && (!agreed || asked || machines.agreed(there, plan.folder))) return launchAway(plan, there, agreed, still);
       if (first) await free(plan.folder); else { const b = machines.busy(plan.folder); if (b) throw new Error(`This build runs on ${machines.name(b.machine)} now.`); }
@@ -1115,9 +1117,12 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       let room: string | null = null;
       for (const r of roots()) if (!room && existsSync(r) && !await isProject(r)) room = r;
       const planFolder = (folder: string) => { const f = canonicalizePath(folder); if (!all.some((p) => normPath(canonicalizePath(p.folder)) === normPath(f)) || !mayUse(f) || !isRealDirectory(f)) throw new Error("Choose a project from the list."); return f; };
-      const here = await accounts(), used = (a: Builder) => worst(limits!.now, a) ?? 0;
-      const ready: Builder[] = BUILDERS.filter((a) => here.some((x) => x.id === a && x.found && x.signedIn !== false) && (used(a) < FULL || a === lead?.agent && !!lead.profile)).sort((a, b) => Math.round((used(a) - used(b)) / 25)); // small differences keep the usual order
-      if (lead) { if (!ready.includes(lead.agent)) throw new Error(`${NAMES[lead.agent]} is not ready, or its limit is used up. Choose another one.`); if (lead.profile) { profiles!.get(lead.agent, lead.profile); if ((worst(limits!.now, lead) ?? 0) >= FULL) throw new Error(`The limit of ${seatName(lead)} is used up. Choose another one.`); } }
+      const here = await accounts(), own = await profiles!.rows(), out = (w: Who) => !!w.profile && (!here.some((x) => x.id === w.agent && x.found) || own.find((p) => p.agent === w.agent && p.name === w.profile)?.signedIn !== true);
+      if (lead && out(lead)) throw new Error(`${seatName(lead)} is not signed in. Choose another one.`);
+      helpers = helpers.filter((w) => !out(w));
+      const used = (a: Builder) => worst(limits!.now, a) ?? 0;
+      const ready: Builder[] = BUILDERS.filter((a) => here.some((x) => x.id === a && x.found && (x.signedIn !== false && used(a) < FULL || a === lead?.agent && !!lead.profile))).sort((a, b) => Math.round((used(a) - used(b)) / 25)); // small differences keep the usual order
+      if (lead) { if (!ready.includes(lead.agent)) throw new Error(`${NAMES[lead.agent]} is not ready, or its limit is used up. Choose another one.`); if (lead.profile && (worst(limits!.now, lead) ?? 0) >= FULL) throw new Error(`The limit of ${seatName(lead)} is used up. Choose another one.`); }
       let jobs = chosen.map((folder) => ({ folder: planFolder(folder), goal: request, goals: [] as string[] }));
       const fresh = new Set<string>();
       const undo = () => { for (const f of fresh) try { rmdirSync(f); } catch { /* something is in it by now */ } }; // only ever removes a folder that is still empty

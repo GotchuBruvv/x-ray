@@ -85,17 +85,25 @@ export class LimitWatch {
   private names() { return this.profiles().map(({ agent, name }) => ({ agent, name })); }
   /** What the other profiles of Claude Code said last. They are asked less often: each question starts the app once more. */
   private asked = new Map<string, { at: number; list: Limit[] }>();
-  private async others(): Promise<Limit[]> {
+  private asking = false;
+  /** Gives what is known at once and asks in the background, so that a profile that does not answer holds up nobody else. */
+  private others(): Limit[] {
+    void this.askOthers();
+    return this.profiles().filter((p) => p.agent === "claude-code").flatMap((p) => (this.asked.get(p.folder)?.list ?? []).filter((l) => l.seenAt > Date.now() - 15 * 60_000).map((l) => ({ ...l, profile: p.name })));
+  }
+  private async askOthers() {
+    if (this.asking) return;
+    this.asking = true;
     const mine = this.profiles().filter((p) => p.agent === "claude-code"), now = Date.now();
     for (const folder of this.asked.keys()) if (!mine.some((p) => p.folder === folder)) this.asked.delete(folder);
     // one after the other, so that several profiles never start several apps at once
-    for (const p of mine) {
+    try { for (const p of mine) {
       const old = this.asked.get(p.folder), near = old?.list.some((l) => l.used >= CLOSE);
       if (old && now - old.at < (near ? 10_000 : 60_000)) continue;
       const list = parseClaudeUsage(await askClaude(p.folder).catch(() => "")).map((l) => ({ ...l, profile: p.name }));
       this.asked.set(p.folder, { at: Date.now(), list: list.length ? list : old?.list.filter((l) => l.seenAt > now - 15 * 60_000) ?? [] });
-    }
-    return mine.flatMap((p) => (this.asked.get(p.folder)?.list ?? []).map((l) => ({ ...l, profile: p.name })));
+      if (list.length && this.now.at) { this.now = { ...this.now, list: [...this.now.list.filter((l) => l.agent !== p.agent || l.profile !== p.name), ...list] }; this.changed(this.now); }
+    } } finally { this.asking = false; }
   }
 
   private async look() {
