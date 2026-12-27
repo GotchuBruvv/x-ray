@@ -138,7 +138,7 @@ function Overview({ all, onChoose }: { all: PublishingProject[]; onChoose: (fold
       <td>{p.browser || <span className="muted">none linked</span>}</td>
       <td>{has ? p.board.platforms.map((s) => <div key={s.id}>{siteName(p.board.platforms, s)} {daily(p.board, s.id).posted} of {p.goal}</div>) : <span className="muted">–</span>}</td>
       <td>{has ? `${p.board.items.length}${p.board.items.length >= 2000 ? " or more" : ""}` : <span className="muted">Nothing yet</span>}</td>
-    </tr>; })}</tbody></table>{all.length >= 60 && <p className="muted">These are the 60 projects you worked on last.</p>}</div>;
+    </tr>; })}</tbody></table>{all.length >= 60 && <p className="muted">X-RAY shows 60 projects at most.</p>}</div>;
 }
 
 const ALL = "*", KEPT = "xray.dashboard";
