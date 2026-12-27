@@ -1,6 +1,6 @@
 // Goals, tasks and who is working, beside a build that runs: every switch has to change the list, and is pressed with the mouse.
 // Run after a build: node scripts/build-pane-check.mjs <folder for pictures>    It starts a real, tiny build in a temporary folder.
-import { execFileSync, spawn } from "node:child_process"; import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"; import { createRequire } from "node:module"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { fileURLToPath } from "node:url";
+import { execFileSync, spawn } from "node:child_process"; import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"; import { createRequire } from "node:module"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(new URL("../apps/extension/package.json", import.meta.url))("playwright-core"), root = fileURLToPath(new URL("..", import.meta.url)), pictures = process.argv[2], port = 9692, dir = mkdtempSync(join(tmpdir(), "xray-pane-")), project = join(dir, "shop"), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(pictures, { recursive: true }); mkdirSync(join(dir, "data"), { recursive: true }); mkdirSync(project); writeFileSync(join(project, "README.md"), "shop"); execFileSync("git", ["init", "-q", project]);
 writeFileSync(join(dir, "data", "settings.json"), JSON.stringify({ firstRunDone: true, roots: [project], retentionDays: 7, retentionMB: 500, launchAtLogin: false, captureOnLaunch: true, hookProjects: [], remoteEnabled: false, browserEnabled: false, autoUpdate: false }));
@@ -14,7 +14,7 @@ try {
   const shot = (n) => execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(root, "scripts/window-picture.ps1"), "-Id", String(app.pid), "-Out", join(pictures, n + ".png")], { windowsHide: true });
   const started = await inside(`window.xray.buildStart({ goal: "Write nothing. Say hello and stop.", goals: ["A goal"], tasks: ["A task"], folder: ${JSON.stringify(project)}, lead: { agent: "claude-code", model: "haiku", effort: "low" }, workers: [{ agent: "codex", model: "", job: "any" }], atOnce: 1, crossCheck: false, planFirst: false, freedom: "ask", branch: false, autoSwitch: false, auto: false, outside: true, browser: false, sessions: [], resume: false, yesMode: false, fullPermissions: false }).then((id) => "started " + id, (e) => "ERROR " + e.message)`);
   console.log("start:", started); if (!/^started/.test(started)) throw new Error("The build did not start");
-  await wait(1500); await inside(`[...document.querySelectorAll(".side-tabs button")].find((b) => /build/i.test(b.innerText))?.click()`); await wait(800); await inside(`[...document.querySelectorAll(".build-tabs button")].at(-1).click()`);
+  await wait(1500); await inside(`[...document.querySelectorAll(".side-tabs button")].find((b) => /build/i.test(b.innerText))?.click()`); await wait(800); await inside(`[...document.querySelectorAll(".build-tabs [role=tab]")].at(-1).click()`);
   const put = () => writeFileSync(join(project, ".xray", "progress.json"), JSON.stringify({ now: "Making it", goals: [{ id: "G1", text: "First goal", state: "doing" }, { id: "G2", text: "Second goal", state: "done" }], tasks: [{ id: "T1", text: "Draw the clock", state: "doing", who: "Codex" }, { id: "T2", text: "Test the clock", state: "todo", who: "Claude Code" }, { id: "T3", text: "Name the clock", state: "done", who: "Codex" }] }));
   await wait(4000); put(); await wait(2500);
   const read = () => inside(`JSON.stringify({ items: [...document.querySelectorAll(".plan-items .items li b")].filter((e) => e.offsetParent).map((e) => e.innerText), percent: document.querySelector(".plan-now > b")?.innerText, who: [...document.querySelectorAll(".who-works li")].map((e) => e.innerText.replace(/\\s+/g, " ")) })`).then(JSON.parse);
@@ -24,8 +24,16 @@ try {
   };
   const goals = ["First goal", "Second goal"], tasks = ["Draw the clock", "Test the clock", "Name the clock"], want = { All: [[...goals, ...tasks], "40%"], Goals: [goals, "50%"], Tasks: [tasks, "33%"] };
   for (const name of ["Goals", "Tasks", "All", "Tasks", "Goals", "All"]) { const now = await press(name), [items, percent] = want[name]; console.log(`${name}:`, now.items.join(", "), now.percent); if (now.items.join() !== items.join() || now.percent !== percent) failed ||= `${name} does not show its own list`; shot(`pane-${name.toLowerCase()}`); }
+  // the first press only asks; the second one takes the item out of the list and out of the file, also when it is done already
+  const file = () => JSON.parse(readFileSync(join(project, ".xray", "progress.json"), "utf8")), click = (label) => inside(`(() => { const b = [...document.querySelectorAll(".plan-items button")].find((e) => e.getAttribute("aria-label") === ${JSON.stringify(label)}); b?.click(); return b ? "pressed" : "missing"; })()`);
+  for (const [text, list] of [["Name the clock", "tasks"], ["Second goal", "goals"]]) {
+    const first = await click(`Remove ${text}`); await wait(500); if (first !== "pressed" || !file()[list].some((i) => i.text === text)) { failed ||= `Remove ${text}: ${first}, and one press must not remove it`; continue; }
+    const second = await click(`Press again to remove ${text}`); await wait(1800); const { items } = await read(); console.log("removed:", text, "| left:", items.join(", "));
+    if (second !== "pressed" || file()[list].some((i) => i.text === text) || items.includes(text)) failed ||= `${text} was not removed`;
+  }
+  shot("pane-removed");
   await inside(`document.querySelector(".who-works")?.scrollIntoView({ block: "start" })`); await wait(500); const { who } = await read(); console.log("who:", who.join(" | ")); shot("pane-who");
-  if (who.length !== 2 || !/Claude Code.*leads.*(working|waits for you|using)/.test(who[0]) || !/Codex.*working.*1\/2.*Draw the clock/.test(who[1])) failed ||= "The panel does not say who is working";
+  if (who.length !== 2 || !/Claude Code.*leads.*(working|waits for you|using)/.test(who[0]) || !/Codex.*working.*0\/1.*Draw the clock/.test(who[1])) failed ||= "The panel does not say who is working";
   await inside(`window.xray.terms().then((l) => Promise.all(l.map((t) => window.xray.termAct(t.id, "stop"))))`);
 } catch (e) { failed = e.message.split("\n")[0]; }
 spawn("taskkill", ["/PID", String(app.pid), "/T", "/F"], { stdio: "ignore" }); await wait(1200); try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* the temp folder */ }

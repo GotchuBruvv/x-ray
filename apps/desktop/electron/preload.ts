@@ -120,7 +120,7 @@ contextBridge.exposeInMainWorld("xray", {
   buildMoveItem: (id: string, from: "goal" | "task", itemId: string) => invoke("xray:buildMoveItem", { id, from, itemId }),
   buildTeam: (o: unknown) => invoke("xray:buildTeam", o),
   buildAdd: (id: string, kind: string, text: string) => invoke("xray:buildAdd", { id, kind, text }),
-  buildDrop: (id: string, item: string) => invoke("xray:buildDrop", { id, item }),
+  buildRemoveItem: (id: string, kind: "goal" | "task", itemId: string) => invoke("xray:buildRemoveItem", { id, kind, itemId }),
   updateCheck: () => invoke("xray:updateCheck"),
   updateGet: () => invoke("xray:updateGet"),
   updateInstall: () => invoke("xray:updateInstall"),

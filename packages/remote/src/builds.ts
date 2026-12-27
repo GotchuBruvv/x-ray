@@ -4,12 +4,16 @@ import { redactString } from "@xray/schema";
 export const MODEL = /^(?![-/])(?!.*\.\.)[\w.:/#@+-]{0,120}$/;
 export const PROJECT_ID = /^[a-f0-9]{16}$/;
 const states = ["todo", "doing", "done", "blocked"] as const;
-type Step = { text: string; state: typeof states[number]; who: string };
+export type StepState = typeof states[number];
+export type Step = { /** without it this cannot be changed from here */ id?: string; text: string; state: StepState; who: string;
+  /** something in the text was hidden or left out, so it must not be written back */ cut?: boolean; /** the lead has not taken it into its list yet */ waits?: boolean };
+/** The id of a goal or task. One that looks different, such as a path, stays on the computer, and its item cannot be changed from the phone. */
+export const ITEM_ID = /^[\w.#-]{1,12}$/;
 export const agents = ["claude-code", "codex", "antigravity", "opencode"] as const;
 export type BuildAgent = typeof agents[number];
 export type Build = {
   agent?: BuildAgent; paused?: boolean; /** who may take over: only the helpers chosen for this build */ helpers?: BuildAgent[];
-  id: string; title: string; project: string; running: boolean;
+  id: string; title: string; /** what the person calls it */ name?: string; /** something in that name was hidden */ nameCut?: boolean; project: string; running: boolean; /** this computer lets a phone change goals and tasks */ edit?: boolean; /** when it began: ids are used again after X-RAY was closed */ began?: number;
   now: string; share: number; goals: Step[]; tasks: Step[];
   asking: boolean; waitUntil: number | null; auto: boolean;
 };
@@ -27,7 +31,9 @@ function line(value: unknown, max: number) {
   if (typeof value !== "string") return "";
   return redactString(value).replace(/[\x00-\x1f\x7f]/g, " ")
     // full paths tell too much about a computer; "read/write" and "/health" do not
-    .replace(/(?:\b[a-z]:[\\/]|\\\\|~[\\/]|\/(?:users|home|root|private|var|tmp|mnt|volumes)\/).*?(?=["'),;]|$)/gi, "[path]")
+    .replace(/(?:\b[a-z]:[\\/]|\\\\|~[\\/]|\/(?:users|home|root|private|var|tmp|mnt|volumes|opt|srv|etc|usr|media|workspaces?|applications|library)\/).*?(?=["'),;]|$)/gi, "[path]")
+    // any other path of two parts and more, except the usual ones of a web service
+    .replace(/(^|[^\w./:~-]|:(?!\/\/))\/(?!(?:api|v\d+)\/)[\w.@~+-]+\/[^\s"'`),;\]}>]+/gi, "$1[path]")
     .replace(/(^|\s)[^\s@]+@\S+/g, "$1[account]").trim().slice(0, max);
 }
 const percent = (n: unknown) => typeof n === "number" && Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0;
@@ -35,9 +41,9 @@ const time = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) &&
 
 function steps(value: unknown): Step[] {
   return rows(value, 60).flatMap(x => {
-    const text = line(x.text, 200);
-    const state = states.find(s => s === x.state);
-    return text && state ? [{ text, state, who: line(x.who, 40) }] : [];
+    const text = line(x.text, 400), state = states.find(s => s === x.state);
+    const id = typeof x.id === "string" && ITEM_ID.test(x.id) ? x.id : "";
+    return text && state ? [{ ...(id ? { id } : {}), text, state, who: line(x.who, 40), ...(x.cut === true || text !== x.text ? { cut: true } : {}), ...(x.waits === true ? { waits: true } : {}) }] : [];
   });
 }
 
@@ -49,7 +55,7 @@ export function cleanBuilds(input: unknown): Builds {
     if (!id || !title) return [];
     const folder = typeof x.project === "string" ? x.project.split(/[\\/]/).filter(Boolean).pop() : "";
     return [{
-      id, title, project: line(folder, 120), running: x.running === true,
+      id, title, ...(line(x.name, 60) ? { name: line(x.name, 60) } : {}), ...(x.nameCut === true || (typeof x.name === "string" && line(x.name, 60) !== x.name) ? { nameCut: true } : {}), project: line(folder, 120), running: x.running === true, ...(x.edit === true ? { edit: true } : {}), ...(time(x.began) ? { began: x.began as number } : {}),
       agent: agents.find(a => a === x.agent), paused: x.paused === true, helpers: agents.filter(a => Array.isArray(x.helpers) && x.helpers.includes(a) && a !== x.agent),
       now: line(x.now, 300), share: percent(x.share), goals: steps(x.goals), tasks: steps(x.tasks),
       asking: x.asking === true, waitUntil: x.waitUntil === -1 ? -1 : time(x.waitUntil), auto: x.auto === true,

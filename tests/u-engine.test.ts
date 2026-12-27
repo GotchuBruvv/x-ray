@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { checkPlan, editItem, leadCommand, moveItem, readProgress, sortItems, startProgress, type ItemState } from "@xray/engine";
+import { checkPlan, editItem, leadCommand, moveItem, readProgress, removeItem, sortItems, startProgress, type ItemState } from "@xray/engine";
 import { LimitWatch } from "../apps/desktop/electron/limits.ts";
 import { askClaude, trustKeys, yesModeReply } from "../apps/desktop/electron/terminals.ts";
 import { lanAddress } from "../apps/desktop/electron/remote.ts";
@@ -40,6 +40,9 @@ it("edits, moves both ways and refuses linked metadata", () => {
     expect(editItem(root, "goal", "G2", { text: "changed", state: "doing" })?.goals[0]).toMatchObject({ id: "G2", text: "changed" });
     expect(moveItem(root, "goal", "G2")?.tasks.map(x => x.id)).toEqual(["T2", "T1"]);
     expect(moveItem(root, "task", "T1")?.goals.map(x => x.id)).toEqual(["G1", "G2"]);
+    expect(removeItem(root, "goal", "G9")).toBeNull();
+    expect(removeItem(root, "goal", "G2")?.goals.map(x => x.id)).toEqual(["G1"]);
+    expect(readProgress(root)?.goals.map(x => x.id)).toEqual(["G1"]);
     const before = readProgress(root);
     mkdirSync(alias);
     symlinkSync(join(root, ".xray"), join(alias, ".xray"), "junction");

@@ -85,6 +85,15 @@ describe("progress file", () => {
     startProgress(dir, ["Other"], ["Other"], plan({ resume: true }), true);
     expect(readProgress(dir)).toMatchObject({ goals: [{ id: "G1", state: "doing" }], tasks: [{ id: "T1", state: "done", who: "Codex" }, { id: "U1", state: "todo" }] });
     expect(checkPlan(lastPlan(dir))).toEqual(plan({ resume: true }));
+    // the same request adds nothing; a changed one is a goal of its own, because the list counts from now on
+    startProgress(dir, [], [], plan({ resume: true, goal: "Another wish" }), true); startProgress(dir, [], [], plan({ resume: true, goal: "Another wish" }), true);
+    expect(readProgress(dir)?.goals.map((g) => [g.id, g.state])).toEqual([["G1", "doing"], ["G2", "todo"]]);
+    expect(readFileSync(join(dir, ".xray", "request-before.md"), "utf8").trim()).toBe(plan().goal); expect(readProgress(dir)!.goals[1]!.note).toMatch(/request-before\.md.*leave that out\.$/);
+    const stuck = readProgress(dir)!; writeFileSync(progressPath(dir), JSON.stringify({ ...stuck, goals: stuck.goals.map((g) => g.id === "G2" ? { ...g, state: "blocked", note: "No account" } : g) }));
+    startProgress(dir, [], [], plan({ resume: true, goal: "A third wish" }), true);
+    expect(readProgress(dir)?.goals.map((g) => [g.id, g.state])).toEqual([["G1", "doing"], ["G2", "todo"]]); expect(readProgress(dir)!.goals[1]!.note).toMatch(/request-before/);
+    expect(readFileSync(join(dir, ".xray", "request-before.md"), "utf8").trim()).toBe(plan().goal);
+    startProgress(dir, [], [], plan({ resume: true }), true);
     expect(brief(plan({ resume: true }), none)).toMatch(/Do not start over/);
     writeFileSync(join(dir, ".xray", "build.json"), "{"); expect(lastPlan(dir)).toBeNull();
   });

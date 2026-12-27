@@ -1,4 +1,5 @@
 import type { Builds } from "@xray/remote";
+import { sortItems, type Item } from "@xray/engine";
 import type { TermInfo } from "./terminals.ts";
 import type { Limit } from "./limits.ts";
 
@@ -7,12 +8,14 @@ export function phoneBuilds(terms: TermInfo[], usage: Limit[], paused = new Set<
     const p = t.progress, goals = p?.goals ?? [], tasks = p?.tasks ?? [];
     const all = [...goals, ...tasks];
     const share = all.length ? Math.round(100 * all.filter(x => x.state === "done").length / all.length) : 0;
-    const items = (list: typeof goals) => list.slice(0, 60).map(({ text, state, who }) => ({ text, state, who }));
+    // What is being done comes first, so that a long list is cut at its finished end.
+    const waits = (kind: "goal" | "task") => (t.asked ?? []).filter((x) => x?.note === kind).map(({ id, text, state }) => ({ id, text, state, who: "", waits: true }));
+    const items = (list: Item[], kind: "goal" | "task") => [...waits(kind), ...sortItems(list).map(({ id, text, state, who }) => ({ id, text, state, who }))].slice(0, 60);
     const running = t.exit === null;
     return {
-      id: t.id, title: t.title, project: t.folder.split(/[\\/]/).filter(Boolean).pop() ?? "",
+      id: t.id, title: t.title, name: t.name, edit: true, began: t.startedAt, project: t.folder.split(/[\\/]/).filter(Boolean).pop() ?? "",
       running, agent: t.plan?.lead?.agent, helpers: (t.plan?.workers ?? []).map(w => w.agent), paused: running && paused.has(t.id),
-      now: p?.now ?? "", share, goals: items(goals), tasks: items(tasks),
+      now: p?.now ?? "", share, goals: items(goals, "goal"), tasks: items(tasks, "task"),
       asking: running && (t.asking || p?.ask === "plan"), waitUntil: t.waitUntil, auto: !!t.plan?.auto,
     };
   });

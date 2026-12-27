@@ -12,7 +12,7 @@ import { openDive, speaking } from "./opendive.ts";
 import { phoneDive } from "./phoneDive.ts";
 import { app, nativeImage, Notification, safeStorage, ipcMain, dialog, shell, type WebContents } from "electron";
 import { join, relative, resolve, isAbsolute, extname, sep, dirname, basename } from "node:path";
-import { existsSync, rmdirSync, writeFileSync, statSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, rmSync, rmdirSync, writeFileSync, statSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { open, lstat } from "node:fs/promises";
 import { importArtifacts, IMPORT_EXTENSIONS, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, type ArtifactFile } from "@xray/engine";
 import QRCode from "qrcode";
@@ -24,7 +24,7 @@ import { hideFields, SECRET_FILE, skipped } from "./hidden.ts";
 import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
 import { Machines } from "./machines.ts";
 import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, Terminals } from "./terminals.ts";
-import { isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, savePlan, editItem, moveItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
+import { BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
@@ -35,7 +35,7 @@ import { signInAccount } from "./signIn.ts";
 import { freeAgain, FULL, LimitWatch, nextModel, usedUp, worst } from "./limits.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
-import { isDiveAsk } from "@xray/remote";
+import { isDiveAsk, isEdit, type Edit } from "@xray/remote";
 import { parseEvent, phoneText, redactString, type XEvent } from "@xray/schema";
 import type { BotApi, EmbedPage, PhoneBots, XrayHost, XrayStatus } from "./embed.ts";
 import { pathToFileURL } from "node:url";
@@ -897,6 +897,13 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (again === true) choices.askAgain(root);
       return choices.get(root);
     });
+    /** folders in which a build begins right now */
+    const beginning = new Set<string>();
+    /** ended builds whose list could not be put back after another start failed */
+    const lost = new Set<string>();
+    const putBack = (folder: string, undo: () => boolean) => { if (!undo()) for (const t of terms.list()) if (normPath(t.folder) === normPath(folder)) { lost.add(t.id); replaced.add(t.id); terms.set(t.id, { waitUntil: null }); } }; // nor may one that waited go on with the wrong list
+    /** This folder belongs to a new build now, so nothing that waited here may start again. Its last words are in the project. */
+    const retire = (folder: string, except: string) => { for (const t of terms.list()) if (t.agent && t.id !== except && normPath(t.folder) === normPath(folder)) { replaced.add(t.id); terms.set(t.id, { waitUntil: null }); terms.close(t.id); } };
     const launch = async (wanted: BuildPlan, agreed = false, first = true, /** may it still start? asked at the last moment */ still = () => true): Promise<string | null> => {
       await aiUpdateEnds(); // an app that is just being replaced cannot start
       const open = (x: { agent: Builder; model: string }) => x.agent === "opencode" && !x.model;
@@ -923,6 +930,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       liveForBots = false; // a build needs it from now on
       if (service.state === "stopped") { await service.start(); refreshTray(); pushStatus(); }
       if (!still()) throw new Error("This phone may not start builds any more.");
+      const undo = keepNotes(plan.folder), here = normPath(plan.folder); beginning.add(here); try {
       startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, plan.resume, earlierTasks(earlier));
       if (earlier.length) leaveNote(plan.folder, "earlier.md", earlierText(earlier).slice(0, 400_000));
       if (plan.autoSwitch) { limits!.want(); leaveLimits(plan.folder); }
@@ -943,9 +951,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         terms.set(id, { needs: mine.missing });
         connectors.changed();
       }
-      // this folder belongs to the new build now, so nothing that waited here may start again
-      for (const t of terms.list()) if (t.id !== id && normPath(t.folder) === normPath(plan.folder)) { replaced.add(t.id); terms.set(t.id, { waitUntil: null }); terms.close(t.id); } // its last words are in the project now
+      retire(plan.folder, id);
       return id;
+      } catch (e) { putBack(plan.folder, undo); throw e; } finally { beginning.delete(here); } // the build before keeps its own list
     };
     // ---------------------------------------------------------------- other machines
     const machines = away = new Machines({
@@ -975,17 +983,21 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (!agreed && !await maySend(id, plan.folder, { yes: "Start building", always: plan.fullPermissions, message: plan.fullPermissions ? `Start this build on ${name} with all approvals and sandbox protections off?` : `Start this build on ${name}?`, detail: [plan.folder, sendsThere(name), `${plan.auto ? "Nobody is asked anything on the way: it decides, changes files in its copy, runs commands and uses the internet until the goal is reached." : "It asks in its terminal, as here."} It goes on when this computer is closed. You can stop it at any time.`].join("\n\n") })) return null;
       if (!still()) throw new Error("This phone may not start builds any more.");
       await free(plan.folder); await machines.able(id, there);
-      const undo = keepNotes(plan.folder); try {
+      const undo = keepNotes(plan.folder), here = normPath(plan.folder); beginning.add(here); try {
       startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, there, plan.resume);
-      return machines.attach((await machines.start(id, there, NAMES[plan.lead.agent])).id);
-      } catch (e) { undo(); throw e; }
+      const far = machines.attach((await machines.start(id, there, NAMES[plan.lead.agent])).id);
+      retire(plan.folder, far);
+      return far;
+      } catch (e) { putBack(plan.folder, undo); throw e; } finally { beginning.delete(here); }
     };
     /** One build for one folder, wherever it runs. */
     /** The list and the notes of a folder as they are now, to put them back when a start does not work. */
     const keepNotes = (folder: string) => {
-      const dir = join(folder, ".xray"), kept = new Map<string, Buffer | null>();
-      for (const f of ["progress.json", "build.json", "team.md", "earlier.md", "last-terminal.txt"]) { const p = join(dir, f); try { kept.set(p, lstatSync(p).isFile() ? readFileSync(p) : null); } catch { kept.set(p, null); } }
-      return () => { for (const [p, text] of kept) try { if (text) writeFileSync(p, text); } catch { /* the folder is gone */ } };
+      const dir = join(folder, ".xray"), kept = new Map<string, Buffer | "none" | "unknown">();
+      for (const f of ["progress.json", "build.json", "team.md", "earlier.md", "last-terminal.txt", BEFORE]) { const p = join(dir, f); try { kept.set(p, lstatSync(p).isFile() ? readFileSync(p) : "unknown"); } catch (e) { kept.set(p, (e as NodeJS.ErrnoException).code === "ENOENT" ? "none" : "unknown"); } }
+      if (kept.get(join(dir, "progress.json")) === "unknown") throw new Error("The list of goals in this folder (.xray/progress.json) cannot be read. Close what is using it, or remove it, and try again."); // it would be lost
+      /** false: something could not be put back */
+      return () => { let all = true; for (const [p, text] of kept) try { if (text === "none") rmSync(p, { force: true }); else if (text === "unknown") all = false; else writeFileSync(p, text); } catch { all = false; } return all; };
     };
     const free = async (folder: string) => {
       if (terms.busy(folder)) throw new Error("Something is already being built in that folder. Stop it first.");
@@ -1027,14 +1039,15 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
         const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: ["Go on here", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: "Go on with this build on this computer?", detail: `It stops on ${name}. Its work comes back as a branch of its own, and the lead here first joins that with what is in ${b.folder}, then goes on with the list and the notes from ${name}.` });
         if (response !== 0) return null;
         const plan = planIn({ ...b.first, folder: b.folder, resume: true, machine: "here", sessions: [] });
-        const undo = keepNotes(plan.folder); let went: string | null = null;
+        let undo: (() => boolean) | null = null, went: string | null = null;
         try { await alone(plan.folder, async () => {
           ready(plan); if (terms.busy(plan.folder)) throw new Error("Something is already being built in that folder. Stop it first.");
           const other = machines.busy(plan.folder, b.id); if (other) throw new Error(`A newer build of this project runs on ${machines.name(other.machine)}. Stop that first.`);
           if (b.phase === "running") await machines.stop(b.id);
-          await machines.refresh(b); const branch = await machines.bring(b.id), old = b.progress ?? startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, true), { at: _at, ...p } = old;
+          await machines.refresh(b); const branch = await machines.bring(b.id); undo = keepNotes(plan.folder);
+          const old = b.progress ?? startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, true), { at: _at, ...p } = old;
           leaveNote(plan.folder, "progress.json", JSON.stringify({ ...p, notes: `${branch ? `This build ran on another machine. Its work is on the branch ${branch}${branch.endsWith("/branches") ? "/..." : ""}: merge that first, and keep what was changed here meanwhile. ` : ""}${p.notes}` }, null, 2)); went = await launch(plan);
-        }); } finally { if (!went) undo(); }
+        }); } finally { if (!went && undo) putBack(plan.folder, undo); }
         return went; // asked as for every build here: what is agreed there says nothing about this computer
       }
       if (action === "lid") { if (process.platform === "win32") await shell.openExternal("ms-settings:powersleep"); else if (process.platform === "darwin") await shell.openExternal("x-apple.systempreferences:com.apple.Battery-Settings.extension"); return null; }
@@ -1310,6 +1323,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const handOver = (id: string, next: Builder, agreed = false, change: Partial<BuildPlan> = {}, byItself = false, model?: string, accounts = false) => {
       const t = terms.get(id);
       if (!t?.plan) throw new Error("That build cannot be continued.");
+      if (lost.has(id)) throw new Error("The goals of this build could not be put back after another start failed. Start a new build in this folder.");
       const old = t.plan.lead;
       const chosen = model ?? (next === old.agent ? old.model : t.plan.workers.find(w => w.agent === next)?.model ?? "");
       const begun = t.progress?.tasks.some((x) => x.state !== "todo" && !/^E\d/.test(x.id)); // work on the agreed plan has started
@@ -1397,14 +1411,14 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
           const plan = t.plan;
           if (!plan?.autoSwitch || (t.exit !== null && t.waitUntil === null && (!plan.auto || replaced.has(t.id))) || (failed.get(t.id) ?? 0) > Date.now()) continue;
           const now = limits!.now, all = [plan.lead, ...plan.workers];
-          if (stopped.has(t.id) || paused.has(t.id)) continue;
+          if (stopped.has(t.id) || paused.has(t.id) || lost.has(t.id)) continue;
           if (t.waitUntil === null && !usedUp(now, plan.lead, t.startedAt)) { await keepGoing(t).catch(() => { failed.set(t.id, Date.now() + 5 * 60_000); }); continue; }
           const items = t.progress ? [...t.progress.goals, ...t.progress.tasks] : [];
           if (items.length && items.every((x) => x.state === "done")) continue; // nothing is left to do
           const next = nextModel(now, plan.workers.filter(w => w.agent !== plan.lead.agent || w.model !== plan.lead.model)) ?? (t.waitUntil !== null && (worst(now, plan.lead.agent, plan.lead.model) ?? (t.waitUntil > 0 && Date.now() > t.waitUntil ? 0 : 100)) < FULL - 3 ? plan.lead : null);
           if (!next) { const at = freeAgain(now, all) || Math.max(0, t.waitUntil ?? 0); if (t.waitUntil === null) toWin("xray:switched", { from: t.title, to: null, id: null, at }); terms.set(t.id, { waitUntil: at }); continue; }
           try { const id = await handOver(t.id, next.agent, true, {}, true, next.model); toWin("xray:switched", { from: t.title, to: terms.get(id ?? "")?.title ?? null, id, at: 0 }); }
-          catch (e) { failed.set(t.id, Date.now() + 5 * 60_000); terms.set(t.id, { waitUntil: -1 }); toWin("xray:switched", { from: t.title, to: null, id: null, at: 0, problem: (e as Error).message }); }
+          catch (e) { failed.set(t.id, Date.now() + 5 * 60_000); terms.set(t.id, { waitUntil: lost.has(t.id) ? null : -1 }); toWin("xray:switched", { from: t.title, to: null, id: null, at: 0, problem: (e as Error).message }); }
         }
       } finally { watching = false; }
     };
@@ -1434,13 +1448,20 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (!t?.plan || t.exit !== null || !isBool(on)) throw new Error("Choose a running build.");
       terms.set(t.id, { plan: { ...t.plan, yesMode: on } });
     });
-    const changeItem = (o: unknown, move: boolean) => {
-      const { id, kind, from, itemId, text, state } = (o ?? {}) as Record<string, unknown>, t = terms.get(termId(id)), list = move ? from : kind;
+    const changeItem = (o: unknown, what: "edit" | "move" | "remove") => {
+      const { id, kind, from, itemId, text, state } = (o ?? {}) as Record<string, unknown>, t = terms.get(termId(id)), list = what === "move" ? from : kind;
       if (!t?.plan || (list !== "goal" && list !== "task") || !isStr(itemId, 12)) throw new Error("Choose a build item.");
-      const progress = move ? moveItem(t.folder, list, itemId) : editItem(t.folder, list, itemId, { text: text as string | undefined, state: state as ItemState | undefined });
+      // When another build begins or works in this folder, the list there is its own already, with the same ids.
+      if (lost.has(t.id) || beginning.has(normPath(t.folder)) || (t.exit !== null && (terms.busy(t.folder) || machines.busy(t.folder)))) throw new Error("Another build has begun in this folder.");
+      const now = readProgress(t.folder); if (now) terms.accept(t.id, now);
+      const gone = [...(now?.goals ?? []), ...(now?.tasks ?? [])].find((x) => x.id === itemId);
+      if (what === "remove" && !gone && terms.unask(t.id, itemId)) return; // the lead had not taken it into the list yet
+      const progress = what === "move" ? moveItem(t.folder, list, itemId) : what === "remove" ? removeItem(t.folder, list, itemId) : editItem(t.folder, list, itemId, { text: text as string | undefined, state: state as ItemState | undefined });
       if (!progress) throw new Error("Could not update the item. Check the item and the progress file.");
       terms.set(t.id, { progress });
-      if (t.exit === null) terms.tell(t.id, "I updated the goals or tasks. Read .xray/progress.json again before continuing.");
+      if (t.exit !== null) return;
+      if (what === "remove" && gone && gone.state !== "done") terms.drop(t.id, gone);
+      else terms.tell(t.id, "I updated the goals or tasks. Read .xray/progress.json again before continuing.");
     };
     /** Other helpers for a build that runs, and tasks that the person gives to one model. The lead reads both from the project. */
     handle("xray:buildTeam", async (o: unknown) => {
@@ -1468,13 +1489,10 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       terms.tell(t.id, `${to ? `I gave ${tasks.join(", ")} to ${modelName(to)}. ` : "I changed who may help. "}Read .xray/team.md${to ? " and .xray/progress.json" : ""} and go on.`);
       return "typed";
     });
-    handle("xray:buildEditItem", (o: unknown) => changeItem(o, false));
-    handle("xray:buildMoveItem", (o: unknown) => changeItem(o, true));
+    handle("xray:buildEditItem", (o: unknown) => changeItem(o, "edit"));
+    handle("xray:buildMoveItem", (o: unknown) => changeItem(o, "move"));
     handle("xray:buildAdd", (o: unknown) => { const { id, kind, text } = (o ?? {}) as { id?: unknown; kind?: unknown; text?: unknown }; if (kind !== "goal" && kind !== "task") throw new Error("Invalid request"); terms.add(termId(id), kind, words(text)); });
-    handle("xray:buildDrop", (o: unknown) => {
-      const { id, item } = (o ?? {}) as { id?: unknown; item?: unknown }, p = terms.get(termId(id))?.progress, found = [...(p?.goals ?? []), ...(p?.tasks ?? [])].find((x) => x.id === item);
-      if (found) terms.drop(termId(id), found);
-    });
+    handle("xray:buildRemoveItem", (o: unknown) => changeItem(o, "remove"));
     if (shellApp) {
       updates = shellApp.updates(pushStatus);
       updates.automatic(service.settings.autoUpdate);
@@ -1513,7 +1531,45 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       stopped.add(t.id); machines.release(t.id); terms.close(t.id); buildsChanged(); return true;
     });
     handle("xray:termRename", (o: unknown) => { const { id, name } = (o ?? {}) as { id?: unknown; name?: unknown }; if (typeof name !== "string" || name.length > 200) throw new Error("Invalid name"); terms.rename(termId(id), name); });
+    /** What a phone changes in the list of a build. The lead is told at once where nothing can be answered by accident. */
+    const phoneEdit = async (id: string, edit: Edit, pk: string): Promise<{ ok: boolean; message: string }> => {
+      // Asked now and not when it came in: it may have waited behind others, and the right may be gone.
+      const phone = service.remoteDevices().find((d) => d.id === pk), name = edit.what === "rename" || edit.what === "close";
+      if (!phone?.control || (!name && !phone.start)) return { ok: false, message: "This phone may not do that any more." };
+      const t = terms.get(id);
+      if (!t?.plan || !service.phoneBuilds().builds.some((b) => b.id === id)) return { ok: false, message: "That build is not on the list any more." };
+      // Such a build may do anything on this computer. Only a phone that may as well, with the remote desktop, gives it work.
+      if (!name && t.plan.fullPermissions && !phone.screen) return { ok: false, message: "This build has full permissions. Turn on the remote desktop for this phone, or change it on your computer." };
+      const runs = t.exit === null, told = `${phone.deviceName} changed the list of ${basename(t.folder)}.`;
+      if (edit.what === "rename") { terms.rename(id, edit.text); return { ok: true, message: "Renamed." }; }
+      if (edit.what === "close") {
+        if (runs) return { ok: false, message: "It still runs. Stop it first." };
+        stopped.add(id); machines.release(id); terms.close(id); buildsChanged();
+        return { ok: true, message: "Taken off the list." };
+      }
+      // Words typed into a question would be taken for its answer, and words typed into a message would be sent with it.
+      const taken = terms.occupied(id);
+      if (taken) return { ok: false, message: taken === "asks" ? "It asks something on your computer. Answer that first." : "Something is being written in its terminal on your computer. Send that first." };
+      if (edit.what === "add") { if (!runs) return { ok: false, message: "That build has ended. Start a new one for this." }; terms.add(id, edit.kind, edit.text.trim()); }
+      else try {
+        changeItem({ id, kind: edit.kind, from: edit.kind, itemId: edit.item, ...(edit.what === "edit" ? { text: edit.text, state: edit.state } : {}) }, edit.what);
+      } catch { return { ok: false, message: "The list has just changed. Look again and retry." }; } // never the local error: it can name a path
+      toWin("xray:phoneAction", told);
+      if (!runs) return { ok: true, message: "Saved." };
+      const sent = await terms.press(id), list = edit.what === "remove" ? readProgress(t.folder) : null;
+      if (edit.what === "remove" && !list) return { ok: true, message: "Removed, but the list could not be read again. Look whether it is gone." };
+      if (list && edit.what === "remove" && (edit.kind === "goal" ? list.goals : list.tasks).some((x) => x.id === edit.item)) return { ok: false, message: "The lead wrote its list at the same moment, so it is still there. Remove it again." };
+      return { ok: true, message: sent ? "Saved, and the lead knows." : "Saved. To tell the lead at once, press Enter in its terminal on your computer." };
+    };
+    /** One change after the other for each build, so that no Enter is pressed for two of them. */
+    const lines = new Map<string, Promise<unknown>>();
     service.phoneAct = async (device, action) => {
+      if (isEdit(action)) {
+        const mine = (lines.get(action.build) ?? Promise.resolve()).then(() => phoneEdit(action.build, action, device.pk));
+        const over = mine.catch(() => {}).then(() => { if (lines.get(action.build) === over) lines.delete(action.build); });
+        lines.set(action.build, over);
+        return mine;
+      }
       const id = action.build, t = terms.get(id);
       if (!t?.plan || t.exit !== null || replaced.has(id) || stopped.has(id) ||
           !service.phoneBuilds().builds.some(b => b.id === id)) return { ok: false, message: "Build unavailable." };

@@ -127,7 +127,7 @@ export const s = StyleSheet.create({
     borderColor: line2,
     color: white,
     fontFamily: monoFont,
-    fontSize: 13,
+    fontSize: 16, // smaller text makes iPhones zoom in
   },
   body: { color: white, fontSize: 14, lineHeight: 20 },
   bodyMuted: { color: text2, fontSize: 13, lineHeight: 19 },
@@ -343,7 +343,7 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ selected: active, disabled }}
+      aria-selected={active} aria-disabled={disabled}
       disabled={disabled}
       hitSlop={4}
       onPress={action}

@@ -63,6 +63,11 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
 
+### New in alpha.28
+
+- **Goals and tasks on your phone, as on the computer.** Add, change, move and remove them while a build runs. On the computer, **Remove** works for every goal and task too.
+- **Typing on the iPhone** keeps the keyboard and your text when the connection drops for a moment, and the text box stays in sight.
+
 ### New in alpha.27
 
 - **Alt+Q in Agents.** Press <kbd>Alt</kbd> <kbd>Q</kbd> in any app, drag over a part of your screen, and ask an agent about it. A card in Agents shows how it goes. On a Mac the keys are <kbd>Option</kbd> <kbd>Space</kbd>.
@@ -79,7 +84,7 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 
 ### New in alpha.25
 
-- **OpenDive speaks your region's languages.** In India: Hindi, Tamil, Telugu, Bengali and seven more, also mixed with English. Names of songs are listened to twice.
+- **OpenDive speaks your region's languages.** In India: Hindi, Tamil, Telugu, Bengali and six more, also mixed with English. Names of songs are listened to twice.
 - **OpenDive on your phone.** Say or type it there, and watch every step with a picture of the screen.
 - **Token usage of your agents,** all together or one by one, for Claude, Codex, OpenCode and Antigravity.
 
@@ -234,7 +239,7 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 Scan the code once, without an account, and the phone is connected. It may then do everything: control and start builds, use your bots, use OpenDive, and use your desktop. On your computer you can untick any of it, for each phone. So show the code only to phones you trust. **On a network you do not trust, switch on Away from home before you connect:** otherwise the phone page comes over plain http, and somebody who controls the network could take the code ([why](docs/REMOTE.md#phone-control)).
 
 - **Bots:** chat with every bot as on the computer, answer its questions, allow what it asks to do, make new ones, change their model.
-- **Build:** one request, who leads, and the plan with the map or the files beside it.
+- **Build:** one request, who leads, and the plan with the map or the files beside it. Add, change and remove its goals and tasks.
 - **OpenDive:** say or type what your computer should do, and follow every step with a picture of the screen after it. Confirm stays at the computer. The browser page can use the microphone only over https (Away from home); otherwise use the one on your keyboard.
 - **Remote desktop:** your computer's screen on the phone, with touch, keyboard and mouse. It runs on Sunshine and Moonlight, and your computer asks first only if you switch that on. The picture goes straight from the computer to the phone, so away from home it depends on both networks; on the same Wi-Fi it should work.
 - **Home, teams, channels, Agents map, schedule, usage, accounts** and more.

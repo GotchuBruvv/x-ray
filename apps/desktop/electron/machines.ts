@@ -195,7 +195,7 @@ export class Machines {
   /** The goals, the notes and the instructions, which Git ignores. */
   private async sendNotes(m: Machine, id: string, folder: string, plan: BuildPlan) {
     const text: Record<string, string> = { "brief.md": brief(plan, { claudeSettings: null, codexWrapper: null, programs: {} }) + "\n" + awayNote(m.name) };
-    for (const f of ["progress.json", "earlier.md", "last-terminal.txt"]) try { // an ordinary small file only: a link could lead to a key
+    for (const f of ["progress.json", "earlier.md", "last-terminal.txt", "request-before.md"]) try { // an ordinary small file only: a link could lead to a key
       const dir = join(folder, ".xray"), file = join(dir, f), st = lstatSync(file); if (lstatSync(dir).isSymbolicLink() || !st.isFile() || st.size > 2_000_000) continue; text[f] = redactString(readFileSync(file, "utf8"));
     } catch { /* not there */ }
     this.must(await this.put(m, receiveScript(id, "notes"), tar(text)), "received");
