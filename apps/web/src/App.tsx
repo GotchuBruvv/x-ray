@@ -22,7 +22,7 @@ const NEW: [SceneId, string, string][] = [
   ['ide', 'Changes view', 'A third view beside Visual map and IDE mode. See every changed file, send line comments to the lead, commit, push, check pull requests, and restore checkpoints. Tabs in Build can be closed and named.'],
   ['modal', 'OpenDive listens better', 'It acts on the first part of a sentence while you still speak, puts what you said last first, stops inside a sentence, and lets your voice interrupt reading aloud.'],
   ['account', 'OpenDive stops better', 'A click of yours stops it while it clicks and types (you can switch that off), nothing stays on the screen after a stop, and every card and the island have an X.'],
-  ['graph', 'Publishing', 'One page shows what is uploaded, scheduled, planned for later or blocked on each platform, with a link to every post. An AI does the publishing and keeps the list.'],
+  ['graph', 'Three agents for your videos', 'One makes films from your prompt, one posts them every day, one checks what works and asks for more. One page shows every video and where it is online.'],
 ];
 
 const MACHINES_FAQ: [string, string][] = [

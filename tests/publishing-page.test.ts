@@ -28,7 +28,7 @@ it("shows today's films, manages the team and hides unsupported controls", async
         contentTeam: async (folder, ask) => {
           window.calls.push(ask);
           if (folder === "b") throw Error("The agents are part of the X-RAY app.");
-          if (ask.what === "make") bots = ["maker","poster","checker"].slice(0, ++makes+1).map(role => ({role,id:role,on:role==="maker"?null:true}));
+          if (ask.what === "make") bots = ["maker","poster","checker"].slice(0, ++makes+1).map(role => ({role,id:role,model:"claude-opus-5-6",on:role==="maker"?null:true}));
           if (ask.what === "off") bots.forEach(b => b.on = false);
           return bots.slice();
         }
@@ -58,6 +58,7 @@ it("shows today's films, manages the team and hides unsupported controls", async
     await button("Set up the three agents").click();
     await button("Bring back").click();
     await page.getByText("Content Checker", { exact: true }).waitFor();
+    expect(await page.getByText("Claude Opus 5.6", { exact: true }).count()).toBe(3);
     const wish = page.getByRole("textbox");
     await wish.fill("the ocean");
     await wish.press("Control+Enter");

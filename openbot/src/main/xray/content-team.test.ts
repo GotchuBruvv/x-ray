@@ -14,6 +14,7 @@ const specs: ContentSpec[] = [
 ];
 
 function setup(folder = mkdtempSync(join(tmpdir(), "content-team-"))) {
+  let made = 0;
   const agents: any[] = [];
   const routines: any[] = [];
   const sent: any[] = [];
@@ -25,7 +26,7 @@ function setup(folder = mkdtempSync(join(tmpdir(), "content-team-"))) {
     listModels: () => models,
     listRoutines: (id: string) => routines.filter((routine) => routine.agentId === id),
     getRuntimeSnapshot: () => ({ activeTurns: agents.slice(0, 1).map((agent) => ({ agentId: agent.id })) }),
-    createAgentProfile: (input: any) => Effect.sync(() => { const agent = { ...input, id: `a${agents.length + 1}` }; agents.push(agent); return agent; }),
+    createAgentProfile: (input: any) => Effect.sync(() => { const agent = { ...input, id: `a${++made}` }; agents.push(agent); return agent; }),
     updateAgent: ({ agentId, ...rest }: any) => Effect.sync(() => Object.assign(agents.find((agent) => agent.id === agentId), rest)),
     createRoutine: (input: any) => { if (failRoutine) throw new Error("no"); const routine = { ...input, id: `r${routines.length + 1}`, trigger: { nextRunAt: "2026-12-28T10:20:00.000Z" } }; routines.push(routine); return routine; },
     updateRoutine: ({ routineId, active }: any) => Object.assign(routines.find((routine) => routine.id === routineId), { active }),

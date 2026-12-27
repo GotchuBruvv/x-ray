@@ -63,6 +63,11 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
 
+### New in alpha.32
+
+- **Three agents for your videos.** A Video Maker makes films from your prompt, a Poster puts them online every day, and a Content Checker looks what works and asks for more. One press on the Publishing page makes all three; one switch stops their daily work.
+- **Every video and its state on one page,** read from the folder of your films: today's count, uploaded, scheduled, not planned.
+
 ### New in alpha.31
 
 - **More than one profile of an AI app.** X-RAY finds a second sign-in of Claude Code or Codex, such as a command `claude2`, and shows its limits and tokens beside the first.
@@ -77,7 +82,7 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 
 ### New in alpha.29
 
-- **Publishing.** Let an AI publish your content, and see on one page what is uploaded, scheduled, planned for later or blocked on each platform, with a link to every post.
+- **Publishing.** One page shows what is uploaded, scheduled, planned for later or blocked on each platform, with a link to every post.
 
 ### New in alpha.28
 

@@ -55,13 +55,17 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isMade = (value: unknown): value is Made =>
   isRecord(value) &&
   typeof value.id === "string" &&
-  value.id !== "" &&
+  value.id.trim() !== "" &&
   typeof value.model === "string" &&
-  (value.routine === null || typeof value.routine === "string");
+  value.model.trim() !== "" &&
+  (value.routine === null || (typeof value.routine === "string" && value.routine.trim() !== ""));
 const isBook = (value: unknown): value is Book =>
   isRecord(value) &&
   Object.values(value).every(
-    (team) => isRecord(team) && Object.entries(team).every(([role, made]) => ["maker", "poster", "checker"].includes(role) && isMade(made)),
+    (team) =>
+      isRecord(team) &&
+      new Set(Object.values(team).map((made) => isMade(made) && made.id)).size === Object.keys(team).length &&
+      Object.entries(team).every(([role, made]) => ["maker", "poster", "checker"].includes(role) && isMade(made)),
   );
 
 const FILE = "xray-content-team-v1.json";
@@ -139,7 +143,7 @@ export function createContentTeam({
       const seed = `xray-content-${spec.role}`;
       if (!made || !service.listAgents().some((agent) => agent.id === made?.id)) {
         // the app may have ended between making it and writing it down
-        const known = service.listAgents().find((agent) => agent.avatarSeed === seed && agent.description.trim() === spec.description.trim());
+        const known = service.listAgents().find((agent) => agent.avatarSeed === seed && agent.description.trim().toLowerCase() === spec.description.trim().toLowerCase());
         const agent = known ?? await runCauseEffect(
           service.createAgentProfile({
             name: spec.name,
