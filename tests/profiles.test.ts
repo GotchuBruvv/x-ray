@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { brief, checkPlan, findProfiles, folderIn, hiddenKey, leadCommand, namedIn, switchLead, withoutProfiles, workerCommand, type BuildParts, type BuildPlan } from "@xray/engine";
@@ -45,6 +45,12 @@ describe("finding profiles", () => {
     expect((await findProfiles(at(), [], [], known)).map((p) => [p.name, p.folder])).toEqual([["work-2", a]]);
     used(".claude2");
     expect((await findProfiles(at(), [], [], [{ agent: "claude-code", name: "claude2", folder: b }])).map((p) => p.name)).toEqual(["work", "claude2-2"]);
+  });
+  it("sees when a link of the same name leads to another sign-in", async () => {
+    const a = used("a"), b = used("b"), link = join(home, ".claude-work");
+    symlinkSync(b, link, "junction");
+    const [now] = await findProfiles(at(), [], [], [{ agent: "claude-code", name: "work", folder: link, real: a }]);
+    expect(now).toMatchObject({ name: "work-2", real: b });
   });
   it("leaves out notes in scripts, folders that programs fill and network places", async () => {
     used("Downloads/x/.c"); used(".claude-real");
@@ -120,6 +126,23 @@ it("keeps only names and folders, and leaves a folder alone when its profile is 
   await q.all(); expect(q.list().map((x) => x.name)).toEqual(["work"]); q.stop();
   expect(() => q.get("claude-code", "other")).toThrow();
   expect(readFileSync(join(data, "ai-profiles.json"), "utf8")).not.toContain("SECRET");
+});
+
+it("adds, forgets and adds again under the name the folder had, and nothing stays of an addition that is not possible", async () => {
+  const data = join(home, "data"); mkdirSync(data);
+  const p = new AiProfiles(data, () => {}, home, () => bin); await p.look();
+  const folder = used(".claude-work"); await p.look();
+  await p.forget("claude-code", "work");
+  const saved = JSON.parse(readFileSync(join(data, "ai-profiles.json"), "utf8"));
+  expect(saved.known).toEqual([{ agent: "claude-code", name: "work", folder }]); expect(saved.added).toEqual([]);
+  p.stop();
+});
+
+it("remembers which helpers a lead may take, also when it is everybody", () => {
+  expect(plan({ autoTeam: true, workers: [{ ...second, job: "any" }], pool: [] }).pool).toEqual([]);
+  expect(plan({ autoTeam: true, workers: [], pool: [{ ...second, job: "check" }] }).pool).toEqual([{ ...second, job: "check" }]);
+  expect(plan().pool).toBeUndefined();
+  expect(withoutProfiles(plan({ pool: [{ ...second, job: "any" }] })).pool).toEqual([{ agent: "claude-code", model: "", job: "any" }]);
 });
 
 it("starts a program with the other folder, passes everything on as it is and drops a key that would win over the sign-in", () => {

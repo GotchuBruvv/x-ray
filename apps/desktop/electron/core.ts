@@ -158,7 +158,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const got = (m: { id: number; list: EarlierText[] }) => { if (m.id === id) { end(); done(m.list); } };
       const bad = () => { end(); if (searcher === w) searcher = null; void w.terminate(); fail(new Error("X-RAY could not read the earlier sessions.")); };
       const t = setTimeout(bad, 45_000);
-      w.on("message", got); w.on("error", bad); w.on("exit", bad); w.postMessage({ id, folder, home: homedir(), more: profiles?.list() });
+      w.on("message", got); w.on("error", bad); w.on("exit", bad); w.postMessage({ id, folder, home: homedir(), more: [...(["claude-code", "codex"] as const).flatMap((agent) => { const folder = process.env[PROFILE_VARIABLE[agent]]; return folder ? [{ agent, folder }] : []; }), ...(profiles?.list() ?? [])] });
     });
   }
   const codexWrapper = resources ? join(resources, "adapters", "codex", "xray-codex.mjs") : resolve(appRoot, "../../adapters/codex/xray-codex.mjs");

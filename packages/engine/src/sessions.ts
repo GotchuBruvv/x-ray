@@ -163,7 +163,7 @@ export function findSessions(folder: string, home: string, /** folders of other 
     const key = `${f.path}|${f.at}|${f.size}|${flat(folder)}`;
     if (!known.has(key)) { if ((read += Math.min(f.size, HEAD + TAIL)) > 90 << 20) return; if (known.size > 400) known.clear(); let x: EarlierText | null = null; try { x = look(); } catch { /* unreadable */ } known.set(key, x); }
     const x = known.get(key);
-    if (x) all.push({ ...x, open: Date.now() - x.at < 180_000 });
+    if (x && !all.some((y) => y.id === x.id)) all.push({ ...x, open: Date.now() - x.at < 180_000 });
   };
   const name = folder.replace(/[\\/]+$/, "").replace(/[^A-Za-z0-9]/g, "-").toLowerCase();
   const own = homes("claude-code", ".claude").flatMap((h) => dirs(join(h, "projects"))).filter((d) => { const b = d.split(/[\\/]/).at(-1)!.toLowerCase(); return b === name || b.startsWith(`${name}-`); });

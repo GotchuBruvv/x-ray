@@ -3,7 +3,7 @@ import { basename, delimiter, dirname, extname, isAbsolute, join, resolve } from
 import { PROFILE_VARIABLE, isProfile, type ProfileApp } from "./seat.ts";
 
 /** A second sign-in of an AI app: the app keeps it in a folder of its own, which one variable names. */
-export interface AiProfile { agent: ProfileApp; /** what the person calls it, such as "claude2" */ name: string; folder: string }
+export interface AiProfile { agent: ProfileApp; /** what the person calls it, such as "claude2" */ name: string; folder: string; /** where the folder really is, when it is a link */ real?: string }
 
 const APP: [ProfileApp, string][] = [["claude-code", "claude"], ["codex", "codex"]];
 const VARIABLE: Record<string, ProfileApp> = { CLAUDE_CONFIG_DIR: "claude-code", CODEX_HOME: "codex" };
@@ -74,9 +74,9 @@ export async function findProfiles(at: Place, added: AiProfile[] = [], hidden: s
     if (seen.has(id) || (!own && off.has(id))) return;
     if (!own && !await used(agent, folder)) return;
     const program = agent === "claude-code" ? "claude" : agent, from = tidy(wanted), first = isProfile(from) && from.toLowerCase() !== program ? from : nameOf(folder, program);
-    const before = known.find((x) => x.agent === agent && same(x.folder) === same(resolve(folder))), taken = [...out, ...known.filter((x) => x !== before)];
+    const before = known.find((x) => x.agent === agent && same(x.real ?? x.folder) === same(place)), taken = [...out, ...known.filter((x) => x !== before)];
     let name = before?.name ?? first; for (let n = 2; !before && taken.some((x) => x.agent === agent && x.name.toLowerCase() === name.toLowerCase()); n++) name = `${first.slice(0, 21)}-${n}`;
-    seen.add(id); out.push({ agent, name, folder: resolve(folder) });
+    seen.add(id); out.push({ agent, name, folder: resolve(folder), ...(same(place) === same(folder) ? {} : { real: place }) });
   };
   for (const p of added) await put(p.agent, p.folder, p.name, true);
   // Small start scripts on PATH. System folders hold thousands of programs and none of these.
@@ -92,5 +92,7 @@ export async function findProfiles(at: Place, added: AiProfile[] = [], hidden: s
   for (const e of await list(at.home)) for (const [agent, program] of APP) if (e.name.toLowerCase().startsWith(`.${program}`) && e.name.length > program.length + 1 && (e.isDirectory() || e.isSymbolicLink())) await put(agent, join(at.home, e.name), "");
   return out;
 }
+/** Whether two of them are the same sign-in. */
+export const sameProfile = (a: AiProfile, b: AiProfile) => a.agent === b.agent && key(a.real ?? a.folder) === key(b.real ?? b.folder);
 /** How a profile is remembered that the person does not want to see. */
 export const hiddenKey = async (p: AiProfile, platform?: string) => `${p.agent}|${key(await real(p.folder), platform)}`;

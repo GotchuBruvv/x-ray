@@ -48,9 +48,9 @@ function loadProgressPrefs(): { basis: BasisMode; sort: SortMode } {
   } catch { return { basis: "all", sort: "status" }; }
 }
 
-/** The helpers of an earlier build that were chosen by hand. Every app with its usual model means that nobody chose. */
-const poolOf = (p: Partial<BuildPlan>) => p.autoTeam && p.workers?.some((w) => w.model || w.profile) ? p.workers : [];
-type ExtPlan = BuildPlan & { /** the models a lead may take when it chooses its helpers itself; all apps when empty */ pool?: BuildPlan["workers"]; yesMode?: boolean; fullPermissions?: boolean };
+/** The helpers that were chosen by hand for an earlier build. Older plans do not say it: there, every app with its usual model means that nobody chose. */
+const poolOf = (p: Partial<BuildPlan>) => p.pool ? p.pool : p.autoTeam && p.workers?.some((w) => w.model || w.profile) ? p.workers : [];
+type ExtPlan = BuildPlan & { yesMode?: boolean; fullPermissions?: boolean };
 const FRESH: ExtPlan = {
   folder: "", goal: "", goals: [], tasks: [], resume: false, autoSwitch: true, planFirst: true, auto: false, outside: false, browser: true, yesMode: false, fullPermissions: false, sessions: [], lead: { agent: "claude-code", model: "", effort: "" },
   workers: [{ agent: "codex", model: "", job: "any" }, { agent: "antigravity", model: "", job: "check" }], autoTeam: true, atOnce: 4, crossCheck: true, branch: true, freedom: "ask",
@@ -183,7 +183,9 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
   // whoever gets a task belongs to the team
   const asked = p.tasks.map((t) => t.trim()), owners = p.resume ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && ready.some((s) => seatOf(s) === seatOf(o)));
   const team = owners.reduce((l, o) => l.some((w) => sameModel(w, o)) ? l : [...l, { agent: o.agent, model: o.model, ...(o.profile ? { profile: o.profile } : {}), job: "any" as const }], base);
-  const plan: ExtPlan = { ...p, goal, folder, machine, ...selectTeam(p, p.lead, team), owners, autoTeam: auto && (pool.length > 0 || team.length > 1) };
+  const plan: ExtPlan = { ...p, goal, folder, machine, ...selectTeam(p, p.lead, team), owners, pool: auto ? p.pool ?? [] : [], autoTeam: auto && (pool.length > 0 || team.length > 1) };
+  /** Tasks for a profile that is gone or signed out: the person decides who does them instead. */
+  const lost = p.resume || !found && !remote || !profiles ? [] : (p.owners ?? []).filter((o) => o.profile && asked.includes(o.task) && !ready.some((s) => seatOf(s) === seatOf(o)));
   const start = async () => {
     setBusy(true); setErr("");
     try { localStorage.setItem(KEY, JSON.stringify({ ...plan, machine: undefined, goal: "", goals: [], tasks: [], owners: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) onOpen(id, true); }
@@ -209,6 +211,8 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
       <label className="field" hidden={p.resume}><span>Goals <span className="muted">(optional)</span></span><textarea rows={3} value={p.goals.join("\n")} onChange={(e) => change({ goals: e.target.value.split("\n") })} placeholder={"One per line. For example:\nAll tests pass\nIt opens in under two seconds"} /></label>
       {!p.resume && <label className="field"><span>Tasks <span className="muted">(optional)</span></span><textarea rows={3} value={p.tasks.join("\n")} onChange={(e) => change({ tasks: e.target.value.split("\n") })} placeholder="Small things you already know, one per line. The lead adds the rest, and you can add more while it works." /></label>}
       {!p.resume && <TaskOwners tasks={p.tasks} owners={p.owners} models={models} agents={ready} onChange={(owners) => change({ owners })} />}
+
+      {lost.length > 0 && <p className="callout">{seatName(lost[0]!)} is not ready. Choose somebody else for: {lost.map((o) => o.task).join(", ")}</p>}
 
       <fieldset><legend>Who leads?</legend>
         <p className="muted">The lead plans, hands out work and puts it together.</p>
@@ -244,7 +248,7 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
 
       {err && <p className="callout err" role="alert">{err}</p>}
       <div className="actions">
-        <button className="btn primary" disabled={busy || !goal || !folder || missing(p.lead)} onClick={() => void start()}>{busy ? "Starting..." : p.auto ? "Start on its own" : p.planFirst ? "Make the plan" : p.resume ? "Continue building" : "Start building"}</button>
+        <button className="btn primary" disabled={busy || !goal || !folder || missing(p.lead) || lost.length > 0} onClick={() => void start()}>{busy ? "Starting..." : p.auto ? "Start on its own" : p.planFirst ? "Make the plan" : p.resume ? "Continue building" : "Start building"}</button>
         <button className="btn" disabled={!goal || !folder} onClick={async () => { try { setPreview(preview ? "" : await api.buildPreview(plan)); } catch (e) { setErr(plain(e)); } }}>{preview ? "Hide instructions" : "See its instructions"}</button>
         <button className="btn" disabled={!folder} onClick={async () => { try { const id = await api.termShell(folder); if (id) onOpen(id, false); } catch (e) { setErr(plain(e)); } }}>Just a terminal</button>
       </div>

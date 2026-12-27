@@ -158,6 +158,9 @@ export async function readUsage(opts: { since: number; claudeDir?: string; codex
 
   /** A Codex folder that was copied for a second profile brings its old sessions along: what stands in the same session of both counts once. */
   const counted = new Map<string, string>();
+  const seenLimits = new Map<string, { at: number; by: string }>();
+  /** An answer about limits that is not newer than the last one in the original session came with the copy. */
+  const ownLimit = (path: string, at: number, profile: string) => { const old = seenLimits.get(basename(path)); if (old && old.by !== profile && at <= old.at) return false; seenLimits.set(basename(path), { at, by: profile }); return true; };
   const first = (path: string, what: string, profile: string) => { const key = `${basename(path)}|${what}`, by = counted.get(key) ?? profile; counted.set(key, by); return by === profile; };
   async function visit(path: string, provider: Provider, root = false, profile = ""): Promise<void> {
     try {
@@ -176,7 +179,7 @@ export async function readUsage(opts: { since: number; claudeDir?: string; codex
         if (cache.size >= 512) cache.delete(cache.keys().next().value!);
         cache.set(key, file);
       }
-      if (file.limits.length && first(path, `limit ${file.limits[0].seenAt}`, profile) && file.limits[0].seenAt >= (limits.get(profile)?.[0]?.seenAt ?? -Infinity))
+      if (file.limits.length && ownLimit(path, file.limits[0].seenAt, profile) && file.limits[0].seenAt >= (limits.get(profile)?.[0]?.seenAt ?? -Infinity))
         limits.set(profile, file.limits.map(l => ({ ...l })));
       for (const [id, e] of file.entries) {
         if (provider === "codex") { if (first(path, `${e.at} ${total(e)}`, profile)) add(provider, e, profile); }

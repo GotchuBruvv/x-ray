@@ -85,25 +85,25 @@ export class LimitWatch {
   private names() { return this.profiles().map(({ agent, name }) => ({ agent, name })); }
   /** What the other profiles of Claude Code said last. They are asked less often: each question starts the app once more. */
   private asked = new Map<string, { at: number; list: Limit[] }>();
-  private asking = false;
-  /** Gives what is known at once and asks in the background, so that a profile that does not answer holds up nobody else. */
+  private busy = new Set<string>();
   private others(): Limit[] {
-    void this.askOthers();
     return this.profiles().filter((p) => p.agent === "claude-code").flatMap((p) => (this.asked.get(p.folder)?.list ?? []).filter((l) => l.seenAt > Date.now() - 15 * 60_000).map((l) => ({ ...l, profile: p.name })));
   }
-  private async askOthers() {
-    if (this.asking) return;
-    this.asking = true;
-    const mine = this.profiles().filter((p) => p.agent === "claude-code"), now = Date.now();
+  /** Asks beside the usual ones, three at once, so that a profile that does not answer holds up nobody else. */
+  private askOthers() {
+    const mine = this.profiles().filter((p) => p.agent === "claude-code");
     for (const folder of this.asked.keys()) if (!mine.some((p) => p.folder === folder)) this.asked.delete(folder);
-    // one after the other, so that several profiles never start several apps at once
-    try { for (const p of mine) {
-      const old = this.asked.get(p.folder), near = old?.list.some((l) => l.used >= CLOSE);
-      if (old && now - old.at < (near ? 10_000 : 60_000)) continue;
-      const list = parseClaudeUsage(await askClaude(p.folder).catch(() => "")).map((l) => ({ ...l, profile: p.name }));
-      this.asked.set(p.folder, { at: Date.now(), list: list.length ? list : old?.list.filter((l) => l.seenAt > now - 15 * 60_000) ?? [] });
-      if (list.length && this.now.at) { this.now = { ...this.now, list: [...this.now.list.filter((l) => l.agent !== p.agent || l.profile !== p.name), ...list] }; this.changed(this.now); }
-    } } finally { this.asking = false; }
+    const due = mine.filter((p) => { const old = this.asked.get(p.folder); return !this.busy.has(p.folder) && (!old || Date.now() - old.at >= (old.list.some((l) => l.used >= CLOSE) ? 10_000 : 60_000)); });
+    for (const p of due.sort((a, b) => (this.asked.get(a.folder)?.at ?? 0) - (this.asked.get(b.folder)?.at ?? 0)).slice(0, Math.max(0, 3 - this.busy.size))) {
+      this.busy.add(p.folder);
+      void askClaude(p.folder).catch(() => "").then((text) => {
+        const list = parseClaudeUsage(text);
+        this.asked.set(p.folder, { at: Date.now(), list: list.length ? list : this.asked.get(p.folder)?.list ?? [] });
+        this.busy.delete(p.folder);
+        // while the usual ones are being asked, their answer takes this one along
+        if (list.length && this.now.at && !this.now.checking) { this.now = { ...this.now, list: [...this.now.list.filter((l) => l.agent !== "claude-code" || !l.profile), ...this.others()] }; this.changed(this.now); }
+      });
+    }
   }
 
   private async look() {
@@ -113,15 +113,15 @@ export class LimitWatch {
     this.changed(this.now);
     const seenAt = Date.now(), old = this.now.list, silent: Builder[] = [];
     const part = async (agent: Builder, ask: Promise<Limit[]>) => { const r = await ask.catch(() => []); if (r.length) return r; silent.push(agent); return old.filter((x) => x.agent === agent && !x.profile && x.seenAt > seenAt - 15 * 60_000); };
+    this.askOthers();
     const codex = readUsage({ since: new Date().setHours(0, 0, 0, 0), profiles: this.profiles().filter((p) => p.agent === "codex") });
     const parts = await Promise.all<Limit[]>([
       part("claude-code", askClaude().then((t) => parseClaudeUsage(t))),
       part("codex", codex.then((r) => codexNames(r.codexLimits))),
       part("antigravity", antigravityLimits().then((r) => r.map((l) => ({ agent: "antigravity" as const, name: l.name.replace(/^Gemini Models: /, "").replace(/^Weekly$/i, "This week").replace(/^Five Hour$/i, "5 hours"), used: 100 - l.left, resetsAt: l.resetsAt, seenAt })))),
-      this.others(),
       codex.then((r) => Object.entries(r.profileLimits).flatMap(([profile, list]) => codexNames(list).map((l) => ({ ...l, profile })))).catch(() => []),
     ]);
-    this.now = { list: parts.flat(), at: Date.now(), checking: false, silent, profiles: this.names() };
+    this.now = { list: [...parts.flat(), ...this.others()], at: Date.now(), checking: false, silent, profiles: this.names() };
     this.changed(this.now);
   }
 }
