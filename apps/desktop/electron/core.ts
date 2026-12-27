@@ -1208,7 +1208,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
             if (!folder || (old && old.folder !== folder) || !mayUse(folder) || !isRealDirectory(folder)) throw new Error("Choose a listed project.");
             list = await hub.scheduleSave({ id: ask.plan, folder, goal: ask.goal ?? old?.goal ?? "", name: ask.name, lead: ask.lead,
               when: planWhen(old?.when, ask.time), on: old?.on ?? true,
-              leadModel: old?.lead === ask.lead ? old.leadModel : "" });
+              leadModel: old?.lead === ask.lead ? old.leadModel : "", leadProfile: old?.lead === ask.lead ? old.leadProfile : undefined });
           }
         }
         return { plans: list.flatMap(p => {

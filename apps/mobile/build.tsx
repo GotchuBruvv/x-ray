@@ -5,6 +5,7 @@ import type { XEvent } from "@xray/schema";
 import { ModelPicker, NotAllowed, say, type AskFn } from "./chat";
 import { keepsKeyboard } from "./keyboard";
 import { LiveMap } from "./map";
+import { seat } from "./usage";
 import { bg, Button, error, faint, line, line2, monoFont, muted, ProviderLogo, s, surface, surface2, text2, warn, white } from "./views";
 
 export const agentNames: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity", opencode: "OpenCode" };
@@ -224,6 +225,6 @@ export function Limits({ data }: { data: Builds | null }) {
   const by = new Map<string, Builds["limits"]>();
   for (const l of data?.limits ?? []) by.set(l.agent, [...(by.get(l.agent) ?? []), l]);
   if (!by.size) return <Text style={s.body}>No limits are known yet. They appear while your AI apps are signed in on your computer.</Text>;
-  return <>{[...by].map(([agent, list]) => <View key={agent} style={[s.card, { gap: 13 }]}><View style={s.row}><ProviderLogo provider={agent} size={22} /><Text style={{ color: white, fontSize: 17, fontWeight: "600" }}>{agentNames[agent] ?? agent}</Text></View>
+  return <>{[...by].map(([agent, list]) => <View key={agent} style={[s.card, { gap: 13 }]}><View style={s.row}><ProviderLogo provider={seat(agent).app} size={22} /><Text style={{ color: white, fontSize: 17, fontWeight: "600" }}>{seat(agent).name}</Text></View>
     {list.map((l) => <View key={l.name} style={{ gap: 6 }}><View style={s.rowBetween}><Text style={s.body}>{l.name}</Text><Text style={{ color: l.used >= 90 ? error : white, fontSize: 14 }}>{Math.round(l.used)}% used</Text></View><Bar share={l.used} />{!!l.resetsAt && <Text style={{ color: muted, fontSize: 13 }}>Starts again {when(l.resetsAt)}</Text>}</View>)}</View>)}</>;
 }

@@ -14,7 +14,7 @@ const MOST = 12, SMALL = 64 * 1024;
 export interface Place { home: string; path: string; env: Record<string, string | undefined>; platform?: string }
 const key = (folder: string, platform = process.platform as string) => { const f = resolve(folder); return platform === "win32" ? f.toLowerCase() : f; };
 /** Such a folder also stands in commands, so it may hold nothing that a shell would read as more than text. */
-export const plainFolder = (folder: string) => isAbsolute(folder) && folder.length <= 400 && !/["'`$%!\r\n\0;|<>*?]/.test(folder);
+export const plainFolder = (folder: string) => isAbsolute(folder) && folder.length <= 400 && !/[&"'`$%!\r\n\0;|<>*?]/.test(folder);
 
 /** The folder a script names, with the usual ways to say "my home". Null when it cannot be known without running the script. */
 export function folderIn(text: string, at: Place, script = ""): string | null {

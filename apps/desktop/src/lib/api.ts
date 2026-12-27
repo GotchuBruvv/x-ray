@@ -26,8 +26,10 @@ export interface RemoteDevice { id: string; deviceName: string; control?: boolea
 export interface RemoteOffer { qrPayload: string; expiresAt: number; qrSvg: string }
 
 export type { RunningAgent } from "@xray/engine";
-export interface Limit { agent: import("@xray/engine").Builder; name: string; used: number; resetsAt: number; seenAt: number }
-export interface Limits { list: Limit[]; at: number; checking: boolean; silent: import("@xray/engine").Builder[] }
+export interface Limit { agent: import("@xray/engine").Builder; /** a second sign-in of that app */ profile?: string; name: string; used: number; resetsAt: number; seenAt: number }
+export interface Limits { list: Limit[]; at: number; checking: boolean; silent: import("@xray/engine").Builder[]; profiles?: { agent: import("@xray/engine").Builder; name: string }[] }
+/** A second sign-in of an AI app on this computer, such as claude2. */
+export type AiProfileRow = import("../../electron/aiProfiles").ProfileRow;
 export interface Account { id: string; name: string; found: boolean; signedIn: boolean | null; plan: string; canLead: boolean }
 export interface TermInfo { /** what the person calls it */ name?: string; needs?: import("@xray/engine").Service[]; plan: import("@xray/engine").BuildPlan | null; spent: boolean; asking: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
 
@@ -64,6 +66,9 @@ interface Bridge {
   /** the apps that can build, their versions, and the services OpenCode can add */
   aiApps(quick?: boolean): Promise<import("../../electron/aiApps").AiApps & { keepNew: boolean }>;
   /** Opens a terminal in which the person installs an app, signs in or enters a key. X-RAY never sees the key. */
+  aiProfiles(fresh?: boolean): Promise<{ list: AiProfileRow[]; hidden: number }>;
+  /** "add" and "signin" open a terminal in which the app signs in, and return its id */
+  aiProfile(o: { what: "add" | "signin" | "forget" | "all"; agent?: string; name?: string }): Promise<string | null>;
   aiConnect(o: { what: "install" | "signin" | "service"; id: string }): Promise<string>;
   /** null: every app. Returns the names of those that changed. */
   aiUpdate(id: string | null): Promise<string[]>;
@@ -85,7 +90,7 @@ interface Bridge {
   buildAuto(id: string, on: boolean): Promise<string | null>;
   /** a build that works on its own has ended: finished, only blocked things left, or no progress after several starts */
   onGoal(fn: (g: { id: string; title: string; what: "done" | "blocked" | "stuck" }) => void): () => void;
-  buildHandOver(id: string, agent: import("@xray/engine").Builder, model?: string): Promise<string | null>;
+  buildHandOver(id: string, agent: import("@xray/engine").Builder, model?: string, profile?: string): Promise<string | null>;
   buildYesMode(id: string, on: boolean): Promise<void>;
   buildEditItem(id: string, kind: "goal" | "task", itemId: string, patch: { text?: string; state?: import("@xray/engine").ItemState }): Promise<void>;
   buildMoveItem(id: string, from: "goal" | "task", itemId: string): Promise<void>;
@@ -94,7 +99,7 @@ interface Bridge {
   /** Opens the lead's own app in a terminal and starts the live view. Returns the terminal's id. */
   buildStart(plan: import("@xray/engine").BuildPlan): Promise<string | null>;
   /** other helpers for a running build, and tasks for one model */
-  buildTeam(o: { id: string; workers?: import("@xray/engine").Worker[]; give?: { tasks: string[]; agent: import("@xray/engine").Builder; model: string } }): Promise<"typed" | "later">;
+  buildTeam(o: { id: string; workers?: import("@xray/engine").Worker[]; give?: { tasks: string[]; agent: import("@xray/engine").Builder; model: string; profile?: string } }): Promise<"typed" | "later">;
   buildAdd(id: string, kind: "goal" | "task", text: string): Promise<void>;
   /** Takes a goal or task off the list, also one the lead has not picked up yet. */
   buildRemoveItem(id: string, kind: "goal" | "task", itemId: string): Promise<void>;
