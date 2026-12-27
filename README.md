@@ -40,14 +40,14 @@
 
 | | |
 |---|---|
-| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.31/X-RAY-0.1.0-alpha.31-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
+| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.33/X-RAY-0.1.0-alpha.33-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
 | **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.30/X-RAY-0.1.0-alpha.30-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.30/X-RAY-0.1.0-alpha.30-mac-x64.dmg), macOS 13 or later, without OpenDive. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. The Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
-| **Android** | [X-RAY for Android](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.31/X-RAY-phone.apk), our own app. Open **Phone** in X-RAY, choose **Connect a phone**, and scan the code. The phone then connects by itself, with every right, until you untick one. No account is needed. On a network you do not trust, switch on **Away from home** first. |
+| **Android** | [X-RAY for Android](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.33/X-RAY-phone.apk), our own app. Open **Phone** in X-RAY, choose **Connect a phone**, and scan the code. The phone then connects by itself, with every right, until you untick one. No account is needed. On a network you do not trust, switch on **Away from home** first. |
 | **iPhone** | The same code with the camera, then **Share, Add to Home Screen** in Safari. Works on Android too. |
-| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.31/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connectors, Browser automation**. |
+| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.33/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connectors, Browser automation**. |
 | **Safari** | The same zip through **Settings, Developer, Add Temporary Extension**. It lasts a day at most, and hasn't been tested. |
 
-Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.31).
+Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.33).
 
 ## What it is
 
@@ -63,6 +63,15 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
 
+### New in alpha.33
+
+- **Dashboard.** Publishing has become one place for all your projects: choose one, or see all of them together, each with its own accounts.
+
+### New in alpha.32
+
+- **Three agents for your videos.** A Video Maker makes films from your prompt, a Poster puts them online every day, and a Content Checker looks what works and asks for more. One press on the Publishing page makes all three; one switch stops their daily work.
+- **Every video and its state on one page,** read from the folder of your films: today's count, uploaded, scheduled, not planned.
+
 ### New in alpha.31
 
 - **More than one profile of an AI app.** X-RAY finds a second sign-in of Claude Code or Codex, such as a command `claude2`, and shows its limits and tokens beside the first.
@@ -77,7 +86,7 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 
 ### New in alpha.29
 
-- **Publishing.** Let an AI publish your content, and see on one page what is uploaded, scheduled, planned for later or blocked on each platform, with a link to every post.
+- **Dashboard.** For each project, one page shows what is uploaded, scheduled, planned for later or blocked on each platform, with a link to every post.
 
 ### New in alpha.28
 

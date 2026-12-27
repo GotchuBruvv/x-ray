@@ -1,5 +1,9 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.33", items: [
+    "Publishing is now the Dashboard, for every project: choose one, or see all of them together, each with its own accounts.",
+    "Three agents on the Dashboard make videos from your prompt, post them every day and check what works. One press sets them up, one switch stops them.",
+  ] },
   { version: "0.1.0-alpha.30", items: [
     "Open any page in a window of its own: the button at the top right, or a right click in the menu.",
     "A window that you drag to another screen takes a size that suits it.",

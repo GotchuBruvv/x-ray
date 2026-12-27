@@ -69,7 +69,7 @@ export function addXrayPages(): void {
     after: [
       page("accounts", "Accounts"),
       page("usage", "Usage"),
-      page("publishing", "Publishing"),
+      page("publishing", "Dashboard"),
       page("machines", "Machines"),
       page("phone", "Phone"),
     ],

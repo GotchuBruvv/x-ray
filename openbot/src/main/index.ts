@@ -232,6 +232,7 @@ import { clearWindowsNotifications } from "./windows-notification-history";
 import { restartOutsideWindowsPackage } from "./windows-package-restart";
 import { applyWindowsTaskbarIcon, setWindowTaskbarIdentity, type WindowsTaskbarIdentity } from "./windows-taskbar-icon";
 import { addBuildManager } from "./xray/build-manager";
+import { createContentTeam } from "./xray/content-team";
 import { createXrayServices } from "./xray/xray-services";
 import { createPhoneBots, phoneEventBot } from "./xray/phone-bots";
 import { XRAY_SCHEME, XrayHost } from "./xray/xray-host";
@@ -2148,8 +2149,20 @@ if (!hasSingleInstanceLock) {
         },
       });
       const { voice } = built;
+      const contentTeam = createContentTeam({
+        folder: app.getPath("userData"),
+        service,
+        sidebarPins: built.sidebarPins,
+        sender: () => host.conversationSender(),
+      });
       xrayHost.setServices(
-        createXrayServices({ voice, service, locale: () => app.getLocale(), country: () => app.getLocaleCountryCode() }),
+        createXrayServices({
+          voice,
+          service,
+          locale: () => app.getLocale(),
+          country: () => app.getLocaleCountryCode(),
+          contentTeam: contentTeam.ask,
+        }),
       );
       void xrayHost.start().catch((error) => logger.warn("X-RAY's pages did not start.", toLogValue(error)));
       if (!localServerChild) {

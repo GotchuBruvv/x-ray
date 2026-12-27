@@ -119,6 +119,9 @@ interface Bridge {
   onTerm(fn: (id: string, data: string, end: number) => void): () => void;
   onTerms(fn: (t: TermInfo[]) => void): () => void;
   /** what each project has put online and what is still to come */
+  /** the three agents that make films, post them and look every day; makes, asks or switches them */
+  contentTeam(folder: string, ask: import("@xray/engine").ContentAsk): Promise<import("@xray/engine").ContentBot[]>;
+  projectAccounts(folder: string): Promise<{ service: import("@xray/engine").Service; who: string; signedIn: boolean | null }[]>;
   publishing(): Promise<import("../components/PublishingPage").PublishingProject[]>;
   usage(since: number): Promise<import("@xray/engine").UsageReport>;
   /** what is left of each AI's limit; keeps being checked once a minute while this is called now and then */
@@ -193,7 +196,7 @@ interface Bridge {
   setRetention(d: number): Promise<number>;
   openExternal(u: string): Promise<void>;
   onEvents(fn: (b: XEvent[]) => void): () => void;
-  hostPage(page: EmbedPage | "schedule" | "connectors" | "phone" | "ai-providers" | "chat"): Promise<void>;
+  hostPage(page: EmbedPage | "schedule" | "connectors" | "phone" | "ai-providers" | "chat" | `chat:${string}`): Promise<void>;
   onPage(fn: (page: EmbedPage) => void): () => void;
   onTheme(fn: (theme: "dark" | "light") => void): () => void;
   onStatus(fn: (s: AppState) => void): () => void;

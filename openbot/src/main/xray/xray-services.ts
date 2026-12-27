@@ -64,11 +64,13 @@ export function createXrayServices({
   service,
   locale,
   country,
+  contentTeam,
 }: {
   voice: VoiceTranscriptionService;
   service: AgentService;
   locale: () => string;
   country: () => string;
+  contentTeam: XrayServices["contentTeam"];
 }): XrayServices {
   const state = async (get: boolean): Promise<SpeechFiles> => {
     const status = await runCauseEffect(get ? voice.prepareModel() : voice.getModelStatus());
@@ -88,6 +90,7 @@ export function createXrayServices({
     };
   };
   return {
+    contentTeam,
     async speech(action, input) {
       if (action === "languages") {
         if (!Array.isArray(input) || !input.every((code): code is string => typeof code === "string")) throw new Error("Choose at least one language.");

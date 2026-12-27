@@ -17,6 +17,7 @@ export * from "./seat.ts";
 export * from "./profiles.ts";
 export * from "./progress.ts";
 export * from "./publishing.ts";
+export * from "./content.ts";
 export * from "./sessions.ts";
 export * from "./connectors.ts";
 
@@ -27,3 +28,4 @@ export * from "./hubProviders.ts";
 export * from "./market.ts";
 export * from "./browserProfiles.ts";
 export * from "./machines.ts";
+export * from "./films.ts";

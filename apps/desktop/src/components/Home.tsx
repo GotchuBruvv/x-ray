@@ -3,9 +3,10 @@ import type { EarlierSession } from "@xray/engine";
 import { api, embedded, hasBridge, type AppState, type TermInfo } from "../lib/api";
 import { ProviderIcon } from "./Icon";
 import { LinkIcon, type LinkIconName } from "./LinkIcon";
+import { daily, keep, usePublishing } from "./PublishingPage";
 import "./home.css";
 
-type Place = "chat" | "opendive" | "accounts" | "phone" | "connectors";
+type Place = "publishing" | "chat" | "opendive" | "accounts" | "phone" | "connectors";
 interface Props {
   app: AppState | null;
   terms: TermInfo[];
@@ -45,6 +46,25 @@ function Earlier({ roots, onBuild }: { roots: string[]; onBuild: (folder: string
   );
 }
 
+function Videos({ onGo }: Pick<Props, "onGo">) {
+  const project = usePublishing().all?.find((p) => p.board.items.length > 0);
+  if (!project) return null;
+  const { board, goal } = project;
+  const day = board.platforms.map(p => ({ name: p.name, ...daily(board, p.id) }));
+  const stopped = day.filter(d => d.reason && !d.posted && !d.scheduled), counts = day.filter(d => !stopped.includes(d)).map(d => d.name + " " + d.posted);
+  const scheduled = board.items.filter(it => Object.values(it.on).some(p => p.state === "scheduled")).length;
+  const unplanned = board.items.filter(it => !Object.keys(it.on).length).length;
+  return <section className="home-videos">
+    <h2>Videos</h2>
+    <div className="line">
+      <div>{counts.length > 0 && <>Today, of {goal} each: {counts.join(", ")} </>}
+        <span className="muted">{scheduled} scheduled, {unplanned} not planned{stopped.length ? `, ${stopped.map(d => d.name).join(" and ")} blocked` : ""}</span>
+      </div>
+      <button className="btn small" onClick={() => { keep(project.folder); onGo("publishing"); }}>Open</button>
+    </div>
+  </section>;
+}
+
 /** What can be done here, and what goes on. Nothing else. */
 export function Home({ app, terms, onGo, onBuild, onFolder }: Props) {
   const folders = app?.settings.roots ?? [], running = terms.filter((t) => t.exit === null && t.agent);
@@ -67,6 +87,7 @@ export function Home({ app, terms, onGo, onBuild, onFolder }: Props) {
         })}</ul>
       </section>}
       {!running.length && <Earlier roots={folders} onBuild={onBuild} />}
+      <Videos onGo={onGo} />
       {embedded && <div className="home-next">
         <button type="button" className="btn small" onClick={() => onGo("accounts")}>Connect your accounts</button>
         {phones === 0 && <button type="button" className="btn small" onClick={() => onGo("phone")}>Connect your phone</button>}

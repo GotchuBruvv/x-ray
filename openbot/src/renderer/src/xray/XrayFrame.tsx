@@ -4,6 +4,7 @@ import { useServerSettings } from "../features/servers/server-settings";
 import { useServers } from "../features/servers/servers-context";
 import { useSettings } from "../features/settings/settings-context";
 import { useWindowPage } from "../features/window/window-page-context";
+import { useNavigation } from "../navigation";
 import { currentXrayTheme, XrayEmbed } from "./XrayEmbed";
 import { openXrayPage, xrayPage } from "./xray-pages";
 
@@ -12,6 +13,7 @@ import { openXrayPage, xrayPage } from "./xray-pages";
  */
 export function XrayFrame() {
   const windowPage = useWindowPage();
+  const { selectAgent } = useNavigation();
   const settings = useSettings();
   const serverSettings = useServerSettings();
   const { activeServerId } = useServers();
@@ -31,7 +33,10 @@ export function XrayFrame() {
         openXrayPage(page);
         return;
       }
-      if (page === "chat") windowPage.showAgents();
+      if (page.startsWith("chat:")) {
+        windowPage.showAgents();
+        selectAgent(page.slice(5));
+      } else if (page === "chat") windowPage.showAgents();
       else if (page === "schedule") windowPage.openSchedule(null);
       else if (page === "connectors") {
         windowPage.leavePricing();

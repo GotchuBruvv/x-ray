@@ -1,4 +1,5 @@
 import type { BrowserWindow, WebContents } from "electron";
+import type { ContentAsk, ContentBot, ContentSpec } from "@xray/engine";
 import type { Answer, Ask } from "@xray/remote";
 import type { BotStep, Project } from "./manager.ts";
 
@@ -20,6 +21,8 @@ export interface XrayHost {
   aiProfiles?(list: { provider: "claude" | "codex"; folder: string; name: string }[]): Promise<void>;
   /** What the bots used, all of them or one. */
   botUsage?(days: 1 | 7 | 30, bot: string | null): Promise<BotUsage>;
+  /** The three agents of a project that make films, post them and look how it goes. */
+  contentTeam?(project: string, specs: ContentSpec[], ask: ContentAsk): Promise<ContentBot[]>;
   /** Shows the first start again. */
   firstStart?(): Promise<void>;
   onNavigate(page: string): void;

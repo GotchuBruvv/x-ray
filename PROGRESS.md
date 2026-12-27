@@ -292,3 +292,14 @@ Not tried: the microphone of the Android app on a real phone, and a person speak
 - Tried for real: `claude2` answered as a worker with its own account, and an ordinary worker below it kept the first account. Not tried: a whole build led by `claude2`, signing in to a new profile, a Mac.
 - Known and left: when OpenCode's default free model changes during a build and the helpers are edited after that, OpenCode can drop out of the saved list, or a helper with one task can stay in it.
 - Antigravity can keep only one sign-in on Windows.
+
+## 2026-12-28: alpha.32, three agents for videos
+
+- Asked for: a Video Maker, a Poster and a daily checker inside X-RAY, all with the newest Claude Opus, one sorted folder for all films, and one place that shows every film and its state on each platform, without a terminal.
+- Claude wrote how the agents are made, their playbooks and their daily work; Codex wrote the list of films, the page and the line on Home. Codex reviewed Claude's part and the owner's posting scripts (15 findings, repaired and looked at a second time); Claude reviewed the part of Codex.
+- Tried in the real app, in a copy with a stand-in project: one press made three agents with Claude Opus 5.6, the daily check ran, wrote to its file, sent the Video Maker a message and got its answer. A fresh Opus made and stored a whole film from one sentence. Not tried: a day of posts led by the Poster, a Mac.
+- Reddit: its own filter removed all posts of the account, so the Poster only looks whether that has changed.
+
+## 2026-12-28: alpha.33, Dashboard instead of Publishing
+
+- Asked for: call the page Dashboard and make it useful for other projects and accounts. It lists every project now, has a view of all of them together, and shows the accounts of the chosen one. The file `.xray/publishing.json` and the inner name of the page stay, so nothing that uses them breaks.

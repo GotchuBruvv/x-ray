@@ -4,6 +4,19 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.33] - 2026-12-28
+### Changed
+- **Publishing is now the Dashboard, for every project.** Choose any of your projects at the top, also one that has put nothing online yet, or see all of them together: what went out today, how much each one has, and its browser profile. Your choice is remembered.
+- **The accounts of the project** stand above its numbers: its browser profile, and its GitHub, Vercel and other accounts. Two accounts on the same platform are told apart by their names.
+
+## [0.1.0-alpha.32] - 2026-12-28
+### Added
+- **Three agents for your videos.** One press on the Publishing page makes a Video Maker, a Poster and a Content Checker, all with the newest Claude Opus. The Video Maker makes a film from your prompt and stores it with script, thumbnails, texts and captions. The Poster puts finished films online every day. The Content Checker looks every evening whether enough went out, learns what works, and asks the other two for what is missing.
+- **You stay in charge of them.** One switch turns their daily work off. What they know stands in files of your project (`.xray/content`), which you can read and change. They post in your name on the accounts you are signed in to, and stop at sign-ins, codes and limits.
+- **Every video in one list.** Publishing reads the folder of your films (`launch-video` or `videos`), so a new film is there at once, also when nothing is planned for it. It shows today's count for each platform and what is missing in a film's folder, and filters by kind.
+- **Videos on Home:** one line with today's posts.
+- Claude Opus 5.6 in the list of models, with its price.
+
 ## [0.1.0-alpha.31] - 2026-12-28
 ### Added
 - **More than one profile of an AI app.** If you start a second sign-in of Claude Code or Codex in a terminal, for example with a command `claude2`, X-RAY finds it by itself. Its limits and its tokens stand beside those of the first one in Usage, on the phone and as a ring of its own on the left.
