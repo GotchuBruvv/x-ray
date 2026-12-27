@@ -22,7 +22,7 @@ execFileSync("xcrun", ["simctl", "bootstatus", phone.udid], { stdio: "ignore", t
 const ready = process.env.WDA && existsSync(process.env.WDA) ? { "appium:usePreinstalledWDA": true, "appium:prebuiltWDAPath": process.env.WDA } : {};
 const simulator = (...a) => { try { return execFileSync("xcrun", ["simctl", ...a], { encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "ignore"] }); } catch { return ""; } };
 // Safari opens the page before anything drives it: its first start takes long, and the driver gives up on its inspector after ten seconds.
-simulator("spawn", phone.udid, "defaults", "write", "com.apple.mobilesafari", "WebKitDeveloperExtrasEnabled", "-bool", "true"); simulator("openurl", phone.udid, host.link()); await wait(15000); simulator("io", phone.udid, "screenshot", join(pictures, "safari.png")); since("Safari has the page");
+simulator("spawn", phone.udid, "defaults", "write", "com.apple.mobilesafari", "WebKitDeveloperExtrasEnabled", "-bool", "true"); simulator("openurl", phone.udid, host.link().split("#")[0].split("?")[0]); await wait(15000); simulator("io", phone.udid, "screenshot", join(pictures, "safari.png")); since("Safari has the page");
 const { sessionId } = await send("POST", "/session", { capabilities: { alwaysMatch: { platformName: "iOS", "appium:bundleId": "com.apple.mobilesafari", "appium:noReset": true, "appium:forceAppLaunch": false, "appium:shouldTerminateApp": false, "appium:webviewConnectTimeout": 60000, "appium:webviewConnectRetries": 30, "appium:includeSafariInWebviews": true, "appium:automationName": "XCUITest", "appium:udid": phone.udid, "appium:deviceName": phone.name, "appium:forceSimulatorSoftwareKeyboardPresence": true, "appium:connectHardwareKeyboard": false, "appium:wdaLaunchTimeout": 600000, "appium:wdaConnectionTimeout": 600000, "appium:simulatorStartupTimeout": 600000, "appium:newCommandTimeout": 600, ...ready } } }).catch((e) => { console.log("FAIL the driver: " + e.message.split("\n")[0]); simulator("io", phone.udid, "screenshot", join(pictures, "no-driver.png")); process.exit(1); }); since("the driver is up");
 const s = `/session/${sessionId}`, key = "element-6066-11e4-a52e-4f735466cecf", run = (script, args = {}) => send("POST", s + "/execute/sync", { script, args: [args] });
 const page = (script) => send("POST", s + "/execute/sync", { script: `return (${script})`, args: [] });
@@ -49,6 +49,9 @@ const inPage = async (script) => { await context(web); try { return await page(s
 const above = async (label) => { const k = await until("the keyboard", board), b = await rect(await box(label)); if (b.y < 40 || b.y + Math.min(b.height, 46) > k.y + 2) throw new Error(`${label} at ${b.y} to ${b.y + b.height}, the keyboard begins at ${k.y}`); };
 try {
   await shot("driver"); web = await until("Safari's page", async () => (await send("GET", s + "/contexts")).find((c) => /^WEBVIEW/.test(c)), 180000); since("the inspector is there");
+  // Only now the link to pair: it holds for two minutes, and the first start of Safari can take longer.
+  await until("the page without a pairing", () => inPage(`document.body.innerText.includes("PAIR") || document.body.innerText.includes("Pair")`), 300000); since("the page is there");
+  const link = host.link(); await inPage(`(setTimeout(() => { history.replaceState(null, "", ${JSON.stringify(link)}); location.reload(); }, 50), 1)`); await wait(3000);
   await until("the page", () => inPage(`!!document.querySelector('[role=tab][aria-label=Build]')`), 90000);
   await shot("open"); await click(await button("Build"));
   await step("the keyboard opens and the text box is in sight", async () => { await click(await box("What should be built")); await wait(1500); await shot("keyboard"); await above("What should be built"); });
