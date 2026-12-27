@@ -10,6 +10,7 @@ OpenBot is Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialno
 - **No account service:** `account-service-access.ts` points to a name that cannot exist, and the app always runs for the person of this computer. Sign-in, billing, invitations, hosted servers, OpenBot's phone app and OpenBot's OAuth registrations are not used. All links about the app lead to X-RAY.
 - **Build and the live map for bots:** `src/backend/xray-link.ts`, `src/backend/xray-tools.ts`, `src/main/xray/build-manager.ts`.
 - **Bots made of blocks:** `packages/ui/src/block-bot.tsx` draws them instead of the bloub library.
+- Claude and Codex profiles found on this computer appear in provider settings and usage rings. Removing one leaves its folder and sign-in alone.
 - **First start:** `src/renderer/src/xray/Welcome.tsx` and a list of steps.
 - **No analytics:** nothing is sent to OpenBot's analytics.
 - **Updates** come from X-RAY's releases and need X-RAY's signature (`src/main/xray/update-signature.ts`).

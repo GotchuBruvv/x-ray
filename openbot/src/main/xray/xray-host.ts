@@ -1,3 +1,4 @@
+import type { ProviderProfile } from "../../backend/agent/provider-account-store";
 import { accounts } from "../../backend/xray-accounts";
 import { existsSync, realpathSync } from "node:fs";
 import { readFile, realpath, rename } from "node:fs/promises";
@@ -50,6 +51,7 @@ interface XrayBundle {
     openDive(goal: string, listen?: boolean): void;
     speech(action: SpeechAction, input?: unknown): Promise<SpeechFiles>;
     hear(wav: Uint8Array): Promise<Heard>;
+    aiProfiles(list: ProviderProfile[]): Promise<void>;
     botUsage(days: 1 | 7 | 30, bot: string | null): Promise<object>;
     firstStart(): Promise<void>;
     onNavigate(page: string): void;
@@ -87,6 +89,7 @@ interface Heard {
 }
 /** What X-RAY's pages and phones need of the app's speech recognition and of its bots. */
 export interface XrayServices {
+  aiProfiles(list: ProviderProfile[]): Promise<void>;
   speech(action: SpeechAction, input?: unknown): Promise<SpeechFiles>;
   hear(wav: Uint8Array): Promise<Heard>;
   botUsage(days: 1 | 7 | 30, bot: string | null): Promise<object>;
@@ -108,6 +111,7 @@ export class XrayHost {
   #status: XrayStatus | null = null;
   #island: Island | null = null;
   readonly #canvas = new DiveCanvas();
+  #pendingProfiles: ProviderProfile[] | null = null;
   #services: XrayServices | null = null;
 
   constructor(parent: () => BrowserWindow | null) {
@@ -186,6 +190,10 @@ export class XrayHost {
 
   setServices(services: XrayServices): void {
     this.#services = services;
+    if (this.#pendingProfiles) {
+      void services.aiProfiles(this.#pendingProfiles).catch(() => logger.warn("Could not link local AI accounts."));
+      this.#pendingProfiles = null;
+    }
   }
 
   #ready(): XrayServices {
@@ -354,6 +362,10 @@ export class XrayHost {
       openDive: (goal, listen) => void this.#openDive(goal, listen),
       speech: async (action, input) => this.#ready().speech(action, input),
       hear: async (wav) => this.#ready().hear(wav),
+      aiProfiles: async (list) => {
+        if (this.#services) return this.#services.aiProfiles(list);
+        this.#pendingProfiles = list;
+      },
       botUsage: async (days, bot) => this.#ready().botUsage(days, bot),
       firstStart: () => this.#firstStart(),
       onNavigate: (page) => {

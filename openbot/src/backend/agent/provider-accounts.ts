@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -56,7 +56,14 @@ import {
 import { captureBrowser, signInPageByOpenBot } from "./browser-capture";
 import { type CliCodeLogin, type CliCodePrompt, pasteCodeLoginSupported, startCliCodeLogin } from "./cli-code-login";
 import { signInCodexAccountWithAppServer } from "./codex-account-login";
-import type { ProviderAccountStore, StoredProviderAccount, StoredProviderAccountPool } from "./provider-account-store";
+import {
+  isProviderProfile,
+  profileId,
+  type ProviderProfile,
+  type ProviderAccountStore,
+  type StoredProviderAccount,
+  type StoredProviderAccountPool,
+} from "./provider-account-store";
 import { ProviderProcessFailed, waitForSignInProcess, waitForSuccessfulProcess } from "./provider-status";
 import { providerLabel } from "./thread-items";
 import { UsageReadGate } from "./usage-read-gate";
@@ -173,6 +180,7 @@ export interface ProviderAccountsHost {
 }
 
 export class ProviderAccounts {
+  readonly #links = Semaphore.makeUnsafe(1);
   readonly #store: ProviderAccountStore;
   readonly #host: ProviderAccountsHost;
   readonly #states = new Map<string, AccountState>();
@@ -405,7 +413,7 @@ export class ProviderAccounts {
             },
             methodId: command.methodId,
             timeoutMs: command.timeoutMs,
-            ...(added ? {} : { logout: true }),
+            ...(added || account.folder ? {} : { logout: true }),
             privateTemp: this.#host.signInTemp(provider),
             launchProcess: this.#host.launchProcess,
             ...(googleSignInByOpenBot(onHost)
@@ -575,6 +583,8 @@ export class ProviderAccounts {
           : sourceText("error.provider.accountNotFound", { provider: name }),
       );
     const account = stored;
+    if (account.folder)
+      return yield* accountFailure(sourceText("error.provider.accountsUnsupported", { provider: name }));
     const previous = added || keySignIn ? null : this.#host.accountKey(provider, account.id);
     const previousLogin = keySignIn && !added ? yield* this.#readLogin(account, keySignIn.loginFile) : null;
     const restoreLogin = (file: string) =>
@@ -762,7 +772,10 @@ export class ProviderAccounts {
     yield* this.#interrupt(account.id);
     yield* this.#host.stopAgentClients(provider, account.id);
     yield* this.#signOut(account);
-    if (isKeyAccountSupport(ProviderAccounts.support(provider)) || homeSupport(provider)?.keyAccount)
+    if (
+      !account.folder &&
+      (isKeyAccountSupport(ProviderAccounts.support(provider)) || homeSupport(provider)?.keyAccount)
+    )
       yield* this.#host.saveAccountKey(provider, account.id, null);
     yield* this.#store
       .remove(account)
@@ -770,6 +783,37 @@ export class ProviderAccounts {
     this.#forget(account.id);
     this.#host.changed();
   }).bind(this);
+
+  linkProfiles(list: ProviderProfile[]) {
+    return this.#links.withPermit(
+      Effect.gen({ self: this }, function* () {
+        if (this.#store.readOnly || !Array.isArray(list)) return;
+        const profiles = new Map<string, ProviderProfile>();
+        for (const profile of list) {
+          if (!isProviderProfile(profile)) continue;
+          const id = profileId(profile.provider, profile.folder);
+          if (!profiles.has(id)) profiles.set(id, profile);
+        }
+        for (const account of this.#store.list()) {
+          if (!account.folder || profiles.has(account.id)) continue;
+          yield* this.#interrupt(account.id);
+          yield* this.#host.stopAgentClients(account.provider, account.id);
+          yield* this.#store.remove(account, false);
+          this.#forget(account.id);
+          this.#host.changed();
+        }
+        for (const [id, { provider, folder, name }] of profiles) {
+          if (this.#store.get(provider, id)) continue;
+          const directory = yield* Effect.promise(() => stat(folder).catch(() => null));
+          if (!directory?.isDirectory()) continue;
+          const account = yield* this.#store.link(provider, folder, name);
+          if (!account) continue;
+          this.#host.changed();
+          if (this.#support(provider)) yield* this.#startCheck(account);
+        }
+      }),
+    );
+  }
 
   checkAll(provider: AgentProviderId): Effect.Effect<void> {
     if (!this.#support(provider)) return Effect.void;
@@ -1226,6 +1270,7 @@ export class ProviderAccounts {
     this: ProviderAccounts,
     account: StoredProviderAccount,
   ) {
+    if (account.folder) return;
     const command = homeSupport(account.provider)?.signOut;
     const cli = this.#host.cli(account.provider);
     if (!command || !cli || isKeyAccount(account) || this.#ownKey(account)) return;
@@ -1279,7 +1324,7 @@ export class ProviderAccounts {
   }
 
   #restoreLogin(account: StoredProviderAccount, file: string, text: string | null): Effect.Effect<void> {
-    if (text === null) return Effect.void;
+    if (account.folder || text === null) return Effect.void;
     return Effect.tryPromise({
       try: () => writeFile(join(this.#store.home(account), file), text, { mode: 0o600 }),
       catch: (cause) => new ProviderAccountFailed({ cause }),
