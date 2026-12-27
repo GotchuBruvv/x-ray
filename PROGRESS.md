@@ -284,3 +284,11 @@ Checked: the tests of X-RAY (one that failed now and then waited a fixed time; i
 Reviewed read-only by Codex twice: 18 findings, 16 fixed. Left as it is: the languages of the region are also used when Windows is in English, and a phone that may use the remote desktop can press everything, like a mouse. The fixes of the second review were tested, not reviewed again.
 
 Not tried: the microphone of the Android app on a real phone, and a person speaking (the sentences were computer voices and recordings). Phones that are already paired need OpenDive ticked under Phone. There is no new Mac version.
+
+## 2026-12-28: alpha.31, more than one profile of an AI app
+
+- A second sign-in of Claude Code or Codex, such as `claude2`, is found by itself. It has its own limits, tokens and ring, and can lead or help in a build. The address of each Claude account stands in brackets behind its name, on the screen only. A second Claude account is red.
+- Codex wrote the rings and the store of the accounts, Claude the rest. Codex reviewed the work in six rounds; what it found was fixed or decided.
+- Tried for real: `claude2` answered as a worker with its own account, and an ordinary worker below it kept the first account. Not tried: a whole build led by `claude2`, signing in to a new profile, a Mac.
+- Known and left: when OpenCode's default free model changes during a build and the helpers are edited after that, OpenCode can drop out of the saved list, or a helper with one task can stay in it.
+- Antigravity can keep only one sign-in on Windows.
