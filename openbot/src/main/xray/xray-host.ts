@@ -9,6 +9,7 @@ import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { app, BrowserWindow, globalShortcut, screen, session, type WebContents } from "electron";
 import { type DiveAction, type DiveNews, type DiveState, isXrayPage, XRAY_CHANNELS, type XrayHostInfo, type XrayPage, type XrayStatus } from "../../xray-pages";
 import { connectXray, type XrayBots } from "../../backend/xray-link";
+import type { ContentAsk, ContentBot, ContentSpec } from "./content-team";
 import { applicationContentType } from "../application-content-type";
 import type { PhoneScreen } from "./phone-screen";
 import type { PhoneBots } from "./phone-bots";
@@ -53,6 +54,7 @@ interface XrayBundle {
     hear(wav: Uint8Array): Promise<Heard>;
     aiProfiles(list: ProviderProfile[]): Promise<void>;
     botUsage(days: 1 | 7 | 30, bot: string | null): Promise<object>;
+    contentTeam(project: string, specs: readonly ContentSpec[], ask: ContentAsk): Promise<ContentBot[]>;
     firstStart(): Promise<void>;
     onNavigate(page: string): void;
     onMapWindow(kind: "build" | "bots"): void;
@@ -93,6 +95,7 @@ export interface XrayServices {
   speech(action: SpeechAction, input?: unknown): Promise<SpeechFiles>;
   hear(wav: Uint8Array): Promise<Heard>;
   botUsage(days: 1 | 7 | 30, bot: string | null): Promise<object>;
+  contentTeam(project: string, specs: readonly ContentSpec[], ask: ContentAsk): Promise<ContentBot[]>;
 }
 const DIVE_ACTIONS: readonly DiveAction[] = ["state", "run", "stop", "resume", "mic", "listen", "setup", "free", "ahead"];
 /** The small island at the top. OpenDive's answers stand under it. */
@@ -367,6 +370,7 @@ export class XrayHost {
         this.#pendingProfiles = list;
       },
       botUsage: async (days, bot) => this.#ready().botUsage(days, bot),
+      contentTeam: async (project, specs, ask) => this.#ready().contentTeam(project, specs, ask),
       firstStart: () => this.#firstStart(),
       onNavigate: (page) => {
         const window = this.#parent();

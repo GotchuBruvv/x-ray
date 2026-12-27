@@ -24,7 +24,7 @@ import { hideFields, SECRET_FILE, skipped } from "./hidden.ts";
 import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
 import { Machines } from "./machines.ts";
 import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, PROFILE_CLEAR, Terminals } from "./terminals.ts";
-import { BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, seatName, sameModel, seatFrom, isProfile, hasProfiles, PROFILE_VARIABLE, chosen as chosenModel, type ProfileApp, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, readPublishing, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
+import { contentSpecs, isContentRole, writePlaybooks, type ContentAsk, BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, seatName, sameModel, seatFrom, isProfile, hasProfiles, PROFILE_VARIABLE, chosen as chosenModel, type ProfileApp, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, readPublishing, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
@@ -348,9 +348,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
 
   function registerIpc() {
     if (!shellApp) handleFrom("xray:hostPage", (from, name: unknown) => {
-      if (!isStr(name, 32) || !["home", "build", "usage", "accounts", "auto", "profiles", "hutch", "settings", "machines", "publishing", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "opendive", "chat"].includes(name)) throw new Error("Invalid page");
+      if (!isStr(name, 120) || !["home", "build", "usage", "accounts", "auto", "profiles", "hutch", "settings", "machines", "publishing", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "opendive", "chat"].includes(name) && !/^chat:[\w-]{1,100}$/.test(name)) throw new Error("Invalid page");
       // a page in a window of its own goes on there; only what the app around it shows needs the main window
-      if (extras.has(from) && !["schedule", "connectors", "ai-providers", "chat"].includes(name)) return from.send("xray:page", name);
+      if (extras.has(from) && !["schedule", "connectors", "ai-providers", "chat"].includes(name.split(":")[0])) return from.send("xray:page", name);
       host.onNavigate(name);
     });
     handle("xray:mapWindow", (kind: unknown) => { if ((kind !== "build" && kind !== "bots") || !host.onMapWindow) throw new Error("Maps cannot open in their own window here."); host.onMapWindow(kind); });
@@ -680,6 +680,19 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const folders = () => [...new Set([...roots(), ...known().slice(0, 30).map((p) => p.folder)])];
     /** What the projects have put online, from the file each of them keeps. */
     handle("xray:publishing", async () => (await projects()).flatMap(({ folder, name }) => { try { const board = readPublishing(authorizedRoot(folder)); return board ? [{ folder, name, board }] : []; } catch { return []; } }));
+    /** The three agents that make films, post them and look every day. */
+    handle("xray:contentTeam", async (where: unknown, ask: unknown) => {
+      if (!host.contentTeam) throw new Error("The agents are part of the X-RAY app.");
+      const { what, role, text } = (ask ?? {}) as { what?: unknown; role?: unknown; text?: unknown };
+      if (!isStr(where, 1024)) throw new Error("Invalid request");
+      const folder = authorizedRoot(where), tell = (a: ContentAsk) => host.contentTeam!(folder, contentSpecs(folder), a);
+      if (what === "make") writePlaybooks(folder);
+      if (what === "state" || what === "make" || what === "on" || what === "off") return tell({ what });
+      if (!isContentRole(role)) throw new Error("Invalid request");
+      if (what === "run") return tell({ what, role });
+      if (what !== "say" || !isStr(text, 8000) || !text.trim()) throw new Error("Write what the agent should do.");
+      return tell({ what, role, text: text.trim() });
+    });
     handle("xray:connectors", async (again: unknown) => { await projects(); const v = connectors.view(folders()); if (again === true || !v.at) await connectors.check(); return { ...connectors.view(folders()), browser: !!hub.command() }; });
     const SERVICES = ["github", "vercel", "cloudflare", "supabase", "hostinger"];
     handle("xray:connectorAdd", async (o: unknown) => {

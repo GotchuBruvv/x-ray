@@ -17,6 +17,7 @@ export * from "./seat.ts";
 export * from "./profiles.ts";
 export * from "./progress.ts";
 export * from "./publishing.ts";
+export * from "./content.ts";
 export * from "./sessions.ts";
 export * from "./connectors.ts";
 
