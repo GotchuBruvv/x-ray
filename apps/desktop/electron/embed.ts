@@ -16,6 +16,8 @@ export interface XrayHost {
   speech?(action: "state" | "get" | "languages", input?: unknown): Promise<SpeechView>;
   /** Writes down what a phone recorded, with the same models. */
   hear?(wav: Uint8Array): Promise<{ text: string; also?: string; stop?: boolean }>;
+  /** Other sign-ins of Claude Code and Codex on this computer, for the usage rings and the bots. */
+  aiProfiles?(list: { provider: "claude" | "codex"; folder: string; name: string }[]): Promise<void>;
   /** What the bots used, all of them or one. */
   botUsage?(days: 1 | 7 | 30, bot: string | null): Promise<BotUsage>;
   /** Shows the first start again. */

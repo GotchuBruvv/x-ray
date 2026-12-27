@@ -1,3 +1,4 @@
+import type { AiProfile } from "./profiles.ts";
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { isAbsolute, join, resolve, sep } from "node:path";
@@ -154,7 +155,8 @@ function* gemini(folder: string, home: string): Generator<EarlierText> {
 
 const known = new Map<string, EarlierText | null>();
 /** Every session found for a folder, newest first. Broken or unreadable records are left out. */
-export function findSessions(folder: string, home: string): EarlierText[] {
+export function findSessions(folder: string, home: string, /** folders of other profiles */ more: Pick<AiProfile, "agent" | "folder">[] = []): EarlierText[] {
+  const homes = (agent: string, usual: string) => [join(home, usual), ...more.filter((p) => p.agent === agent).map((p) => p.folder)];
   const all: EarlierText[] = [];
   let read = 0;
   const once = (f: { path: string; at: number; size: number }, look: () => EarlierText | null) => {
@@ -164,10 +166,10 @@ export function findSessions(folder: string, home: string): EarlierText[] {
     if (x) all.push({ ...x, open: Date.now() - x.at < 180_000 });
   };
   const name = folder.replace(/[\\/]+$/, "").replace(/[^A-Za-z0-9]/g, "-").toLowerCase();
-  const own = dirs(join(home, ".claude", "projects")).filter((d) => { const b = d.split(/[\\/]/).at(-1)!.toLowerCase(); return b === name || b.startsWith(`${name}-`); });
+  const own = homes("claude-code", ".claude").flatMap((h) => dirs(join(h, "projects"))).filter((d) => { const b = d.split(/[\\/]/).at(-1)!.toLowerCase(); return b === name || b.startsWith(`${name}-`); });
   for (const f of newest(own.flatMap((d) => files(d, /^[\w-]+\.jsonl$/)))) once(f, () => readClaudeSession(f.path, folder)?.give(f.path.split(/[\\/]/).at(-1)!.slice(0, -6), "claude-code", f.at) ?? null);
 
-  const days = dirs(join(home, ".codex", "sessions")).flatMap(dirs).flatMap(dirs).sort().reverse();
+  const days = homes("codex", ".codex").flatMap((h) => dirs(join(h, "sessions"))).flatMap(dirs).flatMap(dirs).sort((a, b) => a.slice(-10) < b.slice(-10) ? 1 : -1); // the newest day first, whichever profile it is in
   let looked = 0, mine = 0;
   for (const f of days.flatMap((d) => looked > 600 ? [] : files(d, /^rollout-.*\.jsonl$/).sort((a, b) => b.at - a.at).filter(() => looked++ < 600))) {
     if (mine >= EACH) break;

@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { checkWhen, hubText, nextRun, type Schedule, type ScheduleInput, type BuildPlan } from "@xray/engine";
 
 export function scheduleRunner(rows: Schedule[], save: () => void, planIn: (raw: unknown) => BuildPlan, launch: (p: BuildPlan) => Promise<unknown>) {
-  const plan = ({ folder, goal, lead, leadModel = "", workers = [], atOnce = 1, shareEqually }: ScheduleInput) => planIn({
-    folder: hubText(folder, 4096), goal, lead: { agent: lead, model: leadModel, effort: "" },
+  const plan = ({ folder, goal, lead, leadModel = "", leadProfile, workers = [], atOnce = 1, shareEqually }: ScheduleInput) => planIn({
+    folder: hubText(folder, 4096), goal, lead: { agent: lead, model: leadModel, ...(leadProfile ? { profile: leadProfile } : {}), effort: "" },
     workers, atOnce, shareEqually, freedom: "edits", auto: true,
   });
   function get(id: string) {
@@ -42,7 +42,7 @@ export function scheduleRunner(rows: Schedule[], save: () => void, planIn: (raw:
         const old = s.id === undefined ? undefined : get(s.id), p = plan({ ...old, ...s }), when = checkWhen(s.when);
         const next = s.on ? nextRun(when) : null;
         if (s.on && !next) throw new Error("Choose a time in the future.");
-        const row = { name: hubText(s.name), folder: p.folder, goal: p.goal, lead: p.lead.agent, leadModel: p.lead.model, workers: p.workers, atOnce: p.atOnce, shareEqually: p.shareEqually, when, on: s.on, next };
+        const row = { name: hubText(s.name), folder: p.folder, goal: p.goal, lead: p.lead.agent, leadModel: p.lead.model, leadProfile: p.lead.profile, workers: p.workers, atOnce: p.atOnce, shareEqually: p.shareEqually, when, on: s.on, next };
         if (old) Object.assign(old, row);
         else rows.push({ ...row, id: randomUUID(), runs: [] });
         save(); return rows;
