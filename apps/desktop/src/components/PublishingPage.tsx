@@ -72,7 +72,7 @@ export function PublishingBoard({ board, open, goal = 5, children }: { goal?: nu
   return <>
     <h3>Today</h3>
     <div className="pub-totals">{board.platforms.map((p) => { const n = count(board, p.id), d = daily(board, p.id);
-      const reason = d.reason || (n.blocked && p.note) || (n.blocked ? "Blocked" : ""); return (
+      const reason = n.blocked ? p.note || d.reason || "Blocked" : ""; return (
       <section title={p.note || undefined} key={p.id} aria-label={p.name}>
         <div className="line"><h3>{p.name}</h3>{!p.url && p.account}{p.url && <button className="link" onClick={() => open(p.url)}>{p.account || "Open"}</button>}</div>
         <p className="pub-big"><b>{d.posted}</b> of {goal} today</p>
@@ -83,9 +83,9 @@ export function PublishingBoard({ board, open, goal = 5, children }: { goal?: nu
     {children}
     <h3>All videos</h3>
     <div className="pub-filters">
-      <div className="seg" role="group" aria-label="Kind">{["", ...kinds].map(k => <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{k || "All"}</button>)}</div>
+      <div className="seg" role="group" aria-label="Kind">{["", ...kinds].map(k => <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{k || "All kinds"}</button>)}</div>
       <div className="seg" role="group" aria-label="State">{(["all", ...ORDER, "unplanned", "skipped"] as Filter[]).map((f) => <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "Everything" : f === "unplanned" ? "Not planned" : STATE_NAME[f]}</button>)}</div>
-      <div className="seg" role="group" aria-label="Platform"><button aria-pressed={!platform} onClick={() => setOnly("")}>All</button>{board.platforms.map((p) => <button key={p.id} aria-pressed={platform === p.id} onClick={() => setOnly(p.id)}>{p.name}</button>)}</div>
+      <div className="seg" role="group" aria-label="Platform"><button aria-pressed={!platform} onClick={() => setOnly("")}>All sites</button>{board.platforms.map((p) => <button key={p.id} aria-pressed={platform === p.id} onClick={() => setOnly(p.id)}>{p.name}</button>)}</div>
       <span className="muted" role="status">{shown.length} of {board.items.length}</span>
     </div>
     {shown.length === 0 ? <p className="muted">Nothing here.</p> : <div className="table-wrap"><table className="data pub-table">

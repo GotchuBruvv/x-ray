@@ -50,14 +50,15 @@ function Videos({ onGo }: Pick<Props, "onGo">) {
   const project = usePublishing().all?.[0];
   if (!project) return null;
   const { board, goal } = project;
-  const counts = board.platforms.map(p => p.name + " " + daily(board, p.id).posted);
+  const day = board.platforms.map(p => ({ name: p.name, ...daily(board, p.id) }));
+  const stopped = day.filter(d => d.reason && !d.posted && !d.scheduled), counts = day.filter(d => !stopped.includes(d)).map(d => d.name + " " + d.posted);
   const scheduled = board.items.filter(it => Object.values(it.on).some(p => p.state === "scheduled")).length;
   const unplanned = board.items.filter(it => !Object.keys(it.on).length).length;
   return <section className="home-videos">
     <h2>Videos</h2>
     <div className="line">
-      <div>{counts.length > 0 && <>Today: {counts.join(", ")} of {goal} </>}
-        <span className="muted">{scheduled} scheduled, {unplanned} not planned</span>
+      <div>{counts.length > 0 && <>Today, of {goal} each: {counts.join(", ")} </>}
+        <span className="muted">{scheduled} scheduled, {unplanned} not planned{stopped.length ? `, ${stopped.map(d => d.name).join(" and ")} blocked` : ""}</span>
       </div>
       <button className="btn small" onClick={() => onGo("publishing")}>Open</button>
     </div>

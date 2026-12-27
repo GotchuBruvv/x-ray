@@ -9,6 +9,9 @@ const roles = [
 ] as const;
 const prefix = "Make a film about this and store it in its folder: ";
 
+/** "claude-opus-5-6" reads "Claude Opus 5.6" */
+export const modelLabel = (id: string) => id.replace(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?$/, (_, name: string, a: string, b?: string) => `Claude ${name[0].toUpperCase()}${name.slice(1)} ${a}${b ? `.${b}` : ""}`);
+
 function status(bot: ContentBot) {
   if (bot.working) return "Working now";
   if (bot.on === false) return "Daily work is off";
@@ -76,7 +79,7 @@ export function Agents({ folder, say }: { folder: string; say: (message: string)
       return <section key={role}>
         <b>{name}</b><small className="muted">{description}</small>
         {bot ? <>
-          <div>{status(bot)}</div><small className="muted">{bot.model}</small>
+          <div>{status(bot)}</div><small className="muted">{modelLabel(bot.model)}</small>
           <div className="pub-actions">
             <button className="btn small" onClick={() => void api.hostPage(`chat:${bot.id}`).catch(report)}>Open chat</button>
             {role !== "maker" && <button className="btn small" disabled={busy || bot.working} onClick={() => act({ what: "run", role })}>Run now</button>}

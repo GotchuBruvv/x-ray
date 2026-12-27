@@ -9,7 +9,7 @@
 .pub-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: auto; }
 .pub-wish textarea { flex: 1 1 240px; min-width: 0; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); padding: 8px; font: inherit; }
 .pub-totals small { display: block; margin-top: 6px; }
-.pub-reason { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pub-reason { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 @media (max-width: 720px) { .pub-team { grid-template-columns: minmax(0, 1fr); } }
 .pub-totals h3 { margin: 0; font-size: 15px; font-weight: 550; }
 .pub-big { margin: 12px 0 10px; } .pub-big b { font: 300 40px/1 var(--display); color: var(--text); font-variant-numeric: tabular-nums; }
