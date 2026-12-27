@@ -85,3 +85,4 @@ U2 and U3 implemented on build/guided-setup. A real paired device is needed for 
 | T71 | The Mac app is today's X-RAY | claude, reviewed by agy | done | .github/workflows/mac.yml, scripts/release-mac.mjs |
 | T72 | OpenDive goes on until it is stopped, also while the person uses the computer | claude, reviewed by codex | done | diveMind.ts, opendive.ts, control/mod.rs |
 | T73 | Text boxes with every AI: OpenCode, own servers, live models | claude, reviewed by codex | done | diveBrains.ts |
+| T74 | Three agents for videos (Video Maker, Poster, Content Checker), one film folder, every film on the Publishing page | claude+codex, reviewed by codex and claude | done | alpha.32; packages/engine/src/content.ts, content-team.ts |

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { AgentModelOption, ConversationMessageSender } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
@@ -109,7 +109,15 @@ export function createContentTeam({
     writeFileSync(`${file}.new`, JSON.stringify(book, null, 1));
     renameSync(`${file}.new`, file);
   };
-  const keyOf = (project: string) => (process.platform === "win32" ? resolve(project).toLowerCase() : resolve(project));
+  const keyOf = (project: string) => {
+    let path = resolve(project);
+    try {
+      path = realpathSync.native(path); // the same folder through a link is the same team
+    } catch {
+      // not there at the moment: its written path has to do
+    }
+    return process.platform === "win32" ? path.toLowerCase() : path;
+  };
   const routineOf = (made: Made) => (made.routine ? service.listRoutines(made.id).find((routine) => routine.id === made.routine) : undefined);
 
   const state = (project: string, specs: readonly ContentSpec[]): ContentBot[] => {
