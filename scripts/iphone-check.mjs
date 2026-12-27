@@ -50,11 +50,12 @@ const sizes = async (when) => console.log(`     ${when}: ` + JSON.stringify(awai
 /** the whole text box is in sight: above the keyboard and inside what Safari shows, and the bar has given way */
 const above = async (label) => {
   const k = await until("the keyboard", board), b = await rect(await box(label)); if (b.y < 40 || b.y + b.height > k.y + 2) throw new Error(`${label} at ${b.y} to ${b.y + b.height}, the keyboard begins at ${k.y}`);
-  const p = await inPage("(() => { const b = document.activeElement.getBoundingClientRect(), v = visualViewport; return { top: Math.round(b.top - v.offsetTop), bottom: Math.round(b.bottom - v.offsetTop), seen: Math.round(v.height), bar: !!document.querySelector('[role=tablist]') }; })()");
+  const p = await inPage("(() => { const b = document.activeElement.getBoundingClientRect(), v = visualViewport; return { name: document.activeElement.getAttribute('aria-label') ?? '', top: Math.round(b.top - v.offsetTop), bottom: Math.round(b.bottom - v.offsetTop), seen: Math.round(v.height), bar: !!document.querySelector('[role=tablist]') }; })()");
+  if (!p.name.includes(label)) throw new Error(`the cursor is in ${JSON.stringify(p.name)}`);
   if (p.top < -1 || p.bottom > p.seen + 1) throw new Error(`${label} is at ${p.top} to ${p.bottom} of ${p.seen} that can be seen`); if (p.bar) throw new Error("the bar is there while typing");
 };
 /** the bar is back and at the bottom of the page */
-const back = async () => { const [bottom, page] = await inPage("[document.querySelector('[role=tablist]')?.getBoundingClientRect().bottom ?? -1, innerHeight]"); if (Math.abs(bottom - page) > 40) throw new Error(`the bar ends at ${bottom} of ${page}`); };
+const back = async () => { const [bottom, page] = await inPage("[document.querySelector('[role=tablist]')?.getBoundingClientRect().bottom ?? -1, visualViewport.offsetTop + visualViewport.height]"); if (Math.abs(bottom - page) > 40) throw new Error(`the bar ends at ${bottom} of ${page}`); };
 try {
   await shot("driver"); web = await until("Safari's page", async () => (await send("GET", s + "/contexts")).find((c) => /^WEBVIEW/.test(c)), 180000); since("the inspector is there");
   // Only now the link to pair: it holds for two minutes, and the first start of Safari can take longer.

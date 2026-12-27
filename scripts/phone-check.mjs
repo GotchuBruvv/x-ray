@@ -61,15 +61,17 @@ async function run(name) {
       await task.tap(); await page.evaluate(() => keys(380, 0, true)); await until("the bar to go", async () => !await bar.count()); await wait(100); if (!inside(await task.boundingBox(), 0, 464)) throw new Error("the box is behind the keyboard: " + JSON.stringify(await task.boundingBox()));
       await page.evaluate(() => document.activeElement.blur()); await until("the bar", () => bar.count()); const box = await bar.boundingBox(); if (Math.round(box.y + box.height) !== 844) throw new Error("the bar is not at the bottom");
     });
+    const writing = () => task.evaluate((e) => e === document.activeElement);
     await step("a change of the size that Safari does not tell is noticed", async () => {
       await task.tap(); await wait(100); await page.evaluate(() => keys(380, 0, true, true)); await until("the bar to go", async () => !await bar.count(), 2000); await wait(100); if (!inside(await task.boundingBox(), 0, 464)) throw new Error("the box is behind the keyboard");
     });
     await step("turned round with the keyboard open, the page stays in the visible part", async () => {
       await page.setViewportSize({ width: 844, height: 390 }); await page.evaluate(() => keys(200, 0, true)); await wait(1300); if (await bar.count()) throw new Error("the bar is there while typing"); if (!inside(await task.boundingBox(), 0, 190)) throw new Error("the box is behind the keyboard: " + JSON.stringify(await task.boundingBox()));
-      await page.evaluate(() => document.activeElement.blur()); await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => keys(0)); await until("the bar", () => bar.count()); await wait(1200);
+      await page.evaluate(() => keys(0)); await until("the bar, with the cursor still in the box", () => bar.count()); if (!await writing()) throw new Error("the cursor is gone");
+      await page.evaluate(() => document.activeElement.blur()); await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => keys(0)); await wait(300);
     });
     await step("a lower window with a real keyboard keeps the bar", async () => {
-      await page.setViewportSize({ width: 390, height: 650 }); await page.evaluate(() => keys(0)); await wait(1300); await task.tap(); await wait(1300); if (!await bar.count()) throw new Error("the bar went away without a keyboard on the screen");
+      await page.setViewportSize({ width: 390, height: 650 }); await page.evaluate(() => keys(0)); await task.tap(); await wait(1300); if (!await writing()) throw new Error("the cursor is not in the box"); if (!await bar.count()) throw new Error("the bar went away without a keyboard on the screen");
       await page.evaluate(() => document.activeElement.blur()); await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => keys(0)); await wait(1200);
     });
     await step("a task whose answer was lost is not added twice", async () => {

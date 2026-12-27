@@ -21,39 +21,44 @@ export function useVisible(web: boolean): Visible | null {
     let later: ReturnType<typeof setTimeout> | undefined, settled: ReturnType<typeof setTimeout>[] = [], was: Visible | null = null, focusedAt = 0;
     const wide = () => document.documentElement.clientWidth, field = () => { const e = document.activeElement; return e instanceof HTMLElement && e.matches("input, textarea, [contenteditable=true]") ? e : null; };
     // Safari sometimes makes innerHeight as short as the visible part when the keyboard opens again, so the height without a keyboard is remembered.
-    let tall = { width: wide(), height: window.innerHeight };
-    const page = (still: boolean) => {
-      if (field()) { if (wide() !== tall.width) tall = { width: wide(), height: was ? Infinity : window.innerHeight }; } // turned round while typing: the keyboard is still open
-      else tall = { width: wide(), height: still || wide() !== tall.width || tall.height === Infinity ? window.innerHeight : Math.max(tall.height, window.innerHeight) }; // while the keyboard closes the page can be short for a moment
+    let tall = { width: wide(), height: window.innerHeight }, closing = false, frame = 0;
+    const page = () => {
+      const width = wide(), turned = width !== tall.width;
+      // Turned round while the keyboard is open: the height without it is not known yet. A keyboard leaves less than 70% of the screen, the bars of a browser leave more.
+      if (field()) { if (turned) tall = { width, height: was ? Math.max(window.innerHeight, 100 + 0.7 * (width > tall.width ? Math.min : Math.max)(screen.width, screen.height)) : window.innerHeight }; }
+      else tall = { width, height: closing && !turned ? Math.max(tall.height, window.innerHeight) : window.innerHeight }; // while the keyboard closes the page can be short for a moment
       return Math.max(tall.height, window.innerHeight);
     };
-    const put = (still = false) => {
-      const e = field(), next = visibleWhile(!!e, v, page(still));
+    /** the field may be where the keyboard is now */
+    const reveal = () => { const e = field(); cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { if (e && field() === e) e.scrollIntoView({ block: "nearest" }); }); }); };
+    const put = () => {
+      const next = visibleWhile(!!field(), v, page());
       if (next?.top === was?.top && next?.height === was?.height) return;
       const opened = next && (!was || next.height !== was.height && Date.now() - focusedAt < 1500), closed = was && !next; // later the person may have scrolled away on purpose
-      was = next;
+      was = next; if (next) closing = false;
       set(next);
-      if (opened) requestAnimationFrame(() => requestAnimationFrame(() => { if (field() === e) e?.scrollIntoView({ block: "nearest" }); })); // it may have been where the keyboard is now
+      if (opened) reveal();
       if (closed) window.scrollTo(0, 0); // Safari can leave the page pushed up
     };
     const measure = () => {
       clearTimeout(later); settled.forEach(clearTimeout);
       // A tap on a button takes the focus away before the button hears of it. If everything moved at once, the finger would miss.
-      if (field()) put(); else later = setTimeout(() => put(), 180);
-      settled = [setTimeout(() => put(), 400), setTimeout(() => put(true), 1000)]; // the last change of the size can come without an event
+      if (field()) put(); else { page(); later = setTimeout(put, 180); }
+      settled = [setTimeout(put, 400), setTimeout(() => { closing = false; put(); }, 1000)]; // the last change of the size can come without an event
     };
-    const focused = () => { focusedAt = Date.now(); measure(); };
+    const focused = () => { focusedAt = Date.now(); measure(); if (was) reveal(); }, left = () => { if (was) closing = true; cancelAnimationFrame(frame); measure(); };
     v.addEventListener("resize", measure);
     v.addEventListener("scroll", measure);
     document.addEventListener("focusin", focused);
-    document.addEventListener("focusout", measure);
+    document.addEventListener("focusout", left);
     return () => {
       clearTimeout(later);
       settled.forEach(clearTimeout);
+      cancelAnimationFrame(frame);
       v.removeEventListener("resize", measure);
       v.removeEventListener("scroll", measure);
       document.removeEventListener("focusin", focused);
-      document.removeEventListener("focusout", measure);
+      document.removeEventListener("focusout", left);
     };
   }, [web]);
   return now;
