@@ -24,7 +24,7 @@ import { hideFields, SECRET_FILE, skipped } from "./hidden.ts";
 import { phoneBuilds, throttleBuilds } from "./phoneBuilds.ts";
 import { Machines } from "./machines.ts";
 import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, Terminals } from "./terminals.ts";
-import { isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
+import { BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
@@ -994,7 +994,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     /** The list and the notes of a folder as they are now, to put them back when a start does not work. */
     const keepNotes = (folder: string) => {
       const dir = join(folder, ".xray"), kept = new Map<string, Buffer | "none" | "unknown">();
-      for (const f of ["progress.json", "build.json", "team.md", "earlier.md", "last-terminal.txt"]) { const p = join(dir, f); try { kept.set(p, lstatSync(p).isFile() ? readFileSync(p) : "unknown"); } catch (e) { kept.set(p, (e as NodeJS.ErrnoException).code === "ENOENT" ? "none" : "unknown"); } }
+      for (const f of ["progress.json", "build.json", "team.md", "earlier.md", "last-terminal.txt", BEFORE]) { const p = join(dir, f); try { kept.set(p, lstatSync(p).isFile() ? readFileSync(p) : "unknown"); } catch (e) { kept.set(p, (e as NodeJS.ErrnoException).code === "ENOENT" ? "none" : "unknown"); } }
       if (kept.get(join(dir, "progress.json")) === "unknown") throw new Error("The list of goals in this folder (.xray/progress.json) cannot be read. Close what is using it, or remove it, and try again."); // it would be lost
       /** false: something could not be put back */
       return () => { let all = true; for (const [p, text] of kept) try { if (text === "none") rmSync(p, { force: true }); else if (text === "unknown") all = false; else writeFileSync(p, text); } catch { all = false; } return all; };

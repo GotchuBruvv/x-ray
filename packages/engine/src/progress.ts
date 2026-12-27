@@ -41,6 +41,9 @@ function place(dir: string, name: string, text: string) {
   renameSync(next, join(dir, name));
 }
 
+/** What the person asked before they changed the request of a build that goes on. */
+export const BEFORE = "request-before.md", CHANGED = "What the person changed in the request when they continued this build";
+
 /** Starts the file with the user's goals. The folder ignores itself, so none of this ends up in a commit. */
 export function startProgress(folder: string, goals: string[], tasks: string[] = [], plan?: unknown, resume = false, earlier: Item[] = []): Progress {
   const dir = join(folder, DIR);
@@ -50,14 +53,16 @@ export function startProgress(folder: string, goals: string[], tasks: string[] =
   const goalOf = (p: unknown) => { const g = (p as { goal?: unknown } | null | undefined)?.goal; return typeof g === "string" ? g.trim() : ""; }, was = resume ? goalOf(lastPlan(folder)) : "", wanted = goalOf(plan);
   if (plan) place(dir, "build.json", JSON.stringify(plan, null, 2));
   rmSync(join(dir, "team.md"), { force: true }); // the new instructions name the helpers
-  if (!resume) for (const old of ["last-terminal.txt", "earlier.md"]) rmSync(join(dir, old), { force: true }); // from another build
+  if (!resume) for (const old of ["last-terminal.txt", "earlier.md", BEFORE]) rmSync(join(dir, old), { force: true }); // from another build
   else if (existsSync(progressPath(folder)) && !readProgress(folder)) renameSync(progressPath(folder), join(dir, "progress-unreadable.json")); // kept for whoever wants to look
   const before = resume ? readProgress(folder) : null;
   const save = (p: Progress) => place(dir, FILE, JSON.stringify({ now: p.now, ask: "", notes: p.notes, goals: p.goals, tasks: p.tasks }, null, 2));
   if (before) {
     // The list counts from now on. What the person wrote anew into the request has to be in it, or it would look like something they took out.
     const ids = new Set([...before.goals, ...before.tasks].map((x) => x.id)); let n = 1; while (ids.has(`G${n}`)) n++;
-    const goals: Item[] = was && wanted && was !== wanted ? [...before.goals, { id: `G${n}`, text: "What the person changed in the request when they continued this build", state: "todo", who: "", note: `Compare WHAT TO BUILD with the request before: ${was}`.replace(/\s+/g, " ").slice(0, 400) }] : before.goals;
+    const open = before.goals.some((g) => g.text === CHANGED && g.state !== "done"); // it compares with a request that is older still, which holds for this change as well
+    const goals: Item[] = was && wanted && was !== wanted && !open ? [...before.goals, { id: `G${n}`, text: CHANGED, state: "todo", who: "", note: `The whole request from before is in .xray/${BEFORE}. Only what WHAT TO BUILD says beyond it, or against it, is new. What it already said and is not in this list was taken out: leave that out.` }] : before.goals;
+    if (goals !== before.goals) place(dir, BEFORE, was + "\n");
     const p: Progress = { ...before, goals, now: "Picking up where it stopped", ask: "", tasks: [...before.tasks, ...earlier.filter((e) => !before.tasks.some((t) => t.text === e.text))] };
     save(p);
     return p;
