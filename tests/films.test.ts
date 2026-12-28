@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { listFilms, withFilms } from "../packages/engine/src/films.ts";
+import { filmPicture, jpegSize, listFilms, withFilms } from "../packages/engine/src/films.ts";
 
 const dirs: string[] = [];
 function project() {
@@ -53,4 +53,25 @@ it("merges paths without losing saved data or duplicating a matched film", () =>
   expect(merged.items.map(i => i.kind).sort()).toEqual(["Behind Tech", "My series", "Short", "Video 16:9"]);
   expect(merged.items[0].title).toBe("Saved");
   expect(board.items[0].kind).toBe("Old");
+});
+
+it("gives the picture of a film and of nothing else", () => {
+  const root = project(), dir = video(root, "launch-video/shorts/one"), held = video(root, "launch-video/behind-tech/_two");
+  for (const d of [dir, held, root]) writeFileSync(join(d, "thumbnail-A.jpg"), "x");
+  expect(filmPicture(root, "launch-video/shorts/one/cut.MP4")).toBe(join(dir, "thumbnail-A.jpg"));
+  expect(filmPicture(root, "launch-video\\behind-tech\\two\\cut.MP4")).toBe(join(held, "thumbnail-A.jpg"));
+  symlinkSync(root, join(root, "launch-video/shorts/link"), "junction");
+  for (const file of ["", "cut.mp4", "launch-video/shorts/none/a.mp4", "launch-video/shorts/link/a.mp4", "launch-video/../../a.mp4", "launch-video/shorts/../a.mp4", "other/shorts/one/a.mp4", "launch-video/shorts/one/deep/a.mp4", "C:/x/y/a.mp4"]) expect(filmPicture(root, file)).toBeNull();
+});
+
+it("reads the size of a picture without decoding it", () => {
+  const root = project(), file = join(root, "a.jpg");
+  writeFileSync(file, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc0, 0, 17, 8, 0x02, 0xd0, 0x05, 0x00, 3, 0, 0]));
+  expect(jpegSize(file)).toEqual({ width: 1280, height: 720 });
+  const note = Buffer.alloc(65_535 + 2); note.writeUInt32BE(0xffe1ffff); // 640 KB of notes come first
+  writeFileSync(file, Buffer.concat([Buffer.from([0xff, 0xd8]), ...Array(10).fill(note), Buffer.from([0xff, 0xc2, 0, 17, 8, 0x05, 0x00, 0x02, 0xd0, 3])]));
+  expect(jpegSize(file)).toEqual({ width: 720, height: 1280 });
+  writeFileSync(file, "no picture at all"); expect(jpegSize(file)).toBeNull();
+  writeFileSync(file, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0xff])); expect(jpegSize(file)).toBeNull();
+  expect(jpegSize(join(root, "none.jpg"))).toBeNull();
 });

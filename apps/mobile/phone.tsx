@@ -1,4 +1,4 @@
-import { agentNames } from "./build";
+import { agentNames, BuildCard } from "./build";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import type { Answer, Ask, Builds, PhoneBot } from "@xray/remote/protocol";
@@ -48,7 +48,7 @@ export function Home({ mayAsk, bots, open, builds, create, team, build }: Props 
         <Text style={s.subtitle}>{asks ? "Needs you" : "Running now"}</Text>
         {mayAsk && !bots ? <ActivityIndicator /> : !people?.length && !jobs?.length ? <Text style={s.bodyMuted}>{asks ? "Nothing needs your attention." : "Nothing running."}</Text> : null}
         {!!people?.length && <People bots={people} open={open} />}
-        {jobs?.map(b => <Button key={b.id} label={b.project || b.title} action={build} />)}
+        {jobs?.map(b => <BuildCard key={b.id} build={b} open={build} />)}
       </View>;
     })}
     <Limits data={builds} />

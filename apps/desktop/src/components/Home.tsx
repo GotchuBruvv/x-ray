@@ -3,6 +3,7 @@ import type { EarlierSession } from "@xray/engine";
 import { api, embedded, hasBridge, type AppState, type TermInfo } from "../lib/api";
 import { ProviderIcon } from "./Icon";
 import { LinkIcon, type LinkIconName } from "./LinkIcon";
+import { DashIcon, GoalRing, SiteLogo } from "./DashIcon";
 import { daily, keep, usePublishing } from "./PublishingPage";
 import "./home.css";
 
@@ -51,15 +52,14 @@ function Videos({ onGo }: Pick<Props, "onGo">) {
   if (!project) return null;
   const { board, goal } = project;
   const day = board.platforms.map(p => ({ name: p.name, ...daily(board, p.id) }));
-  const stopped = day.filter(d => d.reason && !d.posted && !d.scheduled), counts = day.filter(d => !stopped.includes(d)).map(d => d.name + " " + d.posted);
+  const stopped = day.filter(d => d.reason && !d.posted && !d.scheduled);
   const scheduled = board.items.filter(it => Object.values(it.on).some(p => p.state === "scheduled")).length;
   const unplanned = board.items.filter(it => !Object.keys(it.on).length).length;
   return <section className="home-videos">
     <h2>Videos</h2>
     <div className="line">
-      <div>{counts.length > 0 && <>Today, of {goal} each: {counts.join(", ")} </>}
-        <span className="muted">{scheduled} scheduled, {unplanned} not planned{stopped.length ? `, ${stopped.map(d => d.name).join(" and ")} blocked` : ""}</span>
-      </div>
+      <ul className="home-sites" aria-label="Today">{day.map((d, i) => <li key={i} title={stopped.includes(d) ? d.reason : undefined}><SiteLogo name={d.name} size={26} /><GoalRing done={d.posted} goal={goal} size={26} /><span>{d.name} {stopped.includes(d) ? "blocked" : `${d.posted} of ${goal}`}</span></li>)}</ul>
+      <span className="muted home-planned"><DashIcon name="scheduled" />{scheduled} scheduled <DashIcon name="unplanned" />{unplanned} not planned</span>
       <button className="btn small" onClick={() => { keep(project.folder); onGo("publishing"); }}>Open</button>
     </div>
   </section>;

@@ -9,7 +9,7 @@ import {
   PcMonitor, type PcView, type ImportProvider, isClaudeHookInstalled, type CollectorStatus, type IntegrationCard,
 } from "@xray/engine";
 
-import { ALL_RIGHTS, JsonTrustedDeviceStore, RemoteServer, type Answer, type Ask, type Builds, type Right } from "@xray/remote";
+import { ALL_RIGHTS, JsonTrustedDeviceStore, RemoteServer, type Answer, type Ask, type Builds, type Right, type Teams } from "@xray/remote";
 import { desktopKeys, desktopRoom, lanAddress, RemoteActivity } from "./remote.ts";
 
 export interface Settings {
@@ -133,6 +133,8 @@ export class XRayService {
   botChanged(bot?: string) { this.link?.botChanged(bot); }
   phoneBuilds: () => Builds = () => ({ builds: [], limits: [] });
   buildsChanged() { this.link?.publishBuilds(); }
+  /** Who works on the running builds, sent only when it is not what the phones have already. */
+  teamsChanged(teams: () => Teams) { this.link?.publishTeams(teams); }
   phoneWatching() { return this.link?.watched === true; }
   private trust?: JsonTrustedDeviceStore;
   private activity = new RemoteActivity();

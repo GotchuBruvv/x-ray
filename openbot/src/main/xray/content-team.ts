@@ -5,6 +5,7 @@ import type { AgentModelOption, ConversationMessageSender } from "@openbot/contr
 import { Effect } from "effect";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import { botLook } from "../../xray-look";
 import { OWNER_PIN_KEY, type SidebarPinStore } from "../sidebar-pin-store";
 
 /** The same shapes as in packages/engine/src/content.ts of the X-RAY project. */
@@ -24,6 +25,7 @@ export interface ContentBot {
   working: boolean;
   on: boolean | null;
   next: string;
+  look?: ReturnType<typeof botLook>;
 }
 export type ContentAsk =
   | { what: "state" | "make" | "on" | "off" }
@@ -137,6 +139,7 @@ export function createContentTeam({
         working: busy.has(agent.id),
         on: spec.routine ? (routine?.active ?? false) : null,
         next: routine?.active && "nextRunAt" in routine.trigger ? routine.trigger.nextRunAt : "",
+        look: botLook(agent),
       };
     });
   };

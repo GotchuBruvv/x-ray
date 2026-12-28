@@ -40,14 +40,14 @@
 
 | | |
 |---|---|
-| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.33/X-RAY-0.1.0-alpha.33-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
-| **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.33/X-RAY-0.1.0-alpha.33-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.33/X-RAY-0.1.0-alpha.33-mac-x64.dmg), macOS 13 or later, without OpenDive. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. The Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
-| **Android** | [X-RAY for Android](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.33/X-RAY-phone.apk), our own app. Open **Phone** in X-RAY, choose **Connect a phone**, and scan the code. The phone then connects by itself, with every right, until you untick one. No account is needed. On a network you do not trust, switch on **Away from home** first. |
+| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.34/X-RAY-0.1.0-alpha.34-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
+| **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.34/X-RAY-0.1.0-alpha.34-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.34/X-RAY-0.1.0-alpha.34-mac-x64.dmg), macOS 13 or later, without OpenDive. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. The Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
+| **Android** | [X-RAY for Android](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.34/X-RAY-phone.apk), our own app. Open **Phone** in X-RAY, choose **Connect a phone**, and scan the code. The phone then connects by itself, with every right, until you untick one. No account is needed. On a network you do not trust, switch on **Away from home** first. |
 | **iPhone** | The same code with the camera, then **Share, Add to Home Screen** in Safari. Works on Android too. |
-| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.33/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connectors, Browser automation**. |
+| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.34/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connectors, Browser automation**. |
 | **Safari** | The same zip through **Settings, Developer, Add Temporary Extension**. It lasts a day at most, and hasn't been tested. |
 
-Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.33).
+Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.34).
 
 ## What it is
 
@@ -62,6 +62,11 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Multi-project** | Several projects build at the same time. |
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
+
+### New in alpha.34
+
+- **Your agents, live on the phone.** A build on the phone shows who is working: each AI with its tool, its task, how far it is and the files it changed last.
+- **A Dashboard to look at.** Real logos, a ring for today's goal, the last seven days as bars, and the thumbnail of every film.
 
 ### New in alpha.33
 

@@ -18,11 +18,11 @@ type Points = [string, string][];
 
 const NEW: [SceneId, string, string][] = [
   ['bot', 'Ask about your screen', 'Press Alt+Q in any app (Option+Space on a Mac), drag over something, and ask an agent about it. A card in Agents shows how. All shortcuts are now in one place in Settings.'],
-  ['project', 'Build on any machine', 'Add Linux or macOS computers over ssh, at home or rented. Send new builds to the one with the most room, or move one while it runs.'],
+  ['project', 'Your agents, live on the phone', 'Open a build on your phone and see who is working: each AI with its tool, its task, how far it is and the files it changed last.'],
   ['ide', 'Changes view', 'A third view beside Visual map and IDE mode. See every changed file, send line comments to the lead, commit, push, check pull requests, and restore checkpoints. Tabs in Build can be closed and named.'],
   ['modal', 'OpenDive listens better', 'It acts on the first part of a sentence while you still speak, puts what you said last first, stops inside a sentence, and lets your voice interrupt reading aloud.'],
   ['account', 'OpenDive stops better', 'A click of yours stops it while it clicks and types (you can switch that off), nothing stays on the screen after a stop, and every card and the island have an X.'],
-  ['graph', 'Three agents for your videos', 'One makes films from your prompt, one posts them every day, one checks what works and asks for more. One page shows every video and where it is online.'],
+  ['graph', 'Three agents for your videos', 'One makes films from your prompt, one posts them every day, one checks what works and asks for more. The Dashboard shows every video with its picture, and today’s goal for each site.'],
 ];
 
 const MACHINES_FAQ: [string, string][] = [
@@ -165,7 +165,7 @@ export function App() {
       <main>
         <Hero />
 
-        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="See on one page what you have published and what comes next, ask an agent about anything on your screen with Alt+Q, build on any Linux or macOS machine over ssh, review every change in a new Changes view, and get faster listening and stopping in OpenDive.">
+        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="See on one page what you have published and what comes next, follow your agents live on your phone, ask one about anything on your screen with Alt+Q, review every change in a new Changes view, and get faster listening and stopping in OpenDive.">
           <ul className="news">{NEW.map(([id, t, d]) => <li key={t}><Scene id={id} /><strong>{t}</strong><p>{d}</p></li>)}</ul>
           <p className="fine"><a href={`${REPO}/blob/main/CHANGELOG.md`}>Everything that changed</a></p>
         </Section>

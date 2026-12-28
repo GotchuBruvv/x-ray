@@ -18,13 +18,14 @@ it("shows today's films, manages the team and hides unsupported controls", async
       const project = { name: "Films", folder: "a", goal: 7, board: {
         platforms: [{id:"x", name:"X"}], at: Date.now(), items: [
           {id:"1", title:"Online", kind:"Short", on:{x:{state:"posted",at:today()}}},
-          {id:"2", title:"New", kind:"Short", missing:["captions"], on:{}}
+          {id:"2", title:"New", kind:"Short", file:"launch-video/shorts/new/new.mp4", missing:["captions"], on:{}}
         ]
       }};
       window.calls = [];
       Object.assign(window.bridge, {
         projects: async () => [project],
         publishing: async () => window.gone ? [{...project,folder:"c",name:"Other",browser:""}] : window.empty ? [{...project,browser:"",board:{platforms:[],items:[],at:0,note:""}}] : [{...project,browser:"Work"}, {...project,folder:"b",name:"Standalone",browser:"",board:{...project.board,platforms:[{id:"x",name:"X",account:"one"},{id:"x-2",name:"X",account:"two"}]}}],
+        filmPicture: async (folder, file) => { window.calls.push("picture " + file); return "data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA="; },
         projectAccounts: async f => f === "a" ? [{service:"github",who:"octo",signedIn:true}] : [],
         contentTeam: async (folder, ask) => {
           window.calls.push(ask);
@@ -38,6 +39,8 @@ it("shows today's films, manages the team and hides unsupported controls", async
     ` },
     plugins: [{ name: "bridge", setup(ctx) {
       ctx.onResolve({ filter: /\/lib\/api$/ }, () => ({ path: "bridge", namespace: "mock" }));
+      ctx.onResolve({ filter: /\/lib\/icons$/ }, () => ({ path: "icons", namespace: "icons" })); // Vite collects those
+      ctx.onLoad({ filter: /.*/, namespace: "icons" }, () => ({ contents: "export const iconBitmap = () => undefined, iconUrl = () => null, onIconsChanged = () => () => {}, onIconChanged = () => () => {};" }));
       ctx.onLoad({ filter: /.*/, namespace: "mock" }, () => ({ contents: "export const api = window.bridge = {}" }));
     } }],
   });
@@ -57,6 +60,13 @@ it("shows today's films, manages the team and hides unsupported controls", async
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await page.getByText("1 of 7 today").waitFor();
     await page.getByText("Browser profile: Work").waitFor();
+    // each film shows its own picture, and the last seven days are drawn
+    await page.locator("tbody tr").last().scrollIntoViewIfNeeded();
+    await page.locator(".film-picture img").first().waitFor();
+    expect(await page.evaluate("window.calls")).toContain("picture launch-video/shorts/new/new.mp4");
+    expect(await page.getByRole("img", { name: /^Last seven days: .* 1$/ }).count()).toBe(1);
+    // the marks are only decoration: nothing that is read aloud depends on them
+    expect(await page.locator(".publishing svg:not([aria-hidden=true])").count()).toBe(await page.locator(".publishing [aria-hidden=true] svg:not([aria-hidden=true])").count());
     await page.getByText("GitHub: octo").waitFor();
     await button("Accounts").click();
     expect(await page.evaluate("window.calls")).toContain("accounts");

@@ -17,6 +17,8 @@ import {
   type Edit,
   MODEL,
   cleanBuilds,
+  cleanTeams,
+  type Teams,
   type Builds,
   encode,
   token,
@@ -553,9 +555,19 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     this.publish({ ...notice, t: "notification" });
   }
   publishBuilds() {
+    this.teams = ""; // the list has them too, and may be newer than what went out alone
     if (this.peers.size && this.options.builds)
       this.publish({ t: "builds", ...cleanBuilds(this.options.builds()) });
   }
+  /** Who works right now, between two whole lists. Nothing is worked out while no phone looks. */
+  publishTeams(teams: () => Teams) {
+    if (!this.peers.size) return;
+    const now = cleanTeams(teams()), text = JSON.stringify(now);
+    if (text === this.teams) return;
+    this.teams = text;
+    this.publish({ t: "teams", ...now });
+  }
+  private teams = "";
   /** Bind the share to one existing socket. Never follow a reconnect or broadcast frames. */
   screenSink(id: string) {
     if (!this.store.list().some(d => d.pk === id && d.screen === true)) return;
@@ -758,6 +770,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
             client: proof.client,
           });
           this.send(ws, p, this.rights(pk));
+          this.teams = "";
           if (this.options.builds) this.send(ws, p, { t: "builds", ...cleanBuilds(this.options.builds()) });
           if (this.status) this.send(ws, p, { ...this.status, t: "status" });
         };

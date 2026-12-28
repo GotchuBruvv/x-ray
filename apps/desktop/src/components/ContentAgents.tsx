@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { ContentAsk, ContentBot } from "@xray/engine";
+import type { GNode } from "@xray/graph";
 import { api } from "../lib/api";
+import { BotPicture } from "./BotPicture";
+import { DashIcon } from "./DashIcon";
 
 const roles = [
   ["maker", "Video Maker", "Makes a video from your idea."],
@@ -19,6 +22,11 @@ function status(bot: ContentBot) {
   if (!Number.isFinite(next.getTime())) return "Waits for you";
   const date = next.toDateString() === new Date().toDateString() ? "today" : next.toLocaleDateString();
   return "Next: " + date + ", " + next.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+}
+
+/** The bot as it looks everywhere else in X-RAY; before it exists, the picture of its job. */
+function Face({ bot, role }: { bot?: ContentBot; role: ContentBot["role"] }) {
+  return <span className={`pub-face role-${role}`} data-busy={bot?.working || undefined}>{bot?.look ? <><BotPicture node={{ look: bot.look, provider: null } as GNode} size={48} /><i><DashIcon name={role} size={16} /></i></> : <DashIcon name={role} size={30} />}</span>;
 }
 
 export function Agents({ folder, say }: { folder: string; say: (message: string) => void }) {
@@ -60,8 +68,8 @@ export function Agents({ folder, say }: { folder: string; say: (message: string)
   if (!team) return null;
   const existing = team.filter(bot => bot.id);
   if (!existing.length) return <section className="pub-setup">
-    <h3>The three agents</h3>
-    {roles.map(([role, name, description]) => <p key={role}><b>{name}</b> {description}</p>)}
+    <h3 className="pub-head"><DashIcon name="agents" size={18} />The three agents</h3>
+    {roles.map(([role, name, description]) => <p key={role} className="pub-role"><Face role={role} /><span><b>{name}</b> {description}</span></p>)}
     <p>They post in your name on the accounts that you are signed in to, every day, without asking each time. You can switch that off here.</p>
     <button className="btn" disabled={busy} onClick={() => act({ what: "make" })}>Set up the three agents</button>
   </section>;
@@ -71,18 +79,18 @@ export function Agents({ folder, say }: { folder: string; say: (message: string)
     if (!busy && wish.trim()) void act({ what: "say", role: "maker", text: prefix + wish.trim() });
   };
   return <section>
-    <div className="line"><h3>The three agents</h3>
-      <button className="btn small" aria-pressed={daily} disabled={busy} onClick={() => act({ what: daily ? "off" : "on" })}>Daily work {daily ? "on" : "off"}</button>
+    <div className="line"><h3 className="pub-head"><DashIcon name="agents" size={18} />The three agents</h3>
+      <button className="btn small" aria-pressed={daily} disabled={busy} onClick={() => act({ what: daily ? "off" : "on" })}><DashIcon name="power" />Daily work {daily ? "on" : "off"}</button>
     </div>
     <div className="pub-team">{roles.map(([role, name, description]) => {
       const bot = existing.find(b => b.role === role);
       return <section key={role}>
-        <b>{name}</b><small className="muted">{description}</small>
+        <div className="pub-agent"><Face bot={bot} role={role} /><div><b>{name}</b><small className="muted">{description}</small></div></div>
         {bot ? <>
-          <div>{status(bot)}</div><small className="muted">{modelLabel(bot.model)}</small>
+          <div className="pub-status" data-busy={bot.working || undefined} data-off={bot.on === false || undefined}><DashIcon name={bot.working ? "play" : bot.on === false ? "skipped" : bot.next ? "scheduled" : "chat"} />{status(bot)}</div><small className="muted">{modelLabel(bot.model)}</small>
           <div className="pub-actions">
-            <button className="btn small" onClick={() => void api.hostPage(`chat:${bot.id}`).catch(report)}>Open chat</button>
-            {role !== "maker" && <button className="btn small" disabled={busy || bot.working} onClick={() => act({ what: "run", role })}>Run now</button>}
+            <button className="btn small" onClick={() => void api.hostPage(`chat:${bot.id}`).catch(report)}><DashIcon name="chat" />Open chat</button>
+            {role !== "maker" && <button className="btn small" disabled={busy || bot.working} onClick={() => act({ what: "run", role })}><DashIcon name="play" />Run now</button>}
           </div>
         </> : <><div>Not there</div><button className="btn small" disabled={busy} onClick={() => act({ what: "make" })}>Bring back</button></>}
       </section>;
@@ -91,7 +99,7 @@ export function Agents({ folder, say }: { folder: string; say: (message: string)
       <textarea rows={2} maxLength={8000 - prefix.length} aria-label="What should the next video be about?" placeholder="What should the next video be about?"
         value={wish} disabled={busy} onChange={e => { setWish(e.target.value); setSent(false); }}
         onKeyDown={e => { if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); send(); } }} />
-      <button className="btn" disabled={busy || !wish.trim()} onClick={send}>Make it</button>
+      <button className="btn" disabled={busy || !wish.trim()} onClick={send}><DashIcon name="sparkle" />Make it</button>
       <small role="status">{sent && "Sent to Video Maker."}</small>
     </div>}
   </section>;

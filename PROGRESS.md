@@ -304,3 +304,10 @@ Not tried: the microphone of the Android app on a real phone, and a person speak
 
 - Asked for: call the page Dashboard and make it useful for other projects and accounts. It lists every project now, has a view of all of them together, and shows the accounts of the chosen one. The file `.xray/publishing.json` and the inner name of the page stay, so nothing that uses them breaks.
 - The Mac files are of this version again. On the way a test of alpha.31 failed on the Mac: it expected the resolved path of a linked profile folder, but the app keeps the path as it is written there, on purpose. The test was corrected.
+
+## 2026-12-28: alpha.34, a visual Dashboard, and the agents at work on the phone
+
+- Asked for: better icons in the Dashboard and everything visual, and the active progress of the agents on the phone as on the computer.
+- The computer works out the rows of "Who is working" and sends them to the phone with each build, and between two lists only those rows, at most every two seconds and only when they changed. An older phone app ignores them; an older computer sends none, and the phone then shows no panel.
+- Claude wrote it, Codex reviewed it read-only. `scripts/dashboard-look.mjs` takes pictures of the Dashboard with the real list of a project, `scripts/phone-check.mjs` looks at the panel on a phone-sized page.
+- Not tried: a real phone in the hand.

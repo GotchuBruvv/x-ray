@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Post, PublishState, Publishing } from "@xray/engine";
 import { api } from "../lib/api";
 import { Agents } from "./ContentAgents";
+import { DashIcon, FilmPicture, GoalRing, kindIcon, ServiceLogo, SiteLogo } from "./DashIcon";
 import "./publishing.css";
 
 const SERVICE = { github: "GitHub", vercel: "Vercel", cloudflare: "Cloudflare", supabase: "Supabase", hostinger: "Hostinger" };
@@ -39,6 +40,23 @@ export function daily(board: Publishing, platform: string, date = today()) {
   return { posted, scheduled, reason };
 }
 
+/** What went out on each of the last seven days, the oldest first. */
+export function week(board: Pick<Publishing, "items">, platform: string, date = today()): { date: string; name: string; posted: number }[] {
+  const by = new Map<string, number>();
+  for (const it of board.items) { const p = it.on[platform]; if (p?.state === "posted" && p.at) by.set(p.at.slice(0, 10), (by.get(p.at.slice(0, 10)) ?? 0) + 1); }
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(`${date}T12:00`); d.setDate(d.getDate() - 6 + i);
+    const key = stamp(d.getTime()).slice(0, 10);
+    return { date: key, name: d.toLocaleDateString(undefined, { weekday: "short" }), posted: by.get(key) ?? 0 };
+  });
+}
+function Week({ board, platform, goal }: { board: Publishing; platform: string; goal: number }) {
+  const days = week(board, platform), most = Math.max(goal, 1, ...days.map((d) => d.posted));
+  return <div className="pub-week" role="img" aria-label={`Last seven days: ${days.map((d) => `${d.name} ${d.posted}`).join(", ")}`}>
+    {days.map((d) => <span key={d.date} title={`${day(d.date)}: ${d.posted}`} data-goal={d.posted >= goal || undefined}><i style={{ height: `${d.posted / most * 100}%` }} /><small>{d.name.slice(0, 2)}</small></span>)}
+  </div>;
+}
+
 export type Filter = "all" | "unplanned" | PublishState;
 export function choose(board: Publishing, filter: Filter, platform: string, kind = "", date = today()) {
   return board.items.flatMap(item => {
@@ -59,43 +77,44 @@ export function choose(board: Publishing, filter: Filter, platform: string, kind
 }
 
 function Cell({ film, post, where, title, open }: { film: boolean; post?: Post; where: string; title: string; open: (url: string) => void }) {
-  if (!post) return <td className="pub-cell"><span className="muted">{film ? "Not planned" : "–"}</span></td>;
+  if (!post) return <td className="pub-cell">{film ? <span className="pub-state"><DashIcon name="unplanned" />Not planned</span> : <span className="muted">–</span>}</td>;
   return <td className="pub-cell">
-    <span className={`pub-state ${post.state}`}>{STATE_NAME[post.state]}</span>
+    <span className={`pub-state ${post.state}`}><DashIcon name={post.state} />{STATE_NAME[post.state]}</span>
     {post.at && <small>{post.state === "later" ? "about " : ""}{day(post.at)}</small>}
-    {post.url && <button className="link" aria-label={`Open ${title} on ${where}`} onClick={() => open(post.url)}>Open</button>}
+    {post.url && <button className="link" aria-label={`Open ${title} on ${where}`} onClick={() => open(post.url)}>Open<DashIcon name="open" size={11} /></button>}
     {post.note && <small className="pub-note">{post.note}</small>}
   </td>;
 }
 
-export function PublishingBoard({ board, open, goal = 5, children }: { goal?: number; children?: React.ReactNode; board: Publishing; open: (url: string) => void }) {
+export function PublishingBoard({ board, open, goal = 5, folder = "", children }: { goal?: number; /** the project, for the pictures of its films */ folder?: string; children?: React.ReactNode; board: Publishing; open: (url: string) => void }) {
   const [filter, setFilter] = useState<Filter>("all"), [only, setOnly] = useState("");
   const [selected, setKind] = useState("");
   const kinds = [...new Set(board.items.map(it => it.kind).filter(Boolean))], kind = kinds.includes(selected) ? selected : "";
   const platform = board.platforms.some((p) => p.id === only) ? only : "", shown = choose(board, filter, platform, kind), columns = board.platforms.filter((p) => !platform || p.id === platform);
   return <>
-    <h3>Today</h3>
+    <h3 className="pub-head"><DashIcon name="goal" size={18} />Today</h3>
     <div className="pub-totals">{board.platforms.map((p) => { const n = count(board, p.id), d = daily(board, p.id);
       const reason = n.blocked ? p.note || d.reason || "Blocked" : ""; return (
       <section title={p.note || undefined} key={p.id} aria-label={p.name}>
-        <div className="line"><h3>{p.name}</h3>{!p.url && p.account}{p.url && <button className="link" onClick={() => open(p.url)}>{p.account || "Open"}</button>}</div>
-        <p className="pub-big"><b>{d.posted}</b> of {goal} today</p>
+        <div className="line pub-site"><SiteLogo name={p.name} size={34} /><h3>{p.name}</h3>{!p.url && p.account}{p.url && <button className="link" onClick={() => open(p.url)}>{p.account || "Open"}</button>}</div>
+        <div className="pub-today"><GoalRing done={d.posted} goal={goal} /><p className="pub-big"><b>{d.posted}</b> of {goal} today</p></div>
+        <Week board={board} platform={p.id} goal={goal} />
         <div className="bar stacked" role="img" aria-label={ORDER.map((s) => `${n[s]} ${STATE_NAME[s]}`).join(", ")}>{ORDER.map((s) => n[s] > 0 && <i key={s} className={`pub-bar-${s}`} style={{ width: `${n[s] / n.total * 100}%` }} />)}</div>
-        <small>{n.posted} of {n.total} uploaded, {n.scheduled} scheduled, {n.later} later</small>
+        <ul className="pub-counts" aria-label="All content">{ORDER.map((s) => (n[s] > 0 || s === "posted") && <li key={s} className={`pub-state ${s}`} title={STATE_NAME[s]}><DashIcon name={s} /><b>{n[s]}</b> {STATE_NAME[s].toLowerCase()}</li>)}</ul>
         <small className="muted pub-reason" title={reason || p.note}>{d.posted >= goal ? "Goal reached" : d.scheduled ? d.scheduled + " more scheduled today" : reason || "0 more scheduled today"}</small>
       </section>); })}</div>
     {children}
-    <h3>All content</h3>
+    <h3 className="pub-head"><DashIcon name="content" size={18} />All content</h3>
     <div className="pub-filters">
-      <div className="seg" role="group" aria-label="Kind">{["", ...kinds].map(k => <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{k || "All kinds"}</button>)}</div>
-      <div className="seg" role="group" aria-label="State">{(["all", ...ORDER, "unplanned", "skipped"] as Filter[]).map((f) => <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "Everything" : f === "unplanned" ? "Not planned" : STATE_NAME[f]}</button>)}</div>
-      <div className="seg" role="group" aria-label="Platform"><button aria-pressed={!platform} onClick={() => setOnly("")}>All sites</button>{board.platforms.map((p) => <button key={p.id} aria-pressed={platform === p.id} onClick={() => setOnly(p.id)}>{siteName(board.platforms, p)}</button>)}</div>
+      <div className="seg" role="group" aria-label="Kind">{["", ...kinds].map(k => <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}><DashIcon name={k ? kindIcon(k) : "all"} />{k || "All kinds"}</button>)}</div>
+      <div className="seg" role="group" aria-label="State">{(["all", ...ORDER, "unplanned", "skipped"] as Filter[]).map((f) => <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}><DashIcon name={f} />{f === "all" ? "Everything" : f === "unplanned" ? "Not planned" : STATE_NAME[f]}</button>)}</div>
+      <div className="seg" role="group" aria-label="Platform"><button aria-pressed={!platform} onClick={() => setOnly("")}><DashIcon name="all" />All sites</button>{board.platforms.map((p) => <button key={p.id} aria-pressed={platform === p.id} onClick={() => setOnly(p.id)}><SiteLogo name={p.name} size={16} />{siteName(board.platforms, p)}</button>)}</div>
       <span className="muted" role="status">{shown.length} of {board.items.length}</span>
     </div>
     {shown.length === 0 ? <p className="muted">Nothing here.</p> : <div className="table-wrap"><table className="data pub-table">
-      <thead><tr><th>Content</th>{columns.map((p) => <th key={p.id}>{siteName(board.platforms, p)}</th>)}</tr></thead>
+      <thead><tr><th>Content</th>{columns.map((p) => <th key={p.id}><span className="pub-col"><SiteLogo name={p.name} size={18} />{siteName(board.platforms, p)}</span></th>)}</tr></thead>
       <tbody>{shown.map((it) => <tr key={it.id}>
-        <td className="pub-title"><b>{it.title}</b><small title={it.file || undefined}>{[it.kind, it.group].filter(Boolean).join(" · ")}</small>{!!it.missing?.length && <small>Still missing: {it.missing.join(", ")}</small>}{it.note && <small className="pub-note">{it.note}</small>}</td>
+        <td className="pub-title"><div className="pub-film"><FilmPicture folder={folder} file={it.file} kind={it.kind} there={!it.missing?.includes("thumbnail")} /><div><b>{it.title}</b><small title={it.file || undefined}>{[it.kind, it.group].filter(Boolean).join(" · ")}</small>{!!it.missing?.length && <small>Still missing: {it.missing.join(", ")}</small>}{it.note && <small className="pub-note">{it.note}</small>}</div></div></td>
         {columns.map((p) => <Cell film={!!it.missing} key={p.id} post={it.on[p.id]} where={siteName(board.platforms, p)} title={it.title} open={open} />)}
       </tr>)}</tbody></table></div>}
   </>;
@@ -116,16 +135,16 @@ export function usePublishing() {
 
 /** Which browser profile and which accounts this project works with. */
 function Accounts({ project, onAccounts }: { project: PublishingProject; onAccounts: () => void }) {
-  const [list, setList] = useState<{ service: string; who: string }[]>([]);
+  const [list, setList] = useState<{ id: string; service: string; who: string }[]>([]);
   useEffect(() => {
     let on = true;
-    void api.projectAccounts(project.folder).then((found) => { if (on) setList(found.map((a) => ({ service: SERVICE[a.service], who: a.who + (a.signedIn === false ? " (not signed in)" : "") }))); }).catch(() => { /* the page is of use without them */ });
+    void api.projectAccounts(project.folder).then((found) => { if (on) setList(found.map((a) => ({ id: a.service, service: SERVICE[a.service], who: a.who + (a.signedIn === false ? " (not signed in)" : "") }))); }).catch(() => { /* the page is of use without them */ });
     return () => { on = false; };
   }, [project.folder, project.browser]);
   return <div className="line pub-accounts" role="group" aria-label="Accounts of this project">
-    <span>Browser profile: {project.browser || "none linked"}</span>
-    {list.map((a) => <span key={a.service}>{a.service}: {a.who}</span>)}
-    <button className="btn small" onClick={onAccounts}>Accounts</button>
+    <span className="pub-chip"><DashIcon name="browser" />Browser profile: {project.browser || "none linked"}</span>
+    {list.map((a) => <span key={a.service} className="pub-chip"><ServiceLogo id={a.id} />{a.service}: {a.who}</span>)}
+    <button className="btn small" onClick={onAccounts}><DashIcon name="accounts" />Accounts</button>
   </div>;
 }
 
@@ -134,9 +153,9 @@ function Overview({ all, onChoose }: { all: PublishingProject[]; onChoose: (fold
   return <div className="table-wrap"><table className="data pub-table">
     <thead><tr><th>Project</th><th>Browser profile</th><th>Today</th><th>Content</th></tr></thead>
     <tbody>{all.map((p) => { const has = p.board.items.length > 0; return <tr key={p.folder}>
-      <td className="pub-title"><button className="link" onClick={() => onChoose(p.folder)}>{p.name}</button><small title={p.folder}>{p.folder}</small></td>
+      <td className="pub-title"><button className="link" onClick={() => onChoose(p.folder)}><DashIcon name="project" />{p.name}</button><small title={p.folder}>{p.folder}</small></td>
       <td>{p.browser || <span className="muted">none linked</span>}</td>
-      <td>{has ? p.board.platforms.map((s) => <div key={s.id}>{siteName(p.board.platforms, s)} {daily(p.board, s.id).posted} of {p.goal}</div>) : <span className="muted">–</span>}</td>
+      <td>{has ? p.board.platforms.map((s) => <div key={s.id} className="pub-col"><SiteLogo name={s.name} size={16} />{siteName(p.board.platforms, s)} {daily(p.board, s.id).posted} of {p.goal}</div>) : <span className="muted">–</span>}</td>
       <td>{has ? `${p.board.items.length}${p.board.items.length >= 2000 ? " or more" : ""}` : <span className="muted">Nothing yet</span>}</td>
     </tr>; })}</tbody></table>{all.length >= 60 && <p className="muted">X-RAY shows 60 projects at most.</p>}</div>;
 }
@@ -167,7 +186,7 @@ export function PublishingPage({ say, onAccounts }: { say: (m: string) => void; 
     {gone && <p className="muted">The project you chose is not there at the moment. Choose another one.</p>}
     {every && all && <Overview all={all} onChoose={choose} />}
     {now && <Accounts key={`a:${now.folder}`} project={now} onAccounts={onAccounts} />}
-    {now && (now.board.items.length > 0 || now.board.platforms.some((p) => p.account || p.url) ? <PublishingBoard key={now.folder} board={now.board} goal={now.goal} open={open}>{agents}</PublishingBoard> : <><p className="muted">Nothing here yet. What this project puts online shows up here.</p>{agents}</>)}
+    {now && (now.board.items.length > 0 || now.board.platforms.some((p) => p.account || p.url) ? <PublishingBoard key={now.folder} board={now.board} goal={now.goal} folder={now.folder} open={open}>{agents}</PublishingBoard> : <><p className="muted">Nothing here yet. What this project puts online shows up here.</p>{agents}</>)}
   </div>;
 }
 function stamp(ms: number) { const d = new Date(ms), z = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; }
