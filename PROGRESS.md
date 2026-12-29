@@ -311,3 +311,11 @@ Not tried: the microphone of the Android app on a real phone, and a person speak
 - The computer works out the rows of "Who is working" and sends them to the phone with each build, and between two lists only those rows, at most every two seconds and only when they changed. An older phone app ignores them; an older computer sends none, and the phone then shows no panel.
 - Claude wrote it, Codex reviewed it read-only. `scripts/dashboard-look.mjs` takes pictures of the Dashboard with the real list of a project, `scripts/phone-check.mjs` looks at the panel on a phone-sized page.
 - Not tried: a real phone in the hand.
+
+## 2026-12-29: alpha.35, X-RAY fits its window and Build remembers
+
+- Asked for: every part reachable after a resize, the Add AI panel in the settings too, DeepInfra, logos everywhere, and a form of Build that is still there after a look at another page.
+- Cause of the resize fault: the width of the inner page held its own place open, so it never became narrower again. `scripts/scale-check.mjs` compares both now, and looks for controls nobody can reach at five sizes: 41 problems before, none after.
+- `scripts/form-check.mjs` writes a form, looks at other pages, changes projects, closes X-RAY and opens it again.
+- Claude wrote it, Codex reviewed it twice read-only (12 findings and 3 more; 13 repaired). Left as they are, on purpose: the same text also goes in the project it came along from, and at most 60 projects keep a form.
+- Not tried: a key of DeepInfra (OpenCode knows the name and asks for a key), a second screen, a Mac.

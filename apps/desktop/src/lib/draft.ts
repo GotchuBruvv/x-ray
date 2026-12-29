@@ -26,8 +26,9 @@ export function keepDraft(draft: Draft, box: Box = localStorage): void {
 }
 const words = (d: Pick<Draft, "goal" | "goals" | "tasks">) => JSON.stringify([d.goal, d.goals, d.tasks]);
 /** Started or emptied. The same text goes too in the project that it came along from, so that it does not come back there. */
-export function dropDraft(folder: string, box: Box = localStorage): void {
+export function dropDraft(folder: string, box: Box = localStorage, sent?: Pick<Draft, "goal" | "goals" | "tasks">): void {
   const s = read(box), gone = s.by.find(([f]) => f === folder)?.[1], from = gone?.from;
+  if (gone && sent && words(gone) !== words(sent)) return; // written since the start: that is not part of the build
   write(box, { last: s.last === folder ? "" : s.last, by: s.by.filter(([f, d]) => f !== folder && !(gone && f === from && words(d) === words(gone))) });
 }
 /** Another window took the draft away that this form still shows. */

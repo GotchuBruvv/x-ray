@@ -63,6 +63,12 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
 
+### New in alpha.35
+
+- **It fits your screen.** X-RAY grows and shrinks with its window, so that every button can be reached on a small screen too.
+- **Build remembers.** What you wrote and chose stays, for each project, until you start it or press **Clear**. Look at other pages, open a running build or close X-RAY in between.
+- **AI apps in the settings.** The Add AI panel is a page of the settings as well, now with DeepInfra, and every app, service and model shows its logo.
+
 ### New in alpha.34
 
 - **Your agents, live on the phone.** A build on the phone shows who is working: each AI with its tool, its task, how far it is and the files it changed last.
@@ -192,7 +198,7 @@ You need no X-RAY account, and there are no X-RAY servers with your bots or chat
 - **You choose how much you decide.** Leave the team to the lead, choose the models yourself, give certain tasks to a certain model, or **share the work equally** among up to 12.
 - **Work on its own** goes on without asking you. **Yes mode** answers ordinary questions such as folder trust, and still stops for passwords, sign-ins, codes, CAPTCHAs, `sudo` and deleting. **Full permissions** is a switch of its own for each build, behind a confirmation.
 - **From one sentence.** "Add dark mode to the shop, and fix the sign-in of the blog": the **Build** bot knows the projects in your folders and starts a build in each, each led by another AI. You confirm once.
-- **Add any AI.** One plus button, in **Usage** and **Build**, installs an AI app, signs you in, or adds a service. OpenCode brings free models and, with your own key, DeepSeek, OpenRouter, Grok, Gemini, Kimi, GLM, MiniMax, Mistral, Groq, GitHub Copilot and more. You type the key into OpenCode's own terminal; X-RAY does not see it.
+- **Add any AI.** One plus button, in **Usage**, **Build** and the **Settings**, installs an AI app, signs you in, or adds a service. OpenCode brings free models and, with your own key, DeepSeek, OpenRouter, DeepInfra, Grok, Gemini, Kimi, GLM, MiniMax, Mistral, Groq, GitHub Copilot and more. You type the key into OpenCode's own terminal; X-RAY does not see it.
 - **Several profiles of one app,** such as a private and a work account of Claude Code or Codex, each with its own limits. X-RAY finds those you use in a terminal, and Add AI makes new ones.
 - **Usage** shows the tokens of each model, profile and service, every limit, and a way to pause or stop any running agent.
 

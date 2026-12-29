@@ -192,14 +192,14 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
       filled.current = true; return setP({ ...FRESH, ...there, ...along, fullPermissions: false });
     }
     // the text goes along, and stays with the project it was written for until one of the two starts
-    change({ folder: to, sessions: [], fullPermissions: false, ...(text ? { from: folder } : {}), ...(p.resume ? { resume: false, goal: "", goals: [], tasks: [] } : {}) });
+    change({ folder: to, sessions: [], fullPermissions: false, outside: false, ...(text ? { from: folder } : {}), ...(p.resume ? { resume: false, goal: "", goals: [], tasks: [] } : {}) });
     filled.current = false; // the choices of that project's last build may come in
   };
   useEffect(() => { if (touched.current && (p.folder || folder)) keepDraft({ ...p, folder: p.folder || folder }); }, [p, folder]);
   const clear = () => { touched.current = false; filled.current = false; dropDraft(folder); dropDraft(p.folder); setOwn(false); setPreview(""); setP({ ...remembered(), folder }); };
   // started or cleared in another window of X-RAY: the same text goes here too, so that it is not written back
   useEffect(() => {
-    const gone = (e: StorageEvent) => { if (touched.current && draftGone(e, folder, p)) { touched.current = false; filled.current = false; setOwn(false); setPreview(""); setP({ ...remembered(), folder }); } };
+    const gone = (e: StorageEvent) => { if (draftGone(e, folder, p)) { touched.current = false; filled.current = false; setOwn(false); setPreview(""); setP({ ...remembered(), folder }); } };
     window.addEventListener("storage", gone); return () => window.removeEventListener("storage", gone);
   }, [p, folder]);
   const goal = p.goal.trim() || (p.sessions.length ? CARRY_ON : "");
@@ -222,12 +222,13 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
   // whoever gets a task belongs to the team
   const asked = p.tasks.map((t) => t.trim()), owners = p.resume ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && ready.some((s) => seatOf(s) === seatOf(o)));
   const team = owners.reduce((l, o) => l.some((w) => sameModel(w, o)) ? l : [...l, { agent: o.agent, model: o.model, ...(o.profile ? { profile: o.profile } : {}), job: "any" as const }], base);
-  const plan: ExtPlan = { ...p, goal, folder, machine, ...selectTeam(p, p.lead, team), owners, pool: auto ? p.pool ?? [] : undefined, autoTeam: auto && (pool.length > 0 || team.length > 1) };
+  const { from: _from, ...form } = p as ExtPlan & { from?: string };
+  const plan: ExtPlan = { ...form, goal, folder, machine, ...selectTeam(p, p.lead, team), owners, pool: auto ? p.pool ?? [] : undefined, autoTeam: auto && (pool.length > 0 || team.length > 1) };
   /** Tasks for a profile that is gone or signed out: the person decides who does them instead. */
   const lost = p.resume || !found && !remote || !profiles ? [] : (p.owners ?? []).filter((o) => o.profile && asked.includes(o.task) && !ready.some((s) => seatOf(s) === seatOf(o)));
   const start = async () => {
     setBusy(true); setErr("");
-    try { localStorage.setItem(KEY, JSON.stringify({ ...plan, machine: undefined, goal: "", goals: [], tasks: [], owners: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) { touched.current = false; dropDraft(folder); dropDraft(p.folder); onOpen(id, true); } }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...plan, machine: undefined, goal: "", goals: [], tasks: [], owners: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) { touched.current = false; for (const f of new Set([folder, p.folder])) dropDraft(f, undefined, p); onOpen(id, true); } }
     catch (e) { setErr(plain(e)); }
     finally { setBusy(false); }
   };

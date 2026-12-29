@@ -4,6 +4,16 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.35] - 2026-12-29
+### Added
+- **Build remembers its form.** What you wrote and chose for a new build stays while you look at another page, at a running build or at another project, and after X-RAY was closed. Each project keeps its own text, until its build starts or you press the new Clear button. "Full permissions" is never kept.
+- **AI apps & services, a page of the settings.** The same panel as Add AI in Build: install, sign in, second profiles and services. The panel in Build has a button that leads to it.
+- **DeepInfra** among the services: one key for many open models.
+- **Logos** in the lists of apps, services and models, and icons beside the parts of Build.
+### Fixed
+- **Resizing.** X-RAY draws itself smaller in a small window, down to three quarters, so that the same parts fit. A page inside it used to keep the width of the window from before, so that its right side could not be reached; it follows the window now. The menu on the left scrolls when it does not fit. On five window sizes every button, field and link of all 15 pages can be reached.
+- The zoom keys change only the window they are pressed in, when it is a window of its own.
+
 ## [0.1.0-alpha.34] - 2026-12-28
 ### Added
 - **See your agents work, on the phone.** A build on the phone now shows "Who is working", as the computer does: each AI with its logo, the tool it uses, its task, how many of its tasks are done, and the files it changed last. It follows by itself. The cards on the phone's Home and in the list of builds show who is at work too. Names of files are sent, never their folders.

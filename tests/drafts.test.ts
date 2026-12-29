@@ -34,6 +34,11 @@ it("holds a limited number, and survives what is broken or cannot be written", (
   expect(() => keepDraft(draft("/a"), { getItem: () => null, setItem: () => { throw new Error("full"); } })).not.toThrow();
 });
 
+it("leaves what was written after the start", () => {
+  keepDraft(draft("/a", "the next thing"), s); dropDraft("/a", s, draft("/a", "a shop")); expect(readDraft("/a", s)?.goal).toBe("the next thing");
+  dropDraft("/a", s, draft("/a", "the next thing")); expect(readDraft("/a", s)).toBeNull();
+});
+
 it("never keeps the right to work without questions", () => {
   keepDraft({ ...draft("/a", "x"), fullPermissions: true } as Draft, s);
   expect(readDraft("/a", s)).not.toHaveProperty("fullPermissions");
