@@ -6,7 +6,7 @@ import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:pat
 import type { IPty } from "node-pty";
 import { PROFILE_VARIABLE, watchProgress, type AiProfile, type BuildPlan, type Item, type ProfileApp, type Progress } from "@xray/engine";
 
-export interface TermInfo { needs?: import("@xray/engine").Service[]; id: string; title: string; agent: string | null; /** what the person calls it */ name?: string; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null; /** a phone looks at it, so it has the size of the phone */ phone?: boolean }
+export interface TermInfo { needs?: import("@xray/engine").Service[]; id: string; title: string; agent: string | null; /** what the person calls it */ name?: string; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null; /** a phone looks at it, so it has the size of the phone */ phone?: boolean; /** opened beside the build in this folder: its task there, and the AI in it */ beside?: { task: string; agent: string | null } }
 interface Term extends TermInfo { /** the size the window gives it, and the one of a phone that looks at it */ cols: number; rows: number; held?: { cols: number; rows: number }; /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; /** counts what the person did there */ touched?: number; /** the person has begun to write something there */ writing?: boolean; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
 
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
@@ -126,7 +126,7 @@ export class Terminals {
   private asks = 0;
   constructor(private send: (id: string, data: string, end: number) => void, private changed: () => void) {}
 
-  list(): TermInfo[] { return [...this.all.values()].map(({ needs, name, held, id, title, agent, folder, pid, startedAt, exit, progress, asked, plan, spent, asking, waitUntil }) => ({ needs, name, ...(held ? { phone: true } : {}), plan, spent, asking, waitUntil, id, title, agent, folder, pid, startedAt, exit, progress, asked: asked.filter((a) => ![...(progress?.goals ?? []), ...(progress?.tasks ?? [])].some((x) => x.id === a.id)) })); }
+  list(): TermInfo[] { return [...this.all.values()].map(({ needs, name, held, beside, id, title, agent, folder, pid, startedAt, exit, progress, asked, plan, spent, asking, waitUntil }) => ({ needs, name, ...(held ? { phone: true } : {}), ...(beside ? { beside } : {}), plan, spent, asking, waitUntil, id, title, agent, folder, pid, startedAt, exit, progress, asked: asked.filter((a) => ![...(progress?.goals ?? []), ...(progress?.tasks ?? [])].some((x) => x.id === a.id)) })); }
   get running() { return [...this.all.values()].filter((t) => t.exit === null).length; }
   /** What the terminal has shown, and how many characters that was since it opened, so later pieces join up exactly. */
   text(id: string) { const t = this.all.get(id); return { text: t?.text ?? "", end: t?.end ?? 0 }; }
@@ -161,20 +161,20 @@ export class Terminals {
     }, 1500);
   }
 
-  open(o: { title: string; agent: string | null; folder: string; plan?: BuildPlan; file: string; args: string[]; env?: Record<string, string>; /** inherited variables it must not get */ clear?: string[]; /** blanked out wherever they appear in the terminal */ secrets?: string[]; cols?: number; rows?: number }): string {
+  open(o: { title: string; agent: string | null; beside?: TermInfo["beside"]; folder: string; plan?: BuildPlan; file: string; args: string[]; env?: Record<string, string>; /** inherited variables it must not get */ clear?: string[]; /** blanked out wherever they appear in the terminal */ secrets?: string[]; cols?: number; rows?: number }): string {
     this.room();
     const { spawn } = require("node-pty") as typeof import("node-pty");
     // What X-RAY itself was started with must not change how the agents behave.
     const env = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v !== undefined && !/^(ELECTRON_|XRAY_|CLAUDE_CODE|CLAUDECODE|NODE_OPTIONS)/i.test(k))) as Record<string, string>;
     for (const k of [...(o.clear ?? []), ...Object.keys(o.env ?? {})]) for (const old of Object.keys(env)) if (old.toLowerCase() === k.toLowerCase()) delete env[old]; // Windows has "Path" and "PATH" as one
     const pty = spawn(o.file, o.args, { name: "xterm-256color", cols: o.cols ?? 100, rows: o.rows ?? 30, cwd: o.folder, env: { ...env, ...o.env }, useConpty: true });
-    const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], heard: Date.now(), plan: o.plan ?? null, spent: false, asking: false, waitUntil: null, pty, cols: o.cols ?? 100, rows: o.rows ?? 30, text: "", end: 0, answered: 0, pending: "" };
+    const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, ...(o.beside ? { beside: o.beside } : {}), folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], heard: Date.now(), plan: o.plan ?? null, spent: false, asking: false, waitUntil: null, pty, cols: o.cols ?? 100, rows: o.rows ?? 30, text: "", end: 0, answered: 0, pending: "" };
     this.all.set(t.id, t);
     const show = (d: string) => {
       t.text = (t.text + d).slice(-KEEP);
       t.end += d.length; t.heard = Date.now();
       if (o.agent && !t.spent && SPENT.test(plainText(t.text.slice(-3000)))) { t.spent = true; this.changed(); }
-      if (o.agent) this.settle(t);
+      if (o.agent || o.beside?.agent) this.settle(t);
       t.pending += d;
       t.timer ??= setTimeout(() => { t.timer = undefined; const p = t.pending; t.pending = ""; this.send(t.id, p, t.end); }, 16);
     };

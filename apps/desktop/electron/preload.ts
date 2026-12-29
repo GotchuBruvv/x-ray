@@ -129,6 +129,7 @@ contextBridge.exposeInMainWorld("xray", {
   updateAuto: (on: boolean) => invoke("xray:updateAuto", on),
   terms: () => invoke("xray:terms"),
   termShell: (folder: string) => invoke("xray:termShell", folder),
+  termBeside: (o: unknown) => invoke("xray:termBeside", o),
   termText: (id: string) => invoke("xray:termText", id),
   termWrite: (id: string, data: string) => invoke("xray:termWrite", { id, data }),
   termResize: (id: string, cols: number, rows: number) => invoke("xray:termResize", { id, cols, rows }),

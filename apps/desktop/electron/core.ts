@@ -25,8 +25,9 @@ import { hideFields, SECRET_FILE, skipped } from "./hidden.ts";
 import { phoneBuilds, phoneTeams, throttleBuilds } from "./phoneBuilds.ts";
 import { BuildWatch } from "./buildWatch.ts";
 import { Machines } from "./machines.ts";
+import { Beside } from "./beside.ts";
 import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, PROFILE_CLEAR, Terminals } from "./terminals.ts";
-import { contentSettings, filmPicture, jpegSize, listFilms, withFilms, contentSpecs, isContentRole, writePlaybooks, type ContentAsk, BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, seatName, sameModel, seatFrom, isProfile, hasProfiles, PROFILE_VARIABLE, chosen as chosenModel, type ProfileApp, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, readProgress, readPublishing, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
+import { contentSettings, filmPicture, jpegSize, listFilms, withFilms, contentSpecs, isContentRole, writePlaybooks, type ContentAsk, BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, seatName, sameModel, seatFrom, isProfile, hasProfiles, PROFILE_VARIABLE, chosen as chosenModel, type ProfileApp, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, sideCommand, readProgress, readPublishing, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
 import type { Updates } from "./updates.ts";
@@ -143,7 +144,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
 
   const appRoot = resources ?? resolve(__dirname, "..");
   const monitorExe = resources ? join(resources, "monitor", "xray-monitor.exe") : resolve(appRoot, "../../native/windows-monitor/bin/Release/net48/xray-monitor.exe");
-  let terminals: Terminals | null = null;
+  let terminals: Terminals | null = null, sides: Beside | null = null;
   let away: Machines | null = null;
   let unawake = () => {};
   let updates: Updates | null = null;
@@ -650,7 +651,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     service.phoneBuilds = () => phoneBuilds(terminals?.list() ?? [], limits?.now.list ?? [], paused, phoneProjects().map(({ id, name, building }) => ({ id, name, building })), buildWatch.state);
     const buildsChanged = throttleBuilds(() => service.buildsChanged());
     terminals = new Terminals((id, data, end) => { toWin("xray:term", { id, data, end }); termPhone.data(id, data, end); }, () => { toWin("xray:terms", terminals!.list()); termPhone.listed(); pointOut(); buildsChanged(); });
-    const terms = terminals;
+    const terms = terminals, beside = sides = new Beside(terms, redactString);
     const termPhone: ReturnType<typeof phoneTerms> = phoneTerms({ terms, changed: (id) => service.termChanged(id), hear: host.hear && ((sound) => host.hear!(sound)) });
     service.phoneTerm = (id) => termPhone.view(id);
     service.termLeft = (id, viewer) => termPhone.left(id, viewer);
@@ -1482,7 +1483,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     /** Starts a lead again that ended its turn, or quit, before the goal was reached. */
     const keepGoing = async (t: ReturnType<typeof terms.list>[number]): Promise<void> => {
       if (!t.plan?.auto || !t.progress || ended.has(t.id) || stopped.has(t.id) || paused.has(t.id) || t.waitUntil !== null || t.asking) return;
-      const items = [...t.progress.goals, ...t.progress.tasks], key = normPath(t.folder);
+      const items = [...t.progress.goals, ...t.progress.tasks.filter((x) => !beside.has(t.folder, x.id))], key = normPath(t.folder);
       const tell = (what: "done" | "blocked" | "stuck") => { ended.add(t.id); again.delete(key); toWin("xray:goal", { id: t.id, title: t.title, what }); notify({ done: `${t.title} says the goal is reached in ${basename(t.folder)}.`, blocked: `${t.title} did what it could in ${basename(t.folder)}. The rest needs you.`, stuck: `${t.title} is not getting any further in ${basename(t.folder)}.` }[what]); };
       if (items.length && items.every((x) => x.state === "done")) return tell("done");
       if (items.length && items.every((x) => x.state === "done" || x.state === "blocked")) return tell("blocked");
@@ -1531,14 +1532,40 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     resetCheck = setInterval(() => { refreshAccounts(); void watchLeads(); }, 15_000);
     resetCheck.unref();
     let shellAllowed = false;
-    handle("xray:termShell", async (folder: unknown) => {
-      if (!isStr(folder) || !parent()) throw new Error("Choose a folder.");
+    /** A plain terminal is asked about once each time X-RAY is opened. */
+    const mayShell = async () => {
       if (!shellAllowed) {
         const { response } = await dialog.showMessageBox(owner(), { type: "question", title: "X-RAY", buttons: ["Open it", "Cancel"], defaultId: 0, cancelId: 1, noLink: true, message: "Open a terminal inside X-RAY?", detail: "Commands you type there run with your own rights, as in any other terminal. X-RAY asks this once each time it is opened." });
-        if (response !== 0) return null;
+        if (response !== 0) return false;
         shellAllowed = true;
       }
-      return terms.open({ title: "Terminal", agent: null, folder: authorizedRoot(folder), ...(process.platform === "win32" ? { file: join(process.env.SystemRoot ?? "C:\\Windows", "System32\\WindowsPowerShell\\v1.0\\powershell.exe"), args: ["-NoLogo"] } : { file: "/bin/zsh", args: ["-l"] }), env: { XRAY_DATA_DIR: service.dataDir } });
+      return true;
+    };
+    const plainShell = () => ({ title: "Terminal", agent: null, ...(process.platform === "win32" ? { file: join(process.env.SystemRoot ?? "C:\\Windows", "System32\\WindowsPowerShell\\v1.0\\powershell.exe"), args: ["-NoLogo"] } : { file: "/bin/zsh", args: ["-l"] }), env: { XRAY_DATA_DIR: service.dataDir } });
+    handle("xray:termShell", async (folder: unknown) => {
+      if (!isStr(folder) || !parent()) throw new Error("Choose a folder.");
+      return await mayShell() ? terms.open({ ...plainShell(), folder: authorizedRoot(folder) }) : null;
+    });
+    /** Another terminal beside a build that runs, plain or with an AI in it. It gets a task of its own in the list of that build. */
+    handle("xray:termBeside", async (o: unknown) => {
+      const { id, text, who } = (o ?? {}) as { id?: unknown; text?: unknown; who?: { agent?: unknown; model?: unknown; profile?: unknown } | null };
+      const build = () => { const t = terms.get(termId(id)); if (!t?.plan || t.exit !== null) throw new Error("That build has ended."); return { t, plan: t.plan }; };
+      if (!parent() || typeof text !== "string" || text.length > 400) throw new Error("Invalid request");
+      if (who && (!BUILDERS.includes(who.agent as never) || !isModel(who.model) || who.profile !== undefined && !(isProfile(who.profile) && hasProfiles(who.agent as string)))) throw new Error("Choose who works there.");
+      build(); terms.room();
+      const job = text.replace(/[\0-\x1f\x7f]+/g, " ").trim(), usual = who?.agent === "opencode" && !who.model ? openCodeUsual(await openCodeModels()) : "";
+      if (!who && !await mayShell()) return null;
+      const { t, plan } = build(), seat = who ? chosenModel({ agent: who.agent as Builder, model: (who.model as string) || usual, profile: who.profile as string | undefined }) : null; // it may have ended while the question was open
+      const item = beside.task(t.folder, seat ? seatName(seat) : "Terminal", job);
+      let made: string;
+      if (!seat) made = terms.open({ ...plainShell(), folder: t.folder, beside: { task: item.id, agent: null } });
+      else {
+        const own = parts(), { program, args, env = {} } = sideCommand(plan, seat, item.id, job, { ...own, session: connectors.browserOf(t.folder) ?? undefined }), found = findProgram(program), extra = hub.environment(plan);
+        if (!found) throw new Error(`X-RAY could not find ${NAMES[seat.agent]} on this computer. Install it, sign in once, then try again.`);
+        made = terms.open({ title: seatName(seat), agent: null, beside: { task: item.id, agent: seat.agent }, folder: t.folder, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(own.programs.codex ?? ["codex"]), ...env, ...extra.env }, clear: seat.profile && hasProfiles(seat.agent) ? PROFILE_CLEAR[seat.agent] : [], secrets: extra.secrets });
+      }
+      beside.follow(made, t.folder, item, !!seat, !!job);
+      return made;
     });
     handle("xray:terms", () => terms.list());
     handle("xray:termText", (id: unknown) => terms.text(termId(id)));
@@ -1560,6 +1587,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (what === "remove" && !gone && terms.unask(t.id, itemId)) return; // the lead had not taken it into the list yet
       const progress = what === "move" ? moveItem(t.folder, list, itemId) : what === "remove" ? removeItem(t.folder, list, itemId) : editItem(t.folder, list, itemId, { text: text as string | undefined, state: state as ItemState | undefined });
       if (!progress) throw new Error("Could not update the item. Check the item and the progress file.");
+      if (what !== "edit" && list === "task") beside.forget(t.folder, itemId); // the person took it: it does not come back
       terms.set(t.id, { progress });
       if (t.exit !== null) return;
       if (what === "remove" && gone && gone.state !== "done") terms.drop(t.id, gone);
@@ -1864,7 +1892,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
   async function endTerminals() {
     const t = terminals;
     if (!t) return;
-    t.closing = true;
+    t.closing = true; sides?.look(true); // their tasks go back to the list
     if (!t.running) return;
     const all = await service.pc.list().catch(() => []);
     await Promise.all(t.list().filter(x => x.exit === null).map(async x => {
