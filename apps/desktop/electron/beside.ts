@@ -2,6 +2,8 @@ import { clearSide, leaveSide, putTask, readProgress, readSide, type Item } from
 import { plainText, type Terminals } from "./terminals.ts";
 
 interface Side { term: string; folder: string; item: Item; /** an AI says itself how far it is */ ai: boolean; /** the person said what it is for */ told: boolean; report: string; end: number; wroteAt: number; again: number }
+/** How "who" ends for the task of such a terminal. */
+export const BESIDE = /, another terminal$/;
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
@@ -11,13 +13,17 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
  */
 export class Beside {
   private all: Side[] = [];
+  /** The last number in each folder: an older terminal may still write its file, so none is used twice. */
+  private last = new Map<string, number>();
   private timer?: ReturnType<typeof setInterval>;
-  constructor(private terms: Pick<Terminals, "get" | "openText" | "alone">, private redact: (s: string) => string) {}
+  constructor(private terms: Pick<Terminals, "get" | "openText" | "alone">, private redact: (s: string) => string, /** work that was not finished is back in the list */ private returned: (folder: string) => void = () => {}) {}
 
   /** Before the terminal opens: its task, with an id that nothing else has. */
   task(folder: string, who: string, text: string): Item {
     const p = readProgress(folder); if (!p) throw new Error("The list of this build cannot be read right now. Try again in a moment.");
-    const used = new Set([...p.goals, ...p.tasks, ...this.all.filter((s) => same(s.folder, folder)).map((s) => s.item)].map((x) => x.id)); let n = 1; while (used.has(`S${n}`)) n++;
+    if (p.tasks.length >= 300) throw new Error("The list of tasks is full. Take some out first.");
+    const used = new Set([...p.goals, ...p.tasks, ...this.all.filter((s) => same(s.folder, folder)).map((s) => s.item)].map((x) => x.id)); let n = (this.last.get(folder.toLowerCase()) ?? 0) + 1; while (used.has(`S${n}`)) n++;
+    this.last.set(folder.toLowerCase(), n);
     clearSide(folder, `S${n}`);
     return { id: `S${n}`, text: text || "Work in another terminal", state: "doing", who: `${who}, another terminal`, note: `The person opened it beside the lead. What it shows: .xray/side-S${n}.txt` };
   }
@@ -34,11 +40,13 @@ export class Beside {
   /** A new build begins in this folder: the terminals stay open, on their own. */
   leave(folder: string) { for (const s of this.all) if (same(s.folder, folder)) this.terms.alone(s.term); this.all = this.all.filter((s) => !same(s.folder, folder)); this.rest(); }
   /** What X-RAY writes for these terminals is no sign of life from the lead. */
-  private own = new Map<string, { at: number; before: number }>();
-  leadWrote(folder: string, at: number) { const o = this.own.get(folder.toLowerCase()); return o?.at === at ? o.before : at; }
+  private own = new Map<string, number>();
+  leadWrote(folder: string, at: number) { return this.own.get(`${at} ${folder.toLowerCase()}`) ?? at; }
   private put(folder: string, item: Item) {
     const was = readProgress(folder), now = was && putTask(folder, item); if (!was || !now) return false;
-    this.own.set(folder.toLowerCase(), { at: now.at, before: this.leadWrote(folder, was.at) }); return true;
+    this.own.set(`${now.at} ${folder.toLowerCase()}`, this.leadWrote(folder, was.at));
+    if (this.own.size > 100) this.own.delete(this.own.keys().next().value!); // the oldest
+    return true;
   }
   private rest() { if (!this.all.length) { clearInterval(this.timer); this.timer = undefined; } }
 
@@ -63,6 +71,6 @@ export class Beside {
       : { ...next, state: "done", note: "The terminal was closed" };
     if (!now || JSON.stringify(now) !== JSON.stringify(next)) { if (!this.put(s.folder, next)) return; }
     s.item = next; s.report = key;
-    if (over) this.all = this.all.filter((x) => x !== s);
+    if (over) { this.all = this.all.filter((x) => x !== s); if (!closing && next.state !== "done") this.returned(s.folder); }
   }
 }

@@ -25,7 +25,7 @@ import { hideFields, SECRET_FILE, skipped } from "./hidden.ts";
 import { phoneBuilds, phoneTeams, throttleBuilds } from "./phoneBuilds.ts";
 import { BuildWatch } from "./buildWatch.ts";
 import { Machines } from "./machines.ts";
-import { Beside } from "./beside.ts";
+import { Beside, BESIDE } from "./beside.ts";
 import { macPath, accounts, plainText, findProgram, listModels, openCodeModels, openCodeStats, openCodeUsual, PROFILE_CLEAR, Terminals } from "./terminals.ts";
 import { contentSettings, filmPicture, jpegSize, listFilms, withFilms, contentSpecs, isContentRole, writePlaybooks, type ContentAsk, BEFORE, isMachineId, earlierTasks, earlierText, leaveNote, type EarlierText, agentsIn, BUILDERS, brief, checkPlan, switchLead, teamNote, modelName, seatName, sameModel, seatFrom, isProfile, hasProfiles, PROFILE_VARIABLE, chosen as chosenModel, type ProfileApp, savePlan, editItem, moveItem, removeItem, isModel, type ItemState, lastPlan, leadCommand, sideCommand, readProgress, readPublishing, startProgress, type BuildPlan, type Builder, type Worker as Helper, openCodeUsage, readUsage, type BuildParts } from "@xray/engine";
 import { homedir } from "node:os";
@@ -651,7 +651,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     service.phoneBuilds = () => phoneBuilds(terminals?.list() ?? [], limits?.now.list ?? [], paused, phoneProjects().map(({ id, name, building }) => ({ id, name, building })), buildWatch.state);
     const buildsChanged = throttleBuilds(() => service.buildsChanged());
     terminals = new Terminals((id, data, end) => { toWin("xray:term", { id, data, end }); termPhone.data(id, data, end); }, () => { toWin("xray:terms", terminals!.list()); termPhone.listed(); pointOut(); buildsChanged(); });
-    const terms = terminals, beside = sides = new Beside(terms, redactString);
+    const terms = terminals, beside = sides = new Beside(terms, redactString, (folder) => { for (const t of terms.list()) if (normPath(t.folder) === normPath(folder)) ended.delete(t.id); });
     const termPhone: ReturnType<typeof phoneTerms> = phoneTerms({ terms, changed: (id) => service.termChanged(id), hear: host.hear && ((sound) => host.hear!(sound)) });
     service.phoneTerm = (id) => termPhone.view(id);
     service.termLeft = (id, viewer) => termPhone.left(id, viewer);
@@ -1430,7 +1430,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const old = t.plan.lead;
       // without a model it was only said which app: then its sign-in is the one that was chosen for this build
       const usual = next === old.agent ? old : t.plan.workers.find(w => w.agent === next), chosen = model ?? usual?.model ?? "", by = model === undefined ? usual?.profile : profile;
-      const begun = t.progress?.tasks.some((x) => x.state !== "todo" && !/^E\d/.test(x.id) && !beside.has(t.folder, x.id)); // work on the agreed plan has started
+      const begun = t.progress?.tasks.some((x) => x.state !== "todo" && !/^E\d/.test(x.id) && !BESIDE.test(x.who)); // work on the agreed plan has started
       const plan = checkPlan({ ...t.plan, resume: true, planFirst: t.plan.planFirst && !begun, ...change, ...switchLead(t.plan, next, chosen, by) });
       return alone(t.folder, async () => {
         const still = () => { if (byItself && (stopped.has(t.id) || paused.has(t.id))) throw new Error("It was stopped."); };
@@ -1559,9 +1559,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const { t, plan } = build(), seat = who ? chosenModel({ agent: who.agent as Builder, model: (who.model as string) || usual, profile: who.profile as string | undefined }) : null; // it may have ended while the question was open
       const item = beside.task(t.folder, seat ? seatName(seat) : "Terminal", job);
       let made: string;
-      if (!seat) made = terms.open({ ...plainShell(), folder: t.folder, beside: { task: item.id, agent: null } });
+      if (!seat) made = terms.open({ ...plainShell(), folder: t.folder, beside: { task: item.id, agent: null }, clear: Connectors.KEYS });
       else {
-        const own = parts(), { program, args, env = {} } = sideCommand(plan, seat, item.id, job, { ...own, session: connectors.browserOf(t.folder) ?? undefined }), found = findProgram(program), extra = hub.environment(plan);
+        const own = parts(), { program, args, env = {} } = sideCommand(plan, seat, item.id, job, { ...own, session: connectors.browserOf(t.folder) ?? undefined }), found = findProgram(program), extra = hub.environment({ ...plan, lead: { ...seat, effort: "" } });
         if (!found) throw new Error(`X-RAY could not find ${NAMES[seat.agent]} on this computer. Install it, sign in once, then try again.`);
         made = terms.open({ title: seatName(seat), agent: null, beside: { task: item.id, agent: seat.agent }, folder: t.folder, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(own.programs.codex ?? ["codex"]), ...env, ...extra.env }, clear: [...Connectors.KEYS, ...(seat.profile && hasProfiles(seat.agent) ? PROFILE_CLEAR[seat.agent] : [])], secrets: extra.secrets });
       }

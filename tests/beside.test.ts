@@ -33,7 +33,7 @@ it("gives unfinished work back when the terminal closes, and leaves what is done
 it("leaves the terminals of an older build alone when a new one begins, and tells its own writing from that of the lead", () => {
   const { b, term } = setup(), at = readProgress(folder)!.at; expect(b.leadWrote(folder, at)).toBeLessThanOrEqual(at); expect(b.leadWrote(folder, at + 5)).toBe(at + 5);
   const before = b.leadWrote(folder, at); say({ state: "doing", note: "On it" }); b.look(); expect(b.leadWrote(folder, readProgress(folder)!.at)).toBe(before);
-  b.leave(folder); expect(term.alone).toBe(true); startProgress(folder, ["Another"], []); b.look(); expect(readProgress(folder)!.tasks).toEqual([]); expect(existsSync(file("side-S1.txt"))).toBe(false);
+  b.leave(folder); expect(term.alone).toBe(true); startProgress(folder, ["Another"], []); expect(b.task(folder, "Codex", "").id).toBe("S2"); b.look(); expect(readProgress(folder)!.tasks).toEqual([]); expect(existsSync(file("side-S1.txt"))).toBe(false);
 });
 it("writes nothing while a password is asked for", () => { const { b, term } = setup(false); term.asks = true; b.look(); expect(existsSync(file("side-S1.txt"))).toBe(false); b.look(true); });
 it("starts the AI beside a build without the rights to go on unasked, to publish, or with all protections off", () => {
@@ -43,9 +43,9 @@ it("starts the AI beside a build without the rights to go on unasked, to publish
   expect(codex.args).toEqual(expect.arrayContaining(["-a", "on-request", "-s", "workspace-write"])); expect(codex.args.at(-1)).toMatch(/side-S1\.json.*"text"/);
 });
 it.skipIf(process.platform === "linux")("never leaves an answer to a private question for the lead", async () => {
-  const t = new Terminals(() => {}, () => {}), id = t.open({ title: "Terminal", agent: null, beside: { task: "S1", agent: null }, folder: process.cwd(), file: process.execPath, args: ["-e", `process.stdin.setRawMode(true); process.stdout.write("Password: "); process.stdin.on("data", (d) => process.stdout.write(String(d).includes("\\r") ? "\\r\\nwelcome back" : d));`] });
+  const t = new Terminals(() => {}, () => {}), id = t.open({ title: "Terminal", agent: null, beside: { task: "S1", agent: null }, folder: process.cwd(), file: process.execPath, args: ["-e", `process.stdin.setRawMode(true); process.stdout.write("Password: "); process.stdin.on("data", (d) => { if (!String(d).includes("\\r")) return process.stdout.write(d); setTimeout(() => process.stdout.write("\\r\\nyou wrote blue horse, welcome"), 900); });`] });
   await vi.waitFor(() => expect(t.text(id).text).toContain("Password:"), 10_000); expect(t.openText(id)).toBeNull();
   for (const c of "blue horse") t.write(id, c); await vi.waitFor(() => expect(t.text(id).text).toContain("horse"), 5000); expect(t.openText(id)).toBeNull(); t.write(id, "\r"); expect(t.openText(id)).toBeNull();
-  await vi.waitFor(() => expect(t.openText(id)).not.toBeNull(), 5000); expect(t.openText(id)!.text).not.toContain("horse");
+  await vi.waitFor(() => expect(t.openText(id)?.text).toContain("welcome"), 5000); expect(t.openText(id)!.text).toContain("you wrote [hidden]");
   t.kill(id); await vi.waitFor(() => expect(t.get(id)?.exit).not.toBeNull(), 10_000);
 }, 30_000);
