@@ -63,6 +63,12 @@ Steps for every device are on the [website](https://x-ray-steel.vercel.app/#down
 | **Autonomous** | Switch on **Work on its own**, and they go on until the goal is reached. Passwords and CAPTCHAs stay with you. |
 | **OpenDive** | Talk to your computer, and it clicks and types for you. Experimental. |
 
+### New in alpha.36
+
+- **Claude's terminal, on your phone.** Open a build on the phone and press **Open the terminal**: you see what Claude Code and the others see, live, and answer with keys, text or your voice.
+- **A clearer remote desktop on the phone.** A strip at the side scrolls, two fingers scroll too, and keyboard, touch, zoom and screens have their own buttons.
+- **A new Phone page on the computer.** It shows in motion what the phone can do, and has a switch for each thing a phone may do.
+
 ### New in alpha.35
 
 - **It fits your screen.** X-RAY grows and shrinks with its window, so that every button can be reached on a small screen too.
@@ -273,12 +279,13 @@ Edges in the graph are drawn solid for `exact`, dashed for `probable` and dotted
 
 ## Your phone
 
-Scan the code once, without an account, and the phone is connected. It may then do everything: control and start builds, use your bots, use OpenDive, and use your desktop. On your computer you can untick any of it, for each phone. So show the code only to phones you trust. **On a network you do not trust, switch on Away from home before you connect:** otherwise the phone page comes over plain http, and somebody who controls the network could take the code ([why](docs/REMOTE.md#phone-control)).
+Scan the code once, without an account, and the phone is connected. It may then do everything: control and start builds, use your bots, use OpenDive, use your terminals, and use your desktop. On your computer you can untick any of it, for each phone. So show the code only to phones you trust. **On a network you do not trust, switch on Away from home before you connect:** otherwise the phone page comes over plain http, and somebody who controls the network could take the code ([why](docs/REMOTE.md#phone-control)).
 
 - **Bots:** chat with every bot as on the computer, answer its questions, allow what it asks to do, make new ones, change their model.
 - **Build:** one request, who leads, and the plan with the map or the files beside it. Add, change and remove its goals and tasks.
+- **Terminals:** see the terminal of Claude Code and every other AI that X-RAY started, live and in colour. Press Esc, the arrows, Enter or a number, or write and speak to it. A password is never typed from the phone, and keys that X-RAY recognises are blacked out. While the phone looks, the terminal has the width of the phone. A phone you connected before alpha.36 needs **Terminals** switched on once, on the Phone page of your computer.
 - **OpenDive:** say or type what your computer should do, and follow every step with a picture of the screen after it. Confirm stays at the computer. The browser page can use the microphone only over https (Away from home); otherwise use the one on your keyboard.
-- **Remote desktop:** your computer's screen on the phone, with touch, keyboard and mouse. It runs on Sunshine and Moonlight, and your computer asks first only if you switch that on. The picture goes straight from the computer to the phone, so away from home it depends on both networks; on the same Wi-Fi it should work.
+- **Remote desktop:** your computer's screen on the phone, with touch, a trackpad, scrolling, keyboard and mouse. It runs on Sunshine and Moonlight, and your computer asks first only if you switch that on. The picture goes straight from the computer to the phone, so away from home it depends on both networks; on the same Wi-Fi it should work.
 - **Home, teams, channels, Agents map, schedule, usage, accounts** and more.
 
 <p align="center"><img src="docs/screenshots/phone.png" width="900" alt="The phone app: Home, the bots and Build" /></p>

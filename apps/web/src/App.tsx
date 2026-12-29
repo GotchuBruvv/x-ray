@@ -18,7 +18,7 @@ type Points = [string, string][];
 
 const NEW: [SceneId, string, string][] = [
   ['bot', 'Ask about your screen', 'Press Alt+Q in any app (Option+Space on a Mac), drag over something, and ask an agent about it. A card in Agents shows how. All shortcuts are now in one place in Settings.'],
-  ['project', 'Your agents, live on the phone', 'Open a build on your phone and see who is working: each AI with its tool, its task, how far it is and the files it changed last.'],
+  ['project', 'Claude’s terminal, on your phone', 'Open a build on your phone and see who is working, or open the terminal itself: watch Claude Code live, press its keys, and write or speak to it. The remote desktop scrolls now, too.'],
   ['ide', 'Changes view', 'A third view beside Visual map and IDE mode. See every changed file, send line comments to the lead, commit, push, check pull requests, and restore checkpoints. Tabs in Build can be closed and named.'],
   ['modal', 'Fits your screen, keeps your form', 'X-RAY grows and shrinks with its window, so every button can be reached. Build remembers what you wrote for each project, also after you closed X-RAY.'],
   ['account', 'AI apps in the settings', 'Install an AI app, sign in, add a second profile or a service such as DeepInfra, in Build or on a page of the settings. Every app and model shows its logo.'],
@@ -165,7 +165,7 @@ export function App() {
       <main>
         <Hero />
 
-        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="See on one page what you have published and what comes next, follow your agents live on your phone, ask one about anything on your screen with Alt+Q, review every change in a new Changes view, and use X-RAY in a window of any size.">
+        <Section id="new" n={1} tag={`New in ${VERSION}`} title={<>What’s <span className="outline">new</span></>} lead="See on one page what you have published and what comes next, use Claude’s terminal from your phone, ask one about anything on your screen with Alt+Q, review every change in a new Changes view, and use X-RAY in a window of any size.">
           <ul className="news">{NEW.map(([id, t, d]) => <li key={t}><Scene id={id} /><strong>{t}</strong><p>{d}</p></li>)}</ul>
           <p className="fine"><a href={`${REPO}/blob/main/CHANGELOG.md`}>Everything that changed</a></p>
         </Section>
