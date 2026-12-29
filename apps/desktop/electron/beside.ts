@@ -1,5 +1,5 @@
 import { clearSide, leaveSide, putTask, readProgress, readSide, type Item } from "@xray/engine";
-import { plainText, type Terminals } from "./terminals.ts";
+import type { Terminals } from "./terminals.ts";
 
 interface Side { term: string; folder: string; item: Item; /** an AI says itself how far it is */ ai: boolean; /** the person said what it is for */ told: boolean; report: string; end: number; wroteAt: number; again: number }
 /** How "who" ends for the task of such a terminal. */
@@ -56,7 +56,7 @@ export class Beside {
     const shows = t && this.terms.openText(s.term);
     if (shows) {
       const { text, end } = shows;
-      if (end !== s.end && (over || Date.now() - s.wroteAt > 5000)) { leaveSide(s.folder, s.item.id, this.redact(plainText(text)).slice(-8000)); s.end = end; s.wroteAt = Date.now(); }
+      if (end !== s.end && (over || Date.now() - s.wroteAt > 5000)) { leaveSide(s.folder, s.item.id, this.redact(text).slice(-8000)); s.end = end; s.wroteAt = Date.now(); }
     }
     if (!p) return; // half-written: the next look has it
     const now = p.tasks.find((x) => x.id === s.item.id);

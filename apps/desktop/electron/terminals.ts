@@ -139,8 +139,9 @@ export class Terminals {
   openText(id: string): { text: string; end: number } | null {
     const t = this.all.get(id);
     if (!t || t.private !== undefined || this.privatePrompt(id)) return null;
-    let text = t.text.slice(Math.max(0, t.text.length - (t.end - (t.openFrom ?? 0))));
-    for (const a of t.answers ?? []) text = text.split(a).join("[hidden]");
+    let text = plainText(t.text.slice(Math.max(0, t.text.length - (t.end - (t.openFrom ?? 0)))));
+    // colours or moves of the cursor between its characters have become spaces
+    for (const a of t.answers ?? []) text = text.replace(new RegExp([...a.replace(/\s+/g, "")].map((c) => c.replace(/[\\^$.*+?()[\]{}|\/-]/g, "\\$&")).join("\\s*"), "g"), "[hidden]");
     return { text, end: t.end };
   }
   /** Remembers, only here, what the person answers to a private question, so that it is blanked out also when a program shows it later. */

@@ -43,7 +43,7 @@ it("starts the AI beside a build without the rights to go on unasked, to publish
   expect(codex.args).toEqual(expect.arrayContaining(["-a", "on-request", "-s", "workspace-write"])); expect(codex.args.at(-1)).toMatch(/side-S1\.json.*"text"/);
 });
 it.skipIf(process.platform === "linux")("never leaves an answer to a private question for the lead", async () => {
-  const t = new Terminals(() => {}, () => {}), id = t.open({ title: "Terminal", agent: null, beside: { task: "S1", agent: null }, folder: process.cwd(), file: process.execPath, args: ["-e", `process.stdin.setRawMode(true); process.stdout.write("Password: "); process.stdin.on("data", (d) => { if (!String(d).includes("\\r")) return process.stdout.write(d); setTimeout(() => process.stdout.write("\\r\\nyou wrote blue horse, welcome"), 900); });`] });
+  const t = new Terminals(() => {}, () => {}), id = t.open({ title: "Terminal", agent: null, beside: { task: "S1", agent: null }, folder: process.cwd(), file: process.execPath, args: ["-e", `process.stdin.setRawMode(true); process.stdout.write("Password: "); process.stdin.on("data", (d) => { if (!String(d).includes("\\r")) return process.stdout.write(d); setTimeout(() => process.stdout.write("\\r\\nyou wrote blue \\x1b[1mho\\x1b[0mrse, welcome"), 900); });`] });
   await vi.waitFor(() => expect(t.text(id).text).toContain("Password:"), 10_000); expect(t.openText(id)).toBeNull();
   for (const c of "blue horse") t.write(id, c); await vi.waitFor(() => expect(t.text(id).text).toContain("horse"), 5000); expect(t.openText(id)).toBeNull(); t.write(id, "\r"); expect(t.openText(id)).toBeNull();
   await vi.waitFor(() => expect(t.openText(id)?.text).toContain("welcome"), 5000); expect(t.openText(id)!.text).toContain("you wrote [hidden]");

@@ -235,7 +235,7 @@ export function sideBrief(id: string, text: string): string {
     "HOW TO WORK",
     "- First read .xray/progress.json: the goals of the build, and who does what. Never write that file: the lead and X-RAY do.",
     `- Say how far you are in .xray/side-${id}.json, as plain JSON: {"state": "doing", ${text ? "" : '"text": "your task in a few words", '}"note": "one short sentence"}. "state" is todo, doing, done or blocked. Write it when you begin, at each larger step and when you end. X-RAY shows it in the list of the build. Use done only after you checked it. For blocked, say why.`,
-    "- Leave alone what a task of somebody else in state doing is about. When your work needs the same files, or this is a Git project and the lead works in this folder, use your own Git worktree next to the folder on a new branch, and say its name in the note so that the lead can merge it. Do not change the branch of this folder.",
+    "- Leave alone what a task of somebody else in state doing is about. When your work needs the same files, or this is a Git project and the lead works in this folder, use your own Git worktree next to the folder on a new branch, commit your work there, and say the name of the branch in the note so that the lead can merge it. Do not change the branch of this folder.",
     "- Do not push, publish, deploy or buy anything. Do not delete work that you did not make. Never print keys or tokens, or write them into files.",
     "- When you are done, say in a few plain sentences what works now and what is left.",
   ].join("\n");
