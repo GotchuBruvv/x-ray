@@ -7,7 +7,7 @@ import type { IPty } from "node-pty";
 import { PROFILE_VARIABLE, watchProgress, type AiProfile, type BuildPlan, type Item, type ProfileApp, type Progress } from "@xray/engine";
 
 export interface TermInfo { needs?: import("@xray/engine").Service[]; id: string; title: string; agent: string | null; /** what the person calls it */ name?: string; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null; /** a phone looks at it, so it has the size of the phone */ phone?: boolean; /** opened beside the build in this folder: its task there, and the AI in it */ beside?: { task: string; agent: string | null } }
-interface Term extends TermInfo { /** the size the window gives it, and the one of a phone that looks at it */ cols: number; rows: number; held?: { cols: number; rows: number }; /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; /** counts what the person did there */ touched?: number; /** the person has begun to write something there */ writing?: boolean; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
+interface Term extends TermInfo { /** the size the window gives it, and the one of a phone that looks at it */ cols: number; rows: number; held?: { cols: number; rows: number }; /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; /** a private question is being answered; what came before `openFrom` is not left for others */ private?: boolean; openFrom?: number; /** counts what the person did there */ touched?: number; /** the person has begun to write something there */ writing?: boolean; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
 
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
 export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )?(reached|hit|exceeded)|(hit|reached) (your|the) [\w -]{0,24}limit|quota (exceeded|exhausted)|out of (usage|quota|credits)/i;
@@ -135,6 +135,12 @@ export class Terminals {
     const t = this.all.get(id);
     return !!t && privatePrompt(t.text.slice(Math.max(0, t.text.length - (t.end - t.answered))));
   }
+  /** What may be left for others to read: nothing from before an answer to a private question, and null while one is open. */
+  openText(id: string): { text: string; end: number } | null {
+    const t = this.all.get(id);
+    if (!t || t.private || this.privatePrompt(id)) return null;
+    return { text: t.text.slice(Math.max(0, t.text.length - (t.end - (t.openFrom ?? 0)))), end: t.end };
+  }
   silent(id: string) { const t = this.all.get(id); return t ? Date.now() - t.heard : 0; }
   busy(folder: string) { return [...this.all.values()].some((t) => t.agent && t.exit === null && t.folder.toLowerCase() === folder.toLowerCase()); }
   closing = false;
@@ -246,9 +252,11 @@ export class Terminals {
       try { t.pty.write("\r"); done(true); } catch { done(false); }
     }, 400));
   }
+  /** It does not belong to a build any more. */
+  alone(id: string) { const t = this.all.get(id); if (t?.beside) { t.beside = undefined; this.changed(); } }
   drop(id: string, item: Item) { this.tell(id, `Please drop ${item.id} (${item.text}). Stop any work on it, leave the rest as it is, and take it out of the progress file.`); }
 
-  write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { clearTimeout(t.settled); t.keys?.forEach(clearTimeout); /* the person answers */ if (!REPORT.test(data)) t.touched = (t.touched ?? 0) + 1; if (/[\r\n]/.test(data)) t.answered = t.end; if (/[\r\n]\s*$|^[\x03\x15]$/.test(data)) t.writing = false; else if (/^[^\x00-\x1f\x7f]|^\x1b\[200~/.test(data)) t.writing = true; t.pty.write(data); } }
+  write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { if (!t.private && t.beside && !REPORT.test(data) && this.privatePrompt(id)) t.private = true; if (t.private && /[\r\n\x03]/.test(data)) setTimeout(() => { t.openFrom = t.end; t.private = false; }, 400); clearTimeout(t.settled); t.keys?.forEach(clearTimeout); /* the person answers */ if (!REPORT.test(data)) t.touched = (t.touched ?? 0) + 1; if (/[\r\n]/.test(data)) t.answered = t.end; if (/[\r\n]\s*$|^[\x03\x15]$/.test(data)) t.writing = false; else if (/^[^\x00-\x1f\x7f]|^\x1b\[200~/.test(data)) t.writing = true; t.pty.write(data); } }
   /** The size the window gives it. While a phone looks at it, that waits. */
   resize(id: string, cols: number, rows: number) { const t = this.all.get(id); if (!t) return; t.cols = cols; t.rows = rows; if (!t.held) this.fit(t, cols, rows); }
   private fit(t: Term, cols: number, rows: number) { if (t.exit === null) try { t.pty.resize(cols, rows); } catch { /* it is just closing */ } }

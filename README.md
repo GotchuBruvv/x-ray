@@ -198,7 +198,7 @@ You need no X-RAY account, and there are no X-RAY servers with your bots or chat
 
 1. **Open a project.** X-RAY finds what Claude Code, Codex, Antigravity or Gemini CLI already did there, even halfway through, and you pick the sessions to carry on from.
 2. **Agree on the plan.** One AI leads. It writes goals and tasks, changes nothing, and waits. Start it, add something, or ask for another plan.
-3. **Let them work side by side.** The lead gives each task to the AI that suits it, and a different one checks it. Everything runs in a real terminal beside the map, on your own accounts. Add goals and tasks at any time, and see who is working on what.
+3. **Let them work side by side.** The lead gives each task to the AI that suits it, and a different one checks it. Everything runs in a real terminal beside the map, on your own accounts. Add goals and tasks at any time, and see who is working on what. **+ Terminal** opens another terminal beside the lead, plain or with any AI, and its work becomes a task of the same build.
 4. **It passes the work on.** X-RAY checks the limits of Claude Code, Codex and Antigravity at least every 20 seconds, and every 5 seconds once one is 80% used or while you look at them. When the lead has used 95%, the helper that seems to have the most left takes over (OpenCode does not tell its limit) with the goals, tasks, notes and the end of the terminal. When nobody has any left, the build waits for the first limit to start again.
 
 - **You choose how much you decide.** Leave the team to the lead, choose the models yourself, give certain tasks to a certain model, or **share the work equally** among up to 12.

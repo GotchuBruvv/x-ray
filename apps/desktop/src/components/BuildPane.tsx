@@ -403,7 +403,7 @@ function Term({ sides, live, beat, info, say, onOpen, onClose, planHeightPct, on
       style={builds ? { gridTemplateRows: `auto minmax(180px, ${planHeightPct}%) auto minmax(140px, 1fr) auto` } : undefined}
     >
       <div className="term-head"><span className="mono muted">{info.folder}</span>
-        {on ? <div className="actions">{info.plan && <button className="btn small" aria-expanded={beside.adding} onClick={() => beside.setAdding(!beside.adding)}>Another terminal</button>}<button className="btn small" onClick={() => void act(paused ? "resume" : "pause")}>{paused ? "Resume" : "Pause"}</button><button className="btn small danger" onClick={() => void act("stop")}>Stop</button></div>
+        {on ? <div className="actions">{info.plan && <button className="btn small" aria-label="Open another terminal beside this build" title="Open another terminal beside this build" aria-expanded={beside.adding} onClick={() => beside.setAdding(!beside.adding)}>+ Terminal</button>}<button className="btn small" onClick={() => void act(paused ? "resume" : "pause")}>{paused ? "Resume" : "Pause"}</button><button className="btn small danger" onClick={() => void act("stop")}>Stop</button></div>
           : <div className="actions"><span className="muted">Ended</span><button className="btn small" onClick={() => { void api.termClose(info.id).then((gone) => { if (gone) onClose(); }); }}>Close</button></div>}</div>
       {builds && <section className="plan-pane" aria-label="Progress">
         <div className="plan-now">

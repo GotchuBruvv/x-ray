@@ -447,11 +447,11 @@ table.pc tr.pc-more td { padding: 16px 10px 24px; background: var(--surface); cu
 .model-counts { display: flex; gap: 14px; overflow-x: auto; white-space: nowrap; font: 11px var(--mono); padding: 6px 0; }
 .worker { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.term { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
+.term { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); min-height: 0; }
 .term.with-plan { grid-template-rows: auto minmax(300px, 52%) minmax(0, 1fr) auto; }
 .term-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .term-head > .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.term-head .actions { flex-wrap: nowrap; align-items: center; }
+.term-head > .mono { min-width: 0; } .term-head .actions { flex: none; flex-wrap: nowrap; align-items: center; } .term-head .btn { white-space: nowrap; }
 .term-box { min-width: 0; min-height: 0; padding: 10px 0 0 12px; overflow: hidden; }
 .term-area { display: flex; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; } .term-screens { flex: 1; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; } .term-box[hidden] { display: none; }
 .term-screens[data-two] { grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr); } .term-screens[data-two] .term-box + .term-box { border-top: 1px solid var(--line-2); }

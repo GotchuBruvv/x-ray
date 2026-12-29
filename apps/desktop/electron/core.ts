@@ -1024,6 +1024,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       liveForBots = false; // a build needs it from now on
       if (service.state === "stopped") { await service.start(); refreshTray(); pushStatus(); }
       if (!still()) throw new Error("This phone may not start builds any more.");
+      if (!plan.resume) beside.leave(plan.folder); // terminals from the build before are no part of a new one
       const undo = keepNotes(plan.folder), here = normPath(plan.folder); beginning.add(here); try {
       startProgress(plan.folder, plan.goals.length ? plan.goals : [plan.goal.split(/\n/)[0].slice(0, 200)], plan.tasks, plan, plan.resume, earlierTasks(earlier));
       if (earlier.length) leaveNote(plan.folder, "earlier.md", earlierText(earlier).slice(0, 400_000));
@@ -1429,7 +1430,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const old = t.plan.lead;
       // without a model it was only said which app: then its sign-in is the one that was chosen for this build
       const usual = next === old.agent ? old : t.plan.workers.find(w => w.agent === next), chosen = model ?? usual?.model ?? "", by = model === undefined ? usual?.profile : profile;
-      const begun = t.progress?.tasks.some((x) => x.state !== "todo" && !/^E\d/.test(x.id)); // work on the agreed plan has started
+      const begun = t.progress?.tasks.some((x) => x.state !== "todo" && !/^E\d/.test(x.id) && !beside.has(t.folder, x.id)); // work on the agreed plan has started
       const plan = checkPlan({ ...t.plan, resume: true, planFirst: t.plan.planFirst && !begun, ...change, ...switchLead(t.plan, next, chosen, by) });
       return alone(t.folder, async () => {
         const still = () => { if (byItself && (stopped.has(t.id) || paused.has(t.id))) throw new Error("It was stopped."); };
@@ -1489,7 +1490,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       if (items.length && items.every((x) => x.state === "done" || x.state === "blocked")) return tell("blocked");
       if (t.exit === null) {
         // While an app works, its terminal shows a running clock. Silence means that it has ended its turn.
-        const quiet = Math.min(terms.silent(t.id), Date.now() - t.progress.at);
+        const quiet = Math.min(terms.silent(t.id), Date.now() - beside.leadWrote(t.folder, t.progress.at));
         if (quiet < 5 * 60_000) return;
         const all = await service.pc.list(), tree = new Set([t.pid]);
         for (let grew = true; grew;) { grew = false; for (const p of all) if (tree.has(p[1]) && !tree.has(p[0])) { tree.add(p[0]); grew = true; } }
@@ -1516,7 +1517,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
           const now = limits!.now, all = [plan.lead, ...plan.workers];
           if (stopped.has(t.id) || paused.has(t.id) || lost.has(t.id)) continue;
           if (t.waitUntil === null && !usedUp(now, plan.lead, t.startedAt)) { await keepGoing(t).catch(() => { failed.set(t.id, Date.now() + 5 * 60_000); }); continue; }
-          const items = t.progress ? [...t.progress.goals, ...t.progress.tasks] : [];
+          const items = t.progress ? [...t.progress.goals, ...t.progress.tasks.filter((x) => !beside.has(t.folder, x.id))] : [];
           if (items.length && items.every((x) => x.state === "done")) continue; // nothing is left to do
           const next = nextModel(now, plan.workers.filter(w => !sameModel(w, plan.lead))) ?? (t.waitUntil !== null && (worst(now, plan.lead) ?? (t.waitUntil > 0 && Date.now() > t.waitUntil ? 0 : 100)) < FULL - 3 ? plan.lead : null);
           if (!next) { const at = freeAgain(now, all) || Math.max(0, t.waitUntil ?? 0); if (t.waitUntil === null) toWin("xray:switched", { from: t.title, to: null, id: null, at }); terms.set(t.id, { waitUntil: at }); continue; }
@@ -1562,7 +1563,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       else {
         const own = parts(), { program, args, env = {} } = sideCommand(plan, seat, item.id, job, { ...own, session: connectors.browserOf(t.folder) ?? undefined }), found = findProgram(program), extra = hub.environment(plan);
         if (!found) throw new Error(`X-RAY could not find ${NAMES[seat.agent]} on this computer. Install it, sign in once, then try again.`);
-        made = terms.open({ title: seatName(seat), agent: null, beside: { task: item.id, agent: seat.agent }, folder: t.folder, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(own.programs.codex ?? ["codex"]), ...env, ...extra.env }, clear: seat.profile && hasProfiles(seat.agent) ? PROFILE_CLEAR[seat.agent] : [], secrets: extra.secrets });
+        made = terms.open({ title: seatName(seat), agent: null, beside: { task: item.id, agent: seat.agent }, folder: t.folder, file: found.file, args: [...found.before, ...args], env: { XRAY_DATA_DIR: service.dataDir, XRAY_CODEX: JSON.stringify(own.programs.codex ?? ["codex"]), ...env, ...extra.env }, clear: [...Connectors.KEYS, ...(seat.profile && hasProfiles(seat.agent) ? PROFILE_CLEAR[seat.agent] : [])], secrets: extra.secrets });
       }
       beside.follow(made, t.folder, item, !!seat, !!job);
       return made;
