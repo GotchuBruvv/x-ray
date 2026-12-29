@@ -48,13 +48,16 @@ it("knows whose model it is, and lets no service push another one out", () => {
 it("comes back to the model that was chosen for each lead, after another one was looked at", () => {
   const kept = new Map<string, string>(), box = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
   const infra = choiceFrom("opencode/deepinfra"), command = choiceFrom("opencode/commandcode"), codex = choiceFrom("codex");
-  expect(choiceModel(infra, models, box)).toBe("deepinfra/deepseek-ai/DeepSeek-V4-Pro");
+  expect(choiceModel(infra, models, undefined, box)).toBe("deepinfra/deepseek-ai/DeepSeek-V4-Pro");
   keepModel(infra, "deepinfra/zai-org/GLM-5.4", box); keepModel(command, "commandcode/claude-opus-5-5", box); keepModel(codex, "gpt-6", box);
-  expect([infra, command, codex].map((c) => choiceModel(c, models, box))).toEqual(["deepinfra/zai-org/GLM-5.4", "commandcode/claude-opus-5-5", "gpt-6"]);
-  expect(choiceModel(infra, {}, box)).toBe("deepinfra/zai-org/GLM-5.4"); // the list is not there yet
-  expect(choiceModel(choiceFrom("opencode"), models, box)).toBe(""); expect(choiceModel(choiceFrom("opencode:work"), models, box)).toBe("");
-  keepModel(infra, "", box); expect(choiceModel(infra, models, box)).toBe("deepinfra/zai-org/GLM-5.4"); // a service is never without one
-  keepModel(codex, "", box); expect(choiceModel(codex, models, box)).toBe(""); // its usual model again
-  keepModel(infra, "deepinfra/gone", box); expect(choiceModel(infra, models, box)).toBe("deepinfra/deepseek-ai/DeepSeek-V4-Pro");
-  for (const bad of ["{", "[]", "null", '{"opencode/deepinfra":5}']) { kept.set("choice.models.v1", bad); expect(choiceModel(infra, models, box)).toBe("deepinfra/deepseek-ai/DeepSeek-V4-Pro"); }
+  expect([infra, command, codex].map((c) => choiceModel(c, models, undefined, box))).toEqual(["deepinfra/zai-org/GLM-5.4", "commandcode/claude-opus-5-5", "gpt-6"]);
+  expect(choiceModel(infra, {}, undefined, box)).toBe("deepinfra/zai-org/GLM-5.4"); // the list is not there yet
+  expect(choiceModel(choiceFrom("opencode"), models, undefined, box)).toBe(""); expect(choiceModel(choiceFrom("opencode:work"), models, undefined, box)).toBe("");
+  keepModel(infra, "", box); expect(choiceModel(infra, models, undefined, box)).toBe("deepinfra/zai-org/GLM-5.4"); // a service is never without one
+  keepModel(codex, "", box); expect(choiceModel(codex, models, undefined, box)).toBe(""); // its usual model again
+  keepModel(infra, "deepinfra/gone", box); expect(choiceModel(infra, models, undefined, box)).toBe("deepinfra/deepseek-ai/DeepSeek-V4-Pro");
+  keepModel(codex, "gpt-6", box); expect(choiceModel(codex, models, "", box)).toBe(""); // what it had in this form comes first
+  expect(choiceModel(command, models, "commandcode/deepseek/deepseek-v4-flash", box)).toBe("commandcode/deepseek/deepseek-v4-flash");
+  expect(choiceModel(command, models, "commandcode/gone", box)).toBe("commandcode/deepseek/deepseek-v4-pro");
+  for (const bad of ["{", "[]", "null", '{"opencode/deepinfra":5}']) { kept.set("choice.models.v1", bad); expect(choiceModel(infra, models, undefined, box)).toBe("deepinfra/deepseek-ai/DeepSeek-V4-Pro"); }
 });

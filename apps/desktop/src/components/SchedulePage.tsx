@@ -390,7 +390,7 @@ function ScheduleEditor({
 
       <label className="field">
         <span>Which AI leads</span>
-        <select className="btn small logos" style={logoStyle(choiceBrand(leads))} value={choiceKey(leads)} onChange={(e) => { had.current[choiceKey(leads)] = model; const c = choiceFrom(e.target.value), s = choiceSeat(c), first = had.current[choiceKey(c)] ?? choiceModel(c, models); setLead(s.agent); setProfile(s.profile); setModel(first); setTeam(selectTeam(team, { ...s, model: first })); }}>
+        <select className="btn small logos" style={logoStyle(choiceBrand(leads))} value={choiceKey(leads)} onChange={(e) => { had.current[choiceKey(leads)] = model; const c = choiceFrom(e.target.value), s = choiceSeat(c), first = choiceModel(c, models, had.current[choiceKey(c)]); setLead(s.agent); setProfile(s.profile); setModel(first); setTeam(selectTeam(team, { ...s, model: first })); }}>
           {profile && !profiles?.some((x) => x.agent === lead && x.name === profile) && <option value={seatOf(leader)}>{seatName(leader)}</option>}
           {choices(seats(profiles), models, [leader]).map((s) => <option key={choiceKey(s)} value={choiceKey(s)} style={logoStyle(choiceBrand(s))}>{choiceName(s, title)}</option>)}
         </select>

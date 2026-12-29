@@ -36,9 +36,9 @@ export function keepModel(c: Choice, model: string, box?: Box): void {
   if (c.service && !model) return; // a service always needs one
   try { (box ?? localStorage).setItem(KEY, JSON.stringify({ ...picked(box), [choiceKey(c)]: model })); } catch { /* full or not allowed: it then begins with the usual one */ }
 }
-/** What a choice begins with: the model that was last chosen for it, while it is still offered. A service needs a model, because without one OpenCode takes a free one of its own. */
-export function choiceModel(c: Choice, models: Models, box?: Box): string {
-  const last = picked(box)[choiceKey(c)], offered = choiceModels(c, models);
+/** What a choice begins with: the model it `had` in this form, or else the one that was last chosen for it, while that is still offered. A service needs a model, because without one OpenCode takes a free one of its own. */
+export function choiceModel(c: Choice, models: Models, had?: string, box?: Box): string {
+  const last = had ?? picked(box)[choiceKey(c)], offered = choiceModels(c, models);
   if (typeof last === "string" && last && (!offered.length || offered.some((m) => m.id === last))) return last;
   return c.service ? firstModel(c.service, models.opencode) : "";
 }
