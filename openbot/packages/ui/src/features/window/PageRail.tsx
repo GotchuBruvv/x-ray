@@ -127,7 +127,10 @@ function RailButton(props: {
     <Show
       when={props.card}
       fallback={
-        <MotionTooltip content={props.label} suppressed={menuOpen() || railExpanded() || props.suppressTooltip === true}>
+        <MotionTooltip
+          content={props.label}
+          suppressed={menuOpen() || railExpanded() || props.suppressTooltip === true}
+        >
           {button()}
         </MotionTooltip>
       }
@@ -293,7 +296,12 @@ export type PageRailPinnablePage = (typeof PAGE_RAIL_PINNABLE_PAGES)[number];
 export const PAGE_RAIL_HIDEABLE_ITEMS = ["credits", "marketplace", "help", "serverResources"] as const;
 export type PageRailHideableItem = (typeof PAGE_RAIL_HIDEABLE_ITEMS)[number];
 /** A right click on the menu shows them again. */
-export const PAGE_RAIL_HIDDEN_BY_DEFAULT: ReadonlySet<PageRailHideableItem> = new Set(["serverResources", "credits", "marketplace", "help"]);
+export const PAGE_RAIL_HIDDEN_BY_DEFAULT: ReadonlySet<PageRailHideableItem> = new Set([
+  "serverResources",
+  "credits",
+  "marketplace",
+  "help",
+]);
 /** What the menu behind the three dots offers beside X-RAY's own pages. Others stay where the person pinned them. */
 const PLAIN_MORE: ReadonlySet<PageRailPinnablePage> = new Set(["schedule", "library", "providers"]);
 
@@ -594,7 +602,8 @@ export function PageRail(props: PageRailProps) {
       const rendered = ringLayout().shown.length + (ringLayout().more.length > 0 ? 1 : 0);
       const endWithoutRings = endBox.offsetHeight - rendered * slot;
       const ringMinimum = rendered > 0 ? slot : 0;
-      const pagesWithoutPinned = pagesBox.scrollHeight - // its box is smaller while it scrolls
+      const pagesWithoutPinned =
+        pagesBox.scrollHeight - // its box is smaller while it scrolls
         shownPinnedPages().length * slot;
       const height =
         nav.getBoundingClientRect().bottom -
@@ -651,7 +660,12 @@ export function PageRail(props: PageRailProps) {
         open: onSchedule,
       });
     }
-    list.push({ id: "usage", label: t(appPages().after.length > 0 ? "app.rail.agentUsage" : "app.rail.usage"), open: props.onUsage, preload: props.onPreloadUsage });
+    list.push({
+      id: "usage",
+      label: t(appPages().after.length > 0 ? "app.rail.agentUsage" : "app.rail.usage"),
+      open: props.onUsage,
+      preload: props.onPreloadUsage,
+    });
     const onLibrary = props.onLibrary;
     if (onLibrary) {
       list.push({ id: "library", label: t("app.rail.library"), open: onLibrary, preload: props.onPreloadLibrary });
@@ -725,7 +739,14 @@ export function PageRail(props: PageRailProps) {
             class="window-rail-toggle"
             onClick={() => setRailExpanded(!railExpanded())}
           >
-            <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
+            <svg
+              class="rail-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.65"
+              aria-hidden="true"
+            >
               <path d={railExpanded() ? "M4 4h16v16H4zM9 4v16M16 9l-3 3 3 3" : "M4 4h16v16H4zM9 4v16M13 9l3 3-3 3"} />
             </svg>
           </RailButton>
@@ -768,7 +789,9 @@ export function PageRail(props: PageRailProps) {
           <RailMoreMenu
             open={moreOpen()}
             onOpenChange={setMoreOpen}
-            pages={simple() ? pages().filter((page) => PLAIN_MORE.has(page.id) || props.pinned.includes(page.id)) : pages()}
+            pages={
+              simple() ? pages().filter((page) => PLAIN_MORE.has(page.id) || props.pinned.includes(page.id)) : pages()
+            }
             own={appPages().more}
             onMarketplace={props.onMarketplace}
             marketplacePinned={shown("marketplace")}

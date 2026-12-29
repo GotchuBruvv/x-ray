@@ -1,6 +1,6 @@
 /** What stands in the form of a new build and was not started yet, one for each project folder. It stays when another page is opened and when X-RAY closes. */
-const KEY = "build.drafts.v1", MOST = 12;
-export interface Draft { folder: string; goal: string; goals: string[]; tasks: string[]; sessions: string[]; lead: object; workers: unknown[] }
+const KEY = "build.drafts.v1", MOST = 60;
+export interface Draft { folder: string; goal: string; goals: string[]; tasks: string[]; sessions: string[]; lead: object; workers: unknown[]; /** the project that this text came along from */ from?: string }
 type Box = Pick<Storage, "getItem" | "setItem">;
 interface Saved { last: string; by: [folder: string, draft: Draft][] }
 
@@ -21,13 +21,21 @@ export function readDraft(folder?: string, box: Box = localStorage): Draft | nul
   return s.by.find(([f]) => f === key)?.[1] ?? null;
 }
 export function keepDraft(draft: Draft, box: Box = localStorage): void {
-  write(box, { last: draft.folder, by: [[draft.folder, draft] as [string, Draft], ...read(box).by.filter(([f]) => f !== draft.folder)].slice(0, MOST) });
+  const kept = { ...draft, fullPermissions: undefined }; // that is only ever for the build it was chosen for
+  write(box, { last: draft.folder, by: [[draft.folder, kept] as [string, Draft], ...read(box).by.filter(([f]) => f !== draft.folder)].slice(0, MOST) });
 }
-const words = (d: Draft) => JSON.stringify([d.goal, d.goals, d.tasks]);
-/** Started or emptied. A copy of the same text that stayed with another project goes too, so that it does not come back there. */
+const words = (d: Pick<Draft, "goal" | "goals" | "tasks">) => JSON.stringify([d.goal, d.goals, d.tasks]);
+/** Started or emptied. The same text goes too in the project that it came along from, so that it does not come back there. */
 export function dropDraft(folder: string, box: Box = localStorage): void {
-  const s = read(box), gone = s.by.find(([f]) => f === folder)?.[1], text = gone && hasText(gone) ? words(gone) : null;
-  write(box, { last: s.last === folder ? "" : s.last, by: s.by.filter(([f, d]) => f !== folder && words(d) !== text) });
+  const s = read(box), gone = s.by.find(([f]) => f === folder)?.[1], from = gone?.from;
+  write(box, { last: s.last === folder ? "" : s.last, by: s.by.filter(([f, d]) => f !== folder && !(gone && f === from && words(d) === words(gone))) });
+}
+/** Another window took the draft away that this form still shows. */
+export function draftGone(e: Pick<StorageEvent, "key" | "oldValue" | "newValue">, folder: string, shown: Pick<Draft, "goal" | "goals" | "tasks">): boolean {
+  const at = (v: string | null) => readDraft(folder, { getItem: () => v, setItem: () => {} });
+  if (e.key !== KEY || at(e.newValue)) return false;
+  const old = at(e.oldValue);
+  return !!old && words(old) === words(shown);
 }
 /** Somebody wrote something, so it is worth more than a few switches. */
 export const hasText = (d: Pick<Draft, "goal" | "goals" | "tasks" | "sessions">) => !!d.goal.trim() || d.goals.some((x) => x.trim()) || d.tasks.some((x) => x.trim()) || d.sessions.length > 0;

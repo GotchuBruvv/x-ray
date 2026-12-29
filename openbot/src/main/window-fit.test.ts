@@ -64,33 +64,51 @@ describe("windowScale", () => {
     expect(windowScale({ width: 0, height: 0 })).toBe(1);
   });
 
-  it("follows the window and the size that the person chose", () => {
+  const fake = () => {
     const [on, heard] = [new Map<string, () => void>(), new Map<string, () => void>()];
-    let [size, zoom, chosen] = [{ width: 1400, height: 900 }, 1, 1];
+    const at = { size: { width: 1400, height: 900 }, zoom: 1 };
     const setZoomMode = vi.fn();
     const window = {
       on: (name: string, act: () => void) => on.set(name, act),
       isDestroyed: () => false,
       isMinimized: () => false,
-      getContentBounds: () => size,
+      getContentBounds: () => at.size,
       webContents: {
         setZoomMode,
-        getZoomFactor: () => zoom,
-        setZoomFactor: (next: number) => (zoom = next),
+        getZoomFactor: () => at.zoom,
+        setZoomFactor: (next: number) => (at.zoom = next),
         on: (name: string, act: () => void) => heard.set(name, act),
       },
     };
     // biome-ignore lint/suspicious/noExplicitAny: only the few parts that are used
-    const apply = scaleWithWindow(window as any, () => chosen);
+    return { at, on, heard, setZoomMode, window: window as any };
+  };
+
+  it("follows the window and the size that the person chose", () => {
+    const { at, on, heard, setZoomMode, window } = fake();
+    let chosen = 1;
+    const apply = scaleWithWindow(window, (scale) => scale * chosen);
     expect(setZoomMode).toHaveBeenCalledWith("isolated");
-    size = { width: 911, height: 485 };
+    at.size = { width: 911, height: 485 };
     on.get("resize")?.();
-    expect(zoom).toBe(0.75);
+    expect(at.zoom).toBe(0.75);
     chosen = 1.2;
     apply();
-    expect(zoom).toBeCloseTo(0.9, 5);
-    size = { width: 1400, height: 900 };
+    expect(at.zoom).toBeCloseTo(0.9, 5);
+    at.size = { width: 1400, height: 900 };
     heard.get("did-navigate")?.();
-    expect(zoom).toBe(1.2);
+    expect(at.zoom).toBe(1.2);
+  });
+
+  it("keeps what the zoom keys changed in a window of its own, also on its next page", () => {
+    const { at, on, heard, window } = fake();
+    scaleWithWindow(window);
+    at.zoom = 1.2;
+    at.size = { width: 911, height: 485 };
+    on.get("resize")?.();
+    expect(at.zoom).toBeCloseTo(0.9, 5);
+    at.zoom = 1;
+    heard.get("did-navigate")?.();
+    expect(at.zoom).toBeCloseTo(0.9, 5);
   });
 });

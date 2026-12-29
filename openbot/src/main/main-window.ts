@@ -7,12 +7,12 @@ import {
   type ComputerUseHighlightPlacement,
   type DashboardWindowTarget,
   type EmailWindowTarget,
-  PAGE_WINDOW_ELSEWHERE,
-  type PageWindowTarget,
   type HostStatus,
   IPC_ENDPOINTS,
   LOCAL_SERVER_ID,
   type MacPermissionId,
+  PAGE_WINDOW_ELSEWHERE,
+  type PageWindowTarget,
   type QuitGuard,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey, AppTranslate, LayoutDirection } from "@openbot/i18n";
@@ -54,11 +54,7 @@ import { dynamicIslandNotchSizeForDisplay } from "./dynamic-island-window";
 import { type InterfaceSizeService, type InterfaceSizeStep, interfaceSizeShortcut } from "./interface-size-service";
 import { withLocalHostSummary } from "./ipc/team-handlers";
 import { keepOverlayOnAllHyprlandWorkspaces } from "./linux-hyprland-overlay";
-import {
-  desktopLayoutZoomFactor,
-  NARROWEST_LAYOUT_WIDTH,
-  windowMinimumSize,
-} from "./linux-tiling-desktop";
+import { desktopLayoutZoomFactor, NARROWEST_LAYOUT_WIDTH, windowMinimumSize } from "./linux-tiling-desktop";
 import { usesX11Windows } from "./linux-wayland-output";
 import { isMacDockHidden, keepDockWhileWindowShows, showMacDock } from "./mac-dock";
 import {
@@ -82,9 +78,9 @@ import type { RemoteWorkflowError } from "./remote-service-effects";
 import { sendToRenderer } from "./renderer-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 import type { UpdateService } from "./update-service";
-import { followWindowGlass, glassWindowOptions, followTitleBar, ownTitleBar } from "./window-appearance";
-import { followScreens, scaleWithWindow } from "./window-fit";
+import { followTitleBar, followWindowGlass, glassWindowOptions, ownTitleBar } from "./window-appearance";
 import { followWindowButtonSide, WINDOW_BUTTON_INSET } from "./window-buttons";
+import { followScreens, scaleWithWindow } from "./window-fit";
 
 const MAIN_WINDOW_DARK_BACKGROUND = "#050505";
 const logger = createOpenBotLogger("main-window");
@@ -338,8 +334,11 @@ export function createMainWindowController({
   function keepScale(window: BrowserWindow): void {
     scales.set(
       window,
-      scaleWithWindow(window, () =>
-        desktopLayoutZoomFactor(window.getContentBounds().width, getServices()?.interfaceSize.zoomFactor ?? 1),
+      scaleWithWindow(window, (scale) =>
+        desktopLayoutZoomFactor(
+          window.getContentBounds().width,
+          scale * (getServices()?.interfaceSize.zoomFactor ?? 1),
+        ),
       ),
     );
     window.once("closed", () => scales.delete(window));

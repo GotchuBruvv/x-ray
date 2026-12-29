@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from "vitest";
-import { dropDraft, hasText, keepDraft, readDraft, type Draft } from "../apps/desktop/src/lib/draft";
+import { draftGone, dropDraft, hasText, keepDraft, readDraft, type Draft } from "../apps/desktop/src/lib/draft";
 
 const box = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
 const draft = (folder: string, goal = ""): Draft => ({ folder, goal, goals: [], tasks: [], sessions: [], lead: { agent: "codex" }, workers: [] });
@@ -23,15 +23,26 @@ it("forgets a form once its build started, and leaves the others", () => {
 });
 
 it("forgets the copy too when a text went along to another project", () => {
-  keepDraft(draft("/a", "a shop"), s); keepDraft(draft("/b", "a shop"), s); keepDraft(draft("/c", "a game"), s); dropDraft("/b", s);
-  expect(readDraft("/a", s)).toBeNull(); expect(readDraft("/c", s)?.goal).toBe("a game");
+  keepDraft(draft("/a", "a shop"), s); keepDraft({ ...draft("/b", "a shop"), from: "/a" }, s); keepDraft(draft("/c", "a shop"), s); dropDraft("/b", s);
+  expect(readDraft("/a", s)).toBeNull(); expect(readDraft("/c", s)?.goal).toBe("a shop"); // written there on its own
 });
 
-it("holds no more than twelve, and survives what is broken or cannot be written", () => {
-  for (let i = 0; i < 20; i++) keepDraft(draft(`/${i}`), s);
-  expect(readDraft("/19", s)).not.toBeNull(); expect(readDraft("/8", s)).not.toBeNull(); expect(readDraft("/7", s)).toBeNull();
+it("holds a limited number, and survives what is broken or cannot be written", () => {
+  for (let i = 0; i < 70; i++) keepDraft(draft(`/${i}`), s);
+  expect(readDraft("/69", s)).not.toBeNull(); expect(readDraft("/10", s)).not.toBeNull(); expect(readDraft("/9", s)).toBeNull();
   for (const bad of ["{", "[]", '{"by":[["/a",{"folder":"/a"}],7,["/b"]]}', '{"by":[["/a",{"folder":"/a","goal":"x","goals":[1],"tasks":[],"sessions":[],"lead":{},"workers":[]}]]}']) { s.setItem("build.drafts.v1", bad); expect(readDraft("/a", s)).toBeNull(); }
   expect(() => keepDraft(draft("/a"), { getItem: () => null, setItem: () => { throw new Error("full"); } })).not.toThrow();
+});
+
+it("never keeps the right to work without questions", () => {
+  keepDraft({ ...draft("/a", "x"), fullPermissions: true } as Draft, s);
+  expect(readDraft("/a", s)).not.toHaveProperty("fullPermissions");
+});
+
+it("notices that another window started the same build, and nothing else", () => {
+  keepDraft(draft("/a", "a shop"), s); const oldValue = s.getItem("build.drafts.v1"); dropDraft("/a", s); const newValue = s.getItem("build.drafts.v1"), e = { key: "build.drafts.v1", oldValue, newValue };
+  expect(draftGone(e, "/a", draft("/a", "a shop"))).toBe(true); expect(draftGone(e, "/a", draft("/a", "changed since"))).toBe(false);
+  expect(draftGone({ ...e, newValue: oldValue }, "/a", draft("/a", "a shop"))).toBe(false); expect(draftGone({ ...e, key: "other" }, "/a", draft("/a", "a shop"))).toBe(false);
 });
 
 it("tells text from a few switches", () => {

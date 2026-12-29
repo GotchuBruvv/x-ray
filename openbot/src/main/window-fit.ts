@@ -43,21 +43,27 @@ export function windowScale(content: Size): number {
 }
 
 /**
- * Keeps the scale of a window in step with its size. `interfaceSize` is what the person chose in the settings.
- * Returns what applies it again after that choice changed.
+ * Keeps the scale of a window in step with its size. `chosen` adds the size from the settings to it; a window without
+ * that keeps what the person changed in it with the zoom keys. Returns what applies it again after the choice changed.
  */
-export function scaleWithWindow(window: BrowserWindow, interfaceSize: () => number = () => 1): () => void {
+export function scaleWithWindow(window: BrowserWindow, chosen?: (scale: number) => number): () => void {
   // by default Chromium shares the zoom among all windows of one origin, and each of these has a size of its own
   window.webContents.setZoomMode("isolated");
-  const apply = () => {
+  let last = 1;
+  let own = 1;
+  const apply = (page?: "new") => {
     if (window.isDestroyed() || window.isMinimized()) return;
-    const zoom = windowScale(window.getContentBounds()) * interfaceSize();
-    if (Math.abs(window.webContents.getZoomFactor() - zoom) > 0.001) window.webContents.setZoomFactor(zoom);
+    const now = window.webContents.getZoomFactor();
+    if (!chosen && page !== "new" && Math.abs(now - last) > 0.001) own *= now / last;
+    const scale = windowScale(window.getContentBounds());
+    const zoom = chosen ? chosen(scale) : scale * own;
+    last = zoom;
+    if (Math.abs(now - zoom) > 0.001) window.webContents.setZoomFactor(zoom);
   };
-  window.on("resize", apply);
-  window.on("restore", apply);
-  window.webContents.on("did-navigate", apply);
-  return apply;
+  window.on("resize", () => apply());
+  window.on("restore", () => apply());
+  window.webContents.on("did-navigate", () => apply("new"));
+  return () => apply();
 }
 
 const SETTLE_MS = 200;

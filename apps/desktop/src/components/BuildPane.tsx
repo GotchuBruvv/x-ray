@@ -19,7 +19,7 @@ import { AddAi } from "./AddAi";
 import { ModelSelect } from "./ModelSelect";
 import { DashIcon } from "./DashIcon";
 import { logoStyle } from "../lib/logos";
-import { dropDraft, hasText, keepDraft, readDraft } from "../lib/draft";
+import { draftGone, dropDraft, hasText, keepDraft, readDraft } from "../lib/draft";
 import { TaskOwners, TeamPanel } from "./TeamPanel";
 import { WhoWorks, type Live } from "./WhoWorks";
 
@@ -85,7 +85,7 @@ const plain = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error
 const CYCLE_STATE: Record<ItemState, ItemState> = { todo: "doing", doing: "done", blocked: "doing", done: "todo" };
 
 /** What was open here before the person looked at another page, and the last wish from outside that was followed. */
-let openBefore: string | null = null, followed = 0, formFor = "";
+let openBefore: string | null = null, followed = 0, formFor = "", formAt: string | undefined;
 /** Lines that are being written for a build that runs, until they are sent. */
 const unsent = new Map<string, string>();
 
@@ -139,9 +139,8 @@ export function BuildTab({ t, on, say, onOpen }: { t: TermInfo; on: boolean; say
 
 function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /** changes when a folder is chosen outside this form */ wish: string; /** the folders where something is being built */ busyIn: string; app: AppState | null; say: (m: string) => void; onOpen: (id: string, build: boolean) => void }) {
   /** A folder that was just chosen outside comes first, and otherwise what the person was busy with here. */
-  const [before] = useState(() => readDraft(wish === formFor ? undefined : chosen) as ExtPlan | null);
-  useEffect(() => { formFor = wish; }, [wish]);
-  const [p, setP] = useState<ExtPlan>(() => ({ ...remembered(), ...(chosen ? { folder: chosen } : {}), ...before }));
+  const [at] = useState(() => wish === formFor ? formAt : chosen), [before] = useState(() => readDraft(at) as ExtPlan | null);
+  const [p, setP] = useState<ExtPlan>(() => ({ ...remembered(), ...(at ? { folder: at } : {}), ...before, fullPermissions: false }));
   /** The person changed something here, now or before they went to another page: it is kept, and nothing is filled in over it. */
   const touched = useRef(false), [own, setOwn] = useState(!!before), filled = useRef(own);
   const [models, setModels] = useState<Models>({});
@@ -163,7 +162,7 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
   const watched = app?.settings.roots ?? [];
   const [projects, setProjects] = useState<Project[]>([]);
   useEffect(() => { let on = true; void api.projects().then((l) => { if (on) setProjects(l); }).catch(() => {}); return () => { on = false; }; }, [watched.join("|"), busyIn]);
-  const roots = [...new Set([...watched, ...(p.folder && !projects.length ? [p.folder] : []), ...projects.map((x) => x.folder)])];
+  const roots = [...new Set([...watched, ...(p.folder && (own || !projects.length) ? [p.folder] : []), ...projects.map((x) => x.folder)])];
   const folder = roots.includes(p.folder) ? p.folder : roots[0] ?? "";
   const machines = useMachines(say), machine = destination(machines, p.machine), remote = machines?.machines.find(m => m.id === machine)?.health;
   const account = (a: Builder) => found?.find((x) => x.id === a);
@@ -182,19 +181,30 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
   }, [folder]);
   const [earlier, setEarlier] = useState<EarlierSession[]>([]);
   useEffect(() => { let on = true; setEarlier([]); if (folder) void api.sessions(folder).then((l) => { if (on) setEarlier(l); }).catch(() => {}); return () => { on = false; }; }, [folder]);
+  useEffect(() => { formFor = wish; formAt = folder || undefined; }, [wish, folder]);
   const move = (to: string) => {
     if (to === folder) return;
     const there = readDraft(to) as ExtPlan | null, text = hasText(p) && !p.resume;
     filled.current = !!there && (hasText(there) || !text);
-    if (there && filled.current) { touched.current = true; setPreview(""); return setP({ ...FRESH, ...there }); } // what was written for that project; this one keeps its own
+    if (there) { // what was chosen and written for that project; without a text there, this one goes along
+      touched.current = true; setOwn(true); setPreview("");
+      const along = filled.current ? {} : { goal: p.goal, goals: p.goals, tasks: p.tasks, owners: p.owners, from: folder };
+      filled.current = true; return setP({ ...FRESH, ...there, ...along, fullPermissions: false });
+    }
     // the text goes along, and stays with the project it was written for until one of the two starts
-    change({ folder: to, sessions: [], ...(p.resume ? { resume: false, goal: "", goals: [], tasks: [] } : {}) });
+    change({ folder: to, sessions: [], fullPermissions: false, ...(text ? { from: folder } : {}), ...(p.resume ? { resume: false, goal: "", goals: [], tasks: [] } : {}) });
+    filled.current = false; // the choices of that project's last build may come in
   };
   useEffect(() => { if (touched.current && (p.folder || folder)) keepDraft({ ...p, folder: p.folder || folder }); }, [p, folder]);
   const clear = () => { touched.current = false; filled.current = false; dropDraft(folder); dropDraft(p.folder); setOwn(false); setPreview(""); setP({ ...remembered(), folder }); };
+  // started or cleared in another window of X-RAY: the same text goes here too, so that it is not written back
+  useEffect(() => {
+    const gone = (e: StorageEvent) => { if (touched.current && draftGone(e, folder, p)) { touched.current = false; filled.current = false; setOwn(false); setPreview(""); setP({ ...remembered(), folder }); } };
+    window.addEventListener("storage", gone); return () => window.removeEventListener("storage", gone);
+  }, [p, folder]);
   const goal = p.goal.trim() || (p.sessions.length ? CARRY_ON : "");
   const left = last ? [...last.progress.goals, ...last.progress.tasks].filter((x) => x.state !== "done").length : 0;
-  const change = (x: Partial<ExtPlan>) => { touched.current = true; setOwn(true); const next = { ...p, ...x }; setP({ ...next, ...selectTeam(next, next.lead) }); setPreview(""); };
+  const change = (x: Partial<ExtPlan>) => { touched.current = true; if (Object.keys(x).some((k) => !["goal", "goals", "tasks", "owners", "sessions"].includes(k))) filled.current = true; setOwn(true); const next = { ...p, ...x }; setP({ ...next, ...selectTeam(next, next.lead) }); setPreview(""); };
   const [turn, setTurn] = useState(0);
   useEffect(() => api.onAiChanged(() => setTurn((n) => n + 1)), []);
   useEffect(() => {
@@ -222,7 +232,7 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
     finally { setBusy(false); }
   };
   return (
-    <div className="build-form">
+    <div inert={busy} className="build-form">
       <h2>Build</h2>
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={p.auto} aria-label="Work on its own" onClick={() => change({ auto: !p.auto, ...(!p.auto ? { autoSwitch: true } : {}) })}><i /></button><div><b>Work on its own</b><p className="muted">It makes every decision itself and goes on until the goal is reached, without asking you. It starts again when it stops early.</p></div></div>
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={!!p.yesMode} aria-label="Yes mode" onClick={() => change({ yesMode: !p.yesMode })}><i /></button><div><b>Yes mode</b><p className="muted">Answers ordinary interactive prompts (folder trust, plan approval, y/n) automatically. Never answers passwords, sign-ins, codes, CAPTCHAs, or delete prompts.</p></div></div>
