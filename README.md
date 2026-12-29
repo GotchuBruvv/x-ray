@@ -288,7 +288,7 @@ Scan the code once, without an account, and the phone is connected. It may then 
 - **Remote desktop:** your computer's screen on the phone, with touch, a trackpad, scrolling, keyboard and mouse. It runs on Sunshine and Moonlight, and your computer asks first only if you switch that on. The picture goes straight from the computer to the phone, so away from home it depends on both networks; on the same Wi-Fi it should work.
 - **Home, teams, channels, Agents map, schedule, usage, accounts** and more.
 
-<p align="center"><img src="docs/screenshots/phone.png" width="900" alt="The phone app: Home, the bots and Build" /></p>
+<p align="center"><img src="docs/screenshots/phone.png" width="900" alt="The phone app: a build, the terminal of Claude Code, and the bots" /></p>
 
 ## Also in the box
 

@@ -72,7 +72,7 @@ const SHOTS = [
   { id: 'app-opendive', title: 'OpenDive', body: 'Experimental. Off until you switch it on. Then talk to it, or type.', alt: 'The OpenDive page of X-RAY before it is switched on: what it sees, when it asks and how to stop it' },
   { id: 'app-accounts', title: 'Accounts', body: 'A profile for work, one for home, each with its own WhatsApp, Gmail and more.', alt: 'The Accounts page of X-RAY with a list of apps to connect' },
   { id: 'app-bots', title: 'A bot in a minute', body: 'Choose a face, a name, a job and a model, or create a whole team from one prompt.', alt: 'Creating a bot in X-RAY' },
-  { id: 'phone', title: 'On your phone', body: 'Scan the code once. Home, bots and everything else fill the screen.', alt: 'Three screens of the X-RAY phone app' },
+  { id: 'phone', title: 'On your phone', body: 'Scan the code once. Follow a build, use Claude’s terminal, and chat with your bots.', alt: 'Three screens of the X-RAY phone app' },
   { id: 'app-start', title: 'The first start', body: 'Choose free models or your own plan. No account is needed.', alt: 'The first start of X-RAY' },
   { id: 'app-tour', title: 'Every part, in motion', body: 'Building, agents, OpenDive and the phone: each step of the first start plays an example.', alt: 'The phone step of the first start, with a computer and a phone that steers it' },
 ];

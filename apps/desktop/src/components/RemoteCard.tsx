@@ -85,7 +85,7 @@ export function RemoteCard({ enabled, away = false, page = false }: { enabled: b
       {offer ? <>
         {!page && <div className="qr-frame"><img width="244" height="244" alt="Code to connect a phone" src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(offer.qrSvg)} /></div>}
         <b>Scan this with your phone's camera</b>
-        <p className="muted">The phone connects by itself and may then use everything here, also your screen, mouse and keyboard. Only scan it with your own phone.</p>
+        <p className="muted">The phone connects by itself and may then use everything here, also your terminals, screen, mouse and keyboard. Only scan it with your own phone.</p>
         <div className="actions">
           <button className="btn small" onClick={() => setOffer(null)}>Cancel</button>
           <button className="btn small" onClick={() => void navigator.clipboard.writeText(offer.qrPayload).then(() => setCopied(true), () => setError("Could not copy the link."))}>{copied ? "Copied" : "Copy link"}</button>
