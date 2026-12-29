@@ -565,10 +565,10 @@ it("shows OpenDive only to a phone that may use it, and stops when that is taken
 });
 it("shows a terminal only to a phone that may see it, sends what changes, and gives the size back when it leaves", async () => {
   let lines: string[] | null = ["one", "two"], slow: Promise<void> | undefined;
-  const view = (id: string) => lines && ({ id, cols: 40, running: true, private: false, tabs: [], lines: lines.map((l) => [l]) }), left = vi.fn();
+  const view = (id: string) => lines && ({ id, cols: 40, running: true, private: false, tabs: [], lines: lines.map((l) => [l]) }), left = vi.fn(), wants = vi.fn();
   let viewer = ""; const ask = vi.fn(async (_: unknown, a: { what: string; build?: string }, _still: unknown, who: string) => { viewer = who; await slow; return a.what === "term" ? { term: { ...view(a.build!)!, seq: 0 } } : {}; });
   await server.stop();
-  server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, ask: ask as never, term: view, termLeft: left });
+  server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, ask: ask as never, term: view, termLeft: left, wantTerm: wants });
   await server.start();
   offer = parseOffer(server.createPairingOffer().qrPayload);
   phone();
@@ -581,8 +581,11 @@ it("shows a terminal only to a phone that may see it, sends what changes, and gi
   for (const what of ["dive", "bots", "control", "start"] as const) server.setControl(pk, true, what);
   expect(await send(open)).toMatchObject({ ok: false, message: expect.stringContaining("Terminals") });
   expect(await send({ what: "termKey", build: "t1", press: "Enter" })).toMatchObject({ ok: false });
+  expect(await send({ what: "wantTerm" })).toMatchObject({ ok: true }); expect(wants).toHaveBeenCalledTimes(1);
+  expect(store.list()[0].terminal).not.toBe(true); expect(await send(open)).toMatchObject({ ok: false }); // asking alone gives nothing
   expect(ask).not.toHaveBeenCalled();
   server.setControl(pk, true, "terminal");
+  await send({ what: "wantTerm" }); expect(wants).toHaveBeenCalledTimes(1);
   expect(server.here(pk)).toBe(true);
   expect(await send(open)).toMatchObject({ ok: true, data: { term: { seq: 0 } } });
   lines = ["one", "two", "three"]; server.termChanged("t1"); server.termChanged("t1");

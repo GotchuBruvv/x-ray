@@ -221,8 +221,20 @@ function TerminalButton({ label, about, open }: { label: string; about: string; 
   </Pressable>;
 }
 
+/** This phone may not see the terminals yet: one press asks for it, and the person allows it at the computer. */
+function WantTerminal({ canWant, ask }: { canWant: boolean; ask: AskFn }) {
+  const [state, set] = useState<"" | "asking" | "asked">(""), [note, tell] = useState("");
+  const want = () => { set("asking"); tell(""); ask({ what: "wantTerm" }).then(() => set("asked"), (e) => { set(""); tell(say(e)); }); };
+  return <View style={[s.card, { gap: 12 }]}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 13 }}><Glyph d="M4 5h16v14H4zM7.5 9.5l3 2.5-3 2.5M12.5 15h4" size={26} /><View style={{ flex: 1, minWidth: 0, gap: 1 }}><Text style={{ color: white, fontSize: 16, fontWeight: "600" }}>See the terminal and reply</Text>
+      <Text accessibilityLiveRegion="polite" style={s.bodyMuted}>{state === "asked" ? "Now press Allow in X-RAY on your computer. The terminal then appears here." : canWant ? "This phone may not see the terminals yet. Your computer asks you once." : "This phone may not see the terminals yet. In X-RAY on your computer, open Phone and turn on Terminals."}</Text></View></View>
+    {canWant && <Button label={state === "asked" ? "Ask again" : "Ask my computer"} disabled={state === "asking"} action={want} />}
+    {!!note && <Text accessibilityRole="alert" style={s.body}>{note}</Text>}
+  </View>;
+}
+
 /** The Build pane: what is built, and the visual map or the files right beside it. */
-export function BuildView({ terminal, mayTerm, open, setOpen, change, data, online, mayStart, allowed, mayAsk, answer, send, act, ask, events }: { /** opens the terminal of a build, or whichever is open */ terminal: (build: string) => void; mayTerm: boolean; /** the build that is looked at; empty: the list */ open: string; setOpen: (build: string) => void; change: (build: string, edit: Edit, id?: string) => Promise<string>; data: Builds | null; online: boolean; mayStart: boolean; allowed: boolean; mayAsk: boolean; answer: string; send: Send; act: (a: Action) => void; ask: AskFn; events: XEvent[] }) {
+export function BuildView({ terminal, mayTerm, canWant, open, setOpen, change, data, online, mayStart, allowed, mayAsk, answer, send, act, ask, events }: { /** opens the terminal of a build, or whichever is open */ terminal: (build: string) => void; mayTerm: boolean; /** the computer can be asked for the terminals */ canWant: boolean; /** the build that is looked at; empty: the list */ open: string; setOpen: (build: string) => void; change: (build: string, edit: Edit, id?: string) => Promise<string>; data: Builds | null; online: boolean; mayStart: boolean; allowed: boolean; mayAsk: boolean; answer: string; send: Send; act: (a: Action) => void; ask: AskFn; events: XEvent[] }) {
   const { width, height } = useWindowDimensions(), wide = width >= 820;
   const [side, setSide] = useState<"list" | "map" | "ide">("list"), [picked, setPicked] = useState("");
   const builds = data?.builds ?? [], build = builds.find((b) => b.id === open), projects = data?.projects ?? [];
@@ -240,7 +252,7 @@ export function BuildView({ terminal, mayTerm, open, setOpen, change, data, onli
       <View style={s.rowBetween}><Button label="‹ All builds" action={() => setOpen("")} /><Text style={{ color: white, fontSize: 28, fontFamily: s.title.fontFamily }}>{build.share}%</Text></View>
       <View style={{ gap: 6 }}><Text accessibilityRole="header" style={s.subtitle}>{build.name || build.project}</Text>{!!build.name && <Text style={s.bodyMuted}>{build.project}</Text>}<Text style={{ color: build.asking ? warn : text2, fontSize: 15, lineHeight: 21 }}>{status(build)}</Text></View>
       <Bar share={build.share} />
-      {online && (mayTerm ? <TerminalButton label={build.running ? "Open the terminal" : "Look at the terminal"} about={build.running ? "See what it does, and write or speak to it" : "What it showed until it ended"} open={() => terminal(build.id)} /> : <Text style={s.bodyMuted}>To see its terminal and write to it from here, open Phone in X-RAY on your computer and turn on Terminals for this phone.</Text>)}
+      {online && (mayTerm ? <TerminalButton label={build.running ? "Open the terminal" : "Look at the terminal"} about={build.running ? "See what it does, and write or speak to it" : "What it showed until it ended"} open={() => terminal(build.id)} /> : <WantTerminal canWant={canWant} ask={ask} />)}
       {allowed && build.running && <Controls build={build} act={act} />}
       {!!answer && <Text accessibilityRole="alert" style={s.body}>{answer}</Text>}
       {build.running && !!build.team?.length && <Team team={build.team} />}
@@ -255,7 +267,7 @@ export function BuildView({ terminal, mayTerm, open, setOpen, change, data, onli
     </> : <>
       <Composer data={data} online={online} mayStart={mayStart} answer={answer} send={send} ask={ask} />
       {builds.map((b) => <BuildCard key={b.id} build={b} open={() => setOpen(b.id)} />)}
-      {online && mayTerm && <TerminalButton label="Terminals" about="Claude and everything else that runs in X-RAY's terminals" open={() => terminal("")} />}
+      {online && (mayTerm ? <TerminalButton label="Terminals" about="Claude and everything else that runs in X-RAY's terminals" open={() => terminal("")} /> : <WantTerminal canWant={canWant} ask={ask} />)}
     </>}
   </View>;
   // While a build is open on a phone, its goals and tasks come first, and the map and the files are a tap away.

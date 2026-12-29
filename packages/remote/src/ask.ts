@@ -12,6 +12,8 @@ export type Ask =
   /** A terminal, for phones with the right "terminal": all of it (and from then on what changes) at the size of the phone, words, a key, and words that were said */
   | { what: "term"; build?: string; cols: number; rows: number }
   | { what: "termLeave" }
+  /** asks the person at the computer for the right to the terminals; a phone can never give it to itself */
+  | { what: "wantTerm" }
   | { what: "termType"; build: string; text: string; enter: boolean; /** the same when it is sent again, so that nothing is typed twice */ key: string }
   | { what: "termKey"; build: string; press: TermKey }
   | { what: "termSound"; sound: string; part: number; last: boolean; data: string }
@@ -95,7 +97,7 @@ const ID = /^[\w.:@-]{1,200}$/;
 const str = (x: unknown, max: number, min = 1): x is string => typeof x === "string" && x.length <= max && x.trim().length >= min;
 const optional = (x: unknown, max: number) => x === undefined || str(x, max);
 export const KEYS: { [K in Ask["what"]]: readonly string[] } = {
-  dive: [], diveLeave: [], diveStop: [], diveGo: [], diveFresh: [], diveRun: ["text"], diveShot: ["shot"], diveSound: ["sound", "part", "last", "data"],
+  wantTerm: [], dive: [], diveLeave: [], diveStop: [], diveGo: [], diveFresh: [], diveRun: ["text"], diveShot: ["shot"], diveSound: ["sound", "part", "last", "data"],
   term: ["build", "cols", "rows"], termLeave: [], termType: ["build", "text", "enter", "key"], termKey: ["build", "press"], termSound: ["sound", "part", "last", "data"],
   deleteBot: ["bot"], team: ["prompt"], makeTeam: ["draft"], channels: [], channel: ["channel", "text"],
   accounts: [], usage: ["days"], plans: [], removePlan: ["plan"], savePlan: ["plan", "project", "name", "goal", "time", "lead"],
@@ -118,7 +120,7 @@ export function parseAsk(value: unknown): Ask | null {
     term: () => (m.build === undefined || id(m.build)) && between(m.cols, TERM_SIZE.cols) && between(m.rows, TERM_SIZE.rows), termLeave: () => true,
     termType: () => id(m.build) && str(m.text, 12_000) && typeof m.enter === "boolean" && typeof m.key === "string" && /^[\w-]{22}$/.test(m.key),
     termKey: () => id(m.build) && (TERM_KEYS as readonly unknown[]).includes(m.press), termSound: sound,
-    dive: () => true, diveLeave: () => true, diveStop: () => true, diveGo: () => true, diveFresh: () => true, diveRun: () => str(m.text, 4000),
+    wantTerm: () => true, dive: () => true, diveLeave: () => true, diveStop: () => true, diveGo: () => true, diveFresh: () => true, diveRun: () => str(m.text, 4000),
     diveShot: () => Number.isSafeInteger(m.shot) && (m.shot as number) > 0,
     diveSound: sound,
     deleteBot: () => true, team: () => str(m.prompt, 4000), makeTeam: () => id(m.draft),

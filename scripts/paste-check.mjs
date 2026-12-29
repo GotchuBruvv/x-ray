@@ -24,7 +24,7 @@ try {
   if (left !== true) throw new Error("Ctrl+V is taken by the terminal, so the page never pastes"); console.log("ok   Ctrl+V is left to the page");
   await inside(`(() => { const d = new DataTransfer(); d.setData("text/plain", ${JSON.stringify(made)}); document.querySelector(".term-box textarea").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); })()`); await wait(900); await shot("pasted");
   await inside(`window.xray.terms().then((l) => window.xray.termWrite(l.at(-1).id, "\\r"))`);
-  await until("OpenCode has stored exactly that key", () => readdirSync(join(dir, "oc"), { recursive: true }).some((f) => { try { return readFileSync(join(dir, "oc", f)).includes(made); } catch { return false; } }));
+  await until("OpenCode has stored exactly that key", () => readdirSync(join(dir, "oc"), { recursive: true }).some((f) => { try { const t = readFileSync(join(dir, "oc", f)); return /auth\.json$/.test(f) ? JSON.stringify(JSON.parse(t)).includes(`"${made}"`) : /\.(db|sqlite)(-wal)?$/.test(f) && t.includes(`"${made}"`); } catch { return false; } }));
 } catch (e) { failed = e.message.split("\n").slice(0, 12).join(" / "); }
 try { execFileSync("opencode service stop", { shell: true, stdio: "ignore", timeout: 15000, env: { ...process.env, ...own } }); } catch { /* not running */ }
 spawn("taskkill", ["/PID", String(app.pid), "/T", "/F"], { stdio: "ignore" }); await wait(1200); try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* the temp folder */ }

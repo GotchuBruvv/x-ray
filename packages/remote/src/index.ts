@@ -69,6 +69,8 @@ export type RemoteServerOptions = {
   start?: (device: TrustedDevice, request: BuildRequest) => Promise<ActionResult>;
   /** bots and project files, for phones that may use them */
   ask?: (device: TrustedDevice, ask: Ask, /** the phone is connected and still may */ still: () => boolean, /** this connection of the phone */ viewer: string) => Promise<Answer>;
+  /** a phone asks for the right to the terminals: the person decides at the computer */
+  wantTerm?: (device: TrustedDevice) => void;
   /** the last phone that looked at OpenDive is gone */
   diveLeft?: () => void;
   /** a terminal as it is now, for the phones that look at it */
@@ -397,7 +399,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   }
   private rights(pk: string): Reply {
     const device = this.store.list().find(d => d.pk === pk);
-    return { t: "control", allowed: device?.control === true, start: device?.start === true, bots: device?.bots === true, screen: device?.screen === true, dive: device?.dive === true, terminal: device?.terminal === true };
+    return { t: "control", allowed: device?.control === true, start: device?.start === true, bots: device?.bots === true, screen: device?.screen === true, dive: device?.dive === true, terminal: device?.terminal === true, wants: !!this.options.wantTerm };
   }
   private async act(ws: WebSocket, p: Peer, action: Action | BuildRequest, now: number) {
     const small = action.t === "act" && isEdit(action);
@@ -451,6 +453,12 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   }
   private async ask(ws: WebSocket, p: Peer, { id, ask }: AskRequest, now: number) {
     const reply = (ok: boolean, rest: { message?: string; data?: Answer }) => { if (this.peers.get(ws) === p) this.send(ws, p, { t: "answer", id, ok, ...rest }); };
+    if (ask.what === "wantTerm") {
+      const phone = this.store.list().find((d) => d.pk === p.pk);
+      if (!phone || !this.options.wantTerm) return reply(false, { message: "On your computer, open Phone in X-RAY and turn on Terminals for this phone." });
+      if (phone.terminal !== true) this.options.wantTerm(phone);
+      return reply(true, {});
+    }
     const device = this.mayAsk(p.pk, ask.what), own = isDiveAsk(ask.what) ? "dive" : isTermAsk(ask.what) ? "terminal" : "", count = () => own ? `${this.turns.get(`${p.pk} ${own}`) ?? 0}` : `${this.turns.get(p.pk + " bots") ?? 0} ${["builders", "plans", "savePlan", "removePlan"].includes(ask.what) ? this.turns.get(p.pk + " start") ?? 0 : ""}`, turn = count(), still = () => count() === turn && !!this.mayAsk(p.pk, ask.what);
     const gone = own === "dive" ? "This phone may not use OpenDive any more." : own ? "This phone may not use the terminals any more." : "This phone may not use the bots any more.";
     const permission = own === "dive" ? "OpenDive" : own ? "Terminals" : ["builders", "plans", "savePlan", "removePlan"].includes(ask.what) ? "May start builds" : "May use my bots";
