@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { serviceName, shareOut } from "@xray/schema";
 import { randomInt } from "node:crypto";
 import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -356,15 +357,14 @@ export async function listModels(agent: string, home: string): Promise<{ id: str
 }
 
 let ocModels: { at: number; list: { id: string; name: string }[] } | null = null;
-const BY: Record<string, string> = { commandcode: "Command Code", deepinfra: "DeepInfra" };
 const pretty = (id: string) => id.split(/[-_]/).map((w) => /^(gpt|glm|ai|vl)$/i.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 /** Every model of every service that is connected in OpenCode, DeepSeek and OpenRouter for example, and its own free ones. */
 export async function openCodeModels(fresh = false): Promise<{ id: string; name: string }[]> {
   if (!fresh && ocModels && Date.now() - ocModels.at < 60_000) return ocModels.list;
   const p = findProgram("opencode");
   if (!p) return [];
-  const list = (await output(p, ["models"], 20_000, false)).split(/\r?\n/).map((l) => l.trim()).filter((l) => /^[\w.@-]+\/[\w.:/@+-]+$/.test(l) && l.length <= 120).slice(0, 400)
-    .map((id) => { const [by, ...rest] = id.split("/"); return { id, name: by === "opencode" ? pretty(rest.join("/")) : `${Object.hasOwn(BY, by) ? BY[by] : pretty(by)}: ${pretty(rest.at(-1)!)}` }; });
+  const list = shareOut((await output(p, ["models"], 20_000, false)).split(/\r?\n/).map((l) => l.trim()).filter((l) => /^[\w.@-]+\/[\w.:/@+-]+$/.test(l) && l.length <= 120)
+    .map((id) => { const [by, ...rest] = id.split("/"); return { id, name: by === "opencode" ? pretty(rest.join("/")) : `${serviceName(by)}: ${pretty(rest.at(-1)!)}` }; }), 400);
   if (list.length) ocModels = { at: Date.now(), list };
   return list;
 }

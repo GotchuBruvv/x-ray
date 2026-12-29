@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { agents, token, type Action, type Answer, type BuildAgent, type Builds, type Edit, type Step, type StepState, type Working, type PhoneBuilder, type PhoneFile } from "@xray/remote/protocol";
-import type { XEvent } from "@xray/schema";
+import { firstModel, modelsOf, serviceName, serviceOf, servicesIn, type XEvent } from "@xray/schema";
 import { Glyph, ModelPicker, NotAllowed, say, type AskFn } from "./chat";
 import { keepsKeyboard } from "./keyboard";
 import { LiveMap } from "./map";
@@ -55,13 +55,15 @@ function Composer({ data, online, mayStart, answer, send, ask }: { ask: AskFn; d
   /** "app|model": every model of every app that is ready; an empty model is the usual one of that app */
   const every = (builders ?? []).flatMap((b) => [{ id: b.agent + "|", name: `${agentNames[b.agent]}: usual model`, provider: agentNames[b.agent] }, ...b.models.map((m) => ({ id: `${b.agent}|${m.id}`, name: m.name, provider: agentNames[b.agent] }))]);
   const split = (id: string) => { const at = id.indexOf("|"); return { agent: id.slice(0, at) as BuildAgent, model: id.slice(at + 1) }; };
-  const lead = (a: BuildAgent | "") => { setAgent(a); setModel(""); };
+  const lead = (a: BuildAgent | "", service = "") => { setAgent(a); setModel(service ? firstModel(service, own) : ""); };
+  /** services that the person connected in OpenCode, such as DeepInfra: each one can lead like an app */
+  const own = builders?.find((b) => b.agent === "opencode")?.models ?? [], service = agent ? serviceOf(agent, model) : "";
   const projects = data?.projects ?? [], there = picked.filter((id) => projects.some((p) => p.id === id && !p.building)), lost = there.length < picked.length;
   const chip = (key: string, name: React.ReactNode, on: boolean, press: () => void, off = false, role: "radio" | "checkbox" = "radio") => <Pressable key={key} accessibilityRole={role} aria-checked={on} aria-disabled={off} disabled={off} onPress={press} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 13, borderWidth: 1, borderColor: on ? white : "rgba(242,242,238,0.2)", backgroundColor: on ? white : "transparent", opacity: off && !on ? 0.5 : 1 }}>{typeof name === "string" ? <Text style={{ color: on ? bg : white, fontSize: 14 }}>{name}</Text> : name}</Pressable>;
   return <View style={[s.card, { gap: 13 }]}>
     <TextInput value={text} onChangeText={setText} multiline rows={Math.max(4, rowsFor(text, 9))} maxLength={4000} accessibilityLabel="What should be built" placeholder="What should be built? For example: add dark mode to the shop, and fix the sign-in of the blog" placeholderTextColor={faint} style={{ minHeight: 104, color: white, fontSize: 16, lineHeight: 23, textAlignVertical: "top", outlineWidth: 0 } as object} />
-    <View style={{ gap: 8 }}><Text style={s.bodyMuted}>Led by</Text><View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{chip("", "Whoever has most left", !agent, () => lead(""))}{agents.filter((a) => !builders || builders.some((b) => b.agent === a)).map((a) => chip(a, <><ProviderLogo provider={a} size={16} /><Text style={{ color: agent === a ? bg : white, fontSize: 14 }}>{agentNames[a]}</Text></>, agent === a, () => lead(a)))}</View>
-      {!!agent && <ModelPicker label="Model of the lead" models={builders?.find((b) => b.agent === agent)?.models.map((m) => ({ ...m, provider: "" })) ?? null} value={model} onChange={setModel} none={agent === "opencode" ? "A free model" : "Its usual model"} />}</View>
+    <View style={{ gap: 8 }}><Text style={s.bodyMuted}>Led by</Text><View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{chip("", "Whoever has most left", !agent, () => lead(""))}{agents.filter((a) => !builders || builders.some((b) => b.agent === a)).map((a) => chip(a, <><ProviderLogo provider={a} size={16} /><Text style={{ color: agent === a && !service ? bg : white, fontSize: 14 }}>{agentNames[a]}</Text></>, agent === a && !service, () => lead(a)))}{servicesIn(own).map((by) => chip("opencode/" + by, <><ProviderLogo provider="opencode" size={16} /><Text style={{ color: service === by ? bg : white, fontSize: 14 }}>{serviceName(by)}</Text></>, service === by, () => lead("opencode", by)))}</View>
+      {!!agent && <ModelPicker label="Model of the lead" models={(agent === "opencode" && builders ? modelsOf(service, own) : builders?.find((b) => b.agent === agent)?.models)?.map((m) => ({ ...m, provider: "" })) ?? null} value={model} onChange={setModel} none={service ? undefined : agent === "opencode" ? "A free model" : "Its usual model"} />}</View>
     {!!builders && <View style={{ gap: 8 }}><Text style={s.bodyMuted}>{helpers.length ? "Only these may help" : "It chooses its helpers itself, or name them"}</Text>
       {helpers.length > 0 && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{helpers.map((h) => chip(h, `${every.find((m) => m.id === h)?.name ?? h}  ✕`, false, () => setHelpers(helpers.filter((x) => x !== h)), false, "checkbox"))}</View>}
       {helpers.length < 12 && <ModelPicker label="Add a helper" models={every.filter((m) => !helpers.includes(m.id) && m.id !== `${agent}|${model}`)} value="" onChange={(id) => { if (id) setHelpers([...helpers, id]); }} none="Add a helper" />}</View>}

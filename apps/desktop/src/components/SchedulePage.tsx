@@ -2,10 +2,11 @@
 import { useEffect, useState } from "react";
 import type { Builder } from "@xray/engine";
 import { seatName } from "../../../../packages/engine/src/team";
-import { seatFrom, seatOf } from "../../../../packages/engine/src/seat";
+import { seatOf } from "../../../../packages/engine/src/seat";
 import { seats, useProfiles, useTitles } from "../lib/profiles";
 import { selectTeam, ShareSwitch, WorkerPicker, type Team, type Models } from "./WorkerPicker";
 import { api, type AppState } from "../lib/api";
+import { choiceBrand, choiceFrom, choiceKey, choiceModel, choiceModels, choiceName, choiceOf, choices, choiceSeat } from "../lib/choices";
 import { logoStyle } from "../lib/logos";
 import { ModelSelect } from "./ModelSelect";
 import { getHub, plainErr, type Schedule, type ScheduleInput, type When } from "../lib/hub";
@@ -293,7 +294,7 @@ function ScheduleEditor({
   const [lead, setLead] = useState(initial.lead || "claude-code");
   const [model, setModel] = useState(initial.leadModel ?? "");
   const [profile, setProfile] = useState(initial.leadProfile), profiles = useProfiles(), title = useTitles();
-  const leader = { agent: lead as Builder, model, ...(profile ? { profile } : {}) };
+  const leader = { agent: lead as Builder, model, ...(profile ? { profile } : {}) }, leads = choiceOf(leader);
   const [models, setModels] = useState<Models>({});
   const [team, setTeam] = useState<Team>(() => selectTeam({ workers: initial.workers ?? [], atOnce: initial.atOnce ?? 1, shareEqually: initial.shareEqually }, leader));
   const change = (patch: Partial<Team>) => setTeam({ ...team, ...patch });
@@ -387,13 +388,13 @@ function ScheduleEditor({
 
       <label className="field">
         <span>Which AI leads</span>
-        <select className="btn small logos" style={logoStyle(lead)} value={seatOf(leader)} onChange={(e) => { const s = seatFrom(e.target.value); setLead(s.agent); setProfile(s.profile); setModel(""); setTeam(selectTeam(team, { ...s, model: "" })); }}>
+        <select className="btn small logos" style={logoStyle(choiceBrand(leads))} value={choiceKey(leads)} onChange={(e) => { const c = choiceFrom(e.target.value), s = choiceSeat(c), first = choiceModel(c, models); setLead(s.agent); setProfile(s.profile); setModel(first); setTeam(selectTeam(team, { ...s, model: first })); }}>
           {profile && !profiles?.some((x) => x.agent === lead && x.name === profile) && <option value={seatOf(leader)}>{seatName(leader)}</option>}
-          {seats(profiles).map((s) => <option key={seatOf(s)} value={seatOf(s)}>{title(s)}</option>)}
+          {choices(seats(profiles), models, [leader]).map((s) => <option key={choiceKey(s)} value={choiceKey(s)} style={logoStyle(choiceBrand(s))}>{choiceName(s, title)}</option>)}
         </select>
       </label>
       <label className="field">Lead model
-        <ModelSelect agent={lead} models={models[lead]} value={model} onChange={(id) => { setModel(id); setTeam(selectTeam(team, { ...leader, model: id })); }} />
+        <ModelSelect agent={lead} models={choiceModels(leads, models)} must={!!leads.service} value={model} onChange={(id) => { setModel(id); setTeam(selectTeam(team, { ...leader, model: id })); }} />
       </label>
       <ShareSwitch team={team} change={change} />
       <WorkerPicker team={team} lead={leader} models={models} change={change} />

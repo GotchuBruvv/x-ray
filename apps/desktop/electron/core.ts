@@ -40,7 +40,7 @@ import { AiProfiles } from "./aiProfiles.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
 import { isDiveAsk, isTermAsk, isEdit, type Edit } from "@xray/remote";
-import { parseEvent, phoneText, redactString, type XEvent } from "@xray/schema";
+import { parseEvent, phoneText, redactString, shareOut, type XEvent } from "@xray/schema";
 import type { BotApi, EmbedPage, PhoneBots, XrayHost, XrayStatus } from "./embed.ts";
 import { pathToFileURL } from "node:url";
 
@@ -921,7 +921,11 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     handle("xray:aiConnect", async (o: unknown) => {
       const { what, id } = (o ?? {}) as { what?: unknown; id?: unknown }, { title, file, args } = connectCommand(what, id);
       const t = terms.open({ title, agent: null, folder: homedir(), file, args });
-      void (async () => { while (terms.get(t)?.exit === null) await new Promise((r) => setTimeout(r, 1500)); await openCodeModels(true); toWin("xray:aiChanged"); })(); // a new service brings new models
+      void (async () => { // a new service brings new models, and with them a choice of its own in Build
+        const before = (await openCodeModels()).length; while (terms.get(t)?.exit === null) await new Promise((r) => setTimeout(r, 1500));
+        const now = (await openCodeModels(true)).length; toWin("xray:aiChanged");
+        if (what === "service" && now === before) { await new Promise((r) => setTimeout(r, 5000)); if ((await openCodeModels(true)).length !== now) toWin("xray:aiChanged"); } // OpenCode may need a moment for a new key
+      })().catch(() => {});
       return t;
     });
     // ---------------------------------------------------------------- second sign-ins of the AI apps
@@ -1296,7 +1300,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }
       if (ask.what === "builders") {
         const here = (await accounts()).filter((a) => a.found && a.signedIn !== false && BUILDERS.includes(a.id as Builder));
-        return { builders: await Promise.all(here.map(async (a) => ({ agent: a.id as Builder, models: (await listModels(a.id, homedir()).catch(() => [])).filter((m) => m.id && isModel(m.id)).slice(0, 150).map(({ id, name }) => ({ id, name: phoneText(name).slice(0, 80) })) }))) };
+        return { builders: await Promise.all(here.map(async (a) => ({ agent: a.id as Builder, models: shareOut((await listModels(a.id, homedir()).catch(() => [])).filter((m) => m.id && isModel(m.id)), 150).map(({ id, name }) => ({ id, name: phoneText(name).slice(0, 80) })) }))) };
       }
       if (ask.what !== "files" && ask.what !== "file") {
         if (!phoneBots) throw new Error("The bots are not ready yet.");
