@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { agents, token, type Action, type Answer, type BuildAgent, type Builds, type Edit, type Step, type StepState, type Working, type PhoneBuilder, type PhoneFile } from "@xray/remote/protocol";
 import type { XEvent } from "@xray/schema";
-import { ModelPicker, NotAllowed, say, type AskFn } from "./chat";
+import { Glyph, ModelPicker, NotAllowed, say, type AskFn } from "./chat";
 import { keepsKeyboard } from "./keyboard";
 import { LiveMap } from "./map";
 import { seat } from "./usage";
@@ -215,13 +215,18 @@ export function BuildCard({ build: b, open }: { build: Build; open: () => void }
   </Pressable>;
 }
 
+function TerminalButton({ label, about, open }: { label: string; about: string; open: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={about} onPress={open} style={({ pressed }) => [s.card, { flexDirection: "row", alignItems: "center", gap: 13, opacity: pressed ? 0.7 : 1 }]}>
+    <Glyph d="M4 5h16v14H4zM7.5 9.5l3 2.5-3 2.5M12.5 15h4" size={26} /><View style={{ flex: 1, minWidth: 0, gap: 1 }}><Text style={{ color: white, fontSize: 16, fontWeight: "600" }}>{label}</Text><Text style={s.bodyMuted}>{about}</Text></View><Glyph d="M9 5l7 7-7 7" color={muted} size={18} />
+  </Pressable>;
+}
+
 /** The Build pane: what is built, and the visual map or the files right beside it. */
-export function BuildView({ home, change, data, online, mayStart, allowed, mayAsk, answer, send, act, ask, events }: { /** changes when the person wants the list of builds again */ home: number; change: (build: string, edit: Edit, id?: string) => Promise<string>; data: Builds | null; online: boolean; mayStart: boolean; allowed: boolean; mayAsk: boolean; answer: string; send: Send; act: (a: Action) => void; ask: AskFn; events: XEvent[] }) {
+export function BuildView({ terminal, mayTerm, open, setOpen, change, data, online, mayStart, allowed, mayAsk, answer, send, act, ask, events }: { /** opens the terminal of a build, or whichever is open */ terminal: (build: string) => void; mayTerm: boolean; /** the build that is looked at; empty: the list */ open: string; setOpen: (build: string) => void; change: (build: string, edit: Edit, id?: string) => Promise<string>; data: Builds | null; online: boolean; mayStart: boolean; allowed: boolean; mayAsk: boolean; answer: string; send: Send; act: (a: Action) => void; ask: AskFn; events: XEvent[] }) {
   const { width, height } = useWindowDimensions(), wide = width >= 820;
-  const [open, setOpen] = useState(""), [side, setSide] = useState<"list" | "map" | "ide">("list"), [picked, setPicked] = useState("");
+  const [side, setSide] = useState<"list" | "map" | "ide">("list"), [picked, setPicked] = useState("");
   const builds = data?.builds ?? [], build = builds.find((b) => b.id === open), projects = data?.projects ?? [];
   const project = (build && projects.find((p) => p.name === build.project)?.id) || projects.find((p) => p.id === picked)?.id || projects[0]?.id;
-  useEffect(() => { setOpen(""); }, [home]);
   const look = side === "list" ? "map" : side; // beside a list, on a wide screen or below the builds, there is always something to see
   const pane = <View style={wide ? { flex: 1.25, minWidth: 0, gap: 12 } : { gap: 12 }}>
     {(wide || !build) && <Segments label="Beside the build" value={look} options={[["map", "Visual map"], ["ide", "IDE"]]} onChange={setSide} />}
@@ -235,6 +240,7 @@ export function BuildView({ home, change, data, online, mayStart, allowed, mayAs
       <View style={s.rowBetween}><Button label="‹ All builds" action={() => setOpen("")} /><Text style={{ color: white, fontSize: 28, fontFamily: s.title.fontFamily }}>{build.share}%</Text></View>
       <View style={{ gap: 6 }}><Text accessibilityRole="header" style={s.subtitle}>{build.name || build.project}</Text>{!!build.name && <Text style={s.bodyMuted}>{build.project}</Text>}<Text style={{ color: build.asking ? warn : text2, fontSize: 15, lineHeight: 21 }}>{status(build)}</Text></View>
       <Bar share={build.share} />
+      {online && (mayTerm ? <TerminalButton label={build.running ? "Open the terminal" : "Look at the terminal"} about={build.running ? "See what it does, and write or speak to it" : "What it showed until it ended"} open={() => terminal(build.id)} /> : <Text style={s.bodyMuted}>To see its terminal and write to it from here, open Phone in X-RAY on your computer and turn on Terminals for this phone.</Text>)}
       {allowed && build.running && <Controls build={build} act={act} />}
       {!!answer && <Text accessibilityRole="alert" style={s.body}>{answer}</Text>}
       {build.running && !!build.team?.length && <Team team={build.team} />}
@@ -249,6 +255,7 @@ export function BuildView({ home, change, data, online, mayStart, allowed, mayAs
     </> : <>
       <Composer data={data} online={online} mayStart={mayStart} answer={answer} send={send} ask={ask} />
       {builds.map((b) => <BuildCard key={b.id} build={b} open={() => setOpen(b.id)} />)}
+      {online && mayTerm && <TerminalButton label="Terminals" about="Claude and everything else that runs in X-RAY's terminals" open={() => terminal("")} />}
     </>}
   </View>;
   // While a build is open on a phone, its goals and tasks come first, and the map and the files are a tap away.

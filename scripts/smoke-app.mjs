@@ -49,7 +49,7 @@ try {
     if (!at) return problems.push(`${page}: no button to press`);
     const frame = await x.locator("webview").boundingBox();
     await x.mouse.click(frame.x + at.x, frame.y + at.y); await wait(400);
-    if (await inside("window.__hit") !== true) problems.push(`${page}: "${at.name}" did not get the click`); else console.log(`  ${page}: ok`);
+    if (await inside("window.__hit") !== true) problems.push(`${page}: "${at.name}" did not get the click (the page was ${await inside("`${document.visibilityState}, ${document.hasFocus() ? 'in front' : 'not in front'}`")})`); else console.log(`  ${page}: ok`);
   };
   // Clicks of a test go straight to the page. Those of a person go through Windows, which keeps every one on a place to drag the
   // window by: alpha.18 had such places left over above "Visual map" and "IDE mode". So Windows is asked about each button.

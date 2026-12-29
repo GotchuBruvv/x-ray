@@ -205,6 +205,11 @@ window.__openbotRemote = {
     const app = window.app;
     if (app && app.getInputConfig && app.setInputConfig) app.setInputConfig(Object.assign({}, app.getInputConfig(), { touchMode: mode }));
   },
+  /** the wheel, where the mouse is: 120 is one step, up and to the right are more than zero */
+  scroll(x, y) {
+    const target = input(), part = (n) => Math.max(-2400, Math.min(2400, Math.trunc(Number(n)) || 0));
+    if (target && target.sendMouseWheelHighRes && (part(x) || part(y))) target.sendMouseWheelHighRes(part(x), part(y));
+  },
   fit() { view.scale = 1; view.x = 0; view.y = 0; apply(); },
   stats(on) {
     const stream = window.app && window.app.getStream && window.app.getStream();
@@ -252,6 +257,8 @@ addEventListener("touchmove", (event) => {
   if (!gesture && pending && event.touches.length === 2) {
     const now = measure(event.touches);
     if (Math.abs(now.d / pending.d - 1) > 0.12) own(event.touches, pending);
+    // Two fingers that move together scroll, and go on scrolling when they come a little closer to each other.
+    else if (Math.hypot(now.x - pending.x, now.y - pending.y) > Math.max(16, pending.d * 0.08)) pending = null;
   }
   if (!gesture) return;
   swallow(event);
@@ -305,7 +312,7 @@ export const VIEWER_NETWORK_FILE = "openbot-phone-network";
 const VIEWER_STUCK_CHECKING_MS = 12_000;
 
 export function viewerCall(
-  method: "key" | "modifier" | "type" | "touchMode" | "fit" | "stats",
+  method: "key" | "modifier" | "type" | "touchMode" | "fit" | "scroll" | "stats",
   ...values: unknown[]
 ): string {
   const args = values.map((value) => JSON.stringify(value)).join(",");

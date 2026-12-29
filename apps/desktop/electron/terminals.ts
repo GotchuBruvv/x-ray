@@ -1,12 +1,13 @@
 import { execFile } from "node:child_process";
+import { randomInt } from "node:crypto";
 import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import type { IPty } from "node-pty";
 import { PROFILE_VARIABLE, watchProgress, type AiProfile, type BuildPlan, type Item, type ProfileApp, type Progress } from "@xray/engine";
 
-export interface TermInfo { needs?: import("@xray/engine").Service[]; id: string; title: string; agent: string | null; /** what the person calls it */ name?: string; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null }
-interface Term extends TermInfo { /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; /** counts what the person did there */ touched?: number; /** the person has begun to write something there */ writing?: boolean; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
+export interface TermInfo { needs?: import("@xray/engine").Service[]; id: string; title: string; agent: string | null; /** what the person calls it */ name?: string; folder: string; pid: number; startedAt: number; exit: number | null; progress: Progress | null; asked: Item[]; plan: BuildPlan | null; /** its text says that it has used up its limit */ spent: boolean; /** it seems to wait for an answer from the person */ asking: boolean; /** nobody has any limit left: when it goes on, 0 when not known. -1: a takeover failed and is tried again */ waitUntil: number | null; /** a phone looks at it, so it has the size of the phone */ phone?: boolean }
+interface Term extends TermInfo { /** the size the window gives it, and the one of a phone that looks at it */ cols: number; rows: number; held?: { cols: number; rows: number }; /** when it last wrote something */ heard: number; pty: IPty; text: string; end: number; /** up to where a question was answered */ answered: number; /** counts what the person did there */ touched?: number; /** the person has begun to write something there */ writing?: boolean; pending: string; timer?: ReturnType<typeof setTimeout>; settled?: ReturnType<typeof setTimeout>; /** keys that are about to be pressed for the person */ keys?: ReturnType<typeof setTimeout>[]; unwatch?: () => void }
 
 /** How the three apps say that nothing is left for now. Only used to offer a button, never to act. */
 export const SPENT = /(usage|session|weekly|5-hour|rate|quota) limit (has been )?(reached|hit|exceeded)|(hit|reached) (your|the) [\w -]{0,24}limit|quota (exceeded|exhausted)|out of (usage|quota|credits)/i;
@@ -120,11 +121,12 @@ export function hider(secrets: string[], show: (text: string) => void): (piece: 
 /** The terminals inside X-RAY. Each one is a real console with one program in it. */
 export class Terminals {
   private all = new Map<string, Term>();
-  private count = 0;
+  /** begins anywhere, so that a phone never takes a terminal for one from before X-RAY was started again */
+  private count = randomInt(100_000_000, 900_000_000);
   private asks = 0;
   constructor(private send: (id: string, data: string, end: number) => void, private changed: () => void) {}
 
-  list(): TermInfo[] { return [...this.all.values()].map(({ needs, name, id, title, agent, folder, pid, startedAt, exit, progress, asked, plan, spent, asking, waitUntil }) => ({ needs, name, plan, spent, asking, waitUntil, id, title, agent, folder, pid, startedAt, exit, progress, asked: asked.filter((a) => ![...(progress?.goals ?? []), ...(progress?.tasks ?? [])].some((x) => x.id === a.id)) })); }
+  list(): TermInfo[] { return [...this.all.values()].map(({ needs, name, held, id, title, agent, folder, pid, startedAt, exit, progress, asked, plan, spent, asking, waitUntil }) => ({ needs, name, ...(held ? { phone: true } : {}), plan, spent, asking, waitUntil, id, title, agent, folder, pid, startedAt, exit, progress, asked: asked.filter((a) => ![...(progress?.goals ?? []), ...(progress?.tasks ?? [])].some((x) => x.id === a.id)) })); }
   get running() { return [...this.all.values()].filter((t) => t.exit === null).length; }
   /** What the terminal has shown, and how many characters that was since it opened, so later pieces join up exactly. */
   text(id: string) { const t = this.all.get(id); return { text: t?.text ?? "", end: t?.end ?? 0 }; }
@@ -166,7 +168,7 @@ export class Terminals {
     const env = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v !== undefined && !/^(ELECTRON_|XRAY_|CLAUDE_CODE|CLAUDECODE|NODE_OPTIONS)/i.test(k))) as Record<string, string>;
     for (const k of [...(o.clear ?? []), ...Object.keys(o.env ?? {})]) for (const old of Object.keys(env)) if (old.toLowerCase() === k.toLowerCase()) delete env[old]; // Windows has "Path" and "PATH" as one
     const pty = spawn(o.file, o.args, { name: "xterm-256color", cols: o.cols ?? 100, rows: o.rows ?? 30, cwd: o.folder, env: { ...env, ...o.env }, useConpty: true });
-    const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], heard: Date.now(), plan: o.plan ?? null, spent: false, asking: false, waitUntil: null, pty, text: "", end: 0, answered: 0, pending: "" };
+    const t: Term = { id: `t${++this.count}`, title: o.title, agent: o.agent, folder: o.folder, pid: pty.pid, startedAt: Date.now(), exit: null, progress: null, asked: [], heard: Date.now(), plan: o.plan ?? null, spent: false, asking: false, waitUntil: null, pty, cols: o.cols ?? 100, rows: o.rows ?? 30, text: "", end: 0, answered: 0, pending: "" };
     this.all.set(t.id, t);
     const show = (d: string) => {
       t.text = (t.text + d).slice(-KEEP);
@@ -191,7 +193,7 @@ export class Terminals {
   tell(id: string, message: string) {
     const t = this.all.get(id), text = message.replace(/[\0-\x1f\x7f-\x9f]+/g, " ").trim();
     if (!t || !t.agent || t.exit !== null || !text) throw new Error("That build has ended.");
-    clearTimeout(t.settled);
+    clearTimeout(t.settled); t.touched = (t.touched ?? 0) + 1;
     t.pty.write(`\x1b[200~${text} \x1b[201~`);
   }
   /** Changes what X-RAY remembers about a build. */
@@ -247,7 +249,16 @@ export class Terminals {
   drop(id: string, item: Item) { this.tell(id, `Please drop ${item.id} (${item.text}). Stop any work on it, leave the rest as it is, and take it out of the progress file.`); }
 
   write(id: string, data: string) { const t = this.all.get(id); if (t && t.exit === null) { clearTimeout(t.settled); t.keys?.forEach(clearTimeout); /* the person answers */ if (!REPORT.test(data)) t.touched = (t.touched ?? 0) + 1; if (/[\r\n]/.test(data)) t.answered = t.end; if (/[\r\n]\s*$|^[\x03\x15]$/.test(data)) t.writing = false; else if (/^[^\x00-\x1f\x7f]|^\x1b\[200~/.test(data)) t.writing = true; t.pty.write(data); } }
-  resize(id: string, cols: number, rows: number) { const t = this.all.get(id); if (t && t.exit === null) try { t.pty.resize(cols, rows); } catch { /* it is just closing */ } }
+  /** The size the window gives it. While a phone looks at it, that waits. */
+  resize(id: string, cols: number, rows: number) { const t = this.all.get(id); if (!t) return; t.cols = cols; t.rows = rows; if (!t.held) this.fit(t, cols, rows); }
+  private fit(t: Term, cols: number, rows: number) { if (t.exit === null) try { t.pty.resize(cols, rows); } catch { /* it is just closing */ } }
+  /** counts what was typed there, from here or from a phone */
+  touched(id: string) { return this.all.get(id)?.touched ?? 0; }
+  /** the size it has now */
+  size(id: string) { const t = this.all.get(id); return t?.held ?? { cols: t?.cols ?? 100, rows: t?.rows ?? 30 }; }
+  /** A phone looks at it: its program draws for the phone until release(). */
+  hold(id: string, cols: number, rows: number) { const t = this.all.get(id); if (!t) return; const fresh = !t.held; t.held = { cols, rows }; this.fit(t, cols, rows); if (fresh) this.changed(); }
+  release(id: string) { const t = this.all.get(id); if (!t?.held) return; t.held = undefined; this.fit(t, t.cols, t.rows); this.changed(); }
   get(id: string) { return this.list().find((t) => t.id === id) ?? null; }
   kill(id: string) {
     const t = this.all.get(id);

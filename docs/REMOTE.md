@@ -32,7 +32,7 @@ The example assumes host-provided UI and data functions. Render the device name 
 
 ## Phone control
 
-Scanning the code is the permission. The code is 16 random bytes, works once, for two minutes, and ends when its window is closed, so only somebody who sees the screen can use it. X-RAY approves that request at once and gives the phone `control`, `start`, `bots` and `screen`. Each can be unticked under Phone. Phones in older trust files keep what they had. The computer shows a message when a phone connects.
+Scanning the code is the permission. The code is 16 random bytes, works once, for two minutes, and ends when its window is closed, so only somebody who sees the screen can use it. X-RAY approves that request at once and gives the phone every right, also `terminal`. Each can be unticked under Phone. Phones in older trust files keep what they had. The computer shows a message when a phone connects.
 
 **On a network you do not trust, turn on Away from home too before you connect a phone.** The code then opens the phone page over https. Without it the page comes from this computer over plain http, and somebody who controls the network could change it and take the code.
 
@@ -49,6 +49,8 @@ After hello and on permission changes the desktop sends `control` with boolean `
 `bots: true` is a third permission, saved apart from control and start, and also off for older trust files. With it the phone sends `ask` with a fresh `id` and one question from a fixed list ([ask.ts](../packages/remote/src/ask.ts)). Every field is checked, and anything else ends the connection. The desktop answers with `answer` and the same `id`. While a chat is open it sends `chat` with only what changed, at most about twice a second. The permission is read again before each answer and each change. A phone may ask 40 questions in ten seconds. Errors that contain a path are replaced by a general sentence.
 
 `dive: true` is the permission for OpenDive, off for older trust files. The questions that begin with `dive` need it and nothing else opens them. A recording travels as 16 kHz mu-law in at most 11 parts; a missing part ends it. The desktop sends `dive` with the current steps, and a picture only when the phone asks for its number. There is no question for Confirm or for "Do everything without asking". A phone that may also use the remote desktop can press everything on your computer like a mouse, those included. Somebody with such a phone can use your computer as far as OpenDive can.
+
+`terminal: true` is the permission for the terminals X-RAY started, off for older trust files. **It is as much as sitting at the computer:** what is typed into Claude Code, or into a program it started, is carried out. The questions that begin with `term` need it. The desktop keeps the screen of a terminal only while a phone looks, and sends the changed lines at most four times a second. Text that a program hides is not sent, and keys that X-RAY recognises are blacked out; it cannot recognise every secret, so do not print one. While a program asks for a password, only Esc and Ctrl+C are accepted. Text is typed without control characters. Two phones take turns, and the terminal has the size of the smallest one until they leave.
 
 Anyone holding a stolen, still unlocked phone with this permission can use your bots with everything the bots may do on your computer. Revoke a lost phone at once.
 

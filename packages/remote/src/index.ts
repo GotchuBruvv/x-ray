@@ -36,6 +36,9 @@ import {
   type Chat,
   chatChange,
   isDiveAsk,
+  isTermAsk,
+  termChange,
+  type TermView,
   parseAsk,
 } from "./protocol";
 import { createHash } from "node:crypto";
@@ -65,15 +68,19 @@ export type RemoteServerOptions = {
   act?: (device: TrustedDevice, action: Action) => Promise<ActionResult>;
   start?: (device: TrustedDevice, request: BuildRequest) => Promise<ActionResult>;
   /** bots and project files, for phones that may use them */
-  ask?: (device: TrustedDevice, ask: Ask, /** the phone is connected and still may */ still: () => boolean) => Promise<Answer>;
+  ask?: (device: TrustedDevice, ask: Ask, /** the phone is connected and still may */ still: () => boolean, /** this connection of the phone */ viewer: string) => Promise<Answer>;
   /** the last phone that looked at OpenDive is gone */
   diveLeft?: () => void;
+  /** a terminal as it is now, for the phones that look at it */
+  term?: (id: string) => Omit<TermView, "seq"> | null;
+  /** this connection of a phone does not look at this terminal any more */
+  termLeft?: (id: string, viewer: string) => void;
   screen?: ScreenHandler;
   snapshot?: (query: Query) => XEvent[];
   log?: (reason: string) => void;
 };
 type ScreenLink = { end(): void; reply(message: ScreenReply): Promise<void>; files: Set<string> };
-type Peer = { screen?: ScreenLink; viewer?: object; pk: string; channel: Channel; subscribed: boolean; builds: Set<string>; /** has the list of bots open */ list?: string; /** has OpenDive open: what was sent last */ dive?: string; chat?: { bot: string; had: Chat | null; busy: boolean; again: boolean } };
+type Peer = { /** this connection: one phone can have two */ who: string; screen?: ScreenLink; viewer?: object; pk: string; channel: Channel; subscribed: boolean; builds: Set<string>; /** has the list of bots open */ list?: string; /** has OpenDive open: what was sent last */ dive?: string; /** has a terminal open: what it has */ term?: { id: string; had: TermView }; /** counts openings and leavings, so that a late answer opens nothing again */ terms?: number; chat?: { bot: string; had: Chat | null; busy: boolean; again: boolean } };
 function clean(events: XEvent[]) {
   const out: XEvent[] = [];
   for (const event of events.slice(-5000)) {
@@ -234,8 +241,8 @@ class FarSocket extends EventEmitter {
 }
 
 /** What a paired phone may do, each switched apart from the others. */
-export type Right = "control" | "start" | "bots" | "screen" | "dive";
-export const ALL_RIGHTS: Record<Right, boolean> = { control: true, start: true, bots: true, screen: true, dive: true };
+export type Right = "control" | "start" | "bots" | "screen" | "dive" | "terminal";
+export const ALL_RIGHTS: Record<Right, boolean> = { control: true, start: true, bots: true, screen: true, dive: true, terminal: true };
 export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   private server?: WebSocketServer;
   private http?: HttpServer;
@@ -305,6 +312,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     clearTimeout(this.listTimer);
     clearTimeout(this.diveTimer);
     this.listTimer = this.diveTimer = undefined;
+    clearTimeout(this.termTimer); this.termTimer = undefined;
     this.offer = undefined;
     for (const f of [...this.far.values()]) f.terminate();
     this.room?.stop();
@@ -312,6 +320,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     this.pending.clear();
     for (const peer of this.peers.values()) peer.screen?.end();
     this.peers.clear();
+    this.termLeft();
     this.history = [];
     this.queue = [];
     this.status = undefined;
@@ -365,6 +374,8 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   reject(id: string) {
     this.pending.get(id)?.(null);
   }
+  /** this phone is connected now */
+  here(pk: string) { return [...this.peers.values()].some((p) => p.pk === pk); }
   /** a paired phone is connected now */
   get watched() { return this.peers.size > 0; }
   setControl(pk: string, allowed: boolean, what: Right = "control") {
@@ -380,12 +391,13 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
         }
         if (what === "bots" && !allowed) p.list = p.chat = undefined;
         if (what === "dive" && !allowed) { p.dive = undefined; this.diveLeft(); }
+        if (what === "terminal" && !allowed) { p.term = undefined; p.terms = (p.terms ?? 0) + 1; this.termLeft(); }
         this.send(ws, p, this.rights(pk));
       }
   }
   private rights(pk: string): Reply {
     const device = this.store.list().find(d => d.pk === pk);
-    return { t: "control", allowed: device?.control === true, start: device?.start === true, bots: device?.bots === true, screen: device?.screen === true, dive: device?.dive === true };
+    return { t: "control", allowed: device?.control === true, start: device?.start === true, bots: device?.bots === true, screen: device?.screen === true, dive: device?.dive === true, terminal: device?.terminal === true };
   }
   private async act(ws: WebSocket, p: Peer, action: Action | BuildRequest, now: number) {
     const small = action.t === "act" && isEdit(action);
@@ -433,32 +445,39 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   private mayAsk(pk: string, what?: Ask["what"]) {
     const d = this.store.list().find((x) => x.pk === pk);
     if (isDiveAsk(what)) return d?.dive === true ? d : undefined;
+    if (isTermAsk(what)) return d?.terminal === true ? d : undefined;
     if (what === "plans" || what === "savePlan" || what === "removePlan") return d?.start === true ? d : undefined;
     return d && (d.bots === true || (what === "builders" && d.start === true)) ? d : undefined;
   }
   private async ask(ws: WebSocket, p: Peer, { id, ask }: AskRequest, now: number) {
     const reply = (ok: boolean, rest: { message?: string; data?: Answer }) => { if (this.peers.get(ws) === p) this.send(ws, p, { t: "answer", id, ok, ...rest }); };
-    const device = this.mayAsk(p.pk, ask.what), count = () => isDiveAsk(ask.what) ? `${this.turns.get(p.pk + " dive") ?? 0}` : `${this.turns.get(p.pk + " bots") ?? 0} ${["builders", "plans", "savePlan", "removePlan"].includes(ask.what) ? this.turns.get(p.pk + " start") ?? 0 : ""}`, turn = count(), still = () => count() === turn && !!this.mayAsk(p.pk, ask.what);
-    const gone = isDiveAsk(ask.what) ? "This phone may not use OpenDive any more." : "This phone may not use the bots any more.";
-    const permission = isDiveAsk(ask.what) ? "OpenDive" : ["builders", "plans", "savePlan", "removePlan"].includes(ask.what) ? "May start builds" : "May use my bots";
+    const device = this.mayAsk(p.pk, ask.what), own = isDiveAsk(ask.what) ? "dive" : isTermAsk(ask.what) ? "terminal" : "", count = () => own ? `${this.turns.get(`${p.pk} ${own}`) ?? 0}` : `${this.turns.get(p.pk + " bots") ?? 0} ${["builders", "plans", "savePlan", "removePlan"].includes(ask.what) ? this.turns.get(p.pk + " start") ?? 0 : ""}`, turn = count(), still = () => count() === turn && !!this.mayAsk(p.pk, ask.what);
+    const gone = own === "dive" ? "This phone may not use OpenDive any more." : own ? "This phone may not use the terminals any more." : "This phone may not use the bots any more.";
+    const permission = own === "dive" ? "OpenDive" : own ? "Terminals" : ["builders", "plans", "savePlan", "removePlan"].includes(ask.what) ? "May start builds" : "May use my bots";
     if (!device || !this.options.ask) return reply(false, { message: `On your computer, open Phone in X-RAY and turn on ${permission} for this phone.` });
-    const load = this.load.get(p.pk) ?? { times: [], busy: 0 };
-    this.load.set(p.pk, load);
+    // Leaving is always possible: otherwise a terminal would keep the size of a phone that is gone.
+    if (ask.what === "termLeave") { p.term = undefined; p.terms = (p.terms ?? 0) + 1; this.termLeft(); return reply(true, {}); }
+    // Keys come quickly one after the other, so a terminal has an allowance of its own.
+    const allowance = own === "terminal" ? `${p.pk} ${own}` : p.pk, load = this.load.get(allowance) ?? { times: [], busy: 0 };
+    this.load.set(allowance, load);
     load.times = load.times.filter((t) => now - t < 10_000);
-    if (load.times.length >= 40 || load.busy >= 8) return reply(false, { message: "Please wait a moment." });
+    if (load.times.length >= (own === "terminal" ? 150 : 40) || load.busy >= 8) return reply(false, { message: "Please wait a moment." });
     load.times.push(now);
     if (ask.what === "leave") { p.chat = undefined; return reply(true, {}); }
     if (ask.what === "diveLeave") { p.dive = undefined; this.diveLeft(); return reply(true, {}); }
     if (ask.what === "dive") { p.dive ??= ""; this.looked = true; }
+    const opening = ask.what === "term" ? (p.terms = (p.terms ?? 0) + 1) : 0;
     // Watching begins before the answer, so that nothing in between is lost; the change is worked out from what was sent.
     const open: Peer["chat"] = ask.what === "chat" && !ask.before ? { bot: ask.bot, had: null, busy: false, again: false } : undefined;
     if (open) p.chat = open;
     load.busy++;
     try {
-      const data = await this.options.ask(device, ask, () => still() && this.peers.get(ws) === p);
+      const data = await this.options.ask(device, ask, () => still() && this.peers.get(ws) === p && (!opening || p.terms === opening), p.who);
+      if (data.term) this.termSeen.set(`${p.who} ${data.term.id}`, [data.term.id, p.who]);
       if (!still()) { if (open && p.chat === open) p.chat = undefined; return reply(false, { message: gone }); }
       if (Buffer.byteLength(JSON.stringify(data)) > 190_000) throw new Error("This reply is too large for the phone.");
       if (ask.what === "dive" && p.dive !== undefined) p.dive = JSON.stringify(data.dive);
+      if (data.term && p.terms === opening && this.peers.get(ws) === p) p.term = { id: data.term.id, had: data.term };
       if (ask.what === "bots") p.list = JSON.stringify(data.bots ?? []);
       reply(true, { data });
       if (open && data.chat) { open.had = data.chat; if (open.again) this.botChanged(open.bot); }
@@ -467,7 +486,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       if (!still()) return reply(false, { message: gone });
       const text = e instanceof Error ? phoneText(e.message) : "";
       reply(false, { message: text && !/[\\/]/.test(text) ? text.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 200) : "That did not work." }); // no paths to the phone
-    } finally { load.busy--; }
+    } finally { load.busy--; if (opening) this.termLeft(); }
   }
   private diveTimer?: NodeJS.Timeout;
   /** Something happened in OpenDive: phones that look at it get the new view, at most about three times a second. */
@@ -485,12 +504,39 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       const device = p.dive === undefined ? undefined : this.mayAsk(p.pk, "dive");
       if (!device) continue;
       try {
-        const dive = (await this.options.ask!(device, { what: "dive" }, () => true)).dive, text = JSON.stringify(dive);
+        const dive = (await this.options.ask!(device, { what: "dive" }, () => true, p.who)).dive, text = JSON.stringify(dive);
         if (!dive || this.peers.get(ws) !== p || p.dive === undefined || p.dive === text || !this.mayAsk(p.pk, "dive")) continue;
         p.dive = text;
         this.send(ws, p, { t: "dive", dive });
       } catch { /* the next change tries again */ }
     }
+  }
+  private termTimer?: NodeJS.Timeout;
+  private termSeen = new Map<string, [id: string, viewer: string]>();
+  /** Something appeared in a terminal: phones that look at it get the lines that changed, at most about four times a second. */
+  termChanged(id: string) {
+    if (this.termTimer || ![...this.peers.values()].some((p) => p.term?.id === id)) return;
+    this.termTimer = setTimeout(() => { this.termTimer = undefined; this.sendTerms(); }, 250);
+  }
+  private sendTerms() {
+    const seen = new Map<string, Omit<TermView, "seq"> | null>();
+    for (const [ws, p] of this.peers) {
+      const open = p.term;
+      if (!open || !this.mayAsk(p.pk, "term")) continue;
+      try {
+        if (!seen.has(open.id)) seen.set(open.id, this.options.term?.(open.id) ?? null);
+        const now = seen.get(open.id), seq = open.had.seq + 1, change = now && termChange(open.had, { ...now, seq });
+        if (!now) { p.term = undefined; this.send(ws, p, { t: "termClosed", id: open.id }); this.termLeft(); continue; }
+        if (!change) continue;
+        open.had = { ...now, seq };
+        this.send(ws, p, { t: "term", change: { ...change, seq } });
+      } catch { /* the next change tries again */ }
+    }
+  }
+  /** Tells the computer which phone left which terminal, so that it gets its own size back. */
+  private termLeft() {
+    const open = new Set([...this.peers.values()].map((p) => `${p.who} ${p.term?.id}`));
+    for (const [key, [id, viewer]] of [...this.termSeen]) if (!open.has(key)) { this.termSeen.delete(key); this.options.termLeft?.(id, viewer); }
   }
   private listTimer?: NodeJS.Timeout;
   /** Something happened at a bot: phones that look at it get what changed, at most about twice a second. */
@@ -504,7 +550,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       const device = p.list === undefined ? undefined : this.mayAsk(p.pk);
       if (!device) continue;
       try {
-        const bots = (await this.options.ask!(device, { what: "bots" }, () => true)).bots ?? [], text = JSON.stringify(bots);
+        const bots = (await this.options.ask!(device, { what: "bots" }, () => true, p.who)).bots ?? [], text = JSON.stringify(bots);
         if (this.peers.get(ws) !== p || p.list === undefined || p.list === text || !this.mayAsk(p.pk)) continue;
         p.list = text;
         this.send(ws, p, { t: "bots", bots });
@@ -520,7 +566,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
         await new Promise((r) => setTimeout(r, 450));
         const device = this.mayAsk(p.pk);
         if (!device || p.chat !== open || this.peers.get(ws) !== p) return;
-        const now = (await this.options.ask!(device, { what: "chat", bot: open.bot }, () => true)).chat;
+        const now = (await this.options.ask!(device, { what: "chat", bot: open.bot }, () => true, p.who)).chat;
         if (!now || p.chat !== open || !this.mayAsk(p.pk)) return;
         const change = chatChange(open.had!, now);
         open.had = now;
@@ -531,12 +577,13 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   revoke(pk: string) {
     this.store.revoke(pk);
     this.actions.delete(pk);
-    for (const what of [" bots", " dive"]) this.turns.set(pk + what, (this.turns.get(pk + what) ?? 0) + 1);
+    for (const what of [" bots", " dive", " terminal"]) this.turns.set(pk + what, (this.turns.get(pk + what) ?? 0) + 1);
     for (const [ws, p] of this.peers)
       if (p.pk === pk) {
         p.screen?.end();
         this.peers.delete(ws);
         this.diveLeft();
+        this.termLeft();
         ws.terminate();
       }
   }
@@ -663,6 +710,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       this.peers.get(ws)?.screen?.end();
       this.peers.delete(ws);
       this.diveLeft();
+      this.termLeft();
       this.pending.delete(id);
     });
     ws.send(JSON.stringify({ challenge }));
@@ -676,6 +724,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       this.pending.delete(id);
       this.peers.delete(ws);
       this.diveLeft();
+      this.termLeft();
       ws.terminate();
       (this.options.log ?? console.warn)(
         "X-RAY remote rejected frame or approval",
@@ -761,7 +810,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
           return deny();
         const establish = () => {
           clearTimeout(deadline);
-          const p = { channel, pk, subscribed: false, builds: new Set<string>() };
+          const p: Peer = { who: token(), channel, pk, subscribed: false, builds: new Set<string>() };
           this.peers.set(ws, p);
           this.send(ws, p, {
             t: "hello", desktop: true,

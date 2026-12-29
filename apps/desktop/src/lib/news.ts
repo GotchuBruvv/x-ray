@@ -1,5 +1,10 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.36", items: [
+    "See the terminal of Claude Code on your phone, and write or speak to it. For a phone you connected before, switch on Terminals on the Phone page.",
+    "The remote desktop on the phone scrolls, and its buttons are easier to find.",
+    "The Phone page shows what your phone can do, and what each phone may do.",
+  ] },
   { version: "0.1.0-alpha.35", items: [
     "X-RAY grows and shrinks with its window, so that every part can be reached on a small screen too.",
     "Build remembers what you wrote and chose, for each project, until you start it or press Clear.",

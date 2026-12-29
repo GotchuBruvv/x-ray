@@ -77,7 +77,7 @@ it("pairs only after matching approval, streams redacted data, snapshots and res
   client.send({ t: "subscribe" });
   client.send({ t: "snapshot_request", live: true });
   await vi.waitFor(() => expect(received[2]?.t).toBe("snapshot"));
-  expect(received[1]).toEqual({ t: "control", allowed: false, start: false, bots: false, screen: false, dive: false });
+  expect(received[1]).toEqual({ t: "control", allowed: false, start: false, bots: false, screen: false, dive: false, terminal: false });
   const event = makeEvent({
     kind: "file.write",
     source: "fixture",
@@ -230,7 +230,7 @@ it("starts builds only for a phone that may, apart from the right to control", a
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: no.id, ok: false }));
   expect(startBuild).not.toHaveBeenCalled();
   server.setControl(pk, true, "start");
-  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: true, bots: false, screen: false, dive: false }));
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: true, bots: false, screen: false, dive: false, terminal: false }));
   const yes = { ...no, id: token() };
   client.send(yes as never);
   await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "acted", id: yes.id, ok: true, message: "Building in shop." }));
@@ -259,7 +259,7 @@ it("checks permission live, rejects unseen builds and ignores repeated actions",
   client.send(denied);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: denied.id, ok: false }));
   server.setControl(pk, true);
-  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: false, bots: false, screen: false, dive: false }));
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: true, start: false, bots: false, screen: false, dive: false, terminal: false }));
   const first = pause();
   client.send(first);
   await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "acted", id: first.id, ok: true, message: "Build paused." }));
@@ -270,7 +270,7 @@ it("checks permission live, rejects unseen builds and ignores repeated actions",
   client.send(unknown);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: unknown.id, ok: false, message: "Build unavailable." }));
   server.setControl(pk, false);
-  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: false, start: false, bots: false, screen: false, dive: false }));
+  await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "control", allowed: false, start: false, bots: false, screen: false, dive: false, terminal: false }));
   const revoked = pause();
   client.send(revoked);
   await vi.waitFor(() => expect(replies.at(-1)).toMatchObject({ id: revoked.id, ok: false, message: "Control is off." }));
@@ -562,4 +562,46 @@ it("shows OpenDive only to a phone that may use it, and stops when that is taken
   await new Promise((r) => setTimeout(r, 450));
   expect(replies.slice(told).some((m) => m.t === "dive")).toBe(false);
   expect(await send({ what: "diveStop" })).toMatchObject({ ok: false });
+});
+it("shows a terminal only to a phone that may see it, sends what changes, and gives the size back when it leaves", async () => {
+  let lines: string[] | null = ["one", "two"], slow: Promise<void> | undefined;
+  const view = (id: string) => lines && ({ id, cols: 40, running: true, private: false, tabs: [], lines: lines.map((l) => [l]) }), left = vi.fn();
+  let viewer = ""; const ask = vi.fn(async (_: unknown, a: { what: string; build?: string }, _still: unknown, who: string) => { viewer = who; await slow; return a.what === "term" ? { term: { ...view(a.build!)!, seq: 0 } } : {}; });
+  await server.stop();
+  server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, ask: ask as never, term: view, termLeft: left });
+  await server.start();
+  offer = parseOffer(server.createPairingOffer().qrPayload);
+  phone();
+  await approve();
+  const replies: Reply[] = [];
+  client.onMessage = (m) => replies.push(m);
+  const pk = store.list()[0].pk, put = (a: object) => { const id = token(); client.send({ t: "ask", id, ask: a } as never); return id; };
+  const answer = (id: string) => vi.waitFor(() => { const r = replies.find((m) => m.t === "answer" && m.id === id); expect(r).toBeTruthy(); return r as Extract<Reply, { t: "answer" }>; }), send = (a: object) => answer(put(a));
+  const open = { what: "term", build: "t1", cols: 40, rows: 20 }, changes = () => replies.filter((m) => m.t === "term");
+  for (const what of ["dive", "bots", "control", "start"] as const) server.setControl(pk, true, what);
+  expect(await send(open)).toMatchObject({ ok: false, message: expect.stringContaining("Terminals") });
+  expect(await send({ what: "termKey", build: "t1", press: "Enter" })).toMatchObject({ ok: false });
+  expect(ask).not.toHaveBeenCalled();
+  server.setControl(pk, true, "terminal");
+  expect(server.here(pk)).toBe(true);
+  expect(await send(open)).toMatchObject({ ok: true, data: { term: { seq: 0 } } });
+  lines = ["one", "two", "three"]; server.termChanged("t1"); server.termChanged("t1");
+  await vi.waitFor(() => expect(changes()).toEqual([{ t: "term", change: { id: "t1", seq: 1, cols: 40, running: true, private: false, drop: 0, count: 3, set: [[2, ["three"]]] } }]));
+  await send({ ...open, build: "t2" });
+  expect(left.mock.calls).toEqual([["t1", viewer]]);
+  await send({ what: "termLeave" });
+  expect(left.mock.calls).toEqual([["t1", viewer], ["t2", viewer]]);
+  // it leaves while the terminal is still being opened
+  let go = () => {}; slow = new Promise((r) => { go = r; });
+  const late = put(open); await vi.waitFor(() => expect(ask.mock.calls.length).toBe(3)); await send({ what: "termLeave" }); go(); slow = undefined; await answer(late);
+  expect(left.mock.calls.at(-1)).toEqual(["t1", viewer]); lines = ["other"]; server.termChanged("t1"); await new Promise((r) => setTimeout(r, 350)); expect(changes()).toHaveLength(1);
+  // the right goes away while it looks
+  await send(open); server.setControl(pk, false, "terminal"); expect(left).toHaveBeenCalledTimes(4);
+  lines = ["not for this phone"]; server.termChanged("t1"); await new Promise((r) => setTimeout(r, 350)); expect(changes()).toHaveLength(1);
+  // it is closed at the computer
+  server.setControl(pk, true, "terminal"); await send(open); lines = null; server.termChanged("t1"); await vi.waitFor(() => expect(replies.at(-1)).toEqual({ t: "termClosed", id: "t1" })); expect(left).toHaveBeenCalledTimes(5); lines = ["again"];
+  // leaving is possible when too much was asked for
+  await send(open); let free = () => {}; slow = new Promise((r) => { free = r; }); for (let i = 0; i < 9; i++) put({ what: "termKey", build: "t1", press: "Up" }); expect(await send({ what: "termLeave" })).toMatchObject({ ok: true }); expect(left).toHaveBeenCalledTimes(6); free(); slow = undefined; await send(open);
+  // and the connection
+  client.close(); await vi.waitFor(() => expect(left).toHaveBeenCalledTimes(7));
 });

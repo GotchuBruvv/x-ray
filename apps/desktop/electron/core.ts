@@ -10,6 +10,7 @@ import type { Safe } from "./connectors.ts";
 import { desktopCapturer, screen, powerMonitor } from "electron";
 import { openDive, speaking } from "./opendive.ts";
 import { phoneDive } from "./phoneDive.ts";
+import { phoneTerms } from "./phoneTerms.ts";
 import { app, nativeImage, Notification, safeStorage, ipcMain, dialog, shell, type WebContents } from "electron";
 import { join, relative, resolve, isAbsolute, extname, sep, dirname, basename } from "node:path";
 import { existsSync, rmSync, rmdirSync, writeFileSync, statSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -37,7 +38,7 @@ import { freeAgain, FULL, LimitWatch, nextModel, usedUp, worst, type Who } from 
 import { AiProfiles } from "./aiProfiles.ts";
 import { programIcon } from "./programIcon.ts";
 import { generateFixture, exportJson, exportHtml, previewClaudeHook, installClaudeHook, removeClaudeHook, isClaudeHookInstalled } from "@xray/engine";
-import { isDiveAsk, isEdit, type Edit } from "@xray/remote";
+import { isDiveAsk, isTermAsk, isEdit, type Edit } from "@xray/remote";
 import { parseEvent, phoneText, redactString, type XEvent } from "@xray/schema";
 import type { BotApi, EmbedPage, PhoneBots, XrayHost, XrayStatus } from "./embed.ts";
 import { pathToFileURL } from "node:url";
@@ -457,7 +458,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       }
     });
     handle("xray:remoteControl", (id: unknown, allowed: unknown, what: unknown = "control") => {
-      if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id) || !isBool(allowed) || (what !== "control" && what !== "start" && what !== "bots" && what !== "screen" && what !== "dive")) throw new Error("Invalid phone permission");
+      if (!isStr(id, 43) || !/^[\w-]{43}$/.test(id) || !isBool(allowed) || (what !== "control" && what !== "start" && what !== "bots" && what !== "screen" && what !== "dive" && what !== "terminal")) throw new Error("Invalid phone permission");
       service.remoteControl(id, allowed, what);
     });
     handle("xray:remoteRevoke", (id: unknown) => {
@@ -648,8 +649,11 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     service.onBatch((batch) => { if (buildWatch.ingest(batch, !!terminals?.list().some((t) => t.plan && t.exit === null)) && service.phoneWatching()) teamsChanged(); });
     service.phoneBuilds = () => phoneBuilds(terminals?.list() ?? [], limits?.now.list ?? [], paused, phoneProjects().map(({ id, name, building }) => ({ id, name, building })), buildWatch.state);
     const buildsChanged = throttleBuilds(() => service.buildsChanged());
-    terminals = new Terminals((id, data, end) => toWin("xray:term", { id, data, end }), () => { toWin("xray:terms", terminals!.list()); pointOut(); buildsChanged(); });
+    terminals = new Terminals((id, data, end) => { toWin("xray:term", { id, data, end }); termPhone.data(id, data, end); }, () => { toWin("xray:terms", terminals!.list()); termPhone.listed(); pointOut(); buildsChanged(); });
     const terms = terminals;
+    const termPhone: ReturnType<typeof phoneTerms> = phoneTerms({ terms, changed: (id) => service.termChanged(id), hear: host.hear && ((sound) => host.hear!(sound)) });
+    service.phoneTerm = (id) => termPhone.view(id);
+    service.termLeft = (id, viewer) => termPhone.left(id, viewer);
     profiles = new AiProfiles(service.dataDir, (list) => {
       toWin("xray:aiChanged");
       void host.aiProfiles?.(list.flatMap(({ agent, name, folder }) => agent === "opencode" ? [] : [{ provider: agent === "codex" ? "codex" as const : "claude" as const, folder, name }])).catch(() => {});
@@ -1230,7 +1234,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const gitSeen = new Map<string, { at: number; states: ReturnType<typeof gitStates> }>();
     const phoneGit = (folder: string) => { const old = gitSeen.get(folder); if (old && Date.now() - old.at < 4000) return old.states; const states = gitStates(folder); if (gitSeen.size > 20) gitSeen.clear(); gitSeen.set(folder, { at: Date.now(), states }); return states; };
     // only a phone that the person allowed to use the bots gets here
-    service.phoneAsk = async (ask, from, still) => {
+    service.phoneAsk = async (ask, from, still, viewer) => {
+      if (isTermAsk(ask.what)) return termPhone.ask(ask as Parameters<typeof termPhone.ask>[0], from, still, viewer);
       if (isDiveAsk(ask.what)) return divePhone.ask(ask as Parameters<typeof divePhone.ask>[0], from, still);
       if (ask.what === "accounts") {
         const apps = (await accounts()).map(a => ({ name: a.id, state: !a.found ? "Not installed" : a.signedIn === true ? "Connected" : a.signedIn === false ? "Signed out" : "Unknown" }));

@@ -4,6 +4,15 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.36] - 2026-12-29
+### Added
+- **Terminals on the phone.** A build on the phone has the button "Open the terminal": the terminal of Claude Code, or of any other AI that X-RAY started, live and in colour, with the lines from before. Tabs for the others, keys for Esc, arrows, Enter, Tab and numbers, a text box, and a microphone (in the Android app, and in the browser over https).
+- **Terminals is a right of its own** for each phone. A phone that was connected before does not have it until you switch it on, on the Phone page. Only Esc and Ctrl C work while a program asks for a password, keys that X-RAY recognises are blacked out, and text that a program hides is not sent.
+- While a phone looks, the terminal has the width of the phone, and the computer says so. It gets its own size back when the phone leaves.
+### Changed
+- **Remote desktop on the phone.** A strip at the side scrolls, two fingers scroll without zooming by accident, and Keyboard, Touch or Trackpad, Fit, Screen and End have their own buttons. Turning the phone keeps the picture.
+- **The Phone page on the computer** shows in motion what the phone can do, the code inside a drawn phone, which phones are connected now, and a switch with a short explanation for each right. It stands still when the system asks for less motion.
+
 ## [0.1.0-alpha.35] - 2026-12-29
 ### Added
 - **Build remembers its form.** What you wrote and chose for a new build stays while you look at another page, at a running build or at another project, and after X-RAY was closed. Each project keeps its own text, until its build starts or you press the new Clear button. "Full permissions" is never kept.
