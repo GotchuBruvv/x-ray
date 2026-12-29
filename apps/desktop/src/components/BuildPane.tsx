@@ -201,10 +201,11 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
   useEffect(() => { if (touched.current && (p.folder || folder)) keepDraft({ ...p, folder: p.folder || folder }); }, [p, folder]);
   /** The model each lead had in this form, for each project. Only one that is chosen by hand is remembered everywhere: a model that came with a draft or an earlier build is not. */
   const had = useRef<Record<string, string>>({});
-  const clear = () => { had.current = {}; touched.current = false; filled.current = false; dropDraft(folder); dropDraft(p.folder); setOwn(false); setPreview(""); setP({ ...remembered(), folder }); };
+  const forget = () => { for (const k of Object.keys(had.current)) if (k.startsWith(`${folder}|`)) delete had.current[k]; };
+  const clear = () => { forget(); touched.current = false; filled.current = false; dropDraft(folder); dropDraft(p.folder); setOwn(false); setPreview(""); setP({ ...remembered(), folder }); };
   // started or cleared in another window of X-RAY: the same text goes here too, so that it is not written back
   useEffect(() => {
-    const gone = (e: StorageEvent) => { if (draftGone(e, folder, p)) { had.current = {}; touched.current = false; filled.current = false; setOwn(false); setPreview(""); setP({ ...remembered(), folder }); } };
+    const gone = (e: StorageEvent) => { if (draftGone(e, folder, p)) { forget(); touched.current = false; filled.current = false; setOwn(false); setPreview(""); setP({ ...remembered(), folder }); } };
     window.addEventListener("storage", gone); return () => window.removeEventListener("storage", gone);
   }, [p, folder]);
   const goal = p.goal.trim() || (p.sessions.length ? CARRY_ON : "");

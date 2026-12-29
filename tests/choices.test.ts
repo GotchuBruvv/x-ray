@@ -59,5 +59,6 @@ it("comes back to the model that was chosen for each lead, after another one was
   keepModel(codex, "gpt-6", box); expect(choiceModel(codex, models, "", box)).toBe(""); // what it had in this form comes first
   expect(choiceModel(command, models, "commandcode/deepseek/deepseek-v4-flash", box)).toBe("commandcode/deepseek/deepseek-v4-flash");
   expect(choiceModel(command, models, "commandcode/gone", box)).toBe("commandcode/deepseek/deepseek-v4-pro");
+  expect(choiceModel(choiceFrom("opencode"), { opencode: ids("deepinfra/a") }, "opencode/x-free", box)).toBe(""); // known, and not among them
   for (const bad of ["{", "[]", "null", '{"opencode/deepinfra":5}']) { kept.set("choice.models.v1", bad); expect(choiceModel(infra, models, undefined, box)).toBe("deepinfra/deepseek-ai/DeepSeek-V4-Pro"); }
 });

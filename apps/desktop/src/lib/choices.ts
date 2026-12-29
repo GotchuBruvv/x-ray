@@ -39,7 +39,7 @@ export function keepModel(c: Choice, model: string, box?: Box): void {
 /** What a choice begins with: the model it `had` in this form, or else the one that was last chosen for it, while that is still offered. A service needs a model, because without one OpenCode takes a free one of its own. */
 export function choiceModel(c: Choice, models: Models, had?: string, box?: Box): string {
   const last = had ?? picked(box)[choiceKey(c)], offered = choiceModels(c, models);
-  if (typeof last === "string" && last && (!offered.length || offered.some((m) => m.id === last))) return last;
+  if (typeof last === "string" && last && (!models[c.agent]?.length || offered.some((m) => m.id === last))) return last;
   return c.service ? firstModel(c.service, models.opencode) : "";
 }
 export const choiceSeat = (c: Choice): Seat => ({ agent: c.agent, ...(c.profile ? { profile: c.profile } : {}) });
