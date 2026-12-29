@@ -67,7 +67,7 @@ it("connects a phone that scanned the code with every right, keeps what is untic
     expect(service.settings.remoteEnabled).toBe(true);
     await service.remoteEnable(true);
     expect(parseOffer(service.remoteOffer().qrPayload).pk).toBe(offer.pk);
-    expect(service.remoteDevices()).toEqual(devices);
+    expect(service.remoteDevices()).toEqual(devices.map((d) => ({ ...d, here: false }))); // the same rights, and nobody is connected any more
     await service.remoteEnable(false);
     expect(() => service.remoteOffer()).toThrow();
     service.remoteRevoke(devices[0].id);

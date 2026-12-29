@@ -136,18 +136,18 @@ function Session({ onFull, client, inbox, quality, mode, setMode, reconnect }: P
   const [keyboard, toggle] = useState(false);
   const safe = useSafeAreaInsets(), { width, height } = useSafeAreaFrame();
   const wide = useLandscape(width > height), ready = state.state === "ready" && !!html;
-  const [open, expand] = useState(true), [sheet, unfold] = useState(false), [hint, teach] = useState(!taught);
+  const [open, expand] = useState(true), /** hidden by hand: then nothing at all covers the picture */ [bare, strip] = useState(false), [used, use] = useState(0), [sheet, unfold] = useState(false), [hint, teach] = useState(!taught);
   React.useLayoutEffect(() => {
     onFull(ready);
     return () => onFull(false);
   }, [ready, onFull]);
-  useEffect(() => { expand(true); }, [wide]);
+  useEffect(() => { expand(true); strip(false); }, [wide]);
   useEffect(() => { if (!ready || !hint) return; taught = true; const timer = setTimeout(() => teach(false), 9000); return () => clearTimeout(timer); }, [ready, hint]);
   useEffect(() => {
     if (!ready || !wide || !open || sheet || keyboard) return;
     const timer = setTimeout(() => expand(false), 5000);
     return () => clearTimeout(timer);
-  }, [ready, wide, open, sheet, keyboard]);
+  }, [ready, wide, open, sheet, keyboard, used]); // a touch on the bar starts the five seconds again
   const [jpeg, view] = useState("");
   const [watching, watch] = useState(false);
   const output = useRef<(data: object) => void>(() => {});
@@ -241,10 +241,10 @@ function Session({ onFull, client, inbox, quality, mode, setMode, reconnect }: P
     <View style={{ gap: 7 }}><Text accessibilityRole="header" style={{ ...label, fontWeight: "600" }}>Your fingers</Text>
       {([["Tap", mode === "direct" ? "click there" : "click where the arrow is"], ["Hold, or tap with two", "right click"], ["Two fingers, or the bar at the side", "scroll"], ["Pinch", "make it larger"], ["Three fingers", "move the enlarged picture"]]).map(([what, does]) => <Text key={what} style={{ color: text2, fontSize: 14, lineHeight: 20 }}><Text style={{ color: white }}>{what}:</Text> {does}</Text>)}</View>
   </ScrollView>;
-  const handle = (d: string, name: string, on: boolean) => <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={() => { unfold(false); expand(on); }} style={{ width: 44, height: 44, backgroundColor: panel, borderWidth: 1, borderColor: line2, alignItems: "center", justifyContent: "center" }}><Glyph d={d} size={20} /></Pressable>;
+  const handle = (d: string, name: string, on: boolean) => <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={() => { unfold(false); strip(false); expand(on); }} style={{ width: 44, height: 44, backgroundColor: panel, borderWidth: 1, borderColor: line2, alignItems: "center", justifyContent: "center" }}><Glyph d={d} size={20} /></Pressable>;
   const quiet = <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, minHeight: 44 }}><View style={{ width: 7, height: 7, backgroundColor: status.startsWith("Connected") ? "#5EE0A0" : "#FFB84D" }} /><Text accessibilityLiveRegion="polite" numberOfLines={1} style={{ flex: 1, color: text2, fontSize: 13.5 }}>{status}</Text></View>;
   const fingers = hint && <View style={{ position: "absolute", left: 12, right: 64, bottom: 12, pointerEvents: "none", alignItems: "center" }}><Text style={{ color: white, fontSize: 14, lineHeight: 20, backgroundColor: panel, borderWidth: 1, borderColor: line2, paddingHorizontal: 12, paddingVertical: 8 }}>Two fingers scroll, pinch to zoom. Or use the bar at the side.</Text></View>;
-  const right = safe.right + 6, bottom = safe.bottom + 6, hide = <Tool d={ICON.hide} title="Hide" name="Hide controls" run={() => { unfold(false); toggle(false); expand(false); }} />;
+  const right = safe.right + 6, bottom = safe.bottom + 6, hide = <Tool d={ICON.hide} title="Hide" name="Hide controls" run={() => { unfold(false); toggle(false); strip(true); expand(false); }} />;
   // Upright there is room below the picture, so nothing covers it. On its side the bar lies over the right edge.
   // The picture has the same place in both, so that turning the phone does not start it again.
   return <View style={{ flex: 1, paddingTop: wide ? 0 : safe.top }}>
@@ -254,13 +254,13 @@ function Session({ onFull, client, inbox, quality, mode, setMode, reconnect }: P
       {open && !sheet && fingers}
       {wide ? <>
         {open && sheet && <View style={{ position: "absolute", top: safe.top + 6, bottom, right: right + 128, width: 340, borderWidth: 1, borderColor: line2 }}>{options}</View>}
-        <View style={{ position: "absolute", top: safe.top + 6, bottom, right, flexDirection: "row", alignItems: "flex-end", gap: 6, pointerEvents: "box-none" }}>
-          <Scroller call={call} />
+        <View style={{ position: "absolute", top: safe.top + 6, bottom, right, flexDirection: "row", alignItems: "flex-end", gap: 6, pointerEvents: "box-none" }} onTouchStart={() => use((n) => n + 1)} onTouchEnd={() => use((n) => n + 1)}>
+          {!bare && <Scroller call={call} />}
           {open ? <ScrollView style={{ width: 66, flexGrow: 0, maxHeight: "100%", backgroundColor: panel, borderWidth: 1, borderColor: line2 }}>{tools}{hide}</ScrollView> : handle(ICON.show, "Show controls", true)}
         </View>
         {open && keyboard && <View style={{ position: "absolute", left: safe.left + 6, right: right + 128, bottom, maxHeight: 60 }}><Keyboard call={call} wide /></View>}
       </> : <>
-        <View style={{ position: "absolute", right: 6, bottom: 12 + (open ? 0 : safe.bottom) }}><Scroller call={call} /></View>
+        <View style={{ position: "absolute", right: 6, bottom: 12 + (open ? 0 : safe.bottom) }}>{!bare && <Scroller call={call} />}</View>
         {!open && <View style={{ position: "absolute", left: 6, bottom: 12 + safe.bottom }}>{handle(ICON.show, "Show controls", true)}</View>}
       </>}
     </View>

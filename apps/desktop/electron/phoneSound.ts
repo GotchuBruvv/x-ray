@@ -17,7 +17,7 @@ export function phoneSounds(hear: Hear | undefined) {
   const sounds = new Map<string, { id: string; next: number; parts: Buffer[]; timer: NodeJS.Timeout }>();
   const drop = (who: string) => { clearTimeout(sounds.get(who)?.timer); sounds.delete(who); };
   /** null until the last part is here */
-  return async (part: { sound: string; part: number; last: boolean; data: string }, from: string) => {
+  const take = async (part: { sound: string; part: number; last: boolean; data: string }, from: string) => {
     if (!hear) throw new Error("Speech is not part of this version.");
     // A recording that is never finished does not stay here.
     if (part.part === 0) { drop(from); sounds.set(from, { id: part.sound, next: 0, parts: [], timer: setTimeout(() => sounds.delete(from), 60_000).unref() }); }
@@ -34,4 +34,5 @@ export function phoneSounds(hear: Hear | undefined) {
     if (!/[\p{L}\p{N}]/u.test(heard.text)) throw new Error("Nothing was understood. Please say it again.");
     return heard;
   };
+  return Object.assign(take, { /** the phone is gone */ drop });
 }

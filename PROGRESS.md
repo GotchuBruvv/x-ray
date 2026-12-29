@@ -324,6 +324,6 @@ Not tried: the microphone of the Android app on a real phone, and a person speak
 
 - Asked for: the terminal of Claude and the others on the phone with a box and a voice, a better remote desktop on the phone with scrolling, and a better Phone page on the computer with some motion.
 - The computer keeps the screen of a terminal (`@xterm/headless`) only while a phone looks, and sends the lines that changed, at most four times a second. A right of its own, checked at every request; old phones do not get it by themselves.
-- Claude wrote it, Codex reviewed it read-only: 12 findings, all repaired, then a second look at the repairs.
+- Claude wrote it, Codex reviewed it read-only: 12 findings, then 14 more in a second look, all repaired.
 - `scripts/phone-app-check.mjs` uses a real Claude Code in the real app from the phone page: its question about the folder, words, its answer. `scripts/phone-term-check.mjs` and `scripts/phone-desktop-check.mjs` test the pages in Safari's and Chrome's engine.
 - Not tried: a real phone in the hand, the microphone with a real voice, a real stream of the remote desktop with the new buttons, a Mac.

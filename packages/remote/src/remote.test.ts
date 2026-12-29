@@ -566,7 +566,7 @@ it("shows OpenDive only to a phone that may use it, and stops when that is taken
 it("shows a terminal only to a phone that may see it, sends what changes, and gives the size back when it leaves", async () => {
   let lines: string[] | null = ["one", "two"], slow: Promise<void> | undefined;
   const view = (id: string) => lines && ({ id, cols: 40, running: true, private: false, tabs: [], lines: lines.map((l) => [l]) }), left = vi.fn();
-  const ask = vi.fn(async (_: unknown, a: { what: string; build?: string }) => { await slow; return a.what === "term" ? { term: { ...view(a.build!)!, seq: 0 } } : {}; });
+  let viewer = ""; const ask = vi.fn(async (_: unknown, a: { what: string; build?: string }, _still: unknown, who: string) => { viewer = who; await slow; return a.what === "term" ? { term: { ...view(a.build!)!, seq: 0 } } : {}; });
   await server.stop();
   server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, ask: ask as never, term: view, termLeft: left });
   await server.start();
@@ -588,13 +588,13 @@ it("shows a terminal only to a phone that may see it, sends what changes, and gi
   lines = ["one", "two", "three"]; server.termChanged("t1"); server.termChanged("t1");
   await vi.waitFor(() => expect(changes()).toEqual([{ t: "term", change: { id: "t1", seq: 1, cols: 40, running: true, private: false, drop: 0, count: 3, set: [[2, ["three"]]] } }]));
   await send({ ...open, build: "t2" });
-  expect(left.mock.calls).toEqual([["t1", pk]]);
+  expect(left.mock.calls).toEqual([["t1", viewer]]);
   await send({ what: "termLeave" });
-  expect(left.mock.calls).toEqual([["t1", pk], ["t2", pk]]);
+  expect(left.mock.calls).toEqual([["t1", viewer], ["t2", viewer]]);
   // it leaves while the terminal is still being opened
   let go = () => {}; slow = new Promise((r) => { go = r; });
   const late = put(open); await vi.waitFor(() => expect(ask.mock.calls.length).toBe(3)); await send({ what: "termLeave" }); go(); slow = undefined; await answer(late);
-  expect(left.mock.calls.at(-1)).toEqual(["t1", pk]); lines = ["other"]; server.termChanged("t1"); await new Promise((r) => setTimeout(r, 350)); expect(changes()).toHaveLength(1);
+  expect(left.mock.calls.at(-1)).toEqual(["t1", viewer]); lines = ["other"]; server.termChanged("t1"); await new Promise((r) => setTimeout(r, 350)); expect(changes()).toHaveLength(1);
   // the right goes away while it looks
   await send(open); server.setControl(pk, false, "terminal"); expect(left).toHaveBeenCalledTimes(4);
   lines = ["not for this phone"]; server.termChanged("t1"); await new Promise((r) => setTimeout(r, 350)); expect(changes()).toHaveLength(1);

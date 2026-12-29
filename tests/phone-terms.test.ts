@@ -100,3 +100,23 @@ it("says that a closed terminal is closed", async () => {
   keeper.all = []; phone.listed(); expect(changed).toHaveBeenCalledWith("t1"); expect(phone.view("t1")).toBeNull();
   await expect(phone.ask({ what: "term", build: "t1", cols: 40, rows: 10 }, "p", () => true)).rejects.toThrow("closed");
 });
+it("keeps the order also when the phone left and came back in between", async () => {
+  const { keeper, phone, open } = pretend(); await open();
+  const first = phone.ask({ what: "termType", build: "t1", text: "one", enter: true, key: key("d") }, "p", () => true); await new Promise((r) => setTimeout(r, 40));
+  phone.left("t1", "p"); await open(); await phone.ask({ what: "termKey", build: "t1", press: "Up" }, "p", () => true); await first;
+  expect(keeper.write.mock.calls.map((c) => c[1])).toEqual(["one", "\r", "\x1b[A"]);
+});
+it("shows nothing of a line whose beginning is gone", async () => {
+  const { open } = pretend("x".repeat(80 * 1520) + "\r\nafter");
+  expect(words((await open()).term!.lines)).toEqual(["after"]);
+});
+it("holds two connections of one phone apart", async () => {
+  const { keeper, phone } = pretend("hello");
+  await phone.ask({ what: "term", cols: 40, rows: 20 }, "p", () => true, "first"); await phone.ask({ what: "term", cols: 60, rows: 30 }, "p", () => true, "second");
+  phone.left("t1", "first"); expect(keeper.now).toEqual({ cols: 60, rows: 30 });
+});
+it("sends at most 24 tabs, always with the one that is open", async () => {
+  const { keeper, open } = pretend("hello"); const one = keeper.all[0];
+  keeper.all = [{ ...one, exit: 0, startedAt: 0 }, ...Array.from({ length: 40 }, (_, i) => ({ ...one, id: `t${i + 2}`, startedAt: i + 2 }))];
+  const { term } = await open(); expect(term!.tabs).toHaveLength(24); expect(term!.tabs[0].id).toBe(term!.id);
+});

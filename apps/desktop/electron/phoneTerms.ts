@@ -10,7 +10,7 @@ import type { Terminals } from "./terminals.ts";
  *  Passwords are never typed from a phone, and the known kinds of keys and tokens are blanked out. */
 const LINES = 300, MOST = 120_000;
 type TermAsk = Extract<Ask, { what: "term" | `term${string}` }>;
-type Screen = { term: InstanceType<typeof headless.Terminal>; end: number; cursor: boolean; /** the phones that look at it, each with its size */ phones: Map<string, { cols: number; rows: number }>; /** openings on their way */ waits: number; /** what is typed goes in one after the other */ line: Promise<unknown> };
+type Screen = { term: InstanceType<typeof headless.Terminal>; end: number; cursor: boolean; /** the phones that look at it, each with its size, by connection */ phones: Map<string, { cols: number; rows: number }>; /** openings on their way */ waits: number };
 type Keeper = Pick<Terminals, "list" | "text" | "size" | "write" | "hold" | "release" | "privatePrompt" | "touched">;
 export interface PhoneTermsSetup {
   terms: Keeper;
@@ -57,13 +57,14 @@ function lineOf(line: Row, cols: number): TermLine {
 type Cell = NonNullable<ReturnType<NonNullable<ReturnType<Screen["term"]["buffer"]["active"]["getLine"]>>["getCell"]>>;
 
 export function phoneTerms(o: PhoneTermsSetup) {
-  const screens = new Map<string, Screen>(), sounds = phoneSounds(o.hear), typed = new Map<string, Promise<void>>();
+  const screens = new Map<string, Screen>(), sounds = phoneSounds(o.hear), typed = new Map<string, Promise<void>>(), /** what is typed goes in one after the other, also when the phone left and came back */ lines = new Map<string, Promise<unknown>>();
   const info = (id: string) => o.terms.list().find((t) => t.id === id);
-  const tabs = () => o.terms.list().map((t) => ({ id: t.id, title: redactString(t.name ?? t.title).slice(0, 60), project: redactString(basename(t.folder)).slice(0, 60), agent: t.agent, running: t.exit === null, asks: t.asking }));
+  const tabs = (id: string) => { const all = o.terms.list(); return all.filter((t) => t.id === id || t.exit === null).concat(all.filter((t) => t.id !== id && t.exit !== null).reverse()).slice(0, 24).sort((a, b) => a.startedAt - b.startedAt); };
+  const tabList = (id: string) => tabs(id).map((t) => ({ id: t.id, title: redactString(t.name ?? t.title).slice(0, 60), project: redactString(basename(t.folder)).slice(0, 60), agent: t.agent, running: t.exit === null, asks: t.asking }));
 
   function open(id: string): Screen {
     const had = screens.get(id); if (had) return had;
-    const { cols, rows } = o.terms.size(id), term = new headless.Terminal({ cols, rows, scrollback: 1500, allowProposedApi: true, logLevel: "off" }), screen: Screen = { term, end: 0, cursor: true, phones: new Map(), waits: 0, line: Promise.resolve() };
+    const { cols, rows } = o.terms.size(id), term = new headless.Terminal({ cols, rows, scrollback: 1500, allowProposedApi: true, logLevel: "off" }), screen: Screen = { term, end: 0, cursor: true, phones: new Map(), waits: 0 };
     for (const [final, on] of [["h", true], ["l", false]] as const) term.parser.registerCsiHandler({ prefix: "?", final }, (p) => { if (p.includes(25)) screen.cursor = on; return false; });
     screens.set(id, screen);
     const { text, end } = o.terms.text(id);
@@ -80,7 +81,7 @@ export function phoneTerms(o: PhoneTermsSetup) {
     let end = b.length;
     while (end > cursorAt + 1 && !b.getLine(end - 1)?.translateToString(true)) end--;
     let start = Math.max(0, end - LINES);
-    while (start > 0 && start < end && b.getLine(start)?.isWrapped) start++; // half a line could hide what a key looks like
+    while (start < end && b.getLine(start)?.isWrapped) start++; // half a line could hide what a key looks like
     const lines: TermLine[] = [];
     for (let y = start; y < end;) {
       const from = y, group: TermLine[] = []; let words = "";
@@ -89,10 +90,10 @@ export function phoneTerms(o: PhoneTermsSetup) {
       // A line with a key in it goes out without its colours, over as many lines as before, so that nothing else moves.
       if (safe === words) lines.push(...group); else for (let i = 0; i < y - from; i++) { const part = safe.slice(i * cols, (i + 1) * cols).trimEnd(); lines.push(part ? [part] : []); }
     }
-    let size = 0, first = lines.length;
+    const list = tabList(id); let size = Buffer.byteLength(JSON.stringify(list)), first = lines.length;
     while (first > 0 && (size += Buffer.byteLength(JSON.stringify(lines[first - 1])) + 1) < MOST) first--;
     const kept = lines.slice(first), row = cursorAt - start - first;
-    return { id, cols, lines: kept, ...(s.cursor && t.exit === null && row >= 0 && row < kept.length ? { cursor: [row, Math.min(b.cursorX, cols - 1)] as [number, number] } : {}), running: t.exit === null, private: o.terms.privatePrompt(id), tabs: tabs() };
+    return { id, cols, lines: kept, ...(s.cursor && t.exit === null && row >= 0 && row < kept.length ? { cursor: [row, Math.min(b.cursorX, cols - 1)] as [number, number] } : {}), running: t.exit === null, private: o.terms.privatePrompt(id), tabs: list };
   }
 
   /** The program draws for the smallest of the phones that look, so that every line fits on each of them. */
@@ -104,10 +105,11 @@ export function phoneTerms(o: PhoneTermsSetup) {
   }
   function close(id: string) { const s = screens.get(id); if (!s || s.phones.size || s.waits) return; screens.delete(id); s.term.dispose(); o.terms.release(id); }
   const alive = (id: string) => { const t = info(id); if (!t) throw new Error("That terminal was closed."); if (t.exit !== null) throw new Error("That terminal has ended."); return t; };
-  /** Two phones never type into each other's words: one after the other, and only into a terminal that is open on a phone. */
+  /** Two phones never type into each other's words: one after the other. */
   function queue(id: string, act: () => Promise<void>): Promise<void> {
-    const s = screens.get(id); if (!s) { alive(id); throw new Error("Open the terminal again."); }
-    const mine = s.line.then(act); s.line = mine.catch(() => {}); return mine;
+    alive(id);
+    const mine = (lines.get(id) ?? Promise.resolve()).then(act), last = mine.catch(() => {}).then(() => { if (lines.get(id) === last) lines.delete(id); });
+    lines.set(id, last); return mine;
   }
   const plain = (id: string) => { if (o.terms.privatePrompt(id)) throw new Error("It asks for a password. Type that on your computer."); };
   return {
@@ -121,17 +123,17 @@ export function phoneTerms(o: PhoneTermsSetup) {
     },
     /** The list of terminals, or what is known about one, changed. */
     listed() { for (const id of screens.keys()) o.changed(id); },
-    /** This phone does not look at it any more. */
-    left(id: string, from: string) { const s = screens.get(id); if (!s?.phones.delete(from)) return; if (s.phones.size) fit(id); else close(id); },
+    /** This connection of a phone does not look at it any more. */
+    left(id: string, viewer: string) { sounds.drop(viewer); const s = screens.get(id); if (!s?.phones.delete(viewer)) return; if (s.phones.size) fit(id); else close(id); },
     /** `still`: the phone is connected and may use the terminals, asked again before anything is typed */
-    async ask(ask: TermAsk, from: string, still: () => boolean): Promise<Answer> {
+    async ask(ask: TermAsk, from: string, still: () => boolean, viewer = from): Promise<Answer> {
       const allowed = () => { if (!still()) throw new Error("This phone may not use the terminals any more."); };
       switch (ask.what) {
         case "term": {
           const list = o.terms.list(), t = ask.build ? list.find((x) => x.id === ask.build) : list.find((x) => x.agent && x.exit === null) ?? list.find((x) => x.exit === null) ?? list.at(-1);
           if (!t) throw new Error(ask.build ? "That terminal was closed." : "No terminal is open on your computer. Start a build first.");
           const s = open(t.id); s.waits++;
-          try { await settled(s); /* what was there was drawn for the old size */ allowed(); if (!info(t.id)) throw new Error("That terminal was closed."); s.phones.set(from, { cols: ask.cols, rows: ask.rows }); }
+          try { await settled(s); /* what was there was drawn for the old size */ allowed(); if (!info(t.id)) throw new Error("That terminal was closed."); s.phones.set(viewer, { cols: ask.cols, rows: ask.rows }); }
           finally { s.waits--; if (!s.phones.size) close(t.id); }
           fit(t.id);
           return { term: { ...view(t.id)!, seq: 0 } };
@@ -163,7 +165,7 @@ export function phoneTerms(o: PhoneTermsSetup) {
           });
           return {};
         }
-        case "termSound": { const heard = await sounds(ask, from); return heard ? { heard: heard.text.trim().slice(0, 4000) } : {}; }
+        case "termSound": { const heard = await sounds(ask, viewer); return heard ? { heard: heard.text.trim().slice(0, 4000) } : {}; }
         case "termLeave": return {};
       }
     },

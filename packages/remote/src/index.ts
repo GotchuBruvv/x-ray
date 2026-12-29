@@ -68,19 +68,19 @@ export type RemoteServerOptions = {
   act?: (device: TrustedDevice, action: Action) => Promise<ActionResult>;
   start?: (device: TrustedDevice, request: BuildRequest) => Promise<ActionResult>;
   /** bots and project files, for phones that may use them */
-  ask?: (device: TrustedDevice, ask: Ask, /** the phone is connected and still may */ still: () => boolean) => Promise<Answer>;
+  ask?: (device: TrustedDevice, ask: Ask, /** the phone is connected and still may */ still: () => boolean, /** this connection of the phone */ viewer: string) => Promise<Answer>;
   /** the last phone that looked at OpenDive is gone */
   diveLeft?: () => void;
   /** a terminal as it is now, for the phones that look at it */
   term?: (id: string) => Omit<TermView, "seq"> | null;
-  /** this phone does not look at this terminal any more */
-  termLeft?: (id: string, pk: string) => void;
+  /** this connection of a phone does not look at this terminal any more */
+  termLeft?: (id: string, viewer: string) => void;
   screen?: ScreenHandler;
   snapshot?: (query: Query) => XEvent[];
   log?: (reason: string) => void;
 };
 type ScreenLink = { end(): void; reply(message: ScreenReply): Promise<void>; files: Set<string> };
-type Peer = { screen?: ScreenLink; viewer?: object; pk: string; channel: Channel; subscribed: boolean; builds: Set<string>; /** has the list of bots open */ list?: string; /** has OpenDive open: what was sent last */ dive?: string; /** has a terminal open: what it has */ term?: { id: string; had: TermView }; /** counts openings and leavings, so that a late answer opens nothing again */ terms?: number; chat?: { bot: string; had: Chat | null; busy: boolean; again: boolean } };
+type Peer = { /** this connection: one phone can have two */ who: string; screen?: ScreenLink; viewer?: object; pk: string; channel: Channel; subscribed: boolean; builds: Set<string>; /** has the list of bots open */ list?: string; /** has OpenDive open: what was sent last */ dive?: string; /** has a terminal open: what it has */ term?: { id: string; had: TermView }; /** counts openings and leavings, so that a late answer opens nothing again */ terms?: number; chat?: { bot: string; had: Chat | null; busy: boolean; again: boolean } };
 function clean(events: XEvent[]) {
   const out: XEvent[] = [];
   for (const event of events.slice(-5000)) {
@@ -472,8 +472,8 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     if (open) p.chat = open;
     load.busy++;
     try {
-      const data = await this.options.ask(device, ask, () => still() && this.peers.get(ws) === p && (!opening || p.terms === opening));
-      if (data.term) this.termSeen.set(`${p.pk} ${data.term.id}`, [data.term.id, p.pk]);
+      const data = await this.options.ask(device, ask, () => still() && this.peers.get(ws) === p && (!opening || p.terms === opening), p.who);
+      if (data.term) this.termSeen.set(`${p.who} ${data.term.id}`, [data.term.id, p.who]);
       if (!still()) { if (open && p.chat === open) p.chat = undefined; return reply(false, { message: gone }); }
       if (Buffer.byteLength(JSON.stringify(data)) > 190_000) throw new Error("This reply is too large for the phone.");
       if (ask.what === "dive" && p.dive !== undefined) p.dive = JSON.stringify(data.dive);
@@ -504,7 +504,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       const device = p.dive === undefined ? undefined : this.mayAsk(p.pk, "dive");
       if (!device) continue;
       try {
-        const dive = (await this.options.ask!(device, { what: "dive" }, () => true)).dive, text = JSON.stringify(dive);
+        const dive = (await this.options.ask!(device, { what: "dive" }, () => true, p.who)).dive, text = JSON.stringify(dive);
         if (!dive || this.peers.get(ws) !== p || p.dive === undefined || p.dive === text || !this.mayAsk(p.pk, "dive")) continue;
         p.dive = text;
         this.send(ws, p, { t: "dive", dive });
@@ -512,7 +512,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     }
   }
   private termTimer?: NodeJS.Timeout;
-  private termSeen = new Map<string, [id: string, pk: string]>();
+  private termSeen = new Map<string, [id: string, viewer: string]>();
   /** Something appeared in a terminal: phones that look at it get the lines that changed, at most about four times a second. */
   termChanged(id: string) {
     if (this.termTimer || ![...this.peers.values()].some((p) => p.term?.id === id)) return;
@@ -535,8 +535,8 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
   }
   /** Tells the computer which phone left which terminal, so that it gets its own size back. */
   private termLeft() {
-    const open = new Set([...this.peers.values()].map((p) => `${p.pk} ${p.term?.id}`));
-    for (const [key, [id, pk]] of [...this.termSeen]) if (!open.has(key)) { this.termSeen.delete(key); this.options.termLeft?.(id, pk); }
+    const open = new Set([...this.peers.values()].map((p) => `${p.who} ${p.term?.id}`));
+    for (const [key, [id, viewer]] of [...this.termSeen]) if (!open.has(key)) { this.termSeen.delete(key); this.options.termLeft?.(id, viewer); }
   }
   private listTimer?: NodeJS.Timeout;
   /** Something happened at a bot: phones that look at it get what changed, at most about twice a second. */
@@ -550,7 +550,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       const device = p.list === undefined ? undefined : this.mayAsk(p.pk);
       if (!device) continue;
       try {
-        const bots = (await this.options.ask!(device, { what: "bots" }, () => true)).bots ?? [], text = JSON.stringify(bots);
+        const bots = (await this.options.ask!(device, { what: "bots" }, () => true, p.who)).bots ?? [], text = JSON.stringify(bots);
         if (this.peers.get(ws) !== p || p.list === undefined || p.list === text || !this.mayAsk(p.pk)) continue;
         p.list = text;
         this.send(ws, p, { t: "bots", bots });
@@ -566,7 +566,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
         await new Promise((r) => setTimeout(r, 450));
         const device = this.mayAsk(p.pk);
         if (!device || p.chat !== open || this.peers.get(ws) !== p) return;
-        const now = (await this.options.ask!(device, { what: "chat", bot: open.bot }, () => true)).chat;
+        const now = (await this.options.ask!(device, { what: "chat", bot: open.bot }, () => true, p.who)).chat;
         if (!now || p.chat !== open || !this.mayAsk(p.pk)) return;
         const change = chatChange(open.had!, now);
         open.had = now;
@@ -810,7 +810,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
           return deny();
         const establish = () => {
           clearTimeout(deadline);
-          const p = { channel, pk, subscribed: false, builds: new Set<string>() };
+          const p: Peer = { who: token(), channel, pk, subscribed: false, builds: new Set<string>() };
           this.peers.set(ws, p);
           this.send(ws, p, {
             t: "hello", desktop: true,

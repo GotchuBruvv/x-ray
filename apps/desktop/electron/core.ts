@@ -653,7 +653,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const terms = terminals;
     const termPhone: ReturnType<typeof phoneTerms> = phoneTerms({ terms, changed: (id) => service.termChanged(id), hear: host.hear && ((sound) => host.hear!(sound)) });
     service.phoneTerm = (id) => termPhone.view(id);
-    service.termLeft = (id, pk) => termPhone.left(id, pk);
+    service.termLeft = (id, viewer) => termPhone.left(id, viewer);
     profiles = new AiProfiles(service.dataDir, (list) => {
       toWin("xray:aiChanged");
       void host.aiProfiles?.(list.flatMap(({ agent, name, folder }) => agent === "opencode" ? [] : [{ provider: agent === "codex" ? "codex" as const : "claude" as const, folder, name }])).catch(() => {});
@@ -1234,8 +1234,8 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const gitSeen = new Map<string, { at: number; states: ReturnType<typeof gitStates> }>();
     const phoneGit = (folder: string) => { const old = gitSeen.get(folder); if (old && Date.now() - old.at < 4000) return old.states; const states = gitStates(folder); if (gitSeen.size > 20) gitSeen.clear(); gitSeen.set(folder, { at: Date.now(), states }); return states; };
     // only a phone that the person allowed to use the bots gets here
-    service.phoneAsk = async (ask, from, still) => {
-      if (isTermAsk(ask.what)) return termPhone.ask(ask as Parameters<typeof termPhone.ask>[0], from, still);
+    service.phoneAsk = async (ask, from, still, viewer) => {
+      if (isTermAsk(ask.what)) return termPhone.ask(ask as Parameters<typeof termPhone.ask>[0], from, still, viewer);
       if (isDiveAsk(ask.what)) return divePhone.ask(ask as Parameters<typeof divePhone.ask>[0], from, still);
       if (ask.what === "accounts") {
         const apps = (await accounts()).map(a => ({ name: a.id, state: !a.found ? "Not installed" : a.signedIn === true ? "Connected" : a.signedIn === false ? "Signed out" : "Unknown" }));

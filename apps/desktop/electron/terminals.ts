@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { randomInt } from "node:crypto";
 import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
@@ -120,8 +121,8 @@ export function hider(secrets: string[], show: (text: string) => void): (piece: 
 /** The terminals inside X-RAY. Each one is a real console with one program in it. */
 export class Terminals {
   private all = new Map<string, Term>();
-  /** goes on from the time, so that a phone never takes a terminal for one from before X-RAY was started again */
-  private count = Math.floor(Date.now() / 1000);
+  /** begins anywhere, so that a phone never takes a terminal for one from before X-RAY was started again */
+  private count = randomInt(100_000_000, 900_000_000);
   private asks = 0;
   constructor(private send: (id: string, data: string, end: number) => void, private changed: () => void) {}
 
@@ -192,7 +193,7 @@ export class Terminals {
   tell(id: string, message: string) {
     const t = this.all.get(id), text = message.replace(/[\0-\x1f\x7f-\x9f]+/g, " ").trim();
     if (!t || !t.agent || t.exit !== null || !text) throw new Error("That build has ended.");
-    clearTimeout(t.settled);
+    clearTimeout(t.settled); t.touched = (t.touched ?? 0) + 1;
     t.pty.write(`\x1b[200~${text} \x1b[201~`);
   }
   /** Changes what X-RAY remembers about a build. */

@@ -71,8 +71,8 @@ export async function startHost(port = 0) {
       })();
     },
     start: async (_, b) => { seen.push(b); return { ok: true, message: "Building in garden." }; },
-    term: (id) => terminal.view(id), termLeft: (id, pk) => terminal.left(id, pk),
-    ask: async (device, q, still) => { phone = device.pk; seen.push(q); return q.what.startsWith("term") ? terminal.ask(q, device.pk, still) : q.what === "bots" ? { bots } : q.what === "chat" ? { chat: { bot: "b1", messages: [{ id: "m1", from: "bot", text: "Hello. What shall I write?", at: new Date().toISOString(), state: "completed" }], asks: [], busy: false, doing: "", older: null } } : q.what === "builders" ? { builders: [{ agent: "claude-code", models: [{ id: "opus", name: "Opus" }] }] } : {}; },
+    term: (id) => terminal.view(id), termLeft: (id, viewer) => terminal.left(id, viewer),
+    ask: async (device, q, still, viewer) => { phone = device.pk; seen.push(q); return q.what.startsWith("term") ? terminal.ask(q, device.pk, still, viewer) : q.what === "bots" ? { bots } : q.what === "chat" ? { chat: { bot: "b1", messages: [{ id: "m1", from: "bot", text: "Hello. What shall I write?", at: new Date().toISOString(), state: "completed" }], asks: [], busy: false, doing: "", older: null } } : q.what === "builders" ? { builders: [{ agent: "claude-code", models: [{ id: "opus", name: "Opus" }] }] } : {}; },
   });
   server.on("pairRequest", ({ id }) => server.approve(id, x.ALL_RIGHTS));
   await server.start();
