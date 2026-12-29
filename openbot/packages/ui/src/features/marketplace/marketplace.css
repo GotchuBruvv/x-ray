@@ -1322,11 +1322,12 @@ html:active-view-transition-type(marketplace-group) [data-marketplace-shared] .m
 @media (max-width: 720px) {
   .skills-marketplace {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto max-content minmax(0, 1fr);
   }
 
   .marketplace-nav {
     grid-row: 2;
+    min-height: max-content;
     overflow-x: auto;
     padding: var(--openbot-space-2) var(--openbot-space-3);
     border-inline-end: 0;
@@ -1339,6 +1340,7 @@ html:active-view-transition-type(marketplace-group) [data-marketplace-shared] .m
   }
 
   .marketplace-nav-list {
+    flex: none;
     grid-auto-columns: max-content;
     grid-auto-flow: column;
   }

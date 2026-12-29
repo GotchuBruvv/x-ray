@@ -17,6 +17,7 @@ const ICONS: Partial<Record<XrayPage, string>> = {
   auto: "M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z",
   profiles: "M3 5h18v14H3zM3 10h18M6 7.5h1m3 0h1",
   hutch: "M2 4h20v13H2zM12 17v4m-5 0h10M9 8l6 2.500-2.500 1-1 2.500z",
+  ai: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
   settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
 };
 
@@ -75,6 +76,6 @@ export function addXrayPages(): void {
     ],
     more: [page("bots", "Agents map", botsMark)],
     marketplace: [],
-    settings: [page("settings", "First start, live view & folders")],
+    settings: [page("ai", "AI apps & services"), page("settings", "First start, live view & folders")],
   });
 }

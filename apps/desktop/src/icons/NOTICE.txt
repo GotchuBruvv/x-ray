@@ -3,6 +3,8 @@ Third-party icons bundled with X-RAY
 brand/   @lobehub/icons-static-svg 1.107.0 (MIT)
 program/ material-icon-theme 5.41.0 (MIT)
 glyph/   lucide-static (ISC)
+         and models.dev (MIT): cerebras, deepinfra, deepseek, fireworks-ai, github-copilot, google, groq, huggingface,
+         minimax, mistral, moonshotai, nvidia, ollama-cloud, togetherai, xai, zai
 marks    OpenBot (https://github.com/CopilotKit/openbot), MIT License, Copyright (c) 2026 CopilotKit
 
 Product names and logos are trademarks of their owners. X-RAY shows them only to identify the
@@ -97,3 +99,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+--- models.dev
+MIT License
+
+Copyright (c) 2025 models.dev
+
+The same permission notice and disclaimer as above under "@lobehub/icons-static-svg" apply.

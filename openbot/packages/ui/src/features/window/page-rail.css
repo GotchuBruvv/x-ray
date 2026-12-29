@@ -50,6 +50,21 @@
   -webkit-app-region: no-drag;
 }
 
+/* In a low window the pages scroll, so that the settings at the end stay in reach. */
+.window-rail-pages {
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+.window-rail-pages > * {
+  flex: none;
+}
+
+.window-rail-end {
+  flex: none;
+}
+
 .window-rail-end,
 .window-rail-server-slot {
   display: flex;

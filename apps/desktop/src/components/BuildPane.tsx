@@ -17,6 +17,9 @@ import { BuildAccounts } from "./BuildAccounts";
 import { ProjectBrowser } from "./ProjectBrowser";
 import { AddAi } from "./AddAi";
 import { ModelSelect } from "./ModelSelect";
+import { DashIcon } from "./DashIcon";
+import { logoStyle } from "../lib/logos";
+import { draftGone, dropDraft, hasText, keepDraft, readDraft } from "../lib/draft";
 import { TaskOwners, TeamPanel } from "./TeamPanel";
 import { WhoWorks, type Live } from "./WhoWorks";
 
@@ -81,18 +84,27 @@ const known = () => { try { return !!localStorage.getItem(KEY); } catch { return
 const plain = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "");
 const CYCLE_STATE: Record<ItemState, ItemState> = { todo: "doing", doing: "done", blocked: "doing", done: "todo" };
 
+/** What was open here before the person looked at another page, and the last wish from outside that was followed. */
+let openBefore: string | null = null, followed = 0, formFor = "", formAt: string | undefined;
+/** Lines that are being written for a build that runs, until they are sent. */
+const unsent = new Map<string, string>();
+
 /** The right-hand pane for building: choose who does what, start, then follow and steer it in the terminal. */
-export function BuildPane({ live, beat, app, terms, say, onStarted, folder, openTermId, planHeightPct = 48, onResizePlan }: {
-  folder?: string; openTermId?: string | null; app: AppState | null; terms: TermInfo[]; say: (m: string) => void; onStarted: () => void;
+export function BuildPane({ live, beat, app, terms, say, onStarted, folder, openTermId, wish = 0, planHeightPct = 48, onResizePlan }: {
+  folder?: string; openTermId?: string | null; /** counts up when another page asks for a build or a folder */ wish?: number; app: AppState | null; terms: TermInfo[]; say: (m: string) => void; onStarted: () => void;
   planHeightPct?: number; onResizePlan?: (pct: number) => void;
 } & Live) {
   /** the build that runs in the chosen folder: its goals and tasks come first, a new one is a press away */
   const runs = () => terms.filter((t) => t.agent && t.exit === null && (!folder || t.folder === folder)).at(-1)?.id;
-  const [open, setOpen] = useState<string>(() => openTermId && terms.some((t) => t.id === openTermId) ? openTermId : runs() ?? (folder ? "new" : terms.at(-1)?.id ?? "new"));
+  const [open, setOpen] = useState<string>(() => wish === followed && openBefore && (openBefore === "new" || terms.some((t) => t.id === openBefore)) ? openBefore
+    : openTermId && terms.some((t) => t.id === openTermId) ? openTermId : runs() ?? (folder ? "new" : terms.at(-1)?.id ?? "new"));
   useEffect(() => {
-    if (openTermId && terms.some((t) => t.id === openTermId)) setOpen(openTermId);
+    if (wish === followed) return;
+    followed = wish;
+    if (openTermId) setOpen(openTermId); // shown as soon as the list knows it
     else if (openTermId === null) setOpen(runs() ?? "new");
-  }, [openTermId]);
+  }, [wish]);
+  useEffect(() => { openBefore = open; }, [open]);
   useEffect(() => api.onSwitched((s) => { if (s.id) setOpen(s.id); say(s.to === s.from ? `${s.from} stopped before the goal was reached, so it starts again.` : s.to ? `${s.from} used up its limit. ${s.to} carries on.` : s.problem ? `${s.from} used up its limit, but nobody could take over. ${s.problem}` : `Every limit is used up.${s.at ? ` The build goes on by itself at ${clock(s.at)}.` : ""}`); }), []);
   useEffect(() => api.onGoal((g) => say(g.what === "done" ? `${g.title} says the goal is reached. Have a look.` : g.what === "blocked" ? `${g.title} did what it could. The rest needs you: see the tasks marked stuck.` : `${g.title} is not getting any further. It may be asking something in the terminal.`)), []);
   const shown = terms.some((t) => t.id === open) ? open : "new";
@@ -103,7 +115,7 @@ export function BuildPane({ live, beat, app, terms, say, onStarted, folder, open
         {terms.map((t) => <BuildTab key={t.id} t={t} on={shown === t.id} say={say} onOpen={() => setOpen(t.id)} />)}
       </div>
       {shown === "new"
-        ? <Plan key={folder} chosen={folder} busyIn={terms.filter((t) => t.exit === null || t.waitUntil !== null).map((t) => t.folder).join("|")} app={app} say={say} onOpen={(id, build) => { setOpen(id); if (build) onStarted(); }} />
+        ? <Plan key={folder} chosen={folder} wish={`${wish}|${folder ?? ""}`} busyIn={terms.filter((t) => t.exit === null || t.waitUntil !== null).map((t) => t.folder).join("|")} app={app} say={say} onOpen={(id, build) => { setOpen(id); if (build) onStarted(); }} />
         : <Term key={shown} info={terms.find((t) => t.id === shown)!} live={live} beat={beat} say={say} onOpen={setOpen} onClose={() => setOpen("new")} planHeightPct={planHeightPct} onResizePlan={onResizePlan} />}
     </div>
   );
@@ -125,8 +137,12 @@ export function BuildTab({ t, on, say, onOpen }: { t: TermInfo; on: boolean; say
   </div>;
 }
 
-function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the folders where something is being built */ busyIn: string; app: AppState | null; say: (m: string) => void; onOpen: (id: string, build: boolean) => void }) {
-  const [p, setP] = useState<ExtPlan>(() => ({ ...remembered(), ...(chosen ? { folder: chosen } : {}) }));
+function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /** changes when a folder is chosen outside this form */ wish: string; /** the folders where something is being built */ busyIn: string; app: AppState | null; say: (m: string) => void; onOpen: (id: string, build: boolean) => void }) {
+  /** A folder that was just chosen outside comes first, and otherwise what the person was busy with here. */
+  const [at] = useState(() => wish === formFor ? formAt : chosen), [before] = useState(() => readDraft(at) as ExtPlan | null);
+  const [p, setP] = useState<ExtPlan>(() => ({ ...remembered(), ...(at ? { folder: at } : {}), ...before, fullPermissions: false }));
+  /** The person changed something here, now or before they went to another page: it is kept, and nothing is filled in over it. */
+  const touched = useRef(false), [own, setOwn] = useState(!!before), filled = useRef(own);
   const [models, setModels] = useState<Models>({});
   const [hutchOn, setHutchOn] = useState<boolean | null>(() => getHub() ? null : true); // null: not known yet
   useEffect(() => {
@@ -146,7 +162,7 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
   const watched = app?.settings.roots ?? [];
   const [projects, setProjects] = useState<Project[]>([]);
   useEffect(() => { let on = true; void api.projects().then((l) => { if (on) setProjects(l); }).catch(() => {}); return () => { on = false; }; }, [watched.join("|"), busyIn]);
-  const roots = [...new Set([...watched, ...(p.folder && !projects.length ? [p.folder] : []), ...projects.map((x) => x.folder)])];
+  const roots = [...new Set([...watched, ...(p.folder && (own || !projects.length) ? [p.folder] : []), ...projects.map((x) => x.folder)])];
   const folder = roots.includes(p.folder) ? p.folder : roots[0] ?? "";
   const machines = useMachines(say), machine = destination(machines, p.machine), remote = machines?.machines.find(m => m.id === machine)?.health;
   const account = (a: Builder) => found?.find((x) => x.id === a);
@@ -159,22 +175,42 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
   const [kept, setKept] = useState<{ agreed: boolean } | null>(null);
   useEffect(() => {
     let on = true; setKept(null);
-    if (folder && typeof api.buildChoices === "function") void api.buildChoices(folder).then((c) => { if (!on) return; if (c?.plan) setKept({ agreed: c.agreed }); // a project without choices of its own does not get the right to deploy from the one before
+    if (folder && typeof api.buildChoices === "function") void api.buildChoices(folder).then((c) => { if (!on) return; if (c?.plan) setKept({ agreed: c.agreed }); if (filled.current) return; // a project without choices of its own does not get the right to deploy from the one before
       setP((x) => x.resume ? x : { ...x, ...(c?.plan ? { ...c.plan, ...teamOf(c.plan as BuildPlan) } : { outside: false }), fullPermissions: false }); }).catch(() => {});
     return () => { on = false; };
   }, [folder]);
   const [earlier, setEarlier] = useState<EarlierSession[]>([]);
   useEffect(() => { let on = true; setEarlier([]); if (folder) void api.sessions(folder).then((l) => { if (on) setEarlier(l); }).catch(() => {}); return () => { on = false; }; }, [folder]);
-  const move = (to: string) => { if (to !== folder) change({ folder: to, sessions: [], ...(p.resume ? { resume: false, goal: "", goals: [], tasks: [] } : {}) }); };
+  useEffect(() => { formFor = wish; formAt = folder || undefined; }, [wish, folder]);
+  const move = (to: string) => {
+    if (to === folder) return;
+    const there = readDraft(to) as ExtPlan | null, text = hasText(p) && !p.resume;
+    filled.current = !!there && (hasText(there) || !text);
+    if (there) { // what was chosen and written for that project; without a text there, this one goes along
+      touched.current = true; setOwn(true); setPreview("");
+      const along = filled.current ? {} : { goal: p.goal, goals: p.goals, tasks: p.tasks, owners: p.owners, from: folder };
+      filled.current = true; return setP({ ...FRESH, ...there, ...along, fullPermissions: false });
+    }
+    // the text goes along, and stays with the project it was written for until one of the two starts
+    change({ folder: to, sessions: [], fullPermissions: false, outside: false, ...(text ? { from: folder } : {}), ...(p.resume ? { resume: false, goal: "", goals: [], tasks: [] } : {}) });
+    filled.current = false; // the choices of that project's last build may come in
+  };
+  useEffect(() => { if (touched.current && (p.folder || folder)) keepDraft({ ...p, folder: p.folder || folder }); }, [p, folder]);
+  const clear = () => { touched.current = false; filled.current = false; dropDraft(folder); dropDraft(p.folder); setOwn(false); setPreview(""); setP({ ...remembered(), folder }); };
+  // started or cleared in another window of X-RAY: the same text goes here too, so that it is not written back
+  useEffect(() => {
+    const gone = (e: StorageEvent) => { if (draftGone(e, folder, p)) { touched.current = false; filled.current = false; setOwn(false); setPreview(""); setP({ ...remembered(), folder }); } };
+    window.addEventListener("storage", gone); return () => window.removeEventListener("storage", gone);
+  }, [p, folder]);
   const goal = p.goal.trim() || (p.sessions.length ? CARRY_ON : "");
   const left = last ? [...last.progress.goals, ...last.progress.tasks].filter((x) => x.state !== "done").length : 0;
-  const change = (x: Partial<ExtPlan>) => { const next = { ...p, ...x }; setP({ ...next, ...selectTeam(next, next.lead) }); setPreview(""); };
+  const change = (x: Partial<ExtPlan>) => { touched.current = true; if (Object.keys(x).some((k) => !["goal", "goals", "tasks", "owners", "sessions"].includes(k))) filled.current = true; setOwn(true); const next = { ...p, ...x }; setP({ ...next, ...selectTeam(next, next.lead) }); setPreview(""); };
   const [turn, setTurn] = useState(0);
   useEffect(() => api.onAiChanged(() => setTurn((n) => n + 1)), []);
   useEffect(() => {
     void api.buildAgents().then((all) => {
       setFound(all);
-      if (known() || turn) return;
+      if (known() || turn || filled.current) return;
       const ready = all.filter((a) => a.canLead && a.found && a.signedIn !== false).map((a) => a.id as Builder);
       if (ready.length) setP((x) => ({ ...x, lead: { ...x.lead, agent: ready[0] }, workers: ready.slice(1).map((agent) => ({ agent, model: "", job: "any" as const })) }));
     }).catch(() => {});
@@ -186,45 +222,46 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
   // whoever gets a task belongs to the team
   const asked = p.tasks.map((t) => t.trim()), owners = p.resume ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && ready.some((s) => seatOf(s) === seatOf(o)));
   const team = owners.reduce((l, o) => l.some((w) => sameModel(w, o)) ? l : [...l, { agent: o.agent, model: o.model, ...(o.profile ? { profile: o.profile } : {}), job: "any" as const }], base);
-  const plan: ExtPlan = { ...p, goal, folder, machine, ...selectTeam(p, p.lead, team), owners, pool: auto ? p.pool ?? [] : undefined, autoTeam: auto && (pool.length > 0 || team.length > 1) };
+  const { from: _from, ...form } = p as ExtPlan & { from?: string };
+  const plan: ExtPlan = { ...form, goal, folder, machine, ...selectTeam(p, p.lead, team), owners, pool: auto ? p.pool ?? [] : undefined, autoTeam: auto && (pool.length > 0 || team.length > 1) };
   /** Tasks for a profile that is gone or signed out: the person decides who does them instead. */
   const lost = p.resume || !found && !remote || !profiles ? [] : (p.owners ?? []).filter((o) => o.profile && asked.includes(o.task) && !ready.some((s) => seatOf(s) === seatOf(o)));
   const start = async () => {
     setBusy(true); setErr("");
-    try { localStorage.setItem(KEY, JSON.stringify({ ...plan, machine: undefined, goal: "", goals: [], tasks: [], owners: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) onOpen(id, true); }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...plan, machine: undefined, goal: "", goals: [], tasks: [], owners: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) { touched.current = false; for (const f of new Set([folder, p.folder])) dropDraft(f, undefined, p); onOpen(id, true); } }
     catch (e) { setErr(plain(e)); }
     finally { setBusy(false); }
   };
   return (
-    <div className="build-form">
+    <div inert={busy} className="build-form">
       <h2>Build</h2>
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={p.auto} aria-label="Work on its own" onClick={() => change({ auto: !p.auto, ...(!p.auto ? { autoSwitch: true } : {}) })}><i /></button><div><b>Work on its own</b><p className="muted">It makes every decision itself and goes on until the goal is reached, without asking you. It starts again when it stops early.</p></div></div>
       <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={!!p.yesMode} aria-label="Yes mode" onClick={() => change({ yesMode: !p.yesMode })}><i /></button><div><b>Yes mode</b><p className="muted">Answers ordinary interactive prompts (folder trust, plan approval, y/n) automatically. Never answers passwords, sign-ins, codes, CAPTCHAs, or delete prompts.</p></div></div>
       <ShareSwitch team={plan} change={(x) => change({ ...x, ...(x.shareEqually ? { autoTeam: false, workers: plan.workers } : {}) })} />
-      {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { setP({ ...FRESH, ...last!.plan, ...teamOf(last!.plan), freedom: p.freedom, auto: p.auto, yesMode: p.yesMode, outside: p.outside, planFirst: p.planFirst, browser: p.browser, folder, fullPermissions: false }); }}>Continue it</button></div></div>}
-      {p.resume && <div className="callout"><b>Continuing the last build.</b> It keeps the goals and tasks that are already there. Choose who carries on below.<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => setP({ ...p, resume: false, goal: "", goals: [], tasks: [] })}>Start something new instead</button></div></div>}
+      {!!left && !p.resume && <div className="callout"><b>There is unfinished work in this folder.</b> {left} {left === 1 ? "thing is" : "things are"} left: {last!.plan.goal.slice(0, 140)}<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { touched.current = true; setOwn(true); setP({ ...FRESH, ...last!.plan, ...teamOf(last!.plan), freedom: p.freedom, auto: p.auto, yesMode: p.yesMode, outside: p.outside, planFirst: p.planFirst, browser: p.browser, folder, fullPermissions: false }); }}>Continue it</button></div></div>}
+      {p.resume && <div className="callout"><b>Continuing the last build.</b> It keeps the goals and tasks that are already there. Choose who carries on below.<div className="actions" style={{ marginTop: 10 }}><button className="btn small" onClick={() => change({ resume: false, goal: "", goals: [], tasks: [] })}>Start something new instead</button></div></div>}
       {kept && !p.resume && <div className="callout"><b>Your answers for this project are filled in.</b> {kept.agreed ? "It starts without asking you again." : ""}{kept.agreed && <div className="actions" style={{ marginTop: 10 }}><button type="button" className="btn small" onClick={() => void api.buildChoices(folder, true).then(() => setKept({ agreed: false })).catch((e) => say(plain(e)))}>Ask me again</button></div>}</div>}
-      <label className="field"><span>Project folder</span>
+      <label className="field"><span><DashIcon name="project" size={18} />Project folder</span>
         <div className="actions">{roots.length > 0 && <select className="btn small grow" value={folder} onChange={(e) => move(e.target.value)}>{roots.map((r) => <option key={r} value={r}>{r}</option>)}</select>}
           <button className="btn small" onClick={async () => { const r = await api.pickRoot(); if (!r || !app) return; if (!watched.includes(r)) await api.saveSetup({ ...app.settings, roots: [...watched, r] }).catch((e) => say(String(e))); move(r); }}>Open a project</button></div>
       </label>
       <Where view={machines} value={machine} change={machine => change({ machine })} />
       {!p.resume && <Sessions list={earlier} chosen={p.sessions} onChange={(sessions) => change({ sessions })} />}
-      <label className="field"><span>{p.sessions.length ? <>What next? <span className="muted">(optional)</span></> : "What should it build?"}</span><textarea rows={5} value={p.goal} onChange={(e) => change({ goal: e.target.value })} placeholder={p.sessions.length ? "Leave this empty to finish what those sessions began, or say what should be different." : "Describe the result you want, and anything it must not touch."} /></label>
-      <label className="field" hidden={p.resume}><span>Goals <span className="muted">(optional)</span></span><textarea rows={3} value={p.goals.join("\n")} onChange={(e) => change({ goals: e.target.value.split("\n") })} placeholder={"One per line. For example:\nAll tests pass\nIt opens in under two seconds"} /></label>
-      {!p.resume && <label className="field"><span>Tasks <span className="muted">(optional)</span></span><textarea rows={3} value={p.tasks.join("\n")} onChange={(e) => change({ tasks: e.target.value.split("\n") })} placeholder="Small things you already know, one per line. The lead adds the rest, and you can add more while it works." /></label>}
+      <label className="field"><span><DashIcon name="sparkle" size={18} />{p.sessions.length ? <>What next? <span className="muted">(optional)</span></> : "What should it build?"}</span><textarea rows={5} value={p.goal} onChange={(e) => change({ goal: e.target.value })} placeholder={p.sessions.length ? "Leave this empty to finish what those sessions began, or say what should be different." : "Describe the result you want, and anything it must not touch."} /></label>
+      <label className="field" hidden={p.resume}><span><DashIcon name="goal" size={18} />Goals <span className="muted">(optional)</span></span><textarea rows={3} value={p.goals.join("\n")} onChange={(e) => change({ goals: e.target.value.split("\n") })} placeholder={"One per line. For example:\nAll tests pass\nIt opens in under two seconds"} /></label>
+      {!p.resume && <label className="field"><span><DashIcon name="posted" size={18} />Tasks <span className="muted">(optional)</span></span><textarea rows={3} value={p.tasks.join("\n")} onChange={(e) => change({ tasks: e.target.value.split("\n") })} placeholder="Small things you already know, one per line. The lead adds the rest, and you can add more while it works." /></label>}
       {!p.resume && <TaskOwners tasks={p.tasks} owners={p.owners} models={models} agents={ready} onChange={(owners) => change({ owners })} />}
 
       {lost.length > 0 && <p className="callout">{seatName(lost[0]!)} is not ready. Choose somebody else for: {lost.map((o) => o.task).join(", ")}</p>}
 
-      <fieldset><legend>Who leads?</legend>
+      <fieldset><legend><DashIcon name="agents" size={18} />Who leads?</legend>
         <p className="muted">The lead plans, hands out work and puts it together.</p>
         <div className={"choice" + (!remote && seats(profiles).some((s) => title(s) !== seatName(s)) ? " wide" : "")}>{seats(profiles).map((s) => <button key={seatOf(s)} aria-pressed={seatOf(p.lead) === seatOf(s)} disabled={missing(s)} onClick={() => change({ lead: { ...s, model: "", effort: p.lead.effort }, workers: p.workers })}><ProviderIcon provider={s.agent} profile={s.profile} size={22} /><span>{seatName(s)}{!remote && title(s) !== seatName(s) && <small className="mail">{title(s).slice(seatName(s).length + 1).split("@").map((x, i) => i ? <Fragment key={i}><wbr />@{x}</Fragment> : x)}</small>}<small>{about(s)}</small></span></button>)}<AddAi className="choice-add" onTerminal={(id) => onOpen(id, false)} /></div>
-        <div className="actions"><ModelSelect models={models[p.lead.agent]} value={p.lead.model} onChange={(model) => change({ lead: { ...p.lead, model } })} label="Model for the lead" usual={p.lead.agent === "opencode" ? "A free model" : undefined} />
+        <div className="actions"><ModelSelect agent={p.lead.agent} models={models[p.lead.agent]} value={p.lead.model} onChange={(model) => change({ lead: { ...p.lead, model } })} label="Model for the lead" usual={p.lead.agent === "opencode" ? "A free model" : undefined} />
           {p.lead.agent !== "opencode" && <select className="btn small" aria-label="How hard it thinks" value={p.lead.effort} onChange={(e) => change({ lead: { ...p.lead, effort: e.target.value as BuildPlan["lead"]["effort"] } })}><option value="">Usual thinking</option><option value="low">Thinks briefly</option><option value="medium">Thinks</option><option value="high">Thinks hard</option><option value="xhigh">Thinks very hard</option></select>}</div>
       </fieldset>
 
-      <fieldset><legend>Who helps?</legend>
+      <fieldset><legend><DashIcon name="accounts" size={18} />Who helps?</legend>
         <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={auto} aria-label="Choose helpers by itself" onClick={() => change(auto ? { autoTeam: false } : { autoTeam: true, shareEqually: false })}><i /></button><div><b>Choose helpers by itself</b><p className="muted">The lead decides from your request whom it needs: nobody for a small change, several at once for a large one. {p.pool?.length ? pool.length ? `It may use the ${plan.workers.length} ${plan.workers.length === 1 ? "model" : "models"} you chose.` : "The models you chose are not ready. Choose others below, or it works alone." : `It may use ${usual.filter((s) => seatOf(s) !== seatOf(p.lead)).map(seatName).join(", ") || "nobody yet: add an AI above"}.`}</p></div></div>
         {auto && <details className="model-pool"><summary>{p.pool?.length ? "Change the models it may use" : "Choose the models it may use"}</summary>
           {!!p.pool?.length && <button type="button" className="btn small" onClick={() => change({ pool: [] })}>Use every app again</button>}
@@ -233,7 +270,7 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
         {!!found?.some((x) => !x.canLead && x.found) && <p className="muted">Also found: {found.filter((x) => !x.canLead && x.found).map((x) => x.name).join(", ")}. X-RAY can watch {found.filter((x) => !x.canLead && x.found).length === 1 ? "it" : "them"}, but not give {found.filter((x) => !x.canLead && x.found).length === 1 ? "it" : "them"} work yet.</p>}
       </fieldset>
 
-      <fieldset><legend>How?</legend>
+      <fieldset><legend><DashIcon name="power" size={18} />How?</legend>
         {!p.auto && <div className="line"><span>May it change files?</span><div className="seg"><button aria-pressed={p.freedom === "ask"} onClick={() => change({ freedom: "ask" })}>Ask me first</button><button aria-pressed={p.freedom === "edits"} onClick={() => change({ freedom: "edits" })}>Yes</button></div></div>}
         {!plan.shareEqually && plan.workers.length > 0 && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.crossCheck} onChange={() => change({ crossCheck: !p.crossCheck })} /><span className={"check " + (p.crossCheck ? "on" : "")} aria-hidden="true" />A different AI checks every change</label>}
         {!p.auto && <label className="filter-row"><input type="checkbox" className="sr-only" checked={p.planFirst} onChange={() => change({ planFirst: !p.planFirst })} /><span className={"check " + (p.planFirst ? "on" : "")} aria-hidden="true" />Show me the plan before anything is changed</label>}
@@ -254,6 +291,7 @@ function Plan({ app, say, onOpen, chosen, busyIn }: { chosen?: string; /** the f
         <button className="btn primary" disabled={busy || !goal || !folder || missing(p.lead) || lost.length > 0} onClick={() => void start()}>{busy ? "Starting..." : p.auto ? "Start on its own" : p.planFirst ? "Make the plan" : p.resume ? "Continue building" : "Start building"}</button>
         <button className="btn" disabled={!goal || !folder} onClick={async () => { try { setPreview(preview ? "" : await api.buildPreview(plan)); } catch (e) { setErr(plain(e)); } }}>{preview ? "Hide instructions" : "See its instructions"}</button>
         <button className="btn" disabled={!folder} onClick={async () => { try { const id = await api.termShell(folder); if (id) onOpen(id, false); } catch (e) { setErr(plain(e)); } }}>Just a terminal</button>
+        {own && <button type="button" className="btn ghost" title="Empties this form" onClick={clear}>Clear</button>}
       </div>
       {preview && <pre className="code">{preview}</pre>}
     </div>
@@ -452,18 +490,14 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
         {info.plan && (
           <div className="actions">
             <span className="muted">{on ? "Switch to" : "Continue with"}</span>
-            <select className="btn small" aria-label="Who carries on" value={next} onChange={(e) => {
+            <select className="btn small logos" style={logoStyle(nextAgent)} aria-label="Who carries on" value={next} onChange={(e) => {
               const key = e.target.value;
               setNext(key);
               setNextModel(info.plan?.workers.find(w => seatOf(w) === key)?.model ?? "");
             }}>
-              {seats(profiles).map((s) => <option key={seatOf(s)} value={seatOf(s)}>{title(s)}{seatOf(s) === seatOf(info.plan!.lead) ? ", leads now" : ""}</option>)}
+              {seats(profiles).map((s) => <option key={seatOf(s)} value={seatOf(s)} style={logoStyle(s.agent)}>{title(s)}{seatOf(s) === seatOf(info.plan!.lead) ? ", leads now" : ""}</option>)}
             </select>
-            <select className="btn small" aria-label="Model to switch to" value={nextModel} onChange={(e) => setNextModel(e.target.value)}>
-              <option value="">Its usual model</option>
-              {nextModel && !models[nextAgent]?.some(m => m.id === nextModel) && <option>{nextModel}</option>}
-              {(models[nextAgent] ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
+            <ModelSelect agent={nextAgent} models={models[nextAgent]} value={nextModel} onChange={setNextModel} label="Model to switch to" />
             <button className={"btn small" + (info.spent || !on ? " primary" : "")} disabled={moving} onClick={() => void handOver()}>{moving ? "Switching..." : on ? "Switch / Hand over" : "Continue"}</button>
           </div>
         )}
@@ -524,7 +558,8 @@ function Items({ kind, items, asked, on, id, say, onOptimisticAdd, onRevertAdd, 
   typed: () => void; kind: "goal" | "task"; items: Item[]; asked: Item[]; on: boolean; id: string; say: (m: string) => void;
   onOptimisticAdd: (text: string) => void; onRevertAdd: (text: string) => void;
 }) {
-  const [text, setText] = useState("");
+  const line = `${id}|${kind}`, [text, setLine] = useState(() => unsent.get(line) ?? "");
+  const setText = (t: string) => { if (t) unsent.set(line, t); else unsent.delete(line); setLine(t); };
   const [editId, setEditId] = useState<string | null>(null);
   /** pressed once: the second press removes it */
   const [sure, setSure] = useState("");

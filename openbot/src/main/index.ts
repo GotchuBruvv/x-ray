@@ -2256,7 +2256,7 @@ if (!hasSingleInstanceLock) {
         }
       });
       interfaceSize.subscribe((preference) => {
-        windows.applyInterfaceSize(interfaceSize.zoomFactor);
+        windows.applyInterfaceSize();
         for (const window of BrowserWindow.getAllWindows()) {
           sendToRenderer(window, IPC_ENDPOINTS.app.appInterfaceSizePreference, preference);
         }

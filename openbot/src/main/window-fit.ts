@@ -31,6 +31,41 @@ export function boundsOnOtherScreen(
   };
 }
 
+/** From this size on (of the content, at the usual zoom) every page has room for all of its parts. */
+const FULL_LAYOUT: Size = { width: 1080, height: 660 };
+const SMALLEST_SCALE = 0.75;
+
+/** How large everything is drawn in a window of this size: smaller on a small screen, so that the same parts fit on it. */
+export function windowScale(content: Size): number {
+  if (content.width <= 0 || content.height <= 0) return 1;
+  const share = Math.min(1, content.width / FULL_LAYOUT.width, content.height / FULL_LAYOUT.height);
+  return Math.max(SMALLEST_SCALE, Math.round(share * 50) / 50); // in steps, so that a resize does not lay out every pixel again
+}
+
+/**
+ * Keeps the scale of a window in step with its size. `chosen` adds the size from the settings to it; a window without
+ * that keeps what the person changed in it with the zoom keys. Returns what applies it again after the choice changed.
+ */
+export function scaleWithWindow(window: BrowserWindow, chosen?: (scale: number) => number): () => void {
+  // by default Chromium shares the zoom among all windows of one origin, and each of these has a size of its own
+  window.webContents.setZoomMode("isolated");
+  let last = 1;
+  let own = 1;
+  const apply = (page?: "new") => {
+    if (window.isDestroyed() || window.isMinimized()) return;
+    const now = window.webContents.getZoomFactor();
+    if (!chosen && page !== "new" && Math.abs(now - last) > 0.001) own *= now / last;
+    const scale = windowScale(window.getContentBounds());
+    const zoom = chosen ? chosen(scale) : scale * own;
+    last = zoom;
+    if (Math.abs(now - zoom) > 0.001) window.webContents.setZoomFactor(zoom);
+  };
+  window.on("resize", () => apply());
+  window.on("restore", () => apply());
+  window.webContents.on("did-navigate", () => apply("new"));
+  return () => apply();
+}
+
 const SETTLE_MS = 200;
 
 /**
