@@ -1,5 +1,5 @@
 // Schedule page UI modelled on OpenBot (https://github.com/CopilotKit/openbot), MIT License, Copyright (c) 2026 CopilotKit
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Builder } from "@xray/engine";
 import { seatName } from "../../../../packages/engine/src/team";
 import { seatOf } from "../../../../packages/engine/src/seat";
@@ -295,6 +295,8 @@ function ScheduleEditor({
   const [model, setModel] = useState(initial.leadModel ?? "");
   const [profile, setProfile] = useState(initial.leadProfile), profiles = useProfiles(), title = useTitles();
   const leader = { agent: lead as Builder, model, ...(profile ? { profile } : {}) }, leads = choiceOf(leader);
+  /** the model each lead had in this form */
+  const had = useRef<Record<string, string>>({});
   const [models, setModels] = useState<Models>({});
   const [team, setTeam] = useState<Team>(() => selectTeam({ workers: initial.workers ?? [], atOnce: initial.atOnce ?? 1, shareEqually: initial.shareEqually }, leader));
   const change = (patch: Partial<Team>) => setTeam({ ...team, ...patch });
@@ -388,7 +390,7 @@ function ScheduleEditor({
 
       <label className="field">
         <span>Which AI leads</span>
-        <select className="btn small logos" style={logoStyle(choiceBrand(leads))} value={choiceKey(leads)} onChange={(e) => { keepModel(leads, model); const c = choiceFrom(e.target.value), s = choiceSeat(c), first = choiceModel(c, models); setLead(s.agent); setProfile(s.profile); setModel(first); setTeam(selectTeam(team, { ...s, model: first })); }}>
+        <select className="btn small logos" style={logoStyle(choiceBrand(leads))} value={choiceKey(leads)} onChange={(e) => { had.current[choiceKey(leads)] = model; const c = choiceFrom(e.target.value), s = choiceSeat(c), first = had.current[choiceKey(c)] ?? choiceModel(c, models); setLead(s.agent); setProfile(s.profile); setModel(first); setTeam(selectTeam(team, { ...s, model: first })); }}>
           {profile && !profiles?.some((x) => x.agent === lead && x.name === profile) && <option value={seatOf(leader)}>{seatName(leader)}</option>}
           {choices(seats(profiles), models, [leader]).map((s) => <option key={choiceKey(s)} value={choiceKey(s)} style={logoStyle(choiceBrand(s))}>{choiceName(s, title)}</option>)}
         </select>
