@@ -4,7 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { api, type TermInfo } from "../lib/api";
 import { useTitles } from "../lib/profiles";
-import { choiceBrand, choiceFrom, choiceKey, choiceModel, choiceModels, choiceName, choices, choiceSeat } from "../lib/choices";
+import { choiceBrand, choiceFrom, choiceKey, choiceModel, choiceModels, choiceName, choices, choiceSeat, keepModel } from "../lib/choices";
 import { logoStyle } from "../lib/logos";
 import type { Seat } from "../../../../packages/engine/src/seat";
 import { ModelSelect } from "./ModelSelect";
@@ -86,7 +86,7 @@ export function SideForm({ build, agents, models, say, onDone }: { build: TermIn
       <select className="btn small logos" style={logoStyle(seat && choiceBrand(seat))} aria-label="What runs in it" value={who} onChange={(e) => { setWho(e.target.value); setModel(e.target.value ? choiceModel(choiceFrom(e.target.value), models) : ""); }}>
         <option value="">Plain terminal</option>{choices(agents, models).map((s) => <option key={choiceKey(s)} value={choiceKey(s)} style={logoStyle(choiceBrand(s))}>{choiceName(s, title)}</option>)}
       </select>
-      {seat && <ModelSelect agent={seat.agent} models={choiceModels(seat, models)} must={!!seat.service} value={model} onChange={setModel} label="Its model" />}
+      {seat && <ModelSelect agent={seat.agent} models={choiceModels(seat, models)} must={!!seat.service} value={model} onChange={(id) => { keepModel(seat, id); setModel(id); }} label="Its model" />}
     </div>
     <input autoFocus aria-label="What it is for" value={text} maxLength={400} onChange={(e) => setText(e.target.value)} placeholder={seat ? "Its task, such as: write the tests for the cart" : "What you do there, such as: run the shop"} />
     <p className="muted">It becomes a task of this build, and its state is followed there. The lead can read what this terminal shows; keys that X-RAY recognises are blacked out.</p>

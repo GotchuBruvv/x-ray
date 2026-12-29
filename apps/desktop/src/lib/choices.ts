@@ -28,6 +28,18 @@ export function choices(seats: Seat[], models: Models, used: (Seat & { model: st
 }
 /** The models of a choice. A second profile of OpenCode has keys of its own, which X-RAY does not know: there every model is offered. */
 export const choiceModels = (c: Choice, models: Models): Model[] => c.agent === "opencode" && !c.profile ? modelsOf(c.service ?? "", models.opencode) : models[c.agent] ?? [];
-/** What a choice begins with. A service needs a model, because without one OpenCode takes a free one of its own. */
-export const choiceModel = (c: Choice, models: Models) => c.service ? firstModel(c.service, models.opencode) : "";
+/** The model that was last chosen for each choice, so that it is still there after somebody else was looked at. */
+const KEY = "choice.models.v1";
+type Box = Pick<Storage, "getItem" | "setItem">;
+const picked = (box?: Box): Record<string, unknown> => { try { const x: unknown = JSON.parse((box ?? localStorage).getItem(KEY) ?? "null"); return x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {}; } catch { return {}; } };
+export function keepModel(c: Choice, model: string, box?: Box): void {
+  if (c.service && !model) return; // a service always needs one
+  try { (box ?? localStorage).setItem(KEY, JSON.stringify({ ...picked(box), [choiceKey(c)]: model })); } catch { /* full or not allowed: it then begins with the usual one */ }
+}
+/** What a choice begins with: the model it `had` in this form, or else the one that was last chosen for it, while that is still offered. A service needs a model, because without one OpenCode takes a free one of its own. */
+export function choiceModel(c: Choice, models: Models, had?: string, box?: Box): string {
+  const last = had ?? picked(box)[choiceKey(c)], offered = choiceModels(c, models);
+  if (typeof last === "string" && last && (!models[c.agent]?.length || offered.some((m) => m.id === last))) return last;
+  return c.service ? firstModel(c.service, models.opencode) : "";
+}
 export const choiceSeat = (c: Choice): Seat => ({ agent: c.agent, ...(c.profile ? { profile: c.profile } : {}) });

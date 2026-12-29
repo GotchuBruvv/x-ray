@@ -15,7 +15,7 @@ import { ProjectBrowser } from "./ProjectBrowser";
 import { AddAi } from "./AddAi";
 import { ModelSelect } from "./ModelSelect";
 import { DashIcon } from "./DashIcon";
-import { choiceBrand, choiceFrom, choiceKey, choiceModel, choiceModels, choiceName, choiceOf, choices, choiceSeat, type Choice } from "../lib/choices";
+import { choiceBrand, choiceFrom, choiceKey, choiceModel, choiceModels, choiceName, choiceOf, choices, choiceSeat, keepModel, type Choice } from "../lib/choices";
 import { logoStyle } from "../lib/logos";
 import { draftGone, dropDraft, hasText, keepDraft, readDraft } from "../lib/draft";
 import { TaskOwners, TeamPanel } from "./TeamPanel";
@@ -199,10 +199,13 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
     filled.current = false; // the choices of that project's last build may come in
   };
   useEffect(() => { if (touched.current && (p.folder || folder)) keepDraft({ ...p, folder: p.folder || folder }); }, [p, folder]);
-  const clear = () => { touched.current = false; filled.current = false; dropDraft(folder); dropDraft(p.folder); setOwn(false); setPreview(""); setP({ ...remembered(), folder }); };
+  /** The model each lead had in this form, for each project. Only one that is chosen by hand is remembered everywhere: a model that came with a draft or an earlier build is not. */
+  const had = useRef<Record<string, string>>({});
+  const forget = () => { for (const k of Object.keys(had.current)) if (k.startsWith(`${folder}|`)) delete had.current[k]; };
+  const clear = () => { forget(); touched.current = false; filled.current = false; dropDraft(folder); dropDraft(p.folder); setOwn(false); setPreview(""); setP({ ...remembered(), folder }); };
   // started or cleared in another window of X-RAY: the same text goes here too, so that it is not written back
   useEffect(() => {
-    const gone = (e: StorageEvent) => { if (draftGone(e, folder, p)) { touched.current = false; filled.current = false; setOwn(false); setPreview(""); setP({ ...remembered(), folder }); } };
+    const gone = (e: StorageEvent) => { if (draftGone(e, folder, p)) { forget(); touched.current = false; filled.current = false; setOwn(false); setPreview(""); setP({ ...remembered(), folder }); } };
     window.addEventListener("storage", gone); return () => window.removeEventListener("storage", gone);
   }, [p, folder]);
   const goal = p.goal.trim() || (p.sessions.length ? CARRY_ON : "");
@@ -220,6 +223,7 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
     for (const [a] of AGENTS) void api.buildModels(a).then((m) => setModels((x) => ({ ...x, [a]: m }))).catch(() => {});
   }, [turn]);
   const leads = choiceOf(p.lead);
+  const hadKey = (c: Choice) => `${folder}|${choiceKey(c)}`;
   const auto = !!p.autoTeam && !p.shareEqually, ready = seats(profiles).filter((s) => remote || found ? !missing(s) : s.agent !== "opencode" && !s.profile);
   /** left to the lead: every app that is ready, with its usual model and sign-in. Another profile helps only when it was chosen. */
   const pool = (p.pool ?? []).filter((w) => !missing(choiceOf(w))), usual = ready.filter((s) => !s.profile), base = auto ? p.pool?.length ? pool : usual.map(({ agent }) => ({ agent, model: "", job: "any" as const })) : p.workers.filter(w => !missing(choiceOf(w)));
@@ -260,8 +264,8 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
 
       <fieldset><legend><DashIcon name="agents" size={18} />Who leads?</legend>
         <p className="muted">The lead plans, hands out work and puts it together.</p>
-        <div className={"choice" + (!remote && seats(profiles).some((s) => title(s) !== seatName(s)) ? " wide" : "")}>{choices(seats(profiles), models, [p.lead]).map((s) => <button type="button" key={choiceKey(s)} aria-pressed={choiceKey(leads) === choiceKey(s)} disabled={missing(s)} onClick={() => { if (choiceKey(leads) !== choiceKey(s)) change({ lead: { ...choiceSeat(s), model: choiceModel(s, models), effort: p.lead.effort }, workers: p.workers }); }}><ProviderIcon provider={choiceBrand(s)} profile={s.profile} size={22} /><span>{choiceName(s)}{!remote && !s.service && title(s) !== seatName(s) && <small className="mail">{title(s).slice(seatName(s).length + 1).split("@").map((x, i) => i ? <Fragment key={i}><wbr />@{x}</Fragment> : x)}</small>}<small>{about(s)}</small></span></button>)}<AddAi className="choice-add" onTerminal={(id) => onOpen(id, false)} /></div>
-        <div className="actions"><ModelSelect agent={p.lead.agent} models={choiceModels(leads, models)} must={!!leads.service} value={p.lead.model} onChange={(model) => change({ lead: { ...p.lead, model } })} label="Model for the lead" usual={p.lead.agent === "opencode" ? "A free model" : undefined} />
+        <div className={"choice" + (!remote && seats(profiles).some((s) => title(s) !== seatName(s)) ? " wide" : "")}>{choices(seats(profiles), models, [p.lead]).map((s) => <button type="button" key={choiceKey(s)} aria-pressed={choiceKey(leads) === choiceKey(s)} disabled={missing(s)} onClick={() => { if (choiceKey(leads) === choiceKey(s)) return; had.current[hadKey(leads)] = p.lead.model; change({ lead: { ...choiceSeat(s), model: choiceModel(s, models, had.current[hadKey(s)]), effort: p.lead.effort }, workers: p.workers }); }}><ProviderIcon provider={choiceBrand(s)} profile={s.profile} size={22} /><span>{choiceName(s)}{!remote && !s.service && title(s) !== seatName(s) && <small className="mail">{title(s).slice(seatName(s).length + 1).split("@").map((x, i) => i ? <Fragment key={i}><wbr />@{x}</Fragment> : x)}</small>}<small>{about(s)}</small></span></button>)}<AddAi className="choice-add" onTerminal={(id) => onOpen(id, false)} /></div>
+        <div className="actions"><ModelSelect agent={p.lead.agent} models={choiceModels(leads, models)} must={!!leads.service} value={p.lead.model} onChange={(model) => { keepModel(leads, model); change({ lead: { ...p.lead, model } }); }} label="Model for the lead" usual={p.lead.agent === "opencode" ? "A free model" : undefined} />
           {p.lead.agent !== "opencode" && <select className="btn small" aria-label="How hard it thinks" value={p.lead.effort} onChange={(e) => change({ lead: { ...p.lead, effort: e.target.value as BuildPlan["lead"]["effort"] } })}><option value="">Usual thinking</option><option value="low">Thinks briefly</option><option value="medium">Thinks</option><option value="high">Thinks hard</option><option value="xhigh">Thinks very hard</option></select>}</div>
       </fieldset>
 
@@ -316,6 +320,8 @@ function Term({ sides, live, beat, info, say, onOpen, onClose, planHeightPct, on
   const [next, setNext] = useState(() => info.plan?.workers[0] ? choiceKey(choiceOf(info.plan.workers[0])) : "codex"), after = choiceFrom(next), profiles = useProfiles();
   const title = useTitles();
   const [nextModel, setNextModel] = useState(info.plan?.workers[0]?.model ?? "");
+  /** the models chosen here to switch to: they come before those of the plan */
+  const nextPicks = useRef<Record<string, string>>({});
   const [moving, setMoving] = useState(false);
   const [here, setHere] = useState<Account[] | null>(null);
   const [pendingAdds, setPendingAdds] = useState<{ id: string; kind: "goal" | "task"; text: string }[]>([]);
@@ -479,11 +485,11 @@ function Term({ sides, live, beat, info, say, onOpen, onClose, planHeightPct, on
             <select className="btn small logos" style={logoStyle(choiceBrand(after))} aria-label="Who carries on" value={next} onChange={(e) => {
               const key = e.target.value;
               setNext(key);
-              setNextModel([...info.plan!.workers, info.plan!.lead].find(w => choiceKey(choiceOf(w)) === key)?.model ?? choiceModel(choiceFrom(key), models));
+              setNextModel(nextPicks.current[key] ?? [...info.plan!.workers, info.plan!.lead].find(w => choiceKey(choiceOf(w)) === key)?.model ?? choiceModel(choiceFrom(key), models));
             }}>
               {choices(seats(profiles), models, [info.plan!.lead, ...info.plan!.workers]).map((s) => <option key={choiceKey(s)} value={choiceKey(s)} style={logoStyle(choiceBrand(s))}>{choiceName(s, title)}{choiceKey(s) === choiceKey(choiceOf(info.plan!.lead)) ? ", leads now" : ""}</option>)}
             </select>
-            <ModelSelect agent={after.agent} models={choiceModels(after, models)} must={!!after.service} value={nextModel} onChange={setNextModel} label="Model to switch to" />
+            <ModelSelect agent={after.agent} models={choiceModels(after, models)} must={!!after.service} value={nextModel} onChange={(model) => { nextPicks.current[next] = model; keepModel(after, model); setNextModel(model); }} label="Model to switch to" />
             <button className={"btn small" + (info.spent || !on ? " primary" : "")} disabled={moving || (!!after.service && (!nextModel || !!models.opencode?.length && !choiceModels(after, models).length))} onClick={() => void handOver()}>{moving ? "Switching..." : on ? "Switch / Hand over" : "Continue"}</button>
           </div>
         )}

@@ -4,6 +4,10 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.40] - 2026-12-30
+### Fixed
+- **The model you choose for an AI stays chosen.** In Build, choosing a model for DeepInfra, Command Code or any other lead, pressing another lead and coming back showed the first model again. Each one now keeps the model you last chose for it, also after a restart. The same goes for switching the lead, the second terminal and schedules, and on the phone while the page is open.
+
 ## [0.1.0-alpha.39] - 2026-12-29
 ### Fixed
 - **DeepInfra, Command Code and every other service you connected can lead.** After its key was added, a service was only a group inside the model list of OpenCode, so it looked as if nothing had happened. Each one now has a button of its own under "Who leads?", with its logo and the number of its models, and starts with a good model of that service that you can change. The same goes for helpers, tasks for a certain model, switching the lead, the second terminal, schedules and the phone.
