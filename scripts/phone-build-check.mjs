@@ -24,7 +24,12 @@ try {
   const page = await (await phone.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })).newPage(); page.setDefaultTimeout(15000);
   const snap = (n) => page.screenshot({ path: join(pictures, n + ".png") }), button = (name, exact = false) => page.getByRole("button", { name, exact });
   await page.goto(link); await until("the paired phone", async () => (await inside("window.xray.remoteDevices()"))?.[0]);
-  await page.getByRole("tab", { name: "Build", exact: true }).tap(); await button(/^shop, /).tap(); await page.getByText("Draw the clock").first().waitFor(); await snap("phone-list"); console.log("ok   the phone shows the goals and tasks of the real build");
+  await page.getByRole("tab", { name: "Build", exact: true }).tap();
+  // every service that is connected in OpenCode on this computer can lead from the phone, with a model of its own
+  const services = JSON.parse(await inside(`xray.buildModels("opencode").then((l) => JSON.stringify([...new Set(l.map((m) => m.id.split("/")[0]))]))`));
+  for (const [id, name] of [["deepinfra", "DeepInfra"], ["commandcode", "Command Code"]]) if (services.includes(id)) { const chip = page.getByRole("radio", { name, exact: true }); await chip.tap(); if (await chip.getAttribute("aria-checked") !== "true") throw new Error(`${name} was not chosen`); console.log(`ok   ${name} can lead from the phone, with ${await button("Model of the lead").innerText()}`); await snap("phone-leads-" + id); }
+  await page.getByRole("radio", { name: "Whoever has most left" }).tap();
+  await button(/^shop, /).tap(); await page.getByText("Draw the clock").first().waitFor(); await snap("phone-list"); console.log("ok   the phone shows the goals and tasks of the real build");
   if (await page.getByText("private words").count()) throw new Error("a note reached the phone");
   // The lead still asks whether it may trust the folder: nothing may be typed into that, and the phone has to say so where it can be seen.
   await button(/^Draw the clock/).tap(); await page.getByRole("radio", { name: "Doing" }).tap(); await button("Save", true).tap();

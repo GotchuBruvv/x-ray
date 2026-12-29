@@ -4,6 +4,11 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.39] - 2026-12-29
+### Fixed
+- **DeepInfra, Command Code and every other service you connected can lead.** After its key was added, a service was only a group inside the model list of OpenCode, so it looked as if nothing had happened. Each one now has a button of its own under "Who leads?", with its logo and the number of its models, and starts with a good model of that service that you can change. The same goes for helpers, tasks for a certain model, switching the lead, the second terminal, schedules and the phone.
+- A service with hundreds of models, such as OpenRouter, no longer pushes other services out of the lists.
+
 ## [0.1.0-alpha.38] - 2026-12-29
 ### Added
 - **Another terminal beside a running build.** "+ Terminal" in Build opens a plain terminal, or Claude Code, Codex, Antigravity or OpenCode with the model you choose, while the lead goes on. Both are on the screen, side by side in a wide pane and one above the other in a narrow one.

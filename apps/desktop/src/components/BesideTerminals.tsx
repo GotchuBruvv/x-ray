@@ -4,8 +4,9 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { api, type TermInfo } from "../lib/api";
 import { useTitles } from "../lib/profiles";
+import { choiceBrand, choiceFrom, choiceKey, choiceModel, choiceModels, choiceName, choices, choiceSeat } from "../lib/choices";
 import { logoStyle } from "../lib/logos";
-import { seatFrom, seatOf, type Seat } from "../../../../packages/engine/src/seat";
+import type { Seat } from "../../../../packages/engine/src/seat";
 import { ModelSelect } from "./ModelSelect";
 import { ProviderIcon } from "./Icon";
 import type { Models } from "./WorkerPicker";
@@ -75,20 +76,20 @@ export function SideTabs({ build, sides, view, say }: { build: TermInfo; sides: 
 
 /** What the new terminal is for, and who works in it. */
 export function SideForm({ build, agents, models, say, onDone }: { build: TermInfo; agents: Seat[]; models: Models; say: (m: string) => void; onDone: (id: string | null) => void }) {
-  const [who, setWho] = useState(""), [model, setModel] = useState(""), [text, setText] = useState(""), [busy, setBusy] = useState(false), title = useTitles(), seat = who ? seatFrom(who) : null;
+  const [who, setWho] = useState(""), [model, setModel] = useState(""), [text, setText] = useState(""), [busy, setBusy] = useState(false), title = useTitles(), seat = who ? choiceFrom(who) : null;
   const open = async () => {
     setBusy(true);
-    try { const id = await api.termBeside({ id: build.id, text: text.trim(), who: seat ? { ...seat, model } : null }); if (id) onDone(id); } catch (e) { say(plain(e)); } finally { setBusy(false); }
+    try { const id = await api.termBeside({ id: build.id, text: text.trim(), who: seat ? { ...choiceSeat(seat), model } : null }); if (id) onDone(id); } catch (e) { say(plain(e)); } finally { setBusy(false); }
   };
   return <form className="side-form" aria-label="Another terminal" onSubmit={(e) => { e.preventDefault(); void open(); }}>
     <div className="actions">
-      <select className="btn small logos" style={logoStyle(seat?.agent ?? null)} aria-label="What runs in it" value={who} onChange={(e) => { setWho(e.target.value); setModel(""); }}>
-        <option value="">Plain terminal</option>{agents.map((s) => <option key={seatOf(s)} value={seatOf(s)} style={logoStyle(s.agent)}>{title(s)}</option>)}
+      <select className="btn small logos" style={logoStyle(seat && choiceBrand(seat))} aria-label="What runs in it" value={who} onChange={(e) => { setWho(e.target.value); setModel(e.target.value ? choiceModel(choiceFrom(e.target.value), models) : ""); }}>
+        <option value="">Plain terminal</option>{choices(agents, models).map((s) => <option key={choiceKey(s)} value={choiceKey(s)} style={logoStyle(choiceBrand(s))}>{choiceName(s, title)}</option>)}
       </select>
-      {seat && <ModelSelect agent={seat.agent} models={models[seat.agent]} value={model} onChange={setModel} label="Its model" />}
+      {seat && <ModelSelect agent={seat.agent} models={choiceModels(seat, models)} must={!!seat.service} value={model} onChange={setModel} label="Its model" />}
     </div>
     <input autoFocus aria-label="What it is for" value={text} maxLength={400} onChange={(e) => setText(e.target.value)} placeholder={seat ? "Its task, such as: write the tests for the cart" : "What you do there, such as: run the shop"} />
     <p className="muted">It becomes a task of this build, and its state is followed there. The lead can read what this terminal shows; keys that X-RAY recognises are blacked out.</p>
-    <div className="actions"><button className="btn small primary" disabled={busy}>{busy ? "Opening..." : "Open it"}</button><button type="button" className="btn ghost small" onClick={() => onDone(null)}>Cancel</button></div>
+    <div className="actions"><button className="btn small primary" disabled={busy || (!!seat?.service && !model)}>{busy ? "Opening..." : "Open it"}</button><button type="button" className="btn ghost small" onClick={() => onDone(null)}>Cancel</button></div>
   </form>;
 }

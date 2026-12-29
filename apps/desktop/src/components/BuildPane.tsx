@@ -5,7 +5,7 @@ import { api, type Account, type AppState, type TermInfo } from "../lib/api";
 import type { Project } from "../../electron/manager";
 import { ProviderIcon } from "./Icon";
 import { NAME, seatName, taskCounts } from "../../../../packages/engine/src/team";
-import { sameModel, seatFrom, seatOf, type Seat } from "../../../../packages/engine/src/seat";
+import { sameModel, seatOf, type Seat } from "../../../../packages/engine/src/seat";
 import { seats, useProfiles, useTitles } from "../lib/profiles";
 import { selectTeam, ShareSwitch, WorkerPicker, type Models } from "./WorkerPicker";
 import { ResizeHandle } from "./ResizeHandle";
@@ -15,6 +15,7 @@ import { ProjectBrowser } from "./ProjectBrowser";
 import { AddAi } from "./AddAi";
 import { ModelSelect } from "./ModelSelect";
 import { DashIcon } from "./DashIcon";
+import { choiceBrand, choiceFrom, choiceKey, choiceModel, choiceModels, choiceName, choiceOf, choices, choiceSeat, type Choice } from "../lib/choices";
 import { logoStyle } from "../lib/logos";
 import { draftGone, dropDraft, hasText, keepDraft, readDraft } from "../lib/draft";
 import { TaskOwners, TeamPanel } from "./TeamPanel";
@@ -168,8 +169,10 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
   const account = (a: Builder) => found?.find((x) => x.id === a);
   const profiles = useProfiles(), row = (s: Seat) => profiles?.find((x) => x.agent === s.agent && x.name === s.profile);
   const title = useTitles();
-  const missing = (s: Seat) => { const a = s.agent; return remote ? !!s.profile || remoteApp(remote, a) !== "Installed" : !!found && (!account(a)?.found || (s.profile ? !!profiles && (!row(s) || row(s)?.signedIn === false) : account(a)?.signedIn === false)); };
-  const about = (s: Seat) => { const a = s.agent; if (remote) return s.profile ? "Only on this computer" : remoteApp(remote, a); if (s.profile) { const x = row(s); return !x ? "" : x.signedIn === false ? "Not signed in" : x.plan || "Signed in"; } const x = account(a); return !x ? "" : !x.found ? "Not installed" : x.signedIn === false ? "Not signed in" : x.plan || (x.signedIn ? "Signed in" : "Installed"); };
+  /** its key was taken out of OpenCode; not said while the models are not known */
+  const noKey = (s: Choice) => !!s.service && !remote && !!models.opencode?.length && !choiceModels(s, models).length;
+  const missing = (s: Choice) => { const a = s.agent; if (noKey(s)) return true; return remote ? !!s.profile || remoteApp(remote, a) !== "Installed" : !!found && (!account(a)?.found || (s.profile ? !!profiles && (!row(s) || row(s)?.signedIn === false) : account(a)?.signedIn === false)); };
+  const about = (s: Choice) => { const a = s.agent; if (s.service && !remote) { const n = choiceModels(s, models).length; return noKey(s) ? "Not connected any more" : n ? `${n} ${n === 1 ? "model" : "models"}, through OpenCode` : "Through OpenCode"; } if (remote && s.service && remoteApp(remote, a) === "Installed") return "Needs its key there too"; if (remote) return s.profile ? "Only on this computer" : remoteApp(remote, a); if (s.profile) { const x = row(s); return !x ? "" : x.signedIn === false ? "Not signed in" : x.plan || "Signed in"; } const x = account(a); return !x ? "" : !x.found ? "Not installed" : x.signedIn === false ? "Not signed in" : x.plan || (x.signedIn ? "Signed in" : "Installed"); };
   useEffect(() => { let on = true; setLast(null); if (folder) void api.buildLast(folder).then((l) => { if (on) setLast(l); }).catch(() => {}); return () => { on = false; }; }, [folder]);
   /** The answers of the last build of this project come back by themselves, so that nobody chooses them twice. */
   const [kept, setKept] = useState<{ agreed: boolean } | null>(null);
@@ -216,16 +219,17 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
     }).catch(() => {});
     for (const [a] of AGENTS) void api.buildModels(a).then((m) => setModels((x) => ({ ...x, [a]: m }))).catch(() => {});
   }, [turn]);
+  const leads = choiceOf(p.lead);
   const auto = !!p.autoTeam && !p.shareEqually, ready = seats(profiles).filter((s) => remote || found ? !missing(s) : s.agent !== "opencode" && !s.profile);
   /** left to the lead: every app that is ready, with its usual model and sign-in. Another profile helps only when it was chosen. */
-  const pool = (p.pool ?? []).filter((w) => !missing(w)), usual = ready.filter((s) => !s.profile), base = auto ? p.pool?.length ? pool : usual.map(({ agent }) => ({ agent, model: "", job: "any" as const })) : p.workers.filter(w => !missing(w));
+  const pool = (p.pool ?? []).filter((w) => !missing(choiceOf(w))), usual = ready.filter((s) => !s.profile), base = auto ? p.pool?.length ? pool : usual.map(({ agent }) => ({ agent, model: "", job: "any" as const })) : p.workers.filter(w => !missing(choiceOf(w)));
   // whoever gets a task belongs to the team
-  const asked = p.tasks.map((t) => t.trim()), owners = p.resume ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && ready.some((s) => seatOf(s) === seatOf(o)));
+  const asked = p.tasks.map((t) => t.trim()), owners = p.resume ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && ready.some((s) => seatOf(s) === seatOf(o)) && !noKey(choiceOf(o)));
   const team = owners.reduce((l, o) => l.some((w) => sameModel(w, o)) ? l : [...l, { agent: o.agent, model: o.model, ...(o.profile ? { profile: o.profile } : {}), job: "any" as const }], base);
   const { from: _from, ...form } = p as ExtPlan & { from?: string };
   const plan: ExtPlan = { ...form, goal, folder, machine, ...selectTeam(p, p.lead, team), owners, pool: auto ? p.pool ?? [] : undefined, autoTeam: auto && (pool.length > 0 || team.length > 1) };
-  /** Tasks for a profile that is gone or signed out: the person decides who does them instead. */
-  const lost = p.resume || !found && !remote || !profiles ? [] : (p.owners ?? []).filter((o) => o.profile && asked.includes(o.task) && !ready.some((s) => seatOf(s) === seatOf(o)));
+  /** Tasks for a profile or a service that is gone or signed out: the person decides who does them instead. */
+  const lost = p.resume ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && (noKey(choiceOf(o)) || (!!found || !!remote) && !!profiles && o.profile && !ready.some((s) => seatOf(s) === seatOf(o))));
   const start = async () => {
     setBusy(true); setErr("");
     try { localStorage.setItem(KEY, JSON.stringify({ ...plan, machine: undefined, goal: "", goals: [], tasks: [], owners: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) { touched.current = false; for (const f of new Set([folder, p.folder])) dropDraft(f, undefined, p); onOpen(id, true); } }
@@ -252,17 +256,17 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
       {!p.resume && <label className="field"><span><DashIcon name="posted" size={18} />Tasks <span className="muted">(optional)</span></span><textarea rows={3} value={p.tasks.join("\n")} onChange={(e) => change({ tasks: e.target.value.split("\n") })} placeholder="Small things you already know, one per line. The lead adds the rest, and you can add more while it works." /></label>}
       {!p.resume && <TaskOwners tasks={p.tasks} owners={p.owners} models={models} agents={ready} onChange={(owners) => change({ owners })} />}
 
-      {lost.length > 0 && <p className="callout">{seatName(lost[0]!)} is not ready. Choose somebody else for: {lost.map((o) => o.task).join(", ")}</p>}
+      {lost.length > 0 && <p className="callout">{choiceName(choiceOf(lost[0]!))} is not ready. Choose somebody else for: {lost.map((o) => o.task).join(", ")}</p>}
 
       <fieldset><legend><DashIcon name="agents" size={18} />Who leads?</legend>
         <p className="muted">The lead plans, hands out work and puts it together.</p>
-        <div className={"choice" + (!remote && seats(profiles).some((s) => title(s) !== seatName(s)) ? " wide" : "")}>{seats(profiles).map((s) => <button key={seatOf(s)} aria-pressed={seatOf(p.lead) === seatOf(s)} disabled={missing(s)} onClick={() => change({ lead: { ...s, model: "", effort: p.lead.effort }, workers: p.workers })}><ProviderIcon provider={s.agent} profile={s.profile} size={22} /><span>{seatName(s)}{!remote && title(s) !== seatName(s) && <small className="mail">{title(s).slice(seatName(s).length + 1).split("@").map((x, i) => i ? <Fragment key={i}><wbr />@{x}</Fragment> : x)}</small>}<small>{about(s)}</small></span></button>)}<AddAi className="choice-add" onTerminal={(id) => onOpen(id, false)} /></div>
-        <div className="actions"><ModelSelect agent={p.lead.agent} models={models[p.lead.agent]} value={p.lead.model} onChange={(model) => change({ lead: { ...p.lead, model } })} label="Model for the lead" usual={p.lead.agent === "opencode" ? "A free model" : undefined} />
+        <div className={"choice" + (!remote && seats(profiles).some((s) => title(s) !== seatName(s)) ? " wide" : "")}>{choices(seats(profiles), models, [p.lead]).map((s) => <button type="button" key={choiceKey(s)} aria-pressed={choiceKey(leads) === choiceKey(s)} disabled={missing(s)} onClick={() => { if (choiceKey(leads) !== choiceKey(s)) change({ lead: { ...choiceSeat(s), model: choiceModel(s, models), effort: p.lead.effort }, workers: p.workers }); }}><ProviderIcon provider={choiceBrand(s)} profile={s.profile} size={22} /><span>{choiceName(s)}{!remote && !s.service && title(s) !== seatName(s) && <small className="mail">{title(s).slice(seatName(s).length + 1).split("@").map((x, i) => i ? <Fragment key={i}><wbr />@{x}</Fragment> : x)}</small>}<small>{about(s)}</small></span></button>)}<AddAi className="choice-add" onTerminal={(id) => onOpen(id, false)} /></div>
+        <div className="actions"><ModelSelect agent={p.lead.agent} models={choiceModels(leads, models)} must={!!leads.service} value={p.lead.model} onChange={(model) => change({ lead: { ...p.lead, model } })} label="Model for the lead" usual={p.lead.agent === "opencode" ? "A free model" : undefined} />
           {p.lead.agent !== "opencode" && <select className="btn small" aria-label="How hard it thinks" value={p.lead.effort} onChange={(e) => change({ lead: { ...p.lead, effort: e.target.value as BuildPlan["lead"]["effort"] } })}><option value="">Usual thinking</option><option value="low">Thinks briefly</option><option value="medium">Thinks</option><option value="high">Thinks hard</option><option value="xhigh">Thinks very hard</option></select>}</div>
       </fieldset>
 
       <fieldset><legend><DashIcon name="accounts" size={18} />Who helps?</legend>
-        <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={auto} aria-label="Choose helpers by itself" onClick={() => change(auto ? { autoTeam: false } : { autoTeam: true, shareEqually: false })}><i /></button><div><b>Choose helpers by itself</b><p className="muted">The lead decides from your request whom it needs: nobody for a small change, several at once for a large one. {p.pool?.length ? pool.length ? `It may use the ${plan.workers.length} ${plan.workers.length === 1 ? "model" : "models"} you chose.` : "The models you chose are not ready. Choose others below, or it works alone." : `It may use ${usual.filter((s) => seatOf(s) !== seatOf(p.lead)).map(seatName).join(", ") || "nobody yet: add an AI above"}.`}</p></div></div>
+        <div className="auto-row"><button type="button" className="switch" role="switch" aria-checked={auto} aria-label="Choose helpers by itself" onClick={() => change(auto ? { autoTeam: false } : { autoTeam: true, shareEqually: false })}><i /></button><div><b>Choose helpers by itself</b><p className="muted">The lead decides from your request whom it needs: nobody for a small change, several at once for a large one. {p.pool?.length ? pool.length ? `It may use the ${plan.workers.length} ${plan.workers.length === 1 ? "model" : "models"} you chose.` : "The models you chose are not ready. Choose others below, or it works alone." : `It may use ${usual.filter((s) => seatOf(s) !== choiceKey(leads)).map(seatName).join(", ") || "nobody yet: add an AI above"}.`}</p></div></div>
         {auto && <details className="model-pool"><summary>{p.pool?.length ? "Change the models it may use" : "Choose the models it may use"}</summary>
           {!!p.pool?.length && <button type="button" className="btn small" onClick={() => change({ pool: [] })}>Use every app again</button>}
           <WorkerPicker names={remote ? seatName : undefined} team={{ workers: p.pool ?? [], atOnce: p.atOnce }} lead={p.lead} models={models} change={(x) => change({ ...(x.workers ? { pool: x.workers } : {}), ...(x.atOnce ? { atOnce: x.atOnce } : {}) })} missing={missing} about={about} /></details>}
@@ -288,7 +292,7 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
 
       {err && <p className="callout err" role="alert">{err}</p>}
       <div className="actions">
-        <button className="btn primary" disabled={busy || !goal || !folder || missing(p.lead) || lost.length > 0} onClick={() => void start()}>{busy ? "Starting..." : p.auto ? "Start on its own" : p.planFirst ? "Make the plan" : p.resume ? "Continue building" : "Start building"}</button>
+        <button className="btn primary" disabled={busy || !goal || !folder || missing(leads) || lost.length > 0} onClick={() => void start()}>{busy ? "Starting..." : p.auto ? "Start on its own" : p.planFirst ? "Make the plan" : p.resume ? "Continue building" : "Start building"}</button>
         <button className="btn" disabled={!goal || !folder} onClick={async () => { try { setPreview(preview ? "" : await api.buildPreview(plan)); } catch (e) { setErr(plain(e)); } }}>{preview ? "Hide instructions" : "See its instructions"}</button>
         <button className="btn" disabled={!folder} onClick={async () => { try { const id = await api.termShell(folder); if (id) onOpen(id, false); } catch (e) { setErr(plain(e)); } }}>Just a terminal</button>
         {own && <button type="button" className="btn ghost" title="Empties this form" onClick={clear}>Clear</button>}
@@ -309,7 +313,7 @@ function Term({ sides, live, beat, info, say, onOpen, onClose, planHeightPct, on
   const [filter, setFilter] = useState<FilterMode>("all");
   const [prefs, setPrefs] = useState<{ basis: BasisMode; sort: SortMode }>(loadProgressPrefs);
   const [models, setModels] = useState<Models>({});
-  const [next, setNext] = useState(() => seatOf(info.plan?.workers[0] ?? { agent: "codex" })), nextAgent = seatFrom(next).agent, profiles = useProfiles();
+  const [next, setNext] = useState(() => info.plan?.workers[0] ? choiceKey(choiceOf(info.plan.workers[0])) : "codex"), after = choiceFrom(next), profiles = useProfiles();
   const title = useTitles();
   const [nextModel, setNextModel] = useState(info.plan?.workers[0]?.model ?? "");
   const [moving, setMoving] = useState(false);
@@ -345,13 +349,13 @@ function Term({ sides, live, beat, info, say, onOpen, onClose, planHeightPct, on
   };
 
   const handOver = async () => {
-    if (info.plan && next === seatOf(info.plan.lead) && nextModel === info.plan.lead.model) {
+    if (info.plan && next === choiceKey(choiceOf(info.plan.lead)) && nextModel === info.plan.lead.model) {
       say("Choose a different agent or model to switch to.");
       return;
     }
     setMoving(true);
     try {
-      const id = await api.buildHandOver(info.id, nextAgent, nextModel, seatFrom(next).profile);
+      const id = await api.buildHandOver(info.id, after.agent, nextModel, after.profile);
       if (id) onOpen(id);
     } catch (e) { say(plain(e)); }
     finally { setMoving(false); }
@@ -472,15 +476,15 @@ function Term({ sides, live, beat, info, say, onOpen, onClose, planHeightPct, on
         {info.plan && (
           <div className="actions">
             <span className="muted">{on ? "Switch to" : "Continue with"}</span>
-            <select className="btn small logos" style={logoStyle(nextAgent)} aria-label="Who carries on" value={next} onChange={(e) => {
+            <select className="btn small logos" style={logoStyle(choiceBrand(after))} aria-label="Who carries on" value={next} onChange={(e) => {
               const key = e.target.value;
               setNext(key);
-              setNextModel(info.plan?.workers.find(w => seatOf(w) === key)?.model ?? "");
+              setNextModel([...info.plan!.workers, info.plan!.lead].find(w => choiceKey(choiceOf(w)) === key)?.model ?? choiceModel(choiceFrom(key), models));
             }}>
-              {seats(profiles).map((s) => <option key={seatOf(s)} value={seatOf(s)} style={logoStyle(s.agent)}>{title(s)}{seatOf(s) === seatOf(info.plan!.lead) ? ", leads now" : ""}</option>)}
+              {choices(seats(profiles), models, [info.plan!.lead, ...info.plan!.workers]).map((s) => <option key={choiceKey(s)} value={choiceKey(s)} style={logoStyle(choiceBrand(s))}>{choiceName(s, title)}{choiceKey(s) === choiceKey(choiceOf(info.plan!.lead)) ? ", leads now" : ""}</option>)}
             </select>
-            <ModelSelect agent={nextAgent} models={models[nextAgent]} value={nextModel} onChange={setNextModel} label="Model to switch to" />
-            <button className={"btn small" + (info.spent || !on ? " primary" : "")} disabled={moving} onClick={() => void handOver()}>{moving ? "Switching..." : on ? "Switch / Hand over" : "Continue"}</button>
+            <ModelSelect agent={after.agent} models={choiceModels(after, models)} must={!!after.service} value={nextModel} onChange={setNextModel} label="Model to switch to" />
+            <button className={"btn small" + (info.spent || !on ? " primary" : "")} disabled={moving || (!!after.service && (!nextModel || !!models.opencode?.length && !choiceModels(after, models).length))} onClick={() => void handOver()}>{moving ? "Switching..." : on ? "Switch / Hand over" : "Continue"}</button>
           </div>
         )}
       </section>}

@@ -39,6 +39,16 @@ try {
   await inside(`[...document.querySelectorAll(".side-tabs button")].find((b) => /build/i.test(b.innerText))?.click()`); await wait(1000);
   const again = JSON.stringify(await form()); check(again === last, `the form is the same after X-RAY was closed${again === last ? "" : `: ${again} instead of ${last}`}`);
   await inside(`[...document.querySelectorAll(".build-form button")].find((b) => b.innerText.trim().toLowerCase() === "clear")?.click()`); await wait(300); f = await form(); check(f.texts.every((t) => t === "") && f.folder === shop, "Clear empties it"); await away("Usage"); f = await form(); check(f.texts.every((t) => t === ""), "and it stays empty");
+  // every service that is connected in OpenCode on this computer can lead, with a model of its own
+  const cards = () => inside(`JSON.stringify([...document.querySelectorAll(".build-form .choice button:not(.add-ai)")].map((b) => ({ name: b.querySelector(":scope > span:last-child").firstChild.textContent, about: b.querySelector("small:last-child")?.textContent, on: b.getAttribute("aria-pressed") === "true", off: b.disabled })))`).then(JSON.parse);
+  const services = JSON.parse(await inside(`xray.buildModels("opencode").then((l) => JSON.stringify([...new Set(l.map((m) => m.id.split("/")[0]))].filter((s) => s !== "opencode")))`)); let all = await cards(); console.log(services, JSON.stringify(all));
+  for (const [id, name] of [["deepinfra", "DeepInfra"], ["commandcode", "Command Code"]]) if (services.includes(id)) {
+    check(all.some((c) => c.name === name && !c.off), `${name} can be chosen under Who leads`);
+    await inside(`[...document.querySelectorAll(".build-form .choice button")].find((b) => b.innerText.startsWith(${JSON.stringify(name)}))?.click()`); await wait(400); all = await cards();
+    const model = JSON.parse(await inside(`(() => { const e = document.querySelector(".build-form select.model-select"); e.scrollIntoView({ block: "center" }); return JSON.stringify({ value: e.value, all: [...e.options].map((o) => o.value) }); })()`));
+    check(all.filter((c) => c.on).map((c) => c.name).join() === name && model.value.startsWith(id + "/") && model.all.every((m) => m.startsWith(id + "/")), `${name} leads with ${model.value}, one of its ${model.all.length} models`); shot("leads-" + id);
+  }
+  await inside(`[...document.querySelectorAll(".build-form button")].find((b) => b.innerText.trim().toLowerCase() === "clear")?.click()`); await wait(300);
   // the panel in the settings
   await inside(`[...document.querySelectorAll(".build-form .add-ai")][0].click()`); await wait(1500); shot("add-ai"); check(await inside(`!!document.querySelector("dialog[open] .add-ai-services")`), "Add AI opens in Build");
   await inside(`[...document.querySelectorAll("dialog[open] header button")].find((b) => /settings/i.test(b.innerText)).click()`); await wait(1500); shot("ai-page");

@@ -292,3 +292,29 @@ export function providerForImage(image: string | undefined | null): Provider | n
   const base = image.replace(/^.*[\\/]/, "").toLowerCase();
   return IMAGE_PROVIDER[base] ?? (base.endsWith(".exe") ? null : IMAGE_PROVIDER[`${base}.exe`] ?? null); // macOS and Linux leave the .exe out
 }
+
+// ---------------------------------------------------------------- services behind OpenCode
+/** How a service is written, for the short name that OpenCode uses in front of its models: "deepinfra/zai-org/GLM-5". */
+const SERVICE: Record<string, string> = { deepinfra: "DeepInfra", commandcode: "Command Code", cerebras: "Cerebras", togetherai: "Together AI", "fireworks-ai": "Fireworks AI", "ollama-cloud": "Ollama Cloud", deepseek: "DeepSeek", openrouter: "OpenRouter", xai: "xAI Grok", google: "Google Gemini", moonshotai: "Moonshot Kimi", zai: "Z.AI", "zai-coding-plan": "Z.AI Coding Plan", minimax: "MiniMax", mistral: "Mistral", groq: "Groq", "github-copilot": "GitHub Copilot", openai: "OpenAI", anthropic: "Anthropic", nvidia: "Nvidia", huggingface: "Hugging Face", "opencode-go": "OpenCode Go" };
+export const serviceName = (id: string) => Object.hasOwn(SERVICE, id) ? SERVICE[id]! : id.charAt(0).toUpperCase() + id.slice(1);
+/** The service that a model of OpenCode comes from, or "" for OpenCode's own models and for every other app. */
+export function serviceOf(agent: string, model = ""): string {
+  const at = model.indexOf("/"), by = agent === "opencode" && at > 0 ? model.slice(0, at) : "";
+  return by === "opencode" ? "" : by;
+}
+/** Every service with a model in the list: those that the person connected with a key or a plan of their own. */
+export const servicesIn = (models: readonly { id: string }[] = []) => [...new Set(models.map((m) => serviceOf("opencode", m.id)).filter(Boolean))];
+export const modelsOf = <T extends { id: string }>(service: string, models: readonly T[] = []) => models.filter((m) => serviceOf("opencode", m.id) === service);
+/** At most so many models, and none of the services pushes another one out: OpenRouter alone has hundreds. */
+export function shareOut<T extends { id: string }>(models: readonly T[], most: number): T[] {
+  const lists = ["", ...servicesIn(models)].map((s) => modelsOf(s, models)), keep = new Set<T>();
+  for (let i = 0; keep.size < Math.min(most, models.length); i++) for (const l of lists) if (i < l.length && keep.size < most) keep.add(l[i]!);
+  return models.filter((m) => keep.has(m));
+}
+const GOOD = [/deepseek-v[\d.]+-pro$/i, /kimi-k[\d.]+$/i, /glm-[\d.]+$/i, /claude-sonnet-[\d-]+$/i, /gpt-[\d.]+(-sol|-codex)?$/i, /grok-[\d.]+$/i, /gemini-[\d.]+-pro/i, /qwen[\d.]+-max$/i, /minimax-m[\d.]+$/i, /(devstral|mistral-large)/i, /gpt-oss-120b$/i];
+/** The model a service begins with, until the person takes another one: the newest of a kind that builds well and is not among the dearest. */
+export function firstModel(service: string, models: readonly { id: string }[] = []): string {
+  const all = modelsOf(service, models).map((m) => m.id);
+  for (const kind of GOOD) { const found = all.filter((id) => kind.test(id)).sort((a, b) => b.split("/").at(-1)!.localeCompare(a.split("/").at(-1)!, "en", { numeric: true, sensitivity: "base" })); if (found[0]) return found[0]; }
+  return all[0] ?? "";
+}

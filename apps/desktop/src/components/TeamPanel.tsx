@@ -4,6 +4,7 @@ import { modelName, seatName } from "../../../../packages/engine/src/team";
 import { seatFrom, seatOf, type Seat } from "../../../../packages/engine/src/seat";
 import { api, type TermInfo } from "../lib/api";
 import { plainErr } from "../lib/hub";
+import { choiceKey, choiceModels, choiceName, choices } from "../lib/choices";
 import { logoStyle, modelBrand } from "../lib/logos";
 import { WorkerPicker, type Models } from "./WorkerPicker";
 
@@ -16,7 +17,7 @@ export function AnyModel({ models, agents, value, onChange, label, none }: { mod
   const known = agents.some((s) => value === `${seatOf(s)}|` || models[s.agent]?.some((m) => `${seatOf(s)}|${m.id}` === value));
   return <select className="btn small model-select logos" style={logoStyle(value ? modelBrand(ofKey(value).agent, ofKey(value).model) : null)} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
     <option value="">{none}</option>{value && !known && <option value={value}>{modelName(ofKey(value))}</option>}
-    {agents.map((s) => <optgroup key={seatOf(s)} label={seatName(s)}><option value={`${seatOf(s)}|`} style={logoStyle(s.agent)}>{seatName(s)}: {s.agent === "opencode" ? "a free model" : "usual model"}</option>{(models[s.agent] ?? []).filter((m) => m.id).map((m) => <option key={m.id} value={`${seatOf(s)}|${m.id}`} style={logoStyle(modelBrand(s.agent, m.id))}>{m.name}</option>)}</optgroup>)}
+    {choices(agents, models).map((s) => <optgroup key={choiceKey(s)} label={choiceName(s)}>{!s.service && <option value={`${seatOf(s)}|`} style={logoStyle(s.agent)}>{seatName(s)}: {s.agent === "opencode" ? "a free model" : "usual model"}</option>}{choiceModels(s, models).filter((m) => m.id).map((m) => <option key={m.id} value={`${seatOf(s)}|${m.id}`} style={logoStyle(modelBrand(s.agent, m.id))}>{m.name}</option>)}</optgroup>)}
   </select>;
 }
 
