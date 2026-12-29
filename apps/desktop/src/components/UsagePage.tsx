@@ -8,13 +8,11 @@ import { seatOf } from "../../../../packages/engine/src/seat";
 import { seats, useTitles } from "../lib/profiles";
 import { AddAi } from "./AddAi";
 import { act, size } from "../lib/process";
-import { modelBrand } from "../lib/logos";
+import { modelBrand, serviceName } from "../lib/logos";
 
 const NAME: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity", "gemini-cli": "Gemini CLI", opencode: "OpenCode", cursor: "Cursor", ollama: "Ollama", lmstudio: "LM Studio", copilot: "Copilot" };
 export const tokens = (n: number) => n >= 1e9 ? (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n);
 const money = (n: number) => n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`;
-const SERVICE: Record<string, string> = { deepinfra: "DeepInfra", commandcode: "Command Code", cerebras: "Cerebras", togetherai: "Together AI", "fireworks-ai": "Fireworks AI", "ollama-cloud": "Ollama Cloud", deepseek: "DeepSeek", openrouter: "OpenRouter", xai: "xAI Grok", google: "Google Gemini", moonshotai: "Moonshot Kimi", zai: "Z.AI", minimax: "MiniMax", mistral: "Mistral", groq: "Groq", "github-copilot": "GitHub Copilot", openai: "OpenAI", anthropic: "Anthropic", nvidia: "Nvidia", huggingface: "Hugging Face" };
-const serviceName = (id: string) => SERVICE[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
 const midnight = (days: number) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - days + 1); return d.getTime(); };
 
 /** What each model has used, what is left, and what is running right now, with a way to stop it. */
