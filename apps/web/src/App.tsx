@@ -21,7 +21,7 @@ const NEW: [SceneId, string, string][] = [
   ['project', 'Claude’s terminal, on your phone', 'Open a build on your phone and see who is working, or open the terminal itself: watch Claude Code live, press its keys, and write or speak to it. The remote desktop scrolls now, too.'],
   ['ide', 'Changes view', 'A third view beside Visual map and IDE mode. See every changed file, send line comments to the lead, commit, push, check pull requests, and restore checkpoints. Tabs in Build can be closed and named.'],
   ['modal', 'Fits your screen, keeps your form', 'X-RAY grows and shrinks with its window, so every button can be reached. Build remembers what you wrote for each project, also after you closed X-RAY.'],
-  ['account', 'AI apps in the settings', 'Install an AI app, sign in, add a second profile or a service such as DeepInfra, in Build or on a page of the settings. Every app and model shows its logo.'],
+  ['account', 'AI apps in the settings', 'Install an AI app, sign in, add a second profile or a service such as DeepInfra or Command Code, in Build or on a page of the settings. Every app and model shows its logo.'],
   ['graph', 'Three agents for your videos', 'One makes films from your prompt, one posts them every day, one checks what works and asks for more. The Dashboard shows every video with its picture, and today’s goal for each site.'],
 ];
 

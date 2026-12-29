@@ -3,7 +3,7 @@ Third-party icons bundled with X-RAY
 brand/   @lobehub/icons-static-svg 1.107.0 (MIT)
 program/ material-icon-theme 5.41.0 (MIT)
 glyph/   lucide-static (ISC)
-         and models.dev (MIT): cerebras, deepinfra, deepseek, fireworks-ai, github-copilot, google, groq, huggingface,
+         and models.dev (MIT): cerebras, commandcode, deepinfra, deepseek, fireworks-ai, github-copilot, google, groq, huggingface,
          minimax, mistral, moonshotai, nvidia, ollama-cloud, togetherai, xai, zai
 marks    OpenBot (https://github.com/CopilotKit/openbot), MIT License, Copyright (c) 2026 CopilotKit
 

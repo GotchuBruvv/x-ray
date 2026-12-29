@@ -80,7 +80,7 @@ function AiPanel({ onTerminal }: { onTerminal: (id: string) => void }) {
   const services = (all?.services ?? []).filter((s) => has(`${s.name} ${s.about}`));
   return (
     <>
-      <input type="search" className="add-ai-find" aria-label="Find an app or service" placeholder="Find DeepInfra, DeepSeek, OpenRouter, Grok..." value={find} onChange={(e) => setFind(e.target.value)} />
+      <input type="search" className="add-ai-find" aria-label="Find an app or service" placeholder="Find Command Code, DeepInfra, OpenRouter..." value={find} onChange={(e) => setFind(e.target.value)} />
       {err && <p className="callout err" role="alert">{err}</p>}
       <div className="add-ai-scroll">
         <div className="add-ai-head"><h3>Apps that build</h3><button type="button" className="btn small" disabled={!!busy || !all} onClick={() => void update(null)}>{busy === "all" ? "Updating..." : "Update all"}</button></div>

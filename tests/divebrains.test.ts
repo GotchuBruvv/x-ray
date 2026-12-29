@@ -43,10 +43,10 @@ it("holds one conversation with OpenCode without tools, stops an answer, and del
   tell("session.text.delta", { delta: "note 1 1 Hi\n" }); stream.write(`data: ${JSON.stringify({ type: "session.text.delta", data: { sessionID: "ses_other", delta: "no" } })}\n\n`); tell("session.execution.succeeded"); await soon(); expect(h.text).toEqual(["1:note 1 1 Hi\n"]); expect(h.over).toEqual([[1, ""]]);
   b.send("more"); await soon(); b.cancel(); await soon(); expect(calls.at(-1)![0]).toBe("POST /api/session/ses_1/interrupt"); tell("session.execution.interrupted"); await soon(); expect(h.over.at(-1)).toEqual([2, ""]);
   b.send("again"); await soon(); tell("session.execution.failed", { error: { message: "Overloaded" } }); await soon(); expect(h.over.at(-1)).toEqual([3, "Overloaded"]);
-  b.stop(); await soon(); expect(calls.at(-1)![0]).toBe("DELETE /api/session/ses_1"); expect(h.gone).toEqual([]);
+  b.stop(); await vi.waitFor(() => expect(calls.at(-1)![0]).toBe("DELETE /api/session/ses_1"), 5000); expect(h.gone).toEqual([]);
 });
 it("never shows the key, also when a server repeats it, and ends at [DONE] although the line stays open", async () => {
   let n = 0; const url = await serve((_q, _b, r) => { if (++n === 1) { r.writeHead(401); r.end('{"error":{"message":"Wrong key sk-very-secret given"}}'); } else { r.writeHead(200); r.write('data: {"choices":[{"delta":{"content":"done\\n"}}]}\n\ndata: [DONE]\n\n'); } });
-  const h = heard(), b = serverBrain({ ...setup, server: { url, key: "sk-very-secret" }, ...h.on }); b.send("a"); await soon(); b.send("b"); await soon();
+  const h = heard(), b = serverBrain({ ...setup, server: { url, key: "sk-very-secret" }, ...h.on }); b.send("a"); await vi.waitFor(() => expect(h.over).toHaveLength(1), 5000); b.send("b"); await vi.waitFor(() => expect(h.over).toHaveLength(2), 5000);
   expect(h.over).toEqual([[1, "The server answered 401: Wrong key (key) given"], [2, ""]]); b.stop();
 });
