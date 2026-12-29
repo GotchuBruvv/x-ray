@@ -55,7 +55,7 @@ function Composer({ data, online, mayStart, answer, send, ask }: { ask: AskFn; d
   /** "app|model": every model of every app that is ready; an empty model is the usual one of that app */
   const every = (builders ?? []).flatMap((b) => [{ id: b.agent + "|", name: `${agentNames[b.agent]}: usual model`, provider: agentNames[b.agent] }, ...b.models.map((m) => ({ id: `${b.agent}|${m.id}`, name: m.name, provider: agentNames[b.agent] }))]);
   const split = (id: string) => { const at = id.indexOf("|"); return { agent: id.slice(0, at) as BuildAgent, model: id.slice(at + 1) }; };
-  const lead = (a: BuildAgent | "", service = "") => { setAgent(a); setModel(service ? firstModel(service, own) : ""); };
+  const lead = (a: BuildAgent | "", by = "") => { if (by && by === service) return; setAgent(a); setModel(by ? firstModel(by, own) : ""); };
   /** services that the person connected in OpenCode, such as DeepInfra: each one can lead like an app */
   const own = builders?.find((b) => b.agent === "opencode")?.models ?? [], service = agent ? serviceOf(agent, model) : "";
   const projects = data?.projects ?? [], there = picked.filter((id) => projects.some((p) => p.id === id && !p.building)), lost = there.length < picked.length;

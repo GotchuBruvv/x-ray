@@ -922,9 +922,9 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
       const { what, id } = (o ?? {}) as { what?: unknown; id?: unknown }, { title, file, args } = connectCommand(what, id);
       const t = terms.open({ title, agent: null, folder: homedir(), file, args });
       void (async () => { // a new service brings new models, and with them a choice of its own in Build
-        const before = (await openCodeModels()).length; while (terms.get(t)?.exit === null) await new Promise((r) => setTimeout(r, 1500));
-        const now = (await openCodeModels(true)).length; toWin("xray:aiChanged");
-        if (what === "service" && now === before) { await new Promise((r) => setTimeout(r, 5000)); if ((await openCodeModels(true)).length !== now) toWin("xray:aiChanged"); } // OpenCode may need a moment for a new key
+        const ids = async (fresh: boolean) => (await openCodeModels(fresh)).map((m) => m.id).join("\n"), before = await ids(false); while (terms.get(t)?.exit === null) await new Promise((r) => setTimeout(r, 1500));
+        const now = await ids(true); toWin("xray:aiChanged");
+        if (what === "service" && now === before) { await new Promise((r) => setTimeout(r, 5000)); if (await ids(true) !== now) toWin("xray:aiChanged"); } // OpenCode may need a moment for a new key
       })().catch(() => {});
       return t;
     });

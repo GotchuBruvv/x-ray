@@ -1,5 +1,8 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.39", items: [
+    "DeepInfra, Command Code and every other service you connected now have a button of their own under Who leads, and can be helpers too.",
+  ] },
   { version: "0.1.0-alpha.38", items: [
     "Open another terminal while something is being built: + Terminal, plain or with any AI. Its work shows in the goals and tasks of that build.",
     "Ctrl+V pastes into the terminals now, such as a copied API key.",

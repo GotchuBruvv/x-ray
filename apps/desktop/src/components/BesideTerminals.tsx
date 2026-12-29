@@ -90,6 +90,6 @@ export function SideForm({ build, agents, models, say, onDone }: { build: TermIn
     </div>
     <input autoFocus aria-label="What it is for" value={text} maxLength={400} onChange={(e) => setText(e.target.value)} placeholder={seat ? "Its task, such as: write the tests for the cart" : "What you do there, such as: run the shop"} />
     <p className="muted">It becomes a task of this build, and its state is followed there. The lead can read what this terminal shows; keys that X-RAY recognises are blacked out.</p>
-    <div className="actions"><button className="btn small primary" disabled={busy}>{busy ? "Opening..." : "Open it"}</button><button type="button" className="btn ghost small" onClick={() => onDone(null)}>Cancel</button></div>
+    <div className="actions"><button className="btn small primary" disabled={busy || (!!seat?.service && !model)}>{busy ? "Opening..." : "Open it"}</button><button type="button" className="btn ghost small" onClick={() => onDone(null)}>Cancel</button></div>
   </form>;
 }

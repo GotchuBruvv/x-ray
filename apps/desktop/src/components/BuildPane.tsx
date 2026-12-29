@@ -172,7 +172,7 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
   /** its key was taken out of OpenCode; not said while the models are not known */
   const noKey = (s: Choice) => !!s.service && !remote && !!models.opencode?.length && !choiceModels(s, models).length;
   const missing = (s: Choice) => { const a = s.agent; if (noKey(s)) return true; return remote ? !!s.profile || remoteApp(remote, a) !== "Installed" : !!found && (!account(a)?.found || (s.profile ? !!profiles && (!row(s) || row(s)?.signedIn === false) : account(a)?.signedIn === false)); };
-  const about = (s: Choice) => { const a = s.agent; if (s.service && !remote) { const n = choiceModels(s, models).length; return noKey(s) ? "Not connected any more" : n ? `${n} ${n === 1 ? "model" : "models"}, through OpenCode` : "Through OpenCode"; } if (remote) return s.profile ? "Only on this computer" : remoteApp(remote, a); if (s.profile) { const x = row(s); return !x ? "" : x.signedIn === false ? "Not signed in" : x.plan || "Signed in"; } const x = account(a); return !x ? "" : !x.found ? "Not installed" : x.signedIn === false ? "Not signed in" : x.plan || (x.signedIn ? "Signed in" : "Installed"); };
+  const about = (s: Choice) => { const a = s.agent; if (s.service && !remote) { const n = choiceModels(s, models).length; return noKey(s) ? "Not connected any more" : n ? `${n} ${n === 1 ? "model" : "models"}, through OpenCode` : "Through OpenCode"; } if (remote && s.service && remoteApp(remote, a) === "Installed") return "Needs its key there too"; if (remote) return s.profile ? "Only on this computer" : remoteApp(remote, a); if (s.profile) { const x = row(s); return !x ? "" : x.signedIn === false ? "Not signed in" : x.plan || "Signed in"; } const x = account(a); return !x ? "" : !x.found ? "Not installed" : x.signedIn === false ? "Not signed in" : x.plan || (x.signedIn ? "Signed in" : "Installed"); };
   useEffect(() => { let on = true; setLast(null); if (folder) void api.buildLast(folder).then((l) => { if (on) setLast(l); }).catch(() => {}); return () => { on = false; }; }, [folder]);
   /** The answers of the last build of this project come back by themselves, so that nobody chooses them twice. */
   const [kept, setKept] = useState<{ agreed: boolean } | null>(null);
@@ -224,12 +224,12 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
   /** left to the lead: every app that is ready, with its usual model and sign-in. Another profile helps only when it was chosen. */
   const pool = (p.pool ?? []).filter((w) => !missing(choiceOf(w))), usual = ready.filter((s) => !s.profile), base = auto ? p.pool?.length ? pool : usual.map(({ agent }) => ({ agent, model: "", job: "any" as const })) : p.workers.filter(w => !missing(choiceOf(w)));
   // whoever gets a task belongs to the team
-  const asked = p.tasks.map((t) => t.trim()), owners = p.resume ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && ready.some((s) => seatOf(s) === seatOf(o)));
+  const asked = p.tasks.map((t) => t.trim()), owners = p.resume ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && ready.some((s) => seatOf(s) === seatOf(o)) && !noKey(choiceOf(o)));
   const team = owners.reduce((l, o) => l.some((w) => sameModel(w, o)) ? l : [...l, { agent: o.agent, model: o.model, ...(o.profile ? { profile: o.profile } : {}), job: "any" as const }], base);
   const { from: _from, ...form } = p as ExtPlan & { from?: string };
   const plan: ExtPlan = { ...form, goal, folder, machine, ...selectTeam(p, p.lead, team), owners, pool: auto ? p.pool ?? [] : undefined, autoTeam: auto && (pool.length > 0 || team.length > 1) };
-  /** Tasks for a profile that is gone or signed out: the person decides who does them instead. */
-  const lost = p.resume || !found && !remote || !profiles ? [] : (p.owners ?? []).filter((o) => o.profile && asked.includes(o.task) && !ready.some((s) => seatOf(s) === seatOf(o)));
+  /** Tasks for a profile or a service that is gone or signed out: the person decides who does them instead. */
+  const lost = p.resume || !found && !remote || !profiles ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && (noKey(choiceOf(o)) || o.profile && !ready.some((s) => seatOf(s) === seatOf(o))));
   const start = async () => {
     setBusy(true); setErr("");
     try { localStorage.setItem(KEY, JSON.stringify({ ...plan, machine: undefined, goal: "", goals: [], tasks: [], owners: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) { touched.current = false; for (const f of new Set([folder, p.folder])) dropDraft(f, undefined, p); onOpen(id, true); } }
@@ -256,7 +256,7 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
       {!p.resume && <label className="field"><span><DashIcon name="posted" size={18} />Tasks <span className="muted">(optional)</span></span><textarea rows={3} value={p.tasks.join("\n")} onChange={(e) => change({ tasks: e.target.value.split("\n") })} placeholder="Small things you already know, one per line. The lead adds the rest, and you can add more while it works." /></label>}
       {!p.resume && <TaskOwners tasks={p.tasks} owners={p.owners} models={models} agents={ready} onChange={(owners) => change({ owners })} />}
 
-      {lost.length > 0 && <p className="callout">{seatName(lost[0]!)} is not ready. Choose somebody else for: {lost.map((o) => o.task).join(", ")}</p>}
+      {lost.length > 0 && <p className="callout">{choiceName(choiceOf(lost[0]!))} is not ready. Choose somebody else for: {lost.map((o) => o.task).join(", ")}</p>}
 
       <fieldset><legend><DashIcon name="agents" size={18} />Who leads?</legend>
         <p className="muted">The lead plans, hands out work and puts it together.</p>
@@ -479,12 +479,12 @@ function Term({ sides, live, beat, info, say, onOpen, onClose, planHeightPct, on
             <select className="btn small logos" style={logoStyle(choiceBrand(after))} aria-label="Who carries on" value={next} onChange={(e) => {
               const key = e.target.value;
               setNext(key);
-              setNextModel(info.plan?.workers.find(w => choiceKey(choiceOf(w)) === key)?.model ?? choiceModel(choiceFrom(key), models));
+              setNextModel([...info.plan!.workers, info.plan!.lead].find(w => choiceKey(choiceOf(w)) === key)?.model ?? choiceModel(choiceFrom(key), models));
             }}>
               {choices(seats(profiles), models, [info.plan!.lead, ...info.plan!.workers]).map((s) => <option key={choiceKey(s)} value={choiceKey(s)} style={logoStyle(choiceBrand(s))}>{choiceName(s, title)}{choiceKey(s) === choiceKey(choiceOf(info.plan!.lead)) ? ", leads now" : ""}</option>)}
             </select>
             <ModelSelect agent={after.agent} models={choiceModels(after, models)} must={!!after.service} value={nextModel} onChange={setNextModel} label="Model to switch to" />
-            <button className={"btn small" + (info.spent || !on ? " primary" : "")} disabled={moving} onClick={() => void handOver()}>{moving ? "Switching..." : on ? "Switch / Hand over" : "Continue"}</button>
+            <button className={"btn small" + (info.spent || !on ? " primary" : "")} disabled={moving || (!!after.service && !nextModel)} onClick={() => void handOver()}>{moving ? "Switching..." : on ? "Switch / Hand over" : "Continue"}</button>
           </div>
         )}
       </section>}
