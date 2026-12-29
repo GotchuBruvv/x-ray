@@ -14,6 +14,9 @@ const plain = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error
 /** The terminals that the person opened beside a build. */
 export const besideOf = (terms: TermInfo[], build: TermInfo) => build.plan && build.exit === null ? terms.filter((t) => t.beside && t.folder === build.folder) : [];
 
+/** Ctrl+V, also with Shift, and Shift+Insert. By the letter and not by its place, for keyboards of other countries. On a Mac, Cmd+V pastes already and Ctrl+V belongs to the program. */
+export const pastes = (e: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "metaKey" | "shiftKey" | "key">, mac = /Mac/.test(globalThis.navigator?.platform ?? "")) => !mac && !e.altKey && !e.metaKey && (e.ctrlKey ? e.key.toLowerCase() === "v" : e.shiftKey && e.key === "Insert");
+
 /** One terminal, live. */
 export function TermScreen({ id, hidden, hold }: { id: string; hidden?: boolean; hold?: MutableRefObject<{ focus(): void } | null> }) {
   const box = useRef<HTMLDivElement>(null);
@@ -28,11 +31,15 @@ export function TermScreen({ id, hidden, hold }: { id: string; hidden?: boolean;
     const off = api.onTerm((of, d, end) => { if (of !== id) return; if (at >= 0) put(d, end); else early.push([d, end]); });
     void api.termText(id).then((x) => { if (gone) return; t.write(x.text); at = x.end; for (const [d, end] of early) put(d, end); });
     const typed = t.onData((d) => void api.termWrite(id, d));
-    t.attachCustomKeyEventHandler((e) => { if (e.type === "keydown" && e.ctrlKey && !e.altKey && e.code === "KeyC" && t.hasSelection()) { void navigator.clipboard.writeText(t.getSelection()); t.clearSelection(); return false; } return true; });
+    t.attachCustomKeyEventHandler((e) => { if (e.type === "keydown" && e.ctrlKey && !e.altKey && e.code === "KeyC" && t.hasSelection()) { void navigator.clipboard.writeText(t.getSelection()); t.clearSelection(); return false; }
+      return !pastes(e); }); // xterm would send ^V to the program, and the page would never paste
+    // Without text there is a picture at most: then the program gets the key and looks for itself, as Claude Code does.
+    const pasted = (e: ClipboardEvent) => { if (!e.clipboardData?.getData("text/plain")) { e.preventDefault(); e.stopImmediatePropagation(); void api.termWrite(id, "\x16"); } };
+    const node = box.current!; node.addEventListener("paste", pasted, true);
     const size = () => { if (!box.current?.clientWidth) return; fit.fit(); void api.termResize(id, t.cols, t.rows); };
     const ro = new ResizeObserver(size); ro.observe(box.current!);
     size(); t.focus();
-    return () => { gone = true; off(); typed.dispose(); ro.disconnect(); if (hold?.current === t) hold.current = null; t.dispose(); };
+    return () => { gone = true; off(); typed.dispose(); node.removeEventListener("paste", pasted, true); ro.disconnect(); if (hold?.current === t) hold.current = null; t.dispose(); };
   }, [id]);
   return <div className="term-box" ref={box} hidden={hidden} data-term={id} onKeyDown={(e) => e.stopPropagation()} />;
 }

@@ -2,6 +2,7 @@
 export const NEWS: { version: string; items: string[] }[] = [
   { version: "0.1.0-alpha.38", items: [
     "Open another terminal while something is being built: + Terminal, plain or with any AI. Its work shows in the goals and tasks of that build.",
+    "Ctrl+V pastes into the terminals now, such as a copied API key.",
   ] },
   { version: "0.1.0-alpha.37", items: [
     "Command Code is in Add AI: enter its key once, and its models appear in Build.",
