@@ -340,7 +340,7 @@ export async function openCodeModels(fresh = false): Promise<{ id: string; name:
   const p = findProgram("opencode");
   if (!p) return [];
   const list = (await output(p, ["models"], 20_000, false)).split(/\r?\n/).map((l) => l.trim()).filter((l) => /^[\w.@-]+\/[\w.:/@+-]+$/.test(l) && l.length <= 120).slice(0, 400)
-    .map((id) => { const [by, ...rest] = id.split("/"); return { id, name: by === "opencode" ? pretty(rest.join("/")) : `${BY[by] ?? pretty(by)}: ${pretty(rest.at(-1)!)}` }; });
+    .map((id) => { const [by, ...rest] = id.split("/"); return { id, name: by === "opencode" ? pretty(rest.join("/")) : `${Object.hasOwn(BY, by) ? BY[by] : pretty(by)}: ${pretty(rest.at(-1)!)}` }; });
   if (list.length) ocModels = { at: Date.now(), list };
   return list;
 }

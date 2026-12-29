@@ -8,7 +8,7 @@ const SAME: Record<string, string> = {
 };
 const SERVICE: Record<string, string> = { deepinfra: "DeepInfra", commandcode: "Command Code", cerebras: "Cerebras", togetherai: "Together AI", "fireworks-ai": "Fireworks AI", "ollama-cloud": "Ollama Cloud", deepseek: "DeepSeek", openrouter: "OpenRouter", xai: "xAI Grok", google: "Google Gemini", moonshotai: "Moonshot Kimi", zai: "Z.AI", minimax: "MiniMax", mistral: "Mistral", groq: "Groq", "github-copilot": "GitHub Copilot", openai: "OpenAI", anthropic: "Anthropic", nvidia: "Nvidia", huggingface: "Hugging Face" };
 /** How a service is written, for the short name that OpenCode uses. */
-export const serviceName = (id: string) => SERVICE[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
+export const serviceName = (id: string) => Object.hasOwn(SERVICE, id) ? SERVICE[id]! : id.charAt(0).toUpperCase() + id.slice(1);
 /** The logo of a service such as DeepInfra, or null when X-RAY has none. */
 export function brandOf(service: string): string | null {
   const id = Object.hasOwn(SAME, service) ? SAME[service]! : service;

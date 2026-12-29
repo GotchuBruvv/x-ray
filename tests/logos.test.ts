@@ -13,7 +13,7 @@ it("shows a model with the logo of its service, and one without a known service 
   expect(modelBrand("opencode", "commandcode/deepseek/deepseek-v4-pro")).toBe("commandcode");
   expect(modelBrand("opencode", "unheard-of/model")).toBe("opencode");
   expect(modelBrand("opencode", "constructor/model")).toBe("opencode");
-  expect(serviceName("commandcode")).toBe("Command Code"); expect(serviceName("unheard")).toBe("Unheard");
+  expect(serviceName("commandcode")).toBe("Command Code"); expect(serviceName("unheard")).toBe("Unheard"); expect(serviceName("constructor")).toBe("Constructor");
   expect(modelBrand("codex", "openai/gpt")).toBe("codex");
   expect(modelBrand("claude-code")).toBe("claude-code");
   expect(logoStyle("deepinfra")).toMatchObject({ "--logo": expect.stringContaining("data:image/svg+xml") });
