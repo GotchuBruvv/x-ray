@@ -41,7 +41,7 @@ const BOTS: Points = [
 const BUILD: Points = [
   ['Open a project', 'X-RAY finds what Claude Code, Codex, Antigravity or Gemini CLI already did there. Pick the sessions to carry on from.'],
   ['Agree on the plan', 'One AI leads. It shows you its goals and tasks and waits. Change them, or switch on Work on its own.'],
-  ['Let them work side by side', 'The lead gives each task to the AI that suits it, or shares the work equally. A different AI checks it.'],
+  ['Let them work side by side', 'The lead gives each task to the AI that suits it, or shares the work equally. A different AI checks it. Open another terminal beside it at any time: its work joins the same list.'],
   ['Pass it on at 95%', 'Limits are checked every 5 seconds once one is close. With automatic switching on, the next AI takes over at 95% with the same list, notes and context.'],
 ];
 

@@ -40,14 +40,14 @@
 
 | | |
 |---|---|
-| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.37/X-RAY-0.1.0-alpha.37-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
+| **Windows** | [Installer](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.38/X-RAY-0.1.0-alpha.38-win-x64.exe) for 64-bit Windows 10 and 11. It isn't signed yet: choose **More info**, then **Run anyway**. |
 | **Mac** | [Apple silicon](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.36/X-RAY-0.1.0-alpha.36-mac-arm64.dmg) or [Intel](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.36/X-RAY-0.1.0-alpha.36-mac-x64.dmg), macOS 13 or later, without OpenDive. Not checked by Apple: open it once, then go to **System Settings, Privacy & Security, Open Anyway**. The Intel version passed an automatic check on a real Mac, the Apple silicon version has not been opened yet. |
-| **Android** | [X-RAY for Android](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.37/X-RAY-phone.apk), our own app. Open **Phone** in X-RAY, choose **Connect a phone**, and scan the code. The phone then connects by itself, with every right, until you untick one. No account is needed. On a network you do not trust, switch on **Away from home** first. |
+| **Android** | [X-RAY for Android](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.38/X-RAY-phone.apk), our own app. Open **Phone** in X-RAY, choose **Connect a phone**, and scan the code. The phone then connects by itself, with every right, until you untick one. No account is needed. On a network you do not trust, switch on **Away from home** first. |
 | **iPhone** | The same code with the camera, then **Share, Add to Home Screen** in Safari. Works on Android too. |
-| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.37/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connectors, Browser automation**. |
+| **Chrome, Edge** | [Extension](https://github.com/GotchuBruvv/x-ray/releases/download/v0.1.0-alpha.38/X-RAY-browser-extension.zip): unpack it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, then pair it in X-RAY under **Connectors, Browser automation**. |
 | **Safari** | The same zip through **Settings, Developer, Add Temporary Extension**. It lasts a day at most, and hasn't been tested. |
 
-Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.37).
+Steps for every device are on the [website](https://x-ray-steel.vercel.app/#download). Checksums are on the [release page](https://github.com/GotchuBruvv/x-ray/releases/tag/v0.1.0-alpha.38).
 
 ## What it is
 
@@ -198,7 +198,7 @@ You need no X-RAY account, and there are no X-RAY servers with your bots or chat
 
 1. **Open a project.** X-RAY finds what Claude Code, Codex, Antigravity or Gemini CLI already did there, even halfway through, and you pick the sessions to carry on from.
 2. **Agree on the plan.** One AI leads. It writes goals and tasks, changes nothing, and waits. Start it, add something, or ask for another plan.
-3. **Let them work side by side.** The lead gives each task to the AI that suits it, and a different one checks it. Everything runs in a real terminal beside the map, on your own accounts. Add goals and tasks at any time, and see who is working on what.
+3. **Let them work side by side.** The lead gives each task to the AI that suits it, and a different one checks it. Everything runs in a real terminal beside the map, on your own accounts. Add goals and tasks at any time, and see who is working on what. **+ Terminal** opens another terminal beside the lead, plain or with any AI, and its work becomes a task of the same build.
 4. **It passes the work on.** X-RAY checks the limits of Claude Code, Codex and Antigravity at least every 20 seconds, and every 5 seconds once one is 80% used or while you look at them. When the lead has used 95%, the helper that seems to have the most left takes over (OpenCode does not tell its limit) with the goals, tasks, notes and the end of the terminal. When nobody has any left, the build waits for the first limit to start again.
 
 - **You choose how much you decide.** Leave the team to the lead, choose the models yourself, give certain tasks to a certain model, or **share the work equally** among up to 12.

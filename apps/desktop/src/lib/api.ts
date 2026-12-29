@@ -31,7 +31,7 @@ export interface Limits { list: Limit[]; at: number; checking: boolean; silent: 
 /** A second sign-in of an AI app on this computer, such as claude2. */
 export type AiProfileRow = import("../../electron/aiProfiles").ProfileRow;
 export interface Account { id: string; name: string; found: boolean; signedIn: boolean | null; plan: string; mail?: string; canLead: boolean }
-export interface TermInfo { /** a phone looks at it, so it has the size of the phone */ phone?: boolean; /** what the person calls it */ name?: string; needs?: import("@xray/engine").Service[]; plan: import("@xray/engine").BuildPlan | null; spent: boolean; asking: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
+export interface TermInfo { /** a phone looks at it, so it has the size of the phone */ phone?: boolean; /** opened beside the build in this folder: its task there, and the AI in it */ beside?: { task: string; agent: string | null }; /** what the person calls it */ name?: string; needs?: import("@xray/engine").Service[]; plan: import("@xray/engine").BuildPlan | null; spent: boolean; asking: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
 
 export type Connectors = import("../../electron/connectors").ConnectorView & { browser: boolean };
 
@@ -109,6 +109,8 @@ interface Bridge {
   updateAuto(on: boolean): Promise<void>;
   terms(): Promise<TermInfo[]>;
   termShell(folder: string): Promise<string | null>;
+  /** another terminal beside a running build, with a task of its own there. Without `who` it is a plain one. */
+  termBeside(o: { id: string; text: string; who: { agent: import("@xray/engine").Builder; model: string; profile?: string } | null }): Promise<string | null>;
   termText(id: string): Promise<{ text: string; end: number }>;
   termWrite(id: string, data: string): Promise<void>;
   termResize(id: string, cols: number, rows: number): Promise<void>;

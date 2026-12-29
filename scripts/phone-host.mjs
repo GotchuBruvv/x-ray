@@ -45,7 +45,9 @@ export async function startHost(port = 0) {
   });
   put("t1", `\x1b[?2004h\x1b[38;5;174m \u2590\u259b\u2588\u2588\u2588\u259c\u258c\x1b[0m   \x1b[1mClaude Code\x1b[0m\r\n\x1b[38;5;174m\u259d\u259c\u2588\u2588\u2588\u2588\u2588\u259b\u2598\x1b[0m  Opus\r\n\r\n${Array.from({ length: 40 }, (_, i) => `\x1b[32m\u25cf\x1b[0m \x1b[1mUpdate\x1b[0m(src/cart${i}.ts)\r\n  \u23bf  \x1b[2mAdded ${i + 2} lines\x1b[0m\r\n     \x1b[48;2;20;60;40m + total = sum(${i}) \x1b[0m\r\n`).join("\r\n")}\r\n${box()}`);
   let asks = 0, deaf = false, phone = "";
+  let wanted = 0;
   const server = new x.RemoteServer({
+    wantTerm: () => ++wanted !== 2,
     keys: x.keyPair(), host: "127.0.0.1", port, store: new x.MemoryTrustedDeviceStore(), web: join(root, "apps/desktop/dist-phone"), log: () => {},
     builds: () => x.phoneBuilds(terms.map((t) => t.id === "t1" ? { ...t, progress: x.readProgress(folder) } : t), [{ agent: "codex", name: "5 hours", used: 40, resetsAt: Date.now() + 3600e3 }], new Set(), [{ id: "0123456789abcdef", name: "shop", building: true }, { id: "fedcba9876543210", name: "garden", building: false }], live),
     act: async (device, a) => {
@@ -77,7 +79,7 @@ export async function startHost(port = 0) {
   server.on("pairRequest", ({ id }) => server.approve(id, x.ALL_RIGHTS));
   await server.start();
   const link = () => { const o = server.createPairingOffer(), at = `http://127.0.0.1:${o.offer.port}`; return `${at}/phone/#${o.qrPayload}`; };
-  return { /** Codex goes on, and only the teams go out */ work: (...what) => { work(...what); server.publishTeams(() => x.phoneTeams(terms.map((t) => t.id === "t1" ? { ...t, progress: x.readProgress(folder) } : t), new Set(), live)); }, link, seen, server, typed, shown, /** Claude writes a line */ claude, /** it asks something, or for a password */ asks: (on, secret = false) => { terms[0].asking = on; shown.t1.secret = secret; terminal.listed(); }, progress: () => x.readProgress(folder), /** cuts every connection, as a phone in a lift would see it */ cut: () => { for (const ws of server.server?.clients ?? []) ws.terminate(); }, /** the next change is done, and the connection breaks before the answer */ loseAnswer: () => { deaf = true; }, right: (name, on) => server.setControl(phone, on, name), stop: async () => { await server.stop(); rmSync(dir, { recursive: true, force: true }); } };
+  return { /** Codex goes on, and only the teams go out */ work: (...what) => { work(...what); server.publishTeams(() => x.phoneTeams(terms.map((t) => t.id === "t1" ? { ...t, progress: x.readProgress(folder) } : t), new Set(), live)); }, link, seen, server, typed, shown, /** Claude writes a line */ claude, wanted: () => wanted, /** it asks something, or for a password */ asks: (on, secret = false) => { terms[0].asking = on; shown.t1.secret = secret; terminal.listed(); }, progress: () => x.readProgress(folder), /** cuts every connection, as a phone in a lift would see it */ cut: () => { for (const ws of server.server?.clients ?? []) ws.terminate(); }, /** the next change is done, and the connection breaks before the answer */ loseAnswer: () => { deaf = true; }, right: (name, on) => server.setControl(phone, on, name), stop: async () => { await server.stop(); rmSync(dir, { recursive: true, force: true }); } };
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const host = await startHost(Number(process.argv[2] ?? 47811)), control = createServer((q, a) => {

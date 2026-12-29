@@ -216,7 +216,9 @@ export function brief(p: BuildPlan, parts: BuildParts): string {
 
 /** Program name and arguments of the lead, as a list, so that nothing in the goal can be read as part of a command. */
 export function leadCommand(p: BuildPlan, parts: BuildParts): LeadCommand {
-  const c = usualCommand(p, parts);
+  return withProfile(p, parts, usualCommand(p, parts));
+}
+function withProfile(p: BuildPlan, parts: BuildParts, c: LeadCommand): LeadCommand {
   return p.lead.profile && hasProfiles(p.lead.agent) ? { ...c, env: { ...c.env, [PROFILE_VARIABLE[p.lead.agent]]: profileFolder(p.lead, parts) } } : c;
 }
 /** For another computer, which has only its own sign-ins. */
@@ -225,9 +227,27 @@ export function withoutProfiles(p: BuildPlan): BuildPlan {
   const workers = p.workers.map(plain).filter((w, i, all) => !sameModel(w, lead) && all.findIndex((x) => sameModel(x, w)) === i);
   return { ...p, lead, workers, ...(p.owners ? { owners: p.owners.map(plain) } : {}), ...(p.pool ? { pool: p.pool.map(plain) } : {}), ...(p.shareEqually && !workers.length ? { shareEqually: false } : {}) };
 }
+/** What an AI is told that the person opens in a terminal beside a build. */
+export function sideBrief(id: string, text: string): string {
+  return [
+    "Another AI leads a build in this folder. The person opened this terminal beside it, for work that goes on at the same time, and can type to you here.",
+    "", `YOUR TASK (${id})`, text || "The person tells you here what to do. Ask for it in one short sentence, then wait.", "",
+    "HOW TO WORK",
+    "- First read .xray/progress.json: the goals of the build, and who does what. Never write that file: the lead and X-RAY do.",
+    `- Say how far you are in .xray/side-${id}.json, as plain JSON: {"state": "doing", ${text ? "" : '"text": "your task in a few words", '}"note": "one short sentence"}. "state" is todo, doing, done or blocked. Write it when you begin, at each larger step and when you end. X-RAY shows it in the list of the build. Use done only after you checked it. For blocked, say why.`,
+    "- Leave alone what a task of somebody else in state doing is about. When your work needs the same files, or this is a Git project and the lead works in this folder, use your own Git worktree next to the folder on a new branch, commit your work there, and say the name of the branch in the note so that the lead can merge it. Do not change the branch of this folder.",
+    "- Do not push, publish, deploy or buy anything. Do not delete work that you did not make. Never print keys or tokens, or write them into files.",
+    "- When you are done, say in a few plain sentences what works now and what is left.",
+  ].join("\n");
+}
+/** How that AI starts. It may do what the lead of this build may do in its folder, but it asks before anything more: it never works with all protections off, and never publishes. */
+export function sideCommand(p: BuildPlan, who: { agent: Builder; model: string; profile?: string }, id: string, text: string, parts: BuildParts): LeadCommand {
+  const side: BuildPlan = { ...p, lead: { ...chosen(who), effort: "" }, workers: [], auto: false, fullPermissions: false, yesMode: false, outside: false, shareEqually: undefined };
+  return withProfile(side, parts, usualCommand(side, parts, sideBrief(id, text)));
+}
 interface LeadCommand { program: "claude" | "codex" | "agy" | "opencode"; args: string[]; env?: Record<string, string> }
-function usualCommand(p: BuildPlan, parts: BuildParts): LeadCommand {
-  const text = brief(p, parts), { agent, model, effort } = p.lead, free = p.freedom === "edits", web = p.browser !== false ? parts.browser : null;
+function usualCommand(p: BuildPlan, parts: BuildParts, text = brief(p, parts)): LeadCommand {
+  const { agent, model, effort } = p.lead, free = p.freedom === "edits", web = p.browser !== false ? parts.browser : null;
   if (agent === "opencode") {
     // It reads its model, rights and servers from this variable. Its own server keeps them out of other windows of OpenCode.
     const config = { ...(model ? { model } : {}), ...(p.auto || p.fullPermissions || free ? {} : { permission: { edit: "ask", bash: "ask", webfetch: "ask" } }), mcp: openCodeServers([...(web ? [hutchServer(web)] : []), ...(parts.servers ?? [])]) };

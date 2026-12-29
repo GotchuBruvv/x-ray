@@ -158,7 +158,7 @@ export type Notice = { level: string; title: string; body: string };
 export type Reply =
   | import("./screen").ScreenReply
   | { t: "desktop"; jpeg: string }
-  | { t: "control"; allowed: boolean; /** may start builds */ start?: boolean; /** may use the bots and look at project files */ bots?: boolean; screen?: boolean; /** may use OpenDive */ dive?: boolean; /** may see the terminals and type in them */ terminal?: boolean }
+  | { t: "control"; allowed: boolean; /** may start builds */ start?: boolean; /** may use the bots and look at project files */ bots?: boolean; screen?: boolean; /** may use OpenDive */ dive?: boolean; /** may see the terminals and type in them */ terminal?: boolean; /** this computer can be asked for that */ wants?: boolean }
   | ({ t: "acted"; id: string } & ActionResult)
   | ({ t: "builds" } & Builds)
   | ({ t: "teams" } & Teams)

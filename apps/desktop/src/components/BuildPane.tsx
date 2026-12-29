@@ -1,8 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Terminal } from "@xterm/xterm";
 import { destination, Handoff, remoteApp, useMachines, Where } from "./Machines";
-import { FitAddon } from "@xterm/addon-fit";
-import "@xterm/xterm/css/xterm.css";
 import type { BuildPlan, Builder, EarlierSession, Item, ItemState } from "@xray/engine";
 import { api, type Account, type AppState, type TermInfo } from "../lib/api";
 import type { Project } from "../../electron/manager";
@@ -22,6 +19,7 @@ import { logoStyle } from "../lib/logos";
 import { draftGone, dropDraft, hasText, keepDraft, readDraft } from "../lib/draft";
 import { TaskOwners, TeamPanel } from "./TeamPanel";
 import { WhoWorks, type Live } from "./WhoWorks";
+import { besideOf, SideForm, SideTabs, TermScreen, useBeside } from "./BesideTerminals";
 
 const AGENTS = Object.entries(NAME) as [Builder, string][];
 const KEY = "build.plan";
@@ -107,16 +105,18 @@ export function BuildPane({ live, beat, app, terms, say, onStarted, folder, open
   useEffect(() => { openBefore = open; }, [open]);
   useEffect(() => api.onSwitched((s) => { if (s.id) setOpen(s.id); say(s.to === s.from ? `${s.from} stopped before the goal was reached, so it starts again.` : s.to ? `${s.from} used up its limit. ${s.to} carries on.` : s.problem ? `${s.from} used up its limit, but nobody could take over. ${s.problem}` : `Every limit is used up.${s.at ? ` The build goes on by itself at ${clock(s.at)}.` : ""}`); }), []);
   useEffect(() => api.onGoal((g) => say(g.what === "done" ? `${g.title} says the goal is reached. Have a look.` : g.what === "blocked" ? `${g.title} did what it could. The rest needs you: see the tasks marked stuck.` : `${g.title} is not getting any further. It may be asking something in the terminal.`)), []);
-  const shown = terms.some((t) => t.id === open) ? open : "new";
+  /** the build that a terminal stands beside: it is shown there, and has a tab of its own once that build has ended */
+  const inBuild = (t: TermInfo) => t.beside && terms.find((b) => b.plan && b.exit === null && b.folder === t.folder);
+  const asked = terms.find((t) => t.id === open), shown = !asked ? "new" : (inBuild(asked) || asked).id;
   return (
     <div className="build">
       <div className="build-tabs" role="tablist" aria-label="Builds">
         <button role="tab" aria-selected={shown === "new"} onClick={() => setOpen("new")}>New build</button>
-        {terms.map((t) => <BuildTab key={t.id} t={t} on={shown === t.id} say={say} onOpen={() => setOpen(t.id)} />)}
+        {terms.filter((t) => !inBuild(t)).map((t) => <BuildTab key={t.id} t={t} on={shown === t.id} say={say} onOpen={() => setOpen(t.id)} />)}
       </div>
       {shown === "new"
         ? <Plan key={folder} chosen={folder} wish={`${wish}|${folder ?? ""}`} busyIn={terms.filter((t) => t.exit === null || t.waitUntil !== null).map((t) => t.folder).join("|")} app={app} say={say} onOpen={(id, build) => { setOpen(id); if (build) onStarted(); }} />
-        : <Term key={shown} info={terms.find((t) => t.id === shown)!} live={live} beat={beat} say={say} onOpen={setOpen} onClose={() => setOpen("new")} planHeightPct={planHeightPct} onResizePlan={onResizePlan} />}
+        : <Term key={shown} info={terms.find((t) => t.id === shown)!} sides={besideOf(terms, terms.find((t) => t.id === shown)!)} live={live} beat={beat} say={say} onOpen={setOpen} onClose={() => setOpen("new")} planHeightPct={planHeightPct} onResizePlan={onResizePlan} />}
     </div>
   );
 }
@@ -298,12 +298,12 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
   );
 }
 
-function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
+function Term({ sides, live, beat, info, say, onOpen, onClose, planHeightPct, onResizePlan }: {
+  /** the terminals that stand beside this build */ sides: TermInfo[];
   onOpen: (id: string) => void; info: TermInfo; say: (m: string) => void; onClose: () => void;
   planHeightPct: number; onResizePlan?: (pct: number) => void;
 } & Live) {
-  const box = useRef<HTMLDivElement>(null);
-  const term = useRef<Terminal | null>(null);
+  const term = useRef<{ focus(): void } | null>(null), beside = useBeside(info.id, sides);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
   const [filter, setFilter] = useState<FilterMode>("all");
@@ -338,24 +338,6 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
     ]);
     setPendingAdds((prev) => prev.filter((a) => !knownTexts.has(a.text)));
   }, [info.progress, info.asked]);
-
-  useEffect(() => {
-    const css = getComputedStyle(document.documentElement), c = (n: string) => css.getPropertyValue(n).trim();
-    const t = new Terminal({ fontFamily: '"Geist Mono Variable", Consolas, monospace', fontSize: 12, lineHeight: 1.2, cursorBlink: true, scrollback: 8000, theme: { background: c("--bg"), foreground: c("--text"), cursor: c("--text"), selectionBackground: "#7d7d7866" } });
-    term.current = t;
-    const fit = new FitAddon();
-    t.loadAddon(fit); t.open(box.current!);
-    let at = -1, gone = false; const early: [string, number][] = [];
-    const put = (d: string, end: number) => { const fresh = end - at; if (fresh > 0) { t.write(fresh >= d.length ? d : d.slice(-fresh)); at = end; } };
-    const off = api.onTerm((id, d, end) => { if (id !== info.id) return; if (at >= 0) put(d, end); else early.push([d, end]); });
-    void api.termText(info.id).then((x) => { if (gone) return; t.write(x.text); at = x.end; for (const [d, end] of early) put(d, end); });
-    const typed = t.onData((d) => void api.termWrite(info.id, d));
-    t.attachCustomKeyEventHandler((e) => { if (e.type === "keydown" && e.ctrlKey && !e.altKey && e.code === "KeyC" && t.hasSelection()) { void navigator.clipboard.writeText(t.getSelection()); t.clearSelection(); return false; } return true; });
-    const size = () => { if (!box.current?.clientWidth) return; fit.fit(); void api.termResize(info.id, t.cols, t.rows); };
-    const ro = new ResizeObserver(size); ro.observe(box.current!);
-    size(); t.focus();
-    return () => { gone = true; off(); typed.dispose(); ro.disconnect(); t.dispose(); };
-  }, [info.id]);
 
   const act = async (what: "stop" | "pause" | "resume") => {
     const r = await api.termAct(info.id, what).catch(() => "failed");
@@ -421,7 +403,7 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
       style={builds ? { gridTemplateRows: `auto minmax(180px, ${planHeightPct}%) auto minmax(140px, 1fr) auto` } : undefined}
     >
       <div className="term-head"><span className="mono muted">{info.folder}</span>
-        {on ? <div className="actions"><button className="btn small" onClick={() => void act(paused ? "resume" : "pause")}>{paused ? "Resume" : "Pause"}</button><button className="btn small danger" onClick={() => void act("stop")}>Stop</button></div>
+        {on ? <div className="actions">{info.plan && <button className="btn small" aria-label="Open another terminal beside this build" title="Open another terminal beside this build" aria-expanded={beside.adding} onClick={() => beside.setAdding(!beside.adding)}>+ Terminal</button>}<button className="btn small" onClick={() => void act(paused ? "resume" : "pause")}>{paused ? "Resume" : "Pause"}</button><button className="btn small danger" onClick={() => void act("stop")}>Stop</button></div>
           : <div className="actions"><span className="muted">Ended</span><button className="btn small" onClick={() => { void api.termClose(info.id).then((gone) => { if (gone) onClose(); }); }}>Close</button></div>}</div>
       {builds && <section className="plan-pane" aria-label="Progress">
         <div className="plan-now">
@@ -515,7 +497,14 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
         />
       )}
       {info.phone && <p className="muted term-hint" role="status">Your phone looks at this terminal, so it has the width of the phone until you close it there.</p>}
-      <div className="term-box" ref={box} onKeyDown={(e) => e.stopPropagation()} />
+      <div className="term-area">
+        {on && info.plan && beside.adding && <SideForm build={info} agents={seats(profiles?.filter((x) => x.signedIn !== false) ?? null).filter((s) => !here || here.some((x) => x.id === s.agent && (s.profile || x.signedIn !== false)))} models={models} say={say} onDone={beside.opened} />}
+        {sides.length > 0 && <SideTabs build={info} sides={sides} view={beside} say={say} />}
+        <div className="term-screens" data-two={(sides.length > 0 && beside.both) || undefined}>
+          <TermScreen id={info.id} hidden={!beside.lead} hold={term} />
+          {beside.side && <TermScreen key={beside.side.id} id={beside.side.id} />}
+        </div>
+      </div>
       {on && info.agent && <p className="muted term-hint">Type here to answer it or change its course.</p>}
     </div>
   );

@@ -151,7 +151,7 @@ export default function App() {
   const [met, setMet] = useState(false);
   const [mayStart, setMayStart] = useState(false);
   const [mayAsk, setMayAsk] = useState(false);
-  const [mayTerm, setMayTerm] = useState(false), /** the terminal that is open; empty: whichever is there */ [terminal, openTerminal] = useState<string | null>(null), /** the build that is looked at */ [buildId, openBuild] = useState(""), terms = useRef<(c: TermChange | string) => void>(() => {});
+  const [mayTerm, setMayTerm] = useState(false), [canWant, setCanWant] = useState(false), [answers, countAnswer] = useState(0), /** the build whose terminal was asked for */ wanted = useRef<string | null>(null), /** the terminal that is open; empty: whichever is there */ [terminal, openTerminal] = useState<string | null>(null), /** the build that is looked at */ [buildId, openBuild] = useState(""), terms = useRef<(c: TermChange | string) => void>(() => {});
   const [mayDive, setMayDive] = useState(false), [dive, setDive] = useState<DiveView | null>(null);
   const [bots, setBots] = useState<PhoneBot[] | null>(null), [chat, setChat] = useState<Chat | null>(null);
   /** which bot is open: its chat, its form, or the form for a new one */
@@ -314,7 +314,7 @@ export default function App() {
           setMayStart(m.start === true);
           setMayAsk(m.bots === true);
           setMayDive(m.dive === true);
-          setMayTerm(m.terminal === true); if (m.terminal !== true) { openTerminal(null); forgetWords(); }
+          setMayTerm(m.terminal === true); setCanWant(m.wants === true); countAnswer((n) => n + 1); if (m.terminal === true && wanted.current !== null) openTerminal(wanted.current); if (m.terminal !== true) { openTerminal(null); forgetWords(); }
           if (m.dive !== true) setDive(null);
           if (m.bots !== true) { setBots(null); setChat(null); openBot(null); }
           setAnswer("");
@@ -721,7 +721,7 @@ export default function App() {
               {tab === "Bots" ? (!mayAsk && !busy && online ? <NotAllowed what="Using your bots" /> : bot?.form ? <BotForm ask={ask} bot={opened || undefined} onDone={(id, list) => { if (list) setBots(list); openBot(id ? { id } : null); }} />
                 : <><BotList bots={bots} online={online && mayAsk} onOpen={(id) => openBot({ id })} onNew={() => openBot({ id: "", form: true })} />{mayAsk && <Button label="New team" action={() => go("New team")} />}</>
               ) : tab === "OpenDive" ? !met ? null : mayDive ? <Dive visible={foreground && online} ask={ask} view={dive} set={setDive} desktop={() => go("Desktop")} /> : <NotAllowed what="OpenDive" named="OpenDive" />
-              : tab === "Build" ? <BuildView terminal={openTerminal} mayTerm={mayTerm} open={buildId} setOpen={openBuild} change={change} data={builds} online={online} mayStart={mayStart} allowed={allowed} mayAsk={mayAsk} answer={answer} ask={ask} events={events} send={(request, projects, choice) => {
+              : tab === "Build" ? <BuildView terminal={openTerminal} mayTerm={mayTerm} canWant={canWant} answers={answers} wanted={wanted} open={buildId} setOpen={openBuild} change={change} data={builds} online={online} mayStart={mayStart} allowed={allowed} mayAsk={mayAsk} answer={answer} ask={ask} events={events} send={(request, projects, choice) => {
                 if (!mayStart || !current.current) return false;
                 try {
                   current.current.send({ t: "build", id: token(), request, projects, ...choice });

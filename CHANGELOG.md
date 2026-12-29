@@ -4,6 +4,17 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.38] - 2026-12-29
+### Added
+- **Another terminal beside a running build.** "+ Terminal" in Build opens a plain terminal, or Claude Code, Codex, Antigravity or OpenCode with the model you choose, while the lead goes on. Both are on the screen, side by side in a wide pane and one above the other in a narrow one.
+- **Its work is part of the build.** The new terminal gets a task in the list. An AI there says itself how far it is; for a plain terminal the lead can set the state, and so can you. The lead can read what the terminal shows, without the keys that X-RAY recognises and without answers to password questions. Work that was not finished goes back to the list when the terminal closes.
+- An AI beside a build works in the project as the lead may, but never on its own without asking, with all protections off, or with the accounts for publishing.
+- **The terminal of a build is easier to reach on the phone.** A phone that may not see the terminals yet shows a clear card under Build. One press asks your computer, and after Allow there, the live terminal opens on the phone with a box to reply.
+
+### Fixed
+- **Ctrl+V pastes into the terminals.** The terminal took the keys for itself, so a copied API key never arrived where OpenCode or another app asked for it. Ctrl+Shift+V and Shift+Insert paste too. A copied picture still goes to Claude Code with Ctrl+V.
+- The pane of a running build no longer gets wider than its place, which cut off the buttons at its right side.
+
 ## [0.1.0-alpha.37] - 2026-12-29
 ### Added
 - **Command Code** among the services in Add AI: one key for many models, through OpenCode. Its models then appear in Build with their logo, and Usage counts them under its name. The key is one from Command Code's own site; its Go plan does not allow keys for other apps.
