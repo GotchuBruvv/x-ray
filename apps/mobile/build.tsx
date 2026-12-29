@@ -58,6 +58,7 @@ function Composer({ data, online, mayStart, answer, send, ask }: { ask: AskFn; d
   const lead = (a: BuildAgent | "", by = "") => { if (by && by === service) return; setAgent(a); setModel(by ? firstModel(by, own) : ""); };
   /** services that the person connected in OpenCode, such as DeepInfra: each one can lead like an app */
   const own = builders?.find((b) => b.agent === "opencode")?.models ?? [], service = agent ? serviceOf(agent, model) : "";
+  useEffect(() => { if (builders && service && !servicesIn(own).includes(service)) lead(""); }, [builders]); // its key was taken out on the computer
   const projects = data?.projects ?? [], there = picked.filter((id) => projects.some((p) => p.id === id && !p.building)), lost = there.length < picked.length;
   const chip = (key: string, name: React.ReactNode, on: boolean, press: () => void, off = false, role: "radio" | "checkbox" = "radio") => <Pressable key={key} accessibilityRole={role} aria-checked={on} aria-disabled={off} disabled={off} onPress={press} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 13, borderWidth: 1, borderColor: on ? white : "rgba(242,242,238,0.2)", backgroundColor: on ? white : "transparent", opacity: off && !on ? 0.5 : 1 }}>{typeof name === "string" ? <Text style={{ color: on ? bg : white, fontSize: 14 }}>{name}</Text> : name}</Pressable>;
   return <View style={[s.card, { gap: 13 }]}>

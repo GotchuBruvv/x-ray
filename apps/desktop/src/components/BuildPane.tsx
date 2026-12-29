@@ -229,7 +229,7 @@ function Plan({ app, say, onOpen, chosen, wish, busyIn }: { chosen?: string; /**
   const { from: _from, ...form } = p as ExtPlan & { from?: string };
   const plan: ExtPlan = { ...form, goal, folder, machine, ...selectTeam(p, p.lead, team), owners, pool: auto ? p.pool ?? [] : undefined, autoTeam: auto && (pool.length > 0 || team.length > 1) };
   /** Tasks for a profile or a service that is gone or signed out: the person decides who does them instead. */
-  const lost = p.resume || !found && !remote || !profiles ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && (noKey(choiceOf(o)) || o.profile && !ready.some((s) => seatOf(s) === seatOf(o))));
+  const lost = p.resume ? [] : (p.owners ?? []).filter((o) => asked.includes(o.task) && (noKey(choiceOf(o)) || (!!found || !!remote) && !!profiles && o.profile && !ready.some((s) => seatOf(s) === seatOf(o))));
   const start = async () => {
     setBusy(true); setErr("");
     try { localStorage.setItem(KEY, JSON.stringify({ ...plan, machine: undefined, goal: "", goals: [], tasks: [], owners: [], sessions: [], fullPermissions: false })); const id = await api.buildStart(plan); if (id) { touched.current = false; for (const f of new Set([folder, p.folder])) dropDraft(f, undefined, p); onOpen(id, true); } }
@@ -484,7 +484,7 @@ function Term({ sides, live, beat, info, say, onOpen, onClose, planHeightPct, on
               {choices(seats(profiles), models, [info.plan!.lead, ...info.plan!.workers]).map((s) => <option key={choiceKey(s)} value={choiceKey(s)} style={logoStyle(choiceBrand(s))}>{choiceName(s, title)}{choiceKey(s) === choiceKey(choiceOf(info.plan!.lead)) ? ", leads now" : ""}</option>)}
             </select>
             <ModelSelect agent={after.agent} models={choiceModels(after, models)} must={!!after.service} value={nextModel} onChange={setNextModel} label="Model to switch to" />
-            <button className={"btn small" + (info.spent || !on ? " primary" : "")} disabled={moving || (!!after.service && !nextModel)} onClick={() => void handOver()}>{moving ? "Switching..." : on ? "Switch / Hand over" : "Continue"}</button>
+            <button className={"btn small" + (info.spent || !on ? " primary" : "")} disabled={moving || (!!after.service && (!nextModel || !!models.opencode?.length && !choiceModels(after, models).length))} onClick={() => void handOver()}>{moving ? "Switching..." : on ? "Switch / Hand over" : "Continue"}</button>
           </div>
         )}
       </section>}
