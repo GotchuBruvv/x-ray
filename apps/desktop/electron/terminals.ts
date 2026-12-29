@@ -120,7 +120,8 @@ export function hider(secrets: string[], show: (text: string) => void): (piece: 
 /** The terminals inside X-RAY. Each one is a real console with one program in it. */
 export class Terminals {
   private all = new Map<string, Term>();
-  private count = 0;
+  /** goes on from the time, so that a phone never takes a terminal for one from before X-RAY was started again */
+  private count = Math.floor(Date.now() / 1000);
   private asks = 0;
   constructor(private send: (id: string, data: string, end: number) => void, private changed: () => void) {}
 
@@ -250,6 +251,8 @@ export class Terminals {
   /** The size the window gives it. While a phone looks at it, that waits. */
   resize(id: string, cols: number, rows: number) { const t = this.all.get(id); if (!t) return; t.cols = cols; t.rows = rows; if (!t.held) this.fit(t, cols, rows); }
   private fit(t: Term, cols: number, rows: number) { if (t.exit === null) try { t.pty.resize(cols, rows); } catch { /* it is just closing */ } }
+  /** counts what was typed there, from here or from a phone */
+  touched(id: string) { return this.all.get(id)?.touched ?? 0; }
   /** the size it has now */
   size(id: string) { const t = this.all.get(id); return t?.held ?? { cols: t?.cols ?? 100, rows: t?.rows ?? 30 }; }
   /** A phone looks at it: its program draws for the phone until release(). */

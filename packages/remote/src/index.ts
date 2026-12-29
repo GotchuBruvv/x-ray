@@ -73,8 +73,8 @@ export type RemoteServerOptions = {
   diveLeft?: () => void;
   /** a terminal as it is now, for the phones that look at it */
   term?: (id: string) => Omit<TermView, "seq"> | null;
-  /** no phone looks at this terminal any more */
-  termLeft?: (id: string) => void;
+  /** this phone does not look at this terminal any more */
+  termLeft?: (id: string, pk: string) => void;
   screen?: ScreenHandler;
   snapshot?: (query: Query) => XEvent[];
   log?: (reason: string) => void;
@@ -455,6 +455,8 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     const gone = own === "dive" ? "This phone may not use OpenDive any more." : own ? "This phone may not use the terminals any more." : "This phone may not use the bots any more.";
     const permission = own === "dive" ? "OpenDive" : own ? "Terminals" : ["builders", "plans", "savePlan", "removePlan"].includes(ask.what) ? "May start builds" : "May use my bots";
     if (!device || !this.options.ask) return reply(false, { message: `On your computer, open Phone in X-RAY and turn on ${permission} for this phone.` });
+    // Leaving is always possible: otherwise a terminal would keep the size of a phone that is gone.
+    if (ask.what === "termLeave") { p.term = undefined; p.terms = (p.terms ?? 0) + 1; this.termLeft(); return reply(true, {}); }
     // Keys come quickly one after the other, so a terminal has an allowance of its own.
     const allowance = own === "terminal" ? `${p.pk} ${own}` : p.pk, load = this.load.get(allowance) ?? { times: [], busy: 0 };
     this.load.set(allowance, load);
@@ -464,15 +466,14 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     if (ask.what === "leave") { p.chat = undefined; return reply(true, {}); }
     if (ask.what === "diveLeave") { p.dive = undefined; this.diveLeft(); return reply(true, {}); }
     if (ask.what === "dive") { p.dive ??= ""; this.looked = true; }
-    if (ask.what === "termLeave") { p.term = undefined; p.terms = (p.terms ?? 0) + 1; this.termLeft(); return reply(true, {}); }
     const opening = ask.what === "term" ? (p.terms = (p.terms ?? 0) + 1) : 0;
     // Watching begins before the answer, so that nothing in between is lost; the change is worked out from what was sent.
     const open: Peer["chat"] = ask.what === "chat" && !ask.before ? { bot: ask.bot, had: null, busy: false, again: false } : undefined;
     if (open) p.chat = open;
     load.busy++;
     try {
-      const data = await this.options.ask(device, ask, () => still() && this.peers.get(ws) === p);
-      if (data.term) this.termSeen.add(data.term.id);
+      const data = await this.options.ask(device, ask, () => still() && this.peers.get(ws) === p && (!opening || p.terms === opening));
+      if (data.term) this.termSeen.set(`${p.pk} ${data.term.id}`, [data.term.id, p.pk]);
       if (!still()) { if (open && p.chat === open) p.chat = undefined; return reply(false, { message: gone }); }
       if (Buffer.byteLength(JSON.stringify(data)) > 190_000) throw new Error("This reply is too large for the phone.");
       if (ask.what === "dive" && p.dive !== undefined) p.dive = JSON.stringify(data.dive);
@@ -511,7 +512,7 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
     }
   }
   private termTimer?: NodeJS.Timeout;
-  private termSeen = new Set<string>();
+  private termSeen = new Map<string, [id: string, pk: string]>();
   /** Something appeared in a terminal: phones that look at it get the lines that changed, at most about four times a second. */
   termChanged(id: string) {
     if (this.termTimer || ![...this.peers.values()].some((p) => p.term?.id === id)) return;
@@ -525,16 +526,17 @@ export class RemoteServer extends EventEmitter<{ pairRequest: [PairRequest] }> {
       try {
         if (!seen.has(open.id)) seen.set(open.id, this.options.term?.(open.id) ?? null);
         const now = seen.get(open.id), seq = open.had.seq + 1, change = now && termChange(open.had, { ...now, seq });
-        if (!now || !change) continue;
+        if (!now) { p.term = undefined; this.send(ws, p, { t: "termClosed", id: open.id }); this.termLeft(); continue; }
+        if (!change) continue;
         open.had = { ...now, seq };
         this.send(ws, p, { t: "term", change: { ...change, seq } });
       } catch { /* the next change tries again */ }
     }
   }
-  /** Tells the computer which terminals nobody looks at any more, so that they get their own size back. */
+  /** Tells the computer which phone left which terminal, so that it gets its own size back. */
   private termLeft() {
-    const open = new Set([...this.peers.values()].map((p) => p.term?.id));
-    for (const t of [...this.termSeen]) if (!open.has(t)) { this.termSeen.delete(t); this.options.termLeft?.(t); }
+    const open = new Set([...this.peers.values()].map((p) => `${p.pk} ${p.term?.id}`));
+    for (const [key, [id, pk]] of [...this.termSeen]) if (!open.has(key)) { this.termSeen.delete(key); this.options.termLeft?.(id, pk); }
   }
   private listTimer?: NodeJS.Timeout;
   /** Something happened at a bot: phones that look at it get what changed, at most about twice a second. */

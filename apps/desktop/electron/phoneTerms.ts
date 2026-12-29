@@ -10,8 +10,8 @@ import type { Terminals } from "./terminals.ts";
  *  Passwords are never typed from a phone, and the known kinds of keys and tokens are blanked out. */
 const LINES = 300, MOST = 120_000;
 type TermAsk = Extract<Ask, { what: "term" | `term${string}` }>;
-type Screen = { term: InstanceType<typeof headless.Terminal>; end: number; cursor: boolean };
-type Keeper = Pick<Terminals, "list" | "text" | "size" | "write" | "hold" | "release" | "privatePrompt">;
+type Screen = { term: InstanceType<typeof headless.Terminal>; end: number; cursor: boolean; /** the phones that look at it, each with its size */ phones: Map<string, { cols: number; rows: number }>; /** openings on their way */ waits: number; /** what is typed goes in one after the other */ line: Promise<unknown> };
+type Keeper = Pick<Terminals, "list" | "text" | "size" | "write" | "hold" | "release" | "privatePrompt" | "touched">;
 export interface PhoneTermsSetup {
   terms: Keeper;
   /** something new is to be seen in this terminal */
@@ -29,10 +29,18 @@ const SEND: Record<TermKey, string> = {
   Enter: "\r", Esc: "\x1b", Up: "\x1b[A", Down: "\x1b[B", Right: "\x1b[C", Left: "\x1b[D", Tab: "\t", ShiftTab: "\x1b[Z", Backspace: "\x7f",
   CtrlC: "\x03", CtrlD: "\x04", CtrlO: "\x0f", CtrlR: "\x12", PageUp: "\x1b[5~", PageDown: "\x1b[6~", Space: " ", 1: "1", 2: "2", 3: "3", 4: "4", y: "y", n: "n",
 };
-const LETTERS = new Set<TermKey>(["Space", "1", "2", "3", "4", "y", "n"]);
+/** all that may be pressed while it asks for a password */
+const AWAY = new Set<TermKey>(["Esc", "CtrlC"]);
 
+type Row = { length: number; getCell(x: number): Cell | undefined };
+/** The words of a line without what the program hides on purpose. */
+function wordsOf(line: Row, cols: number) {
+  let out = "";
+  for (let x = 0; x < Math.min(cols, line.length); x++) { const c = line.getCell(x); if (c && c.getWidth()) out += c.isInvisible() ? " " : c.getChars() || " "; }
+  return out;
+}
 /** One line of the screen as pieces of text that look the same. Empty space at its end is left out. */
-function lineOf(line: { length: number; getCell(x: number): Cell | undefined }, cols: number): TermLine {
+function lineOf(line: Row, cols: number): TermLine {
   const runs: [string, string, string, number][] = [];
   for (let x = 0; x < Math.min(cols, line.length); x++) {
     const c = line.getCell(x);
@@ -55,7 +63,7 @@ export function phoneTerms(o: PhoneTermsSetup) {
 
   function open(id: string): Screen {
     const had = screens.get(id); if (had) return had;
-    const { cols, rows } = o.terms.size(id), term = new headless.Terminal({ cols, rows, scrollback: 1500, allowProposedApi: true, logLevel: "off" }), screen: Screen = { term, end: 0, cursor: true };
+    const { cols, rows } = o.terms.size(id), term = new headless.Terminal({ cols, rows, scrollback: 1500, allowProposedApi: true, logLevel: "off" }), screen: Screen = { term, end: 0, cursor: true, phones: new Map(), waits: 0, line: Promise.resolve() };
     for (const [final, on] of [["h", true], ["l", false]] as const) term.parser.registerCsiHandler({ prefix: "?", final }, (p) => { if (p.includes(25)) screen.cursor = on; return false; });
     screens.set(id, screen);
     const { text, end } = o.terms.text(id);
@@ -76,18 +84,31 @@ export function phoneTerms(o: PhoneTermsSetup) {
     const lines: TermLine[] = [];
     for (let y = start; y < end;) {
       const from = y, group: TermLine[] = []; let words = "";
-      do { const line = b.getLine(y)!; group.push(lineOf(line, cols)); words += line.translateToString(!b.getLine(y + 1)?.isWrapped); y++; } while (y < end && b.getLine(y)?.isWrapped);
-      const safe = redactString(words);
+      do { const line = b.getLine(y)!; group.push(lineOf(line, cols)); words += wordsOf(line, cols); y++; } while (y < end && b.getLine(y)?.isWrapped);
+      words = words.trimEnd(); const safe = redactString(words);
       // A line with a key in it goes out without its colours, over as many lines as before, so that nothing else moves.
       if (safe === words) lines.push(...group); else for (let i = 0; i < y - from; i++) { const part = safe.slice(i * cols, (i + 1) * cols).trimEnd(); lines.push(part ? [part] : []); }
     }
     let size = 0, first = lines.length;
-    while (first > 0 && (size += JSON.stringify(lines[first - 1]).length + 1) < MOST) first--;
+    while (first > 0 && (size += Buffer.byteLength(JSON.stringify(lines[first - 1])) + 1) < MOST) first--;
     const kept = lines.slice(first), row = cursorAt - start - first;
     return { id, cols, lines: kept, ...(s.cursor && t.exit === null && row >= 0 && row < kept.length ? { cursor: [row, Math.min(b.cursorX, cols - 1)] as [number, number] } : {}), running: t.exit === null, private: o.terms.privatePrompt(id), tabs: tabs() };
   }
 
+  /** The program draws for the smallest of the phones that look, so that every line fits on each of them. */
+  function fit(id: string) {
+    const s = screens.get(id); if (!s?.phones.size) return;
+    const all = [...s.phones.values()], cols = Math.min(...all.map((p) => p.cols)), rows = Math.min(...all.map((p) => p.rows)), held = o.terms.size(id);
+    if (s.term.cols !== cols || s.term.rows !== rows) { s.term.resize(cols, rows); o.changed(id); }
+    if (info(id)?.exit === null && (held.cols !== cols || held.rows !== rows || !info(id)?.phone)) o.terms.hold(id, cols, rows);
+  }
+  function close(id: string) { const s = screens.get(id); if (!s || s.phones.size || s.waits) return; screens.delete(id); s.term.dispose(); o.terms.release(id); }
   const alive = (id: string) => { const t = info(id); if (!t) throw new Error("That terminal was closed."); if (t.exit !== null) throw new Error("That terminal has ended."); return t; };
+  /** Two phones never type into each other's words: one after the other, and only into a terminal that is open on a phone. */
+  function queue(id: string, act: () => Promise<void>): Promise<void> {
+    const s = screens.get(id); if (!s) { alive(id); throw new Error("Open the terminal again."); }
+    const mine = s.line.then(act); s.line = mine.catch(() => {}); return mine;
+  }
   const plain = (id: string) => { if (o.terms.privatePrompt(id)) throw new Error("It asks for a password. Type that on your computer."); };
   return {
     view,
@@ -100,8 +121,8 @@ export function phoneTerms(o: PhoneTermsSetup) {
     },
     /** The list of terminals, or what is known about one, changed. */
     listed() { for (const id of screens.keys()) o.changed(id); },
-    /** No phone looks at it any more. */
-    left(id: string) { const s = screens.get(id); if (!s) return; screens.delete(id); s.term.dispose(); o.terms.release(id); },
+    /** This phone does not look at it any more. */
+    left(id: string, from: string) { const s = screens.get(id); if (!s?.phones.delete(from)) return; if (s.phones.size) fit(id); else close(id); },
     /** `still`: the phone is connected and may use the terminals, asked again before anything is typed */
     async ask(ask: TermAsk, from: string, still: () => boolean): Promise<Answer> {
       const allowed = () => { if (!still()) throw new Error("This phone may not use the terminals any more."); };
@@ -109,31 +130,38 @@ export function phoneTerms(o: PhoneTermsSetup) {
         case "term": {
           const list = o.terms.list(), t = ask.build ? list.find((x) => x.id === ask.build) : list.find((x) => x.agent && x.exit === null) ?? list.find((x) => x.exit === null) ?? list.at(-1);
           if (!t) throw new Error(ask.build ? "That terminal was closed." : "No terminal is open on your computer. Start a build first.");
-          const s = open(t.id);
-          await settled(s); // what was there was drawn for the old size
-          if (screens.get(t.id) !== s) throw new Error("The phone left. Please open it again.");
-          if (s.term.cols !== ask.cols || s.term.rows !== ask.rows) s.term.resize(ask.cols, ask.rows);
-          if (t.exit === null) o.terms.hold(t.id, ask.cols, ask.rows);
+          const s = open(t.id); s.waits++;
+          try { await settled(s); /* what was there was drawn for the old size */ allowed(); if (!info(t.id)) throw new Error("That terminal was closed."); s.phones.set(from, { cols: ask.cols, rows: ask.rows }); }
+          finally { s.waits--; if (!s.phones.size) close(t.id); }
+          fit(t.id);
           return { term: { ...view(t.id)!, seq: 0 } };
         }
         case "termType": {
-          const again = typed.get(`${from} ${ask.key}`); if (again) { await again; return {}; }
-          const id = ask.build; alive(id); plain(id);
-          // Nothing that a program could take for a key: only words, and new lines where it understands pasted text.
-          const pasted = screens.get(id)?.term.modes.bracketedPasteMode === true, words = ask.text.replace(/\r\n?/g, "\n").replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]+/g, " "), text = pasted ? words : words.replace(/\n+/g, " ");
-          const doing = (async () => {
-            allowed(); o.terms.write(id, pasted ? `\x1b[200~${text}\x1b[201~` : text);
+          const again = typed.get(`${from} ${ask.key}`); if (again) { try { await again; } catch { throw new Error("Your words are in the terminal already. Press Enter there to send them."); } return {}; }
+          let there = false; const id = ask.build, doing = queue(id, async () => {
+            alive(id); plain(id); allowed();
+            // Nothing that a program could take for a key: only words, and new lines where it understands pasted text.
+            const pasted = screens.get(id)?.term.modes.bracketedPasteMode === true, words = ask.text.replace(/\r\n?/g, "\n").replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]+/g, " "), text = pasted ? words : words.replace(/\n+/g, " ");
+            there = true; o.terms.write(id, pasted ? `\x1b[200~${text}\x1b[201~` : text);
             if (!ask.enter) return;
+            const touched = o.terms.touched(id);
             await new Promise((r) => setTimeout(r, 180)); // Enter straight after pasted text would only be a new line in it
-            allowed(); alive(id); plain(id); o.terms.write(id, "\r");
-          })();
+            allowed(); alive(id); plain(id);
+            if (o.terms.touched(id) !== touched) throw new Error("Somebody types at the computer at the same moment. Your words are there, but they were not sent.");
+            o.terms.write(id, "\r");
+          });
           typed.set(`${from} ${ask.key}`, doing); if (typed.size > 64) typed.delete(typed.keys().next().value!);
-          await doing; return {};
+          try { await doing; } catch (e) { if (!there) typed.delete(`${from} ${ask.key}`); throw e; } // nothing was typed, so it can be tried again
+          return {};
         }
         case "termKey": {
-          const id = ask.build; alive(id); if (LETTERS.has(ask.press)) plain(id);
-          const moved = screens.get(id)?.term.modes.applicationCursorKeysMode && /^(Up|Down|Left|Right)$/.test(ask.press);
-          allowed(); o.terms.write(id, moved ? SEND[ask.press].replace("[", "O") : SEND[ask.press]); return {};
+          const id = ask.build;
+          await queue(id, async () => {
+            alive(id); if (!AWAY.has(ask.press)) plain(id);
+            const moved = screens.get(id)?.term.modes.applicationCursorKeysMode && /^(Up|Down|Left|Right)$/.test(ask.press);
+            allowed(); o.terms.write(id, moved ? SEND[ask.press].replace("[", "O") : SEND[ask.press]);
+          });
+          return {};
         }
         case "termSound": { const heard = await sounds(ask, from); return heard ? { heard: heard.text.trim().slice(0, 4000) } : {}; }
         case "termLeave": return {};

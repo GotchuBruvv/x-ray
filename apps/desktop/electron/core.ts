@@ -653,7 +653,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const terms = terminals;
     const termPhone: ReturnType<typeof phoneTerms> = phoneTerms({ terms, changed: (id) => service.termChanged(id), hear: host.hear && ((sound) => host.hear!(sound)) });
     service.phoneTerm = (id) => termPhone.view(id);
-    service.termLeft = (id) => termPhone.left(id);
+    service.termLeft = (id, pk) => termPhone.left(id, pk);
     profiles = new AiProfiles(service.dataDir, (list) => {
       toWin("xray:aiChanged");
       void host.aiProfiles?.(list.flatMap(({ agent, name, folder }) => agent === "opencode" ? [] : [{ provider: agent === "codex" ? "codex" as const : "claude" as const, folder, name }])).catch(() => {});

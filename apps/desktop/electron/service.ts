@@ -130,7 +130,7 @@ export class XRayService {
   phoneAsk?: (ask: Ask, from: string, still: () => boolean) => Promise<Answer>;
   /** a terminal as the phones see it, and what happens when the last one leaves */
   phoneTerm?: import("@xray/remote").RemoteServerOptions["term"];
-  termLeft?: (id: string) => void;
+  termLeft?: (id: string, pk: string) => void;
   termChanged(id: string) { this.link?.termChanged(id); }
   /** no phone looks at OpenDive any more */
   diveLeft?: () => void;
@@ -204,7 +204,7 @@ export class XRayService {
           start: async (device, request) => this.phoneStart?.(device, request) ?? { ok: false, message: "Build unavailable." },
           ask: async (device, ask, still) => { if (!this.phoneAsk) throw new Error("X-RAY is still starting."); return this.phoneAsk(ask, device.pk, still); },
           diveLeft: () => this.diveLeft?.(),
-          term: (id) => this.phoneTerm?.(id) ?? null, termLeft: (id) => this.termLeft?.(id),
+          term: (id) => this.phoneTerm?.(id) ?? null, termLeft: (id, pk) => this.termLeft?.(id, pk),
           host, port: Number(process.env.XRAY_REMOTE_PORT) || 47616, web: this.phoneDir, ...(this.settings.remoteAway ? { room: desktopRoom(this.dataDir), site: "https://x-ray-steel.vercel.app/phone/" } : {}), device: "X-RAY Desktop", keys: desktopKeys(this.dataDir), store: this.devices(),
         });
         // Only who sees this screen can know the code: it is random, works once, for two minutes, and ends with the pairing

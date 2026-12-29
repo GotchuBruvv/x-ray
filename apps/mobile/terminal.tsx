@@ -15,6 +15,8 @@ const KEYS: [TermKey, string, string][] = [
 const SIZES = [9.5, 11, 12.5, 14, 16], web = Platform.OS === "web";
 let chosen = 2; // stays while the app is open
 const drafts = new Map<string, string>();
+/** Another computer, or not allowed any more: nothing of what was typed stays. */
+export const forgetWords = () => drafts.clear();
 /** a line never breaks: the computer has made it as wide as the phone */
 const whole = web ? { whiteSpace: "pre", overflow: "hidden" } as unknown as TextStyle : {};
 
@@ -27,27 +29,29 @@ const Line = memo(function Line({ runs, size, high }: { runs: TermLine; size: nu
 });
 
 /** A terminal of the computer: what Claude or another AI shows there, with keys, a box to write in, and the voice. */
-export function Terminal({ build, visible, ask, inbox, back }: { /** empty: whichever is open */ build: string; /** connected, and the app is in front */ visible: boolean; ask: AskFn; inbox: { current: (change: TermChange) => void }; back: () => void }) {
+export function Terminal({ build, visible, ask, inbox, back }: { /** empty: whichever is open */ build: string; /** connected, and the app is in front */ visible: boolean; ask: AskFn; inbox: { current: (change: /** or the terminal that was closed */ TermChange | string) => void }; back: () => void }) {
   const [id, choose] = useState(build), [view, show] = useState<TermView | null>(null), [note, tell] = useState(""), [level, pick] = useState(chosen), [wide, measure] = useState(0), [box, room] = useState({ w: 0, h: 0 });
-  const [away, leave] = useState(false), [round, again] = useState(0);
+  const [away, leave] = useState(false), [round, again] = useState(0), /** what is seen is what is there now, over this connection */ [fresh, renew] = useState(false);
   const list = useRef<React.ComponentRef<typeof ScrollView>>(null), had = useRef<TermView | null>(null), here = useRef(true), down = useRef(true);
   const size = SIZES[level], high = Math.round(size * 1.42), put = (v: TermView | null) => { had.current = v; show(v); };
   const clamp = (n: number, [min, max]: readonly [number, number]) => Math.min(max, Math.max(min, n));
   const cols = wide && box.w ? clamp(Math.floor((box.w - 16) / wide), TERM_SIZE.cols) : 0, rows = box.h ? clamp(Math.floor((box.h - 12) / high), TERM_SIZE.rows) : 0;
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   useEffect(() => { inbox.current = (change) => {
-    const now = had.current; if (!now || now.id !== change.id) return;
+    const now = had.current; if (!now) return;
+    if (typeof change === "string") { if (change === now.id) { put(null); renew(false); tell("That terminal was closed on your computer."); } return; }
+    if (now.id !== change.id) return;
     const next = applyTerm(now, change);
     if (next) put(next); else again((n) => n + 1); // something in between is missing: all of it comes again
   }; return () => { inbox.current = () => {}; }; }, []);
   useEffect(() => {
     if (!visible || !cols || !rows) return;
     let live = true;
-    const timer = setTimeout(() => ask({ what: "term", ...(id ? { build: id } : {}), cols, rows }).then((a) => { if (live && a.term) { tell(""); put(a.term); } }).catch((e) => { if (live) tell(say(e)); }), 120); // while the phone is turned round, the size changes a few times
+    const timer = setTimeout(() => ask({ what: "term", ...(id ? { build: id } : {}), cols, rows }).then((a) => { if (live && a.term) { tell(""); put(a.term); renew(true); } }).catch((e) => { if (live) { renew(false); tell(say(e)); } }), 120); // while the phone is turned round, the size changes a few times
     return () => { live = false; clearTimeout(timer); };
   }, [visible, id, cols, rows, round]);
-  useEffect(() => { if (!visible) return; return () => { void ask({ what: "termLeave" }).catch(() => {}); }; }, [visible]);
-  const now = view && (!id || view.id === id) ? view : null, tab = now?.tabs.find((t) => t.id === now.id), can = visible && !!now?.running;
+  useEffect(() => { if (!visible) return; return () => { renew(false); void ask({ what: "termLeave" }).catch(() => {}); }; }, [visible]);
+  const now = view && (!id || view.id === id) ? view : null, tab = now?.tabs.find((t) => t.id === now.id), can = visible && fresh && !!now?.running;
   const press = (key: TermKey) => { if (!now) return; tell(""); down.current = true; leave(false); ask({ what: "termKey", build: now.id, press: key }).catch((e) => { if (here.current) tell(say(e)); }); };
   const scrolled = ({ contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent) => { const far = contentSize.height - contentOffset.y - layoutMeasurement.height > high * 3; down.current = !far; leave(far); };
   const end = (animated = false) => list.current?.scrollToEnd({ animated });
@@ -62,7 +66,7 @@ export function Terminal({ build, visible, ask, inbox, back }: { /** empty: whic
       <IconButton d="M3 18l5-12 5 12M4.6 14h6.8M19.5 9v6M16.5 12h6" label="Larger text" disabled={level === SIZES.length - 1} onPress={() => pick(chosen = level + 1)} />
     </View>
     {now && now.tabs.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, borderBottomWidth: 1, borderBottomColor: line }} contentContainerStyle={{ paddingHorizontal: 6 }}><View accessibilityRole="tablist" style={{ flexDirection: "row" }}>
-      {now.tabs.map((t) => { const on = t.id === now.id; return <Pressable key={t.id} accessibilityRole="tab" aria-selected={on} accessibilityLabel={`${t.title}, ${t.project}${t.asks ? ", asks you something" : t.running ? "" : ", ended"}`} onPress={() => { if (on) return; down.current = true; leave(false); put(null); choose(t.id); }}
+      {now.tabs.map((t) => { const on = t.id === now.id; return <Pressable key={t.id} accessibilityRole="tab" aria-selected={on} accessibilityLabel={`${t.title}, ${t.project}${t.asks ? ", asks you something" : t.running ? "" : ", ended"}`} onPress={() => { if (on) return; down.current = true; leave(false); put(null); renew(false); choose(t.id); }}
         style={{ flexDirection: "row", alignItems: "center", gap: 7, minHeight: 44, paddingHorizontal: 12, borderBottomWidth: 2, borderBottomColor: on ? white : "transparent", opacity: t.running ? 1 : 0.55 }}>
         {t.agent && <ProviderLogo provider={t.agent} size={15} />}<Text numberOfLines={1} style={{ color: on ? white : muted, fontSize: 14, maxWidth: 150 }}>{t.project}</Text>{t.asks && <View style={{ width: 8, height: 8, backgroundColor: warn }} />}
       </Pressable>; })}</View></ScrollView>}
@@ -78,8 +82,8 @@ export function Terminal({ build, visible, ask, inbox, back }: { /** empty: whic
     {!!note && !!now && <Text accessibilityRole="alert" style={{ color: "#FF806B", fontSize: 14, lineHeight: 20, paddingHorizontal: 14, paddingTop: 8 }}>{note}</Text>}
     {now?.private && <Text style={{ color: warn, fontSize: 14, lineHeight: 20, paddingHorizontal: 14, paddingTop: 8 }}>It asks for a password or a code. Type that on your computer.</Text>}
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flexGrow: 0, borderTopWidth: 1, borderTopColor: line }} contentContainerStyle={{ gap: 6, paddingHorizontal: 10, paddingVertical: 8 }}>
-      {KEYS.map(([key, name, words]) => <Pressable key={key} {...keepsKeyboard(web)} accessibilityRole="button" accessibilityLabel={words} disabled={!can} onPress={() => press(key)}
-        style={({ pressed }) => ({ minWidth: 44, height: 44, paddingHorizontal: 11, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? line2 : surface, borderWidth: 1, borderColor: line, opacity: can ? 1 : 0.4 })}><Text style={{ color: white, fontSize: 14.5 }}>{name}</Text></Pressable>)}
+      {KEYS.map(([key, name, words]) => <Pressable key={key} {...keepsKeyboard(web)} accessibilityRole="button" accessibilityLabel={words} disabled={!can || now?.private && key !== "Esc" && key !== "CtrlC"} onPress={() => press(key)}
+        style={({ pressed }) => ({ minWidth: 44, height: 44, paddingHorizontal: 11, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? line2 : surface, borderWidth: 1, borderColor: line, opacity: can && !(now?.private && key !== "Esc" && key !== "CtrlC") ? 1 : 0.4 })}><Text style={{ color: white, fontSize: 14.5 }}>{name}</Text></Pressable>)}
     </ScrollView>
     <Write key={now?.id ?? "none"} id={now?.id ?? ""} name={tab?.agent ? tab.title : "the terminal"} can={can && !now?.private} visible={visible} ask={ask} tell={(t) => { if (here.current) tell(t); }} sent={() => { down.current = true; leave(false); end(true); }} />
   </View>;
@@ -92,7 +96,7 @@ function Write({ id, name, can, visible, ask, tell, sent }: { id: string; name: 
   seen.current = visible;
   const quiet = () => { record(false); loud(0); };
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
-  useEffect(() => { if (id) { if (text) drafts.set(id, text); else drafts.delete(id); } }, [text]);
+  useEffect(() => { if (id) { drafts.delete(id); if (text) drafts.set(id, text); if (drafts.size > 20) drafts.delete(drafts.keys().next().value!); } }, [text]);
   useEffect(() => { if (!visible && sounding.current) quiet(); }, [visible]); // the question for the microphone also covers the app: that does not end it
   const send = async () => {
     const words = text.trim(); if (!words || busy || !can) return;

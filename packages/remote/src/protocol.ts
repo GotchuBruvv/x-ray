@@ -167,6 +167,8 @@ export type Reply =
   | { t: "bots"; bots: PhoneBot[] }
   | { t: "dive"; dive: DiveView }
   | { t: "term"; change: import("./term").TermChange }
+  /** it was closed at the computer */
+  | { t: "termClosed"; id: string }
   | { t: "hello"; desktop?: boolean; device: string; version: 1; client: string }
   | { t: "events"; batch: XEvent[] }
   | { t: "snapshot"; events: XEvent[]; more: boolean; replay: boolean }

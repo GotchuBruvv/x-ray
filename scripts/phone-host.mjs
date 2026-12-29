@@ -38,7 +38,7 @@ export async function startHost(port = 0) {
   const box = (words = "") => { const w = shown.t1.cols; return `\x1b[38;5;244m${"\u2500".repeat(w)}\x1b[0m\r\n> ${words}\r\n\x1b[38;5;244m${"\u2500".repeat(w)}\x1b[0m\r\n\x1b[2m  accept edits on (shift+tab to cycle)\x1b[0m\x1b[2A\r\x1b[${2 + words.length}C`; };
   const claude = (line) => put("t1", `\r\x1b[1A\x1b[J${line}\r\n\r\n${box()}`);
   const terminal = x.phoneTerms({
-    terms: { list: () => terms.map((t) => ({ name: t.name, title: t.title, folder: t.folder, agent: t.plan.lead.agent, exit: t.exit, asking: t.asking, id: t.id })), text: (id) => ({ text: shown[id].text, end: shown[id].text.length }), size: (id) => ({ cols: shown[id].cols, rows: shown[id].rows }), privatePrompt: (id) => shown[id].secret,
+    terms: { list: () => terms.map((t) => ({ name: t.name, title: t.title, folder: t.folder, agent: t.plan.lead.agent, exit: t.exit, asking: t.asking, id: t.id })), text: (id) => ({ text: shown[id].text, end: shown[id].text.length }), size: (id) => ({ cols: shown[id].cols, rows: shown[id].rows }), privatePrompt: (id) => shown[id].secret, touched: () => 0,
       hold: (id, cols, rows) => { Object.assign(shown[id], { cols, rows }); shown[id].sizes.push([cols, rows]); }, release: (id) => { Object.assign(shown[id], { cols: 100, rows: 30 }); shown[id].sizes.push("own"); },
       write: (id, data) => { typed.push(data); const words = /\x1b\[200~([^]*)\x1b\[201~/.exec(data)?.[1]; if (words) { shown.t1.said = words; put("t1", `\r\x1b[2K> ${words.split("\n")[0].slice(0, shown.t1.cols - 4)}`); } else if (data === "\r" && shown.t1.said) { claude(`\x1b[48;5;237m> ${shown.t1.said}\x1b[0m\r\n\r\n\x1b[37m\u25cf\x1b[0m I am on it.`); shown.t1.said = ""; } } },
     changed: (id) => server.termChanged(id), hear: async () => ({ text: "run the tests again" }),
@@ -71,7 +71,7 @@ export async function startHost(port = 0) {
       })();
     },
     start: async (_, b) => { seen.push(b); return { ok: true, message: "Building in garden." }; },
-    term: (id) => terminal.view(id), termLeft: (id) => terminal.left(id),
+    term: (id) => terminal.view(id), termLeft: (id, pk) => terminal.left(id, pk),
     ask: async (device, q, still) => { phone = device.pk; seen.push(q); return q.what.startsWith("term") ? terminal.ask(q, device.pk, still) : q.what === "bots" ? { bots } : q.what === "chat" ? { chat: { bot: "b1", messages: [{ id: "m1", from: "bot", text: "Hello. What shall I write?", at: new Date().toISOString(), state: "completed" }], asks: [], busy: false, doing: "", older: null } } : q.what === "builders" ? { builders: [{ agent: "claude-code", models: [{ id: "opus", name: "Opus" }] }] } : {}; },
   });
   server.on("pairRequest", ({ id }) => server.approve(id, x.ALL_RIGHTS));

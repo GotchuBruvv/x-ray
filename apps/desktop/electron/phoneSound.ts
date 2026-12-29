@@ -14,17 +14,18 @@ export function wav(samples: Float32Array): Uint8Array {
 
 export function phoneSounds(hear: Hear | undefined) {
   /** one unfinished recording for each phone */
-  const sounds = new Map<string, { id: string; next: number; parts: Buffer[]; at: number }>();
+  const sounds = new Map<string, { id: string; next: number; parts: Buffer[]; timer: NodeJS.Timeout }>();
+  const drop = (who: string) => { clearTimeout(sounds.get(who)?.timer); sounds.delete(who); };
   /** null until the last part is here */
   return async (part: { sound: string; part: number; last: boolean; data: string }, from: string) => {
     if (!hear) throw new Error("Speech is not part of this version.");
-    const at = Date.now(); for (const [who, s] of sounds) if (at - s.at > 60_000) sounds.delete(who);
-    if (part.part === 0) sounds.set(from, { id: part.sound, next: 0, parts: [], at });
+    // A recording that is never finished does not stay here.
+    if (part.part === 0) { drop(from); sounds.set(from, { id: part.sound, next: 0, parts: [], timer: setTimeout(() => sounds.delete(from), 60_000).unref() }); }
     const sound = sounds.get(from);
-    if (!sound || sound.id !== part.sound || sound.next !== part.part) { sounds.delete(from); throw new Error("The recording did not arrive whole. Please say it again."); }
+    if (!sound || sound.id !== part.sound || sound.next !== part.part) { drop(from); throw new Error("The recording did not arrive whole. Please say it again."); }
     sound.next++; sound.parts.push(Buffer.from(part.data, "base64"));
     if (!part.last) return null;
-    const all = Buffer.concat(sound.parts); sounds.delete(from);
+    const all = Buffer.concat(sound.parts); drop(from);
     if (all.length < SOUND.rate / 5) throw new Error("That was too short. Hold on until you have said it.");
     // The phone waits a little longer than this, so what it was told has failed is never carried out later.
     let timer: NodeJS.Timeout | undefined;

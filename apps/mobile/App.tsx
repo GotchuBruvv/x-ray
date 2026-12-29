@@ -23,7 +23,7 @@ import * as Secure from "expo-secure-store";
 import { useFonts } from "expo-font";
 import { Dive } from "./dive";
 import { useVisible } from "./keyboard";
-import { Terminal } from "./terminal";
+import { forgetWords, Terminal } from "./terminal";
 
 /** Where the pairing is kept: the phone's own key store in the app, this browser's storage in the web version. */
 const keep = Platform.OS !== "web" ? {
@@ -151,7 +151,7 @@ export default function App() {
   const [met, setMet] = useState(false);
   const [mayStart, setMayStart] = useState(false);
   const [mayAsk, setMayAsk] = useState(false);
-  const [mayTerm, setMayTerm] = useState(false), /** the terminal that is open; empty: whichever is there */ [terminal, openTerminal] = useState<string | null>(null), /** the build that is looked at */ [buildId, openBuild] = useState(""), terms = useRef<(c: TermChange) => void>(() => {});
+  const [mayTerm, setMayTerm] = useState(false), /** the terminal that is open; empty: whichever is there */ [terminal, openTerminal] = useState<string | null>(null), /** the build that is looked at */ [buildId, openBuild] = useState(""), terms = useRef<(c: TermChange | string) => void>(() => {});
   const [mayDive, setMayDive] = useState(false), [dive, setDive] = useState<DiveView | null>(null);
   const [bots, setBots] = useState<PhoneBot[] | null>(null), [chat, setChat] = useState<Chat | null>(null);
   /** which bot is open: its chat, its form, or the form for a new one */
@@ -179,7 +179,7 @@ export default function App() {
   /** "keep": the same computer comes back in a moment. What it showed stays, so that nothing being typed is lost. */
   const resetBuilds = (keep = false) => {
     // The rights are only what is shown: the computer checks each request, and says them again after it is back.
-    if (!keep) { forgetTyped(); setMet(false); setBuilds(null); setAllowed(false); setMayStart(false); setMayAsk(false); setMayDive(false); setDive(null); setMayTerm(false); openTerminal(null); }
+    if (!keep) { forgetTyped(); forgetWords(); setMet(false); setBuilds(null); setAllowed(false); setMayStart(false); setMayAsk(false); setMayDive(false); setDive(null); setMayTerm(false); openTerminal(null); }
     forgetQuestions();
     setAnswer("");
   };
@@ -314,7 +314,7 @@ export default function App() {
           setMayStart(m.start === true);
           setMayAsk(m.bots === true);
           setMayDive(m.dive === true);
-          setMayTerm(m.terminal === true); if (m.terminal !== true) openTerminal(null);
+          setMayTerm(m.terminal === true); if (m.terminal !== true) { openTerminal(null); forgetWords(); }
           if (m.dive !== true) setDive(null);
           if (m.bots !== true) { setBots(null); setChat(null); openBot(null); }
           setAnswer("");
@@ -352,6 +352,9 @@ export default function App() {
           break;
         case "term":
           terms.current(m.change);
+          break;
+        case "termClosed":
+          terms.current(m.id);
           break;
         case "chat":
           setChat((old) => old && applyChange(old, m.change));

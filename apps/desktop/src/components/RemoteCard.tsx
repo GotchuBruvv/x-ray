@@ -100,14 +100,14 @@ export function RemoteCard({ enabled, away = false, page = false }: { enabled: b
 
       {screen?.phone && <div className="callout answer row"><span><b>{screen.phone}</b> is using this computer.</span><button className="btn small" disabled={busy} onClick={() => void run(async () => setScreen(await api.phoneScreen("stop")))}>Stop</button></div>}
 
-      {devices.map((device) => <section className="phone-device" key={device.id}>
-        <div className="row"><i className={"phone-live" + (device.here ? " on" : "")} aria-hidden="true" /><b>{device.deviceName}</b><span className="muted">{device.here ? "Connected now" : "Not here right now"}</span>
+      {devices.map((device) => <section className="phone-device" key={device.id} aria-label={`${device.deviceName} ${device.id.slice(0, 6)}`}>
+        <div className="row"><i className={"phone-live" + (device.here ? " on" : "")} aria-hidden="true" /><b id={`${device.id}-name`}>{device.deviceName}</b><span className="mono muted" title="Tells two phones with the same name apart">{device.id.slice(0, 6)}</span><span className="muted">{device.here ? "Connected now" : "Not here right now"}</span>
           {RIGHTS.some(([what]) => !device[what]) && <button className="btn small" disabled={busy} onClick={() => void allow(device, RIGHTS.map(([w]) => w), true)}>Allow everything</button>}
           <button className="btn ghost small danger" disabled={busy} onClick={() => void run(async () => { await api.remoteRevoke(device.id); setDevices(await api.remoteDevices()); }, "Could not remove this phone.")}>Remove</button>
         </div>
         <div className="phone-rights">{RIGHTS.map(([what, label, about, icon]) => <div className="phone-right" key={what}>
           <LinkIcon name={icon} size={18} /><span id={`${device.id}-${what}`}><b>{label}</b><small>{about}</small></span>
-          <button type="button" role="switch" className="switch" aria-checked={device[what] === true} aria-labelledby={`${device.id}-${what}`} disabled={busy} onClick={() => void allow(device, [what], device[what] !== true)}><i /></button>
+          <button type="button" role="switch" className="switch" aria-checked={device[what] === true} aria-labelledby={`${device.id}-name ${device.id}-${what}`} disabled={busy} onClick={() => void allow(device, [what], device[what] !== true)}><i /></button>
         </div>)}</div>
       </section>)}
 
