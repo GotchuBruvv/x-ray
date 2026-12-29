@@ -22,7 +22,7 @@ export interface AppState {
 }
 export interface CaptureRow { id: string; started_at: string; ended_at: string | null; label: string; mode: string; event_count: number }
 
-export interface RemoteDevice { id: string; deviceName: string; control?: boolean; start?: boolean; bots?: boolean; screen?: boolean; dive?: boolean }
+export interface RemoteDevice { id: string; deviceName: string; control?: boolean; start?: boolean; bots?: boolean; screen?: boolean; dive?: boolean; terminal?: boolean; /** connected at this moment */ here?: boolean }
 export interface RemoteOffer { qrPayload: string; expiresAt: number; qrSvg: string }
 
 export type { RunningAgent } from "@xray/engine";
@@ -31,7 +31,7 @@ export interface Limits { list: Limit[]; at: number; checking: boolean; silent: 
 /** A second sign-in of an AI app on this computer, such as claude2. */
 export type AiProfileRow = import("../../electron/aiProfiles").ProfileRow;
 export interface Account { id: string; name: string; found: boolean; signedIn: boolean | null; plan: string; mail?: string; canLead: boolean }
-export interface TermInfo { /** what the person calls it */ name?: string; needs?: import("@xray/engine").Service[]; plan: import("@xray/engine").BuildPlan | null; spent: boolean; asking: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
+export interface TermInfo { /** a phone looks at it, so it has the size of the phone */ phone?: boolean; /** what the person calls it */ name?: string; needs?: import("@xray/engine").Service[]; plan: import("@xray/engine").BuildPlan | null; spent: boolean; asking: boolean; /** everybody's limit is used up: when it goes on (0: not known) */ waitUntil: number | null; id: string; title: string; agent: string | null; folder: string; pid: number; startedAt: number; exit: number | null; progress: import("@xray/engine").Progress | null; /** added by the user and not in the progress file yet; note says goal or task */ asked: import("@xray/engine").Item[] }
 
 export type Connectors = import("../../electron/connectors").ConnectorView & { browser: boolean };
 
@@ -150,7 +150,7 @@ interface Bridge {
   remoteDevices(): Promise<RemoteDevice[]>;
   remoteRevoke(id: string): Promise<void>;
   shareScreen(id: string): Promise<void>;
-  remoteControl(id: string, allowed: boolean, what?: "control" | "start" | "bots" | "screen" | "dive"): Promise<void>;
+  remoteControl(id: string, allowed: boolean, what?: "control" | "start" | "bots" | "screen" | "dive" | "terminal"): Promise<void>;
   onPhoneAction(fn: (body: string) => void): () => void;
   browserEnable(enabled: boolean): Promise<void>;
   browserPair(): Promise<{ code: string; expiresAt: number }>;

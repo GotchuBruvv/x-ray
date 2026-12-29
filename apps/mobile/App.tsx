@@ -23,6 +23,7 @@ import * as Secure from "expo-secure-store";
 import { useFonts } from "expo-font";
 import { Dive } from "./dive";
 import { useVisible } from "./keyboard";
+import { Terminal } from "./terminal";
 
 /** Where the pairing is kept: the phone's own key store in the app, this browser's storage in the web version. */
 const keep = Platform.OS !== "web" ? {
@@ -38,6 +39,7 @@ import {
   type Answer,
   type Chat,
   type DiveView,
+  type TermChange,
   type PhoneBot,
   parseOffer,
   isRoom,
@@ -149,6 +151,7 @@ export default function App() {
   const [met, setMet] = useState(false);
   const [mayStart, setMayStart] = useState(false);
   const [mayAsk, setMayAsk] = useState(false);
+  const [mayTerm, setMayTerm] = useState(false), /** the terminal that is open; empty: whichever is there */ [terminal, openTerminal] = useState<string | null>(null), /** the build that is looked at */ [buildId, openBuild] = useState(""), terms = useRef<(c: TermChange) => void>(() => {});
   const [mayDive, setMayDive] = useState(false), [dive, setDive] = useState<DiveView | null>(null);
   const [bots, setBots] = useState<PhoneBot[] | null>(null), [chat, setChat] = useState<Chat | null>(null);
   /** which bot is open: its chat, its form, or the form for a new one */
@@ -158,7 +161,7 @@ export default function App() {
   const ask = useRef<AskFn>((question) => new Promise((done, fail) => {
     const id = token(), client = current.current;
     if (!client) return fail(new Error("Not connected to your computer."));
-    const timer = setTimeout(() => { waiting.current.delete(id); fail(new Error("Your computer did not answer. Try again.")); }, question.what === "team" || question.what === "makeTeam" ? 180_000 : question.what === "diveSound" ? 120_000 : 45_000);
+    const timer = setTimeout(() => { waiting.current.delete(id); fail(new Error("Your computer did not answer. Try again.")); }, question.what === "team" || question.what === "makeTeam" ? 180_000 : question.what === "diveSound" || question.what === "termSound" ? 120_000 : 45_000);
     waiting.current.set(id, { done, fail, timer });
     try { client.send({ t: "ask", id, ask: question }); } catch { clearTimeout(timer); waiting.current.delete(id); fail(new Error("Not connected to your computer.")); }
   })).current;
@@ -176,7 +179,7 @@ export default function App() {
   /** "keep": the same computer comes back in a moment. What it showed stays, so that nothing being typed is lost. */
   const resetBuilds = (keep = false) => {
     // The rights are only what is shown: the computer checks each request, and says them again after it is back.
-    if (!keep) { forgetTyped(); setMet(false); setBuilds(null); setAllowed(false); setMayStart(false); setMayAsk(false); setMayDive(false); setDive(null); }
+    if (!keep) { forgetTyped(); setMet(false); setBuilds(null); setAllowed(false); setMayStart(false); setMayAsk(false); setMayDive(false); setDive(null); setMayTerm(false); openTerminal(null); }
     forgetQuestions();
     setAnswer("");
   };
@@ -311,6 +314,7 @@ export default function App() {
           setMayStart(m.start === true);
           setMayAsk(m.bots === true);
           setMayDive(m.dive === true);
+          setMayTerm(m.terminal === true); if (m.terminal !== true) openTerminal(null);
           if (m.dive !== true) setDive(null);
           if (m.bots !== true) { setBots(null); setChat(null); openBot(null); }
           setAnswer("");
@@ -345,6 +349,9 @@ export default function App() {
           break;
         case "dive":
           setDive(m.dive);
+          break;
+        case "term":
+          terms.current(m.change);
           break;
         case "chat":
           setChat((old) => old && applyChange(old, m.change));
@@ -548,7 +555,7 @@ export default function App() {
     try { a = (await ask({ what: "chat", bot: chat.bot, before })).chat; } finally { paging.current = false; }
     if (a) setChat((c) => { if (c?.bot !== a.bot || c.older !== before) return c; /* it was opened again or emptied since */ const have = new Set(c.messages.map((m) => m.id)); return { ...c, older: a.older, messages: [...a.messages.filter((m) => !have.has(m.id)), ...c.messages] }; });
   };
-  const go = (t: Tab) => { if (t !== "Settings") setConfirmUnpair(false); setNotice((n) => n?.tone === "info" ? n : null); select(t); };
+  const go = (t: Tab) => { if (t !== "Settings") setConfirmUnpair(false); if (t !== "Build") openBuild(""); setNotice((n) => n?.tone === "info" ? n : null); select(t); };
   const opened = bot && bots?.find((b) => b.id === bot.id), talking = !!saved && tab === "Bots" && !!opened && !bot?.form;
   const place = !saved ? "Pair desktop" : tab === "Bots" && bot?.form ? (opened ? opened.name : "New bot") : tab;
   const visit = (id: string) => { openBot({ id, form: !id }); go("Bots"); };
@@ -569,7 +576,6 @@ export default function App() {
               : { label: "OFFLINE", tone: "muted" };
   const [full, setFull] = useState(false);
   /** counts the presses on Build while it is open: each one goes back to the list of builds */
-  const [buildsHome, setBuildsHome] = useState(0);
   const screen = saved && tab === "Desktop" && online && current.current;
   const immersive = !!screen && full;
   return (
@@ -582,7 +588,7 @@ export default function App() {
           <ActivityIndicator color={white} />
           <Text style={s.body}>Connecting to your computer...</Text>
           <Button label="Cancel" action={() => stop("offline")} />
-        </View> : talking && opened ? <ChatView key={opened.id} bot={opened} chat={chat?.bot === opened.id ? chat : null} online={online && mayAsk} ask={ask} onOlder={older} onBack={() => openBot(null)} onEdit={() => openBot({ id: opened.id, form: true })} /> : <>
+        </View> : talking && opened ? <ChatView key={opened.id} bot={opened} chat={chat?.bot === opened.id ? chat : null} online={online && mayAsk} ask={ask} onOlder={older} onBack={() => openBot(null)} onEdit={() => openBot({ id: opened.id, form: true })} /> : saved && tab === "Build" && terminal !== null && mayTerm ? <Terminal key={terminal} build={terminal} visible={online && foreground} ask={ask} inbox={terms} back={() => openTerminal(null)} /> : <>
         {!immersive && <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 18, paddingVertical: 10, minHeight: 64, borderBottomWidth: 1, borderBottomColor: "rgba(242,242,238,0.08)" }}>
           {saved && ((others as readonly string[]).includes(tab) || tab === "New team" || (tab === "Bots" && bot?.form)) ? <View style={{ marginLeft: -12 }}><IconButton d={BACK} label="Back" onPress={() => tab === "Bots" ? openBot(opened ? { id: opened.id } : null) : go(tab === "New team" ? "Bots" : "More")} /></View> : <Logo size={22} />}
           <Text accessibilityRole="header" numberOfLines={1} style={[s.title, { fontSize: 34, lineHeight: 40, flex: 1 }]}>{place}</Text>
@@ -712,7 +718,7 @@ export default function App() {
               {tab === "Bots" ? (!mayAsk && !busy && online ? <NotAllowed what="Using your bots" /> : bot?.form ? <BotForm ask={ask} bot={opened || undefined} onDone={(id, list) => { if (list) setBots(list); openBot(id ? { id } : null); }} />
                 : <><BotList bots={bots} online={online && mayAsk} onOpen={(id) => openBot({ id })} onNew={() => openBot({ id: "", form: true })} />{mayAsk && <Button label="New team" action={() => go("New team")} />}</>
               ) : tab === "OpenDive" ? !met ? null : mayDive ? <Dive visible={foreground && online} ask={ask} view={dive} set={setDive} desktop={() => go("Desktop")} /> : <NotAllowed what="OpenDive" named="OpenDive" />
-              : tab === "Build" ? <BuildView home={buildsHome} change={change} data={builds} online={online} mayStart={mayStart} allowed={allowed} mayAsk={mayAsk} answer={answer} ask={ask} events={events} send={(request, projects, choice) => {
+              : tab === "Build" ? <BuildView terminal={openTerminal} mayTerm={mayTerm} open={buildId} setOpen={openBuild} change={change} data={builds} online={online} mayStart={mayStart} allowed={allowed} mayAsk={mayAsk} answer={answer} ask={ask} events={events} send={(request, projects, choice) => {
                 if (!mayStart || !current.current) return false;
                 try {
                   current.current.send({ t: "build", id: token(), request, projects, ...choice });
@@ -811,7 +817,7 @@ export default function App() {
           )}
         </ScrollView>}
         {!immersive && saved && !visible && <View accessibilityRole="tablist" style={{ flexDirection: "row", borderTopWidth: 1, borderTopColor: "rgba(242,242,238,0.1)", backgroundColor: bg }}>{main.map((t) => { const on = t === tab || (t === "Bots" && tab === "New team") || (t === "More" && (others as readonly string[]).includes(tab)); return (
-          <Pressable key={t} accessibilityRole="tab" accessibilityLabel={t === "Bots" && asks ? `Bots, ${asks} ask you something` : t} aria-selected={on} onPress={() => { if (t === "Bots" && on) openBot(null); if (t === "Build" && on) setBuildsHome((n) => n + 1); go(t); }} style={{ flex: 1, minHeight: 58, alignItems: "center", justifyContent: "center", gap: 4, backgroundColor: on ? "rgba(242,242,238,0.07)" : "transparent" }}>
+          <Pressable key={t} accessibilityRole="tab" accessibilityLabel={t === "Bots" && asks ? `Bots, ${asks} ask you something` : t} aria-selected={on} onPress={() => { if (t === "Bots" && on) openBot(null); if (t === "Build" && on) { openBuild(""); openTerminal(null); } go(t); }} style={{ flex: 1, minHeight: 58, alignItems: "center", justifyContent: "center", gap: 4, backgroundColor: on ? "rgba(242,242,238,0.07)" : "transparent" }}>
             <Svg accessible={false} width={23} height={23} viewBox="0 0 24 24"><Path d={symbols[t][0]} fill="none" stroke={symbols[t][1]} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" opacity={on ? 1 : 0.75} /></Svg>
             <Text numberOfLines={1} style={{ color: on ? white : muted, fontSize: 11.5 }}>{t}</Text>
             {t === "Bots" && asks > 0 && <View style={{ position: "absolute", top: 8, left: "58%", width: 9, height: 9, backgroundColor: "#FFB84D" }} />}

@@ -2,6 +2,7 @@ import { cleanBuilds, cleanTeams, type Builds, type Teams } from "./builds";
 export * from "./builds";
 import type { Answer, AskRequest, ChatChange, DiveView, PhoneBot } from "./ask";
 export * from "./ask";
+export * from "./term";
 import { relaySocket } from "./relay";
 export { isRoom } from "./relay";
 import nacl from "tweetnacl";
@@ -157,7 +158,7 @@ export type Notice = { level: string; title: string; body: string };
 export type Reply =
   | import("./screen").ScreenReply
   | { t: "desktop"; jpeg: string }
-  | { t: "control"; allowed: boolean; /** may start builds */ start?: boolean; /** may use the bots and look at project files */ bots?: boolean; screen?: boolean; /** may use OpenDive */ dive?: boolean }
+  | { t: "control"; allowed: boolean; /** may start builds */ start?: boolean; /** may use the bots and look at project files */ bots?: boolean; screen?: boolean; /** may use OpenDive */ dive?: boolean; /** may see the terminals and type in them */ terminal?: boolean }
   | ({ t: "acted"; id: string } & ActionResult)
   | ({ t: "builds" } & Builds)
   | ({ t: "teams" } & Teams)
@@ -165,6 +166,7 @@ export type Reply =
   | { t: "chat"; change: ChatChange }
   | { t: "bots"; bots: PhoneBot[] }
   | { t: "dive"; dive: DiveView }
+  | { t: "term"; change: import("./term").TermChange }
   | { t: "hello"; desktop?: boolean; device: string; version: 1; client: string }
   | { t: "events"; batch: XEvent[] }
   | { t: "snapshot"; events: XEvent[]; more: boolean; replay: boolean }

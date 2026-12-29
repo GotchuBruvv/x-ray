@@ -1,13 +1,17 @@
 import { LinkIcon } from "./LinkIcon";
+import { PHONE_CAN, PhoneScene, usePhoneTour } from "./PhoneScene";
 import { useEffect, useRef, useState } from "react";
 import { api, hasBridge, type RemoteDevice, type RemoteOffer } from "../lib/api";
 
 const plainErr = (e: unknown, fallback: string) =>
   String((e as Error)?.message ?? e ?? "").replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "").trim() || fallback;
-const RIGHTS = [["screen", "Remote desktop"], ["dive", "OpenDive"], ["bots", "My bots"], ["start", "Start builds"], ["control", "Control builds"]] as const;
+const RIGHTS = [
+  ["terminal", "Terminals", "See them, and write or speak to Claude and the others", "terminal"], ["screen", "Remote desktop", "This screen, the mouse and the keyboard", "screen"], ["dive", "OpenDive", "Say what this computer should do", "mic"],
+  ["bots", "My bots", "Chat with them, and look at project files", "bots"], ["start", "Start builds", "New ones, and changes to goals and tasks", "build"], ["control", "Control builds", "Pause, stop and hand over", "control"],
+] as const;
 
 /** Phones: scan once, and the phone may do everything until a box is unticked here. */
-export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?: boolean }) {
+export function RemoteCard({ enabled, away = false, page = false }: { enabled: boolean; away?: boolean; /** on the page of its own, with the drawn phone */ page?: boolean }) {
   const [screen, setScreen] = useState<Awaited<ReturnType<typeof api.phoneScreen>>>();
   const [devices, setDevices] = useState<RemoteDevice[]>([]);
   const [offer, setOffer] = useState<RemoteOffer | null>(null);
@@ -16,6 +20,7 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [fresh, welcome] = useState("");
   const turns = useRef(0); // an answer from before a press must not undo it
 
   async function run(action: () => Promise<void>, fallback = "Could not start. Check that this computer is on Wi-Fi or a network, then try again.") {
@@ -46,7 +51,7 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
     const fresh = offer && devices.find((d) => !known.current.has(d.id));
     if (!fresh) return;
     setOffer(null);
-    setNote(`${fresh.deviceName} is connected.`);
+    setNote(`${fresh.deviceName} is connected.`); welcome(fresh.deviceName);
   }, [devices, offer]);
   useEffect(() => {
     if (!offer) return;
@@ -60,6 +65,9 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
     return () => { window.clearInterval(timer); void api.remoteOfferCancel().catch(() => {}); }; // a code never outlives its picture
   }, [offer]);
 
+  useEffect(() => { if (!fresh) return; const timer = window.setTimeout(() => welcome(""), 4500); return () => window.clearTimeout(timer); }, [fresh]);
+  const tour = usePhoneTour(page && !offer && !fresh);
+
   const connect = () => run(async () => {
     setNote(""); setCopied(false);
     if (!enabled) await api.remoteEnable(true);
@@ -72,10 +80,10 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
     setDevices(await api.remoteDevices());
   }, "Could not change this phone.");
 
-  return (
+  const card = (
     <div className="card remote-card">
       {offer ? <>
-        <div className="qr-frame"><img width="244" height="244" alt="Code to connect a phone" src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(offer.qrSvg)} /></div>
+        {!page && <div className="qr-frame"><img width="244" height="244" alt="Code to connect a phone" src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(offer.qrSvg)} /></div>}
         <b>Scan this with your phone's camera</b>
         <p className="muted">The phone connects by itself and may then use everything here, also your screen, mouse and keyboard. Only scan it with your own phone.</p>
         <div className="actions">
@@ -83,6 +91,7 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
           <button className="btn small" onClick={() => void navigator.clipboard.writeText(offer.qrPayload).then(() => setCopied(true), () => setError("Could not copy the link."))}>{copied ? "Copied" : "Copy link"}</button>
           <span className="mono muted">{Math.max(0, left)}s</span>
         </div>
+        {page && <i className="phone-time" style={{ transform: `scaleX(${Math.max(0, Math.min(1, left / 120))})` }} aria-hidden="true" />}
         <span className="sr-only pair-link">{offer.qrPayload}</span>
       </> : <button className="btn primary" disabled={busy || !hasBridge || devices.length >= 5} onClick={() => void connect()}><LinkIcon name="qr" /> Connect a phone</button>}
       {devices.length >= 5 && <p className="muted">Five phones are connected. Remove one to add another.</p>}
@@ -92,14 +101,14 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
       {screen?.phone && <div className="callout answer row"><span><b>{screen.phone}</b> is using this computer.</span><button className="btn small" disabled={busy} onClick={() => void run(async () => setScreen(await api.phoneScreen("stop")))}>Stop</button></div>}
 
       {devices.map((device) => <section className="phone-device" key={device.id}>
-        <div className="row"><b>{device.deviceName}</b><span className="mono muted">{device.id.slice(0, 6)}</span>
+        <div className="row"><i className={"phone-live" + (device.here ? " on" : "")} aria-hidden="true" /><b>{device.deviceName}</b><span className="muted">{device.here ? "Connected now" : "Not here right now"}</span>
           {RIGHTS.some(([what]) => !device[what]) && <button className="btn small" disabled={busy} onClick={() => void allow(device, RIGHTS.map(([w]) => w), true)}>Allow everything</button>}
           <button className="btn ghost small danger" disabled={busy} onClick={() => void run(async () => { await api.remoteRevoke(device.id); setDevices(await api.remoteDevices()); }, "Could not remove this phone.")}>Remove</button>
         </div>
-        <div className="phone-rights">{RIGHTS.map(([what, label]) => <label className="filter-row phone-control" key={what}>
-          <input type="checkbox" className="sr-only" checked={device[what] === true} disabled={busy} onChange={(e) => void allow(device, [what], e.currentTarget.checked)} />
-          <span className={"check " + (device[what] ? "on" : "")} aria-hidden="true" />{label}
-        </label>)}</div>
+        <div className="phone-rights">{RIGHTS.map(([what, label, about, icon]) => <div className="phone-right" key={what}>
+          <LinkIcon name={icon} size={18} /><span id={`${device.id}-${what}`}><b>{label}</b><small>{about}</small></span>
+          <button type="button" role="switch" className="switch" aria-checked={device[what] === true} aria-labelledby={`${device.id}-${what}`} disabled={busy} onClick={() => void allow(device, [what], device[what] !== true)}><i /></button>
+        </div>)}</div>
       </section>)}
 
       {hasBridge && <details className="more-options"><summary>Options</summary>
@@ -110,6 +119,14 @@ export function RemoteCard({ enabled, away = false }: { enabled: boolean; away?:
       </details>}
     </div>
   );
+  if (!page) return card;
+  return <div className="phone-stage">
+    <PhoneScene now={tour.now} qr={offer?.qrSvg} done={fresh} />
+    <div className="phone-side">
+      {!offer && !devices.length && <ul className="phone-can" onPointerLeave={() => tour.point(null)}>{PHONE_CAN.map((p) => <li key={p.id} className={tour.now === p.id ? "on" : ""} onPointerEnter={() => tour.point(p.id)}><LinkIcon name={p.icon} size={20} /><span><b>{p.title}</b><small>{p.about}</small></span></li>)}</ul>}
+      {card}
+    </div>
+  </div>;
 }
 
 function Box({ on, set, busy, children }: { on: boolean; set: (on: boolean) => Promise<void>; busy: boolean; children: React.ReactNode }) {

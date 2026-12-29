@@ -128,6 +128,10 @@ export class XRayService {
   phoneStart?: import("@xray/remote").RemoteServerOptions["start"];
   phoneScreen?: import("./embed.ts").PhoneScreen;
   phoneAsk?: (ask: Ask, from: string, still: () => boolean) => Promise<Answer>;
+  /** a terminal as the phones see it, and what happens when the last one leaves */
+  phoneTerm?: import("@xray/remote").RemoteServerOptions["term"];
+  termLeft?: (id: string) => void;
+  termChanged(id: string) { this.link?.termChanged(id); }
   /** no phone looks at OpenDive any more */
   diveLeft?: () => void;
   botChanged(bot?: string) { this.link?.botChanged(bot); }
@@ -153,7 +157,7 @@ export class XRayService {
   screenSink(id: string) { return this.link?.screenSink(id); }
 
   remoteDevices() {
-    return this.devices().list().map(({ pk, deviceName, control, start, bots, screen, dive }) => ({ id: pk, deviceName, control: control === true, start: start === true, bots: bots === true, screen: screen === true, dive: dive === true }));
+    return this.devices().list().map(({ pk, deviceName, control, start, bots, screen, dive, terminal }) => ({ id: pk, deviceName, control: control === true, start: start === true, bots: bots === true, screen: screen === true, dive: dive === true, terminal: terminal === true, here: this.link?.here(pk) === true }));
   }
 
   remoteControl(id: string, allowed: boolean, what: Right = "control") {
@@ -200,6 +204,7 @@ export class XRayService {
           start: async (device, request) => this.phoneStart?.(device, request) ?? { ok: false, message: "Build unavailable." },
           ask: async (device, ask, still) => { if (!this.phoneAsk) throw new Error("X-RAY is still starting."); return this.phoneAsk(ask, device.pk, still); },
           diveLeft: () => this.diveLeft?.(),
+          term: (id) => this.phoneTerm?.(id) ?? null, termLeft: (id) => this.termLeft?.(id),
           host, port: Number(process.env.XRAY_REMOTE_PORT) || 47616, web: this.phoneDir, ...(this.settings.remoteAway ? { room: desktopRoom(this.dataDir), site: "https://x-ray-steel.vercel.app/phone/" } : {}), device: "X-RAY Desktop", keys: desktopKeys(this.dataDir), store: this.devices(),
         });
         // Only who sees this screen can know the code: it is random, works once, for two minutes, and ends with the pairing

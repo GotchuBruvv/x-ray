@@ -21,6 +21,7 @@ const paths = {
   collapse: "M4 4h16v16H4zM9 4v16M16 9l-3 3 3 3",
   expand: "M4 4h16v16H4zM9 4v16M13 9l3 3-3 3",
   up: "M12 19V5M6 11l6-6 6 6", down: "M12 5v14M6 13l6 6 6-6",
+  terminal: "M3 4h18v16H3zM7 9l3 3-3 3M12.5 15H17", mic: "M9 3h6v10H9zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3", control: "M7 5v14M11 5v14M15 6l5 6-5 6z", keyboard: "M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8",
   qr: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4m-7 4h3m4 0v-1m0-6v1",
 };
 export type LinkIconName = keyof typeof paths;

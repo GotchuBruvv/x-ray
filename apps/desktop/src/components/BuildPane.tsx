@@ -514,6 +514,7 @@ function Term({ live, beat, info, say, onOpen, onClose, planHeightPct, onResizeP
           onChange={onResizePlan}
         />
       )}
+      {info.phone && <p className="muted term-hint" role="status">Your phone looks at this terminal, so it has the width of the phone until you close it there.</p>}
       <div className="term-box" ref={box} onKeyDown={(e) => e.stopPropagation()} />
       {on && info.agent && <p className="muted term-hint">Type here to answer it or change its course.</p>}
     </div>
