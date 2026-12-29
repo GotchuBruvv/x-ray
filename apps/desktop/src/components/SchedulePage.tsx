@@ -6,7 +6,7 @@ import { seatOf } from "../../../../packages/engine/src/seat";
 import { seats, useProfiles, useTitles } from "../lib/profiles";
 import { selectTeam, ShareSwitch, WorkerPicker, type Team, type Models } from "./WorkerPicker";
 import { api, type AppState } from "../lib/api";
-import { choiceBrand, choiceFrom, choiceKey, choiceModel, choiceModels, choiceName, choiceOf, choices, choiceSeat } from "../lib/choices";
+import { choiceBrand, choiceFrom, choiceKey, choiceModel, choiceModels, choiceName, choiceOf, choices, choiceSeat, keepModel } from "../lib/choices";
 import { logoStyle } from "../lib/logos";
 import { ModelSelect } from "./ModelSelect";
 import { getHub, plainErr, type Schedule, type ScheduleInput, type When } from "../lib/hub";
@@ -388,13 +388,13 @@ function ScheduleEditor({
 
       <label className="field">
         <span>Which AI leads</span>
-        <select className="btn small logos" style={logoStyle(choiceBrand(leads))} value={choiceKey(leads)} onChange={(e) => { const c = choiceFrom(e.target.value), s = choiceSeat(c), first = choiceModel(c, models); setLead(s.agent); setProfile(s.profile); setModel(first); setTeam(selectTeam(team, { ...s, model: first })); }}>
+        <select className="btn small logos" style={logoStyle(choiceBrand(leads))} value={choiceKey(leads)} onChange={(e) => { keepModel(leads, model); const c = choiceFrom(e.target.value), s = choiceSeat(c), first = choiceModel(c, models); setLead(s.agent); setProfile(s.profile); setModel(first); setTeam(selectTeam(team, { ...s, model: first })); }}>
           {profile && !profiles?.some((x) => x.agent === lead && x.name === profile) && <option value={seatOf(leader)}>{seatName(leader)}</option>}
           {choices(seats(profiles), models, [leader]).map((s) => <option key={choiceKey(s)} value={choiceKey(s)} style={logoStyle(choiceBrand(s))}>{choiceName(s, title)}</option>)}
         </select>
       </label>
       <label className="field">Lead model
-        <ModelSelect agent={lead} models={choiceModels(leads, models)} must={!!leads.service} value={model} onChange={(id) => { setModel(id); setTeam(selectTeam(team, { ...leader, model: id })); }} />
+        <ModelSelect agent={lead} models={choiceModels(leads, models)} must={!!leads.service} value={model} onChange={(id) => { keepModel(leads, id); setModel(id); setTeam(selectTeam(team, { ...leader, model: id })); }} />
       </label>
       <ShareSwitch team={team} change={change} />
       <WorkerPicker team={team} lead={leader} models={models} change={change} />

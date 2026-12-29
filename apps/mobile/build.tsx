@@ -55,7 +55,14 @@ function Composer({ data, online, mayStart, answer, send, ask }: { ask: AskFn; d
   /** "app|model": every model of every app that is ready; an empty model is the usual one of that app */
   const every = (builders ?? []).flatMap((b) => [{ id: b.agent + "|", name: `${agentNames[b.agent]}: usual model`, provider: agentNames[b.agent] }, ...b.models.map((m) => ({ id: `${b.agent}|${m.id}`, name: m.name, provider: agentNames[b.agent] }))]);
   const split = (id: string) => { const at = id.indexOf("|"); return { agent: id.slice(0, at) as BuildAgent, model: id.slice(at + 1) }; };
-  const lead = (a: BuildAgent | "", by = "") => { if (by && by === service) return; setAgent(a); setModel(by ? firstModel(by, own) : ""); };
+  /** the model chosen for each app and service stays with it while another one is looked at */
+  const picks = useRef<Record<string, string>>({}), pickKey = (a: string, by: string) => by ? `${a}/${by}` : a;
+  const lead = (a: BuildAgent | "", by = "") => {
+    if (a === agent && by === service) return;
+    if (agent) picks.current[pickKey(agent, service)] = model;
+    const last = picks.current[pickKey(a, by)], from = a === "opencode" ? modelsOf(by, own) : builders?.find((b) => b.agent === a)?.models ?? [];
+    setAgent(a); setModel(last && from.some((m) => m.id === last) ? last : by ? firstModel(by, own) : "");
+  };
   /** services that the person connected in OpenCode, such as DeepInfra: each one can lead like an app */
   const own = builders?.find((b) => b.agent === "opencode")?.models ?? [], service = agent ? serviceOf(agent, model) : "";
   useEffect(() => { if (builders && service && !servicesIn(own).includes(service)) lead(""); }, [builders]); // its key was taken out on the computer

@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 vi.mock("../apps/desktop/src/lib/api", () => ({ api: {}, hasBridge: false }));
 import { firstModel, serviceOf, servicesIn, shareOut } from "@xray/schema";
-import { choiceBrand, choiceFrom, choiceKey, choiceModel, choiceModels, choiceName, choiceOf, choices, choiceSeat } from "../apps/desktop/src/lib/choices";
+import { choiceBrand, choiceFrom, choiceKey, choiceModel, choiceModels, choiceName, choiceOf, choices, choiceSeat, keepModel } from "../apps/desktop/src/lib/choices";
 
 const ids = (...l: string[]) => l.map((id) => ({ id, name: id }));
 const models = { codex: ids("gpt-6"), opencode: ids("commandcode/claude-opus-5-5", "commandcode/deepseek/deepseek-v4-flash", "commandcode/deepseek/deepseek-v4-pro", "deepinfra/deepseek-ai/DeepSeek-V3.2", "deepinfra/deepseek-ai/DeepSeek-V4-Pro", "deepinfra/zai-org/GLM-5.4", "opencode/deepseek-v4.1-flash-free") };
@@ -43,4 +43,18 @@ it("knows whose model it is, and lets no service push another one out", () => {
   const many = [...Array.from({ length: 300 }, (_, i) => ({ id: `openrouter/m${i}` })), { id: "xai/grok" }, { id: "opencode/a-free" }], cut = shareOut(many, 150);
   expect(cut).toHaveLength(150); expect(servicesIn(cut)).toEqual(["openrouter", "xai"]); expect(cut.at(-1)!.id).toBe("opencode/a-free");
   expect(shareOut(many, 999)).toEqual(many); expect(shareOut([], 5)).toEqual([]);
+});
+
+it("comes back to the model that was chosen for each lead, after another one was looked at", () => {
+  const kept = new Map<string, string>(), box = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  const infra = choiceFrom("opencode/deepinfra"), command = choiceFrom("opencode/commandcode"), codex = choiceFrom("codex");
+  expect(choiceModel(infra, models, box)).toBe("deepinfra/deepseek-ai/DeepSeek-V4-Pro");
+  keepModel(infra, "deepinfra/zai-org/GLM-5.4", box); keepModel(command, "commandcode/claude-opus-5-5", box); keepModel(codex, "gpt-6", box);
+  expect([infra, command, codex].map((c) => choiceModel(c, models, box))).toEqual(["deepinfra/zai-org/GLM-5.4", "commandcode/claude-opus-5-5", "gpt-6"]);
+  expect(choiceModel(infra, {}, box)).toBe("deepinfra/zai-org/GLM-5.4"); // the list is not there yet
+  expect(choiceModel(choiceFrom("opencode"), models, box)).toBe(""); expect(choiceModel(choiceFrom("opencode:work"), models, box)).toBe("");
+  keepModel(infra, "", box); expect(choiceModel(infra, models, box)).toBe("deepinfra/zai-org/GLM-5.4"); // a service is never without one
+  keepModel(codex, "", box); expect(choiceModel(codex, models, box)).toBe(""); // its usual model again
+  keepModel(infra, "deepinfra/gone", box); expect(choiceModel(infra, models, box)).toBe("deepinfra/deepseek-ai/DeepSeek-V4-Pro");
+  for (const bad of ["{", "[]", "null", '{"opencode/deepinfra":5}']) { kept.set("choice.models.v1", bad); expect(choiceModel(infra, models, box)).toBe("deepinfra/deepseek-ai/DeepSeek-V4-Pro"); }
 });

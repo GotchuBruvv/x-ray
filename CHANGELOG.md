@@ -3,6 +3,8 @@
 All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/) pre-releases.
 
 ## [Unreleased]
+### Fixed
+- **The model you choose for an AI stays chosen.** In Build, choosing a model for DeepInfra, Command Code or any other lead, pressing another lead and coming back showed the first model again. Each one now keeps the model you last chose for it, also after a restart. The same goes for switching the lead, the second terminal and schedules, and on the phone while the page is open.
 
 ## [0.1.0-alpha.39] - 2026-12-29
 ### Fixed
