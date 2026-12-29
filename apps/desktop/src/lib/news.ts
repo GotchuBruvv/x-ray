@@ -1,5 +1,8 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.37", items: [
+    "Command Code is in Add AI: enter its key once, and its models appear in Build.",
+  ] },
   { version: "0.1.0-alpha.36", items: [
     "See the terminal of Claude Code on your phone, and write or speak to it. For a phone you connected before, switch on Terminals on the Phone page.",
     "The remote desktop on the phone scrolls, and its buttons are easier to find.",

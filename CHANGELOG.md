@@ -4,6 +4,10 @@ All notable changes to X-RAY. Format: [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.37] - 2026-12-29
+### Added
+- **Command Code** among the services in Add AI: one key for many models, through OpenCode. Its models then appear in Build with their logo, and Usage counts them under its name. The key is one from Command Code's own site; its Go plan does not allow keys for other apps.
+
 ## [0.1.0-alpha.36] - 2026-12-29
 ### Added
 - **Terminals on the phone.** A build on the phone has the button "Open the terminal": the terminal of Claude Code, or of any other AI that X-RAY started, live and in colour, with the lines from before. Tabs for the others, keys for Esc, arrows, Enter, Tab and numbers, a text box, and a microphone (in the Android app, and in the browser over https).
