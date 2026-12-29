@@ -47,7 +47,7 @@ export async function startHost(port = 0) {
   let asks = 0, deaf = false, phone = "";
   let wanted = 0;
   const server = new x.RemoteServer({
-    wantTerm: () => { wanted++; },
+    wantTerm: () => ++wanted !== 2,
     keys: x.keyPair(), host: "127.0.0.1", port, store: new x.MemoryTrustedDeviceStore(), web: join(root, "apps/desktop/dist-phone"), log: () => {},
     builds: () => x.phoneBuilds(terms.map((t) => t.id === "t1" ? { ...t, progress: x.readProgress(folder) } : t), [{ agent: "codex", name: "5 hours", used: 40, resetsAt: Date.now() + 3600e3 }], new Set(), [{ id: "0123456789abcdef", name: "shop", building: true }, { id: "fedcba9876543210", name: "garden", building: false }], live),
     act: async (device, a) => {

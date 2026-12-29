@@ -565,7 +565,7 @@ it("shows OpenDive only to a phone that may use it, and stops when that is taken
 });
 it("shows a terminal only to a phone that may see it, sends what changes, and gives the size back when it leaves", async () => {
   let lines: string[] | null = ["one", "two"], slow: Promise<void> | undefined;
-  const view = (id: string) => lines && ({ id, cols: 40, running: true, private: false, tabs: [], lines: lines.map((l) => [l]) }), left = vi.fn(), wants = vi.fn();
+  const view = (id: string) => lines && ({ id, cols: 40, running: true, private: false, tabs: [], lines: lines.map((l) => [l]) }), left = vi.fn(), wants = vi.fn(() => true);
   let viewer = ""; const ask = vi.fn(async (_: unknown, a: { what: string; build?: string }, _still: unknown, who: string) => { viewer = who; await slow; return a.what === "term" ? { term: { ...view(a.build!)!, seq: 0 } } : {}; });
   await server.stop();
   server = new RemoteServer({ keys: keyPair(), host: "127.0.0.1", store, log, ask: ask as never, term: view, termLeft: left, wantTerm: wants });

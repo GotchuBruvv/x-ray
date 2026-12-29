@@ -1240,15 +1240,19 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
     const wanting = new Map<string, number>();
     service.wantTerm = (id, name) => {
       const win = parent();
-      if (!win || (wanting.get(id) ?? 0) > Date.now()) return;
+      if (!win || (wanting.get(id) ?? 0) > Date.now()) return false;
       wanting.set(id, Infinity);
       notify(`${name} asks to see the terminals. Allow it in X-RAY.`);
       if (!win.isVisible()) win.showInactive();
       void dialog.showMessageBox(win, { signal: AbortSignal.timeout(120_000), type: "question", title: "X-RAY", buttons: ["Allow", "Not now"], defaultId: 1, cancelId: 1, noLink: true,
         message: `Let ${name} (${id.slice(0, 6)}) see the terminals and write to them?`, detail: "It can then watch Claude and the others work, answer them, and type into every terminal of X-RAY. Only allow your own phone. You can turn it off again under Phone." })
-        .then(({ response }) => { if (response === 0 && service.remoteDevices().some((d) => d.id === id)) service.remoteControl(id, true, "terminal"); })
+        .then(({ response }) => {
+          const phone = service.remoteDevices().find((d) => d.id === id);
+          if (phone && !phone.terminal) service.remoteControl(id, response === 0, "terminal"); // a no is sent as well, so that the phone stops waiting
+        })
         .catch((e) => console.warn("Phone right:", (e as Error).message))
         .finally(() => wanting.set(id, Date.now() + 60_000));
+      return true;
     };
     service.phoneAsk = async (ask, from, still, viewer) => {
       if (isTermAsk(ask.what)) return termPhone.ask(ask as Parameters<typeof termPhone.ask>[0], from, still, viewer);
