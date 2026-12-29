@@ -3,7 +3,7 @@ import type { ContentAsk, ContentBot, ContentSpec } from "@xray/engine";
 import type { Answer, Ask } from "@xray/remote";
 import type { BotStep, Project } from "./manager.ts";
 
-export type EmbedPage = "home" | "opendive" | "build" | "usage" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "machines" | "publishing" | "build-schedule" | "bots" | "phone" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone";
+export type EmbedPage = "ai" | "home" | "opendive" | "build" | "usage" | "accounts" | "auto" | "profiles" | "hutch" | "settings" | "machines" | "publishing" | "build-schedule" | "bots" | "phone" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone";
 
 export interface XrayHost {
   parent(): BrowserWindow | null;

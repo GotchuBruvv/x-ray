@@ -32,9 +32,10 @@ const IdeView = lazy(() => import("./components/IdeView").then((m) => ({ default
 const ChangesPanel = lazy(() => import("./components/ChangesPanel").then((m) => ({ default: m.ChangesPanel })));
 const Tour = lazy(() => import("./components/Tour").then((m) => ({ default: m.Tour })));
 const HardwareView = lazy(() => import("./components/Views").then((m) => ({ default: m.HardwareView })));
+const AiPage = lazy(() => import("./components/AddAi").then((m) => ({ default: m.AiPage })));
 const SettingsView = lazy(() => import("./components/Views").then((m) => ({ default: m.SettingsView })));
 
-type Tab = "publishing" | "opendive" | "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "machines" | "graph" | "usage" | "connectors" | "phone" | "hardware" | "settings" | "bots" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone";
+type Tab = "ai" | "publishing" | "opendive" | "accounts" | "auto" | "profiles" | "hutch" | "home" | "schedule" | "machines" | "graph" | "usage" | "connectors" | "phone" | "hardware" | "settings" | "bots" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone";
 /** The pages that can stand in a menu; the setup steps are only opened by the first start. */
 type MenuTab = Exclude<Tab, "bots" | "setup-install" | "setup-build" | "setup-accounts" | "setup-opendive" | "setup-phone">;
 /** Grouped navigation order. Single-digit shortcuts 1-9 follow the first nine items in visual order. */
@@ -42,7 +43,7 @@ const OVERVIEW: [MenuTab, string][] = [["home", "Home"]];
 const HERE: [MenuTab, string][] = [["graph", "Map"]];
 const MONITOR: [MenuTab, string][] = [["usage", "Usage"], ["publishing", "Dashboard"], ["hardware", "AI computer use"]];
 const CONNECT: [MenuTab, string][] = [["connectors", "Connectors"], ["schedule", "Schedule"], ["machines", "Machines"], ["phone", "Phone"]];
-const SYSTEM: [MenuTab, string][] = [["settings", "Settings"]];
+const SYSTEM: [MenuTab, string][] = [["ai", "AI apps & services"], ["settings", "Settings"]];
 /** pages with the details panel beside them */
 const PANEL = new Set<Tab>(["graph", "bots"]);
 const isBot = (n: { sessionId?: string | null }) => !!n.sessionId?.startsWith("bot:");
@@ -224,11 +225,12 @@ export default function App() {
     setBuildMode(m);
     try { localStorage.setItem("build.mode", m); } catch { /* ignore */ }
   };
-  const [buildIn, setBuildIn] = useState<string>(), [buildTermId, setBuildTermId] = useState<string | null | undefined>(undefined), fresh = useRef(false);
+  const [buildIn, setBuildIn] = useState<string>(), [buildTermId, setBuildTermId] = useState<string | null | undefined>(undefined), [buildWish, setBuildWish] = useState(0), fresh = useRef(false);
   const openBuild = (folder?: string, termId?: string) => {
     if (typeof termId === "string") setBuildTermId(termId);
     else if (typeof folder === "string") { setBuildIn(folder); setBuildTermId(null); }
     else setBuildTermId(undefined);
+    if (typeof termId === "string" || typeof folder === "string") setBuildWish((n) => n + 1);
     setTab("graph");
     setSide("build");
   };
@@ -355,7 +357,7 @@ export default function App() {
         aria-current={tab === t && !(t === "graph" && side === "build") ? "page" : undefined}
         onClick={() => { setTab(t); if (t === "graph") setSide("details"); }}
       >
-        <LinkIcon name={t === "machines" ? "pc" : t === "auto" ? "guide" : t === "hutch" || t === "opendive" ? "screen" : t} />{!railCollapsed && <span className="nav-label">{l}</span>}
+        <LinkIcon name={t === "machines" ? "pc" : t === "auto" ? "guide" : t === "ai" ? "settings" : t === "hutch" || t === "opendive" ? "screen" : t} />{!railCollapsed && <span className="nav-label">{l}</span>}
         {!railCollapsed && shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
       </button>
     );
@@ -507,6 +509,7 @@ export default function App() {
               {tab === "usage" && <UsagePage say={notify} onTerminal={(id) => openBuild(undefined, id)} />}
               {tab === "publishing" && <PublishingPage say={notify} onAccounts={() => setTab("accounts")} />}
               {tab === "opendive" && <OpenDive />}
+              {tab === "ai" && <AiPage onTerminal={(id) => openBuild(undefined, id)} />}
               {tab === "phone" && <PhonePage app={app} />}
               {(tab === "accounts" || tab === "auto" || tab === "profiles" || tab === "hutch") && <ConnectorsPage key={tab} only={tab} app={app} say={notify} onTerminal={openBuild} onAuto={() => setTab("auto")} />}
               {tab === "connectors" && <ConnectorsPage say={notify} onTerminal={openBuild} first={connTab} />}
@@ -532,7 +535,7 @@ export default function App() {
               />
             )}
             {hasBridge && !onlyBots && !onlyMap && <div className="side-tabs" role="group" aria-label="What to show here"><button aria-pressed={side === "details"} onClick={() => setSide("details")}>Details</button><button aria-pressed={side === "build"} onClick={() => setSide("build")}>Build{terms.some((t) => t.exit === null) && <span className="dot live" />}</button></div>}
-            {side === "build" && !onlyBots && <Suspense fallback={null}><BuildPane live={primary.kind === "live" && paneA.live ? paneA.state : null} beat={beatA} folder={buildIn} openTermId={buildTermId} app={app} terms={terms} say={notify} planHeightPct={layout.planHeightPct} onResizePlan={(planHeightPct) => updateLayout({ planHeightPct })} onStarted={() => { showLive(); void refresh(); }} /></Suspense>}
+            {side === "build" && !onlyBots && <Suspense fallback={null}><BuildPane live={primary.kind === "live" && paneA.live ? paneA.state : null} beat={beatA} folder={buildIn} openTermId={buildTermId} wish={buildWish} app={app} terms={terms} say={notify} planHeightPct={layout.planHeightPct} onResizePlan={(planHeightPct) => updateLayout({ planHeightPct })} onStarted={() => { showLive(); void refresh(); }} /></Suspense>}
             {side === "details" && <Inspector bots={onlyBots} sel={sel} setSel={setSel} state={fp.state as GraphState} proj={projA} rec={frec} playhead={fp.playhead} onJump={(t) => fp.setPlayhead(t)} onError={notify} />}
           </aside>
         )}

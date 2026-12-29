@@ -6,6 +6,8 @@ import { seatFrom, seatOf } from "../../../../packages/engine/src/seat";
 import { seats, useProfiles, useTitles } from "../lib/profiles";
 import { selectTeam, ShareSwitch, WorkerPicker, type Team, type Models } from "./WorkerPicker";
 import { api, type AppState } from "../lib/api";
+import { logoStyle } from "../lib/logos";
+import { ModelSelect } from "./ModelSelect";
 import { getHub, plainErr, type Schedule, type ScheduleInput, type When } from "../lib/hub";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -385,17 +387,13 @@ function ScheduleEditor({
 
       <label className="field">
         <span>Which AI leads</span>
-        <select className="btn small" value={seatOf(leader)} onChange={(e) => { const s = seatFrom(e.target.value); setLead(s.agent); setProfile(s.profile); setModel(""); setTeam(selectTeam(team, { ...s, model: "" })); }}>
+        <select className="btn small logos" style={logoStyle(lead)} value={seatOf(leader)} onChange={(e) => { const s = seatFrom(e.target.value); setLead(s.agent); setProfile(s.profile); setModel(""); setTeam(selectTeam(team, { ...s, model: "" })); }}>
           {profile && !profiles?.some((x) => x.agent === lead && x.name === profile) && <option value={seatOf(leader)}>{seatName(leader)}</option>}
           {seats(profiles).map((s) => <option key={seatOf(s)} value={seatOf(s)}>{title(s)}</option>)}
         </select>
       </label>
       <label className="field">Lead model
-        <select className="btn small" value={model} onChange={e => { setModel(e.target.value); setTeam(selectTeam(team, { ...leader, model: e.target.value })); }}>
-          <option value="">Its usual model</option>
-          {model && !models[lead]?.some(m => m.id === model) && <option>{model}</option>}
-          {models[lead]?.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-        </select>
+        <ModelSelect agent={lead} models={models[lead]} value={model} onChange={(id) => { setModel(id); setTeam(selectTeam(team, { ...leader, model: id })); }} />
       </label>
       <ShareSwitch team={team} change={change} />
       <WorkerPicker team={team} lead={leader} models={models} change={change} />

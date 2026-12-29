@@ -349,7 +349,7 @@ export async function startCore(host: XrayHost, shellApp?: Shell) {
 
   function registerIpc() {
     if (!shellApp) handleFrom("xray:hostPage", (from, name: unknown) => {
-      if (!isStr(name, 120) || !["home", "build", "usage", "accounts", "auto", "profiles", "hutch", "settings", "machines", "publishing", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "opendive", "chat"].includes(name) && !/^chat:[\w-]{1,100}$/.test(name)) throw new Error("Invalid page");
+      if (!isStr(name, 120) || !["ai", "home", "build", "usage", "accounts", "auto", "profiles", "hutch", "settings", "machines", "publishing", "build-schedule", "schedule", "connectors", "phone", "ai-providers", "bots", "opendive", "chat"].includes(name) && !/^chat:[\w-]{1,100}$/.test(name)) throw new Error("Invalid page");
       // a page in a window of its own goes on there; only what the app around it shows needs the main window
       if (extras.has(from) && !["schedule", "connectors", "ai-providers", "chat"].includes(name.split(":")[0])) return from.send("xray:page", name);
       host.onNavigate(name);

@@ -8,6 +8,7 @@ export const XRAY_PAGES = [
   "auto",
   "profiles",
   "hutch",
+  "ai",
   "settings",
   "build-schedule",
   "bots",

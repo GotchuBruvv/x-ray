@@ -57,7 +57,6 @@ import { keepOverlayOnAllHyprlandWorkspaces } from "./linux-hyprland-overlay";
 import {
   desktopLayoutZoomFactor,
   NARROWEST_LAYOUT_WIDTH,
-  onTilingLinuxDesktop,
   windowMinimumSize,
 } from "./linux-tiling-desktop";
 import { usesX11Windows } from "./linux-wayland-output";
@@ -84,7 +83,7 @@ import { sendToRenderer } from "./renderer-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 import type { UpdateService } from "./update-service";
 import { followWindowGlass, glassWindowOptions, followTitleBar, ownTitleBar } from "./window-appearance";
-import { followScreens } from "./window-fit";
+import { followScreens, scaleWithWindow } from "./window-fit";
 import { followWindowButtonSide, WINDOW_BUTTON_INSET } from "./window-buttons";
 
 const MAIN_WINDOW_DARK_BACKGROUND = "#050505";
@@ -173,7 +172,7 @@ export interface MainWindowController {
   getMainWindow: () => BrowserWindow | null;
   getChatWindows: () => BrowserWindow[];
   getSecondaryWindows: () => BrowserWindow[];
-  applyInterfaceSize: (zoomFactor: number) => void;
+  applyInterfaceSize: () => void;
   chatWindowTarget: (window: BrowserWindow) => ChatWindowTarget | null;
   chatWindowTargets: () => ChatWindowTarget[];
   openChatWindow: (target: ChatWindowTarget) => void;
@@ -334,11 +333,16 @@ export function createMainWindowController({
     );
   }
 
-  function applyMainWindowZoom(window: BrowserWindow): void {
-    const interfaceSize = getServices()?.interfaceSize;
-    if (!interfaceSize || window.isDestroyed()) return;
-    const zoom = desktopLayoutZoomFactor(window.getContentBounds().width, interfaceSize.zoomFactor);
-    if (window.webContents.getZoomFactor() !== zoom) window.webContents.setZoomFactor(zoom);
+  /** What draws a window again in the size that suits it, for each window of this app that is open. */
+  const scales = new Map<BrowserWindow, () => void>();
+  function keepScale(window: BrowserWindow): void {
+    scales.set(
+      window,
+      scaleWithWindow(window, () =>
+        desktopLayoutZoomFactor(window.getContentBounds().width, getServices()?.interfaceSize.zoomFactor ?? 1),
+      ),
+    );
+    window.once("closed", () => scales.delete(window));
   }
 
   function createWindow(): BrowserWindow {
@@ -417,16 +421,12 @@ export function createMainWindowController({
       for (const dashboard of dashboardWindows.values()) dashboard.close();
     });
     window.on("move", () => rememberMainWindowBounds(window.getNormalBounds()));
-    window.on("resize", () => {
-      rememberMainWindowBounds(window.getNormalBounds());
-      applyMainWindowZoom(window);
-    });
+    window.on("resize", () => rememberMainWindowBounds(window.getNormalBounds()));
+    keepScale(window);
 
-    if (onTilingLinuxDesktop) window.webContents.setZoomMode("isolated");
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("did-navigate", () => {
       onRendererLoadStarted();
-      applyMainWindowZoom(window);
       applyMainWindowMinimumSize(window);
     });
     window.webContents.once("destroyed", onRendererGone);
@@ -556,10 +556,7 @@ export function createMainWindowController({
     window.webContents.on("will-navigate", (event, targetUrl) => {
       if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
     });
-    window.webContents.on("did-navigate", () => {
-      const interfaceSize = getServices()?.interfaceSize;
-      if (interfaceSize) window.webContents.setZoomFactor(interfaceSize.zoomFactor);
-    });
+    keepScale(window);
     attachAppInput(window, getServices, getTranslate, { closesBrowserTabs: false, quitShortcut });
     allowPinchZoom(window.webContents);
     followWindowButtonSide(window, getLayoutDirection);
@@ -737,12 +734,9 @@ export function createMainWindowController({
     getMainWindow: () => holder.current,
     getChatWindows: chatWindowList,
     getSecondaryWindows: secondaryWindowList,
-    applyInterfaceSize: (zoomFactor: number) => {
-      if (holder.current) {
-        applyMainWindowZoom(holder.current);
-        applyMainWindowMinimumSize(holder.current);
-      }
-      for (const window of secondaryWindowList()) window.webContents.setZoomFactor(zoomFactor);
+    applyInterfaceSize: () => {
+      if (holder.current) applyMainWindowMinimumSize(holder.current);
+      for (const apply of scales.values()) apply();
     },
     chatWindowTarget: (window: BrowserWindow) =>
       [...chatWindows.values()].find((chat) => chat.window === window)?.target ?? null,

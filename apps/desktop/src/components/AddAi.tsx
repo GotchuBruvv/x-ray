@@ -6,7 +6,9 @@ import { newerVersion } from "../lib/version";
 import { seatName } from "../../../../packages/engine/src/team";
 import { hasProfiles } from "../../../../packages/engine/src/seat";
 import { useProfiles, useTitles } from "../lib/profiles";
+import { brandOf, logoStyle } from "../lib/logos";
 import { ProviderIcon } from "./Icon";
+import { LinkIcon } from "./LinkIcon";
 
 /** Reads the apps again when one was added, signed in or updated. */
 export function useAiApps(): [(AiApps & { keepNew: boolean }) | null, () => void] {
@@ -40,7 +42,7 @@ function Profiles({ apps, onTerminal, onError }: { apps: AiApps["apps"]; onTermi
       <button type="button" className="btn small" disabled={busy} onClick={() => void ask({ what: "signin", agent: p.agent, name: p.name })}>Sign in</button>
       <button type="button" className="btn small" disabled={busy} title="Its folder and its sign-in stay on this computer" onClick={() => void ask({ what: "forget", agent: p.agent, name: p.name })}>Take off the list</button></li>)}</ul>
     <form className="add-ai-profile" onSubmit={(e) => { e.preventDefault(); void ask({ what: "add", agent, name: name.trim() }); }}>
-      <select className="btn small" aria-label="App of the new profile" value={agent} onChange={(e) => setApp(e.target.value)}>{can.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+      <select className="btn small logos" style={logoStyle(agent)} aria-label="App of the new profile" value={agent} onChange={(e) => setApp(e.target.value)}>{can.map((a) => <option key={a.id} value={a.id} style={logoStyle(a.id)}>{a.name}</option>)}</select>
       <input aria-label="Name of the new profile" placeholder="Name, such as work" maxLength={24} value={name} onChange={(e) => setName(e.target.value)} />
       <button className="btn small" disabled={busy || !name.trim()}>Add profile</button>
       {hidden > 0 && <button type="button" className="btn small" disabled={busy} onClick={() => void ask({ what: "all" })}>Show all again</button>}
@@ -49,9 +51,25 @@ function Profiles({ apps, onTerminal, onError }: { apps: AiApps["apps"]; onTermi
 }
 
 function AddAiDialog({ onClose, onTerminal }: { onClose: () => void; onTerminal: (id: string) => void }) {
-  const box = useRef<HTMLDialogElement>(null), [all, again] = useAiApps();
-  const [find, setFind] = useState(""), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [said, setSaid] = useState("");
+  const box = useRef<HTMLDialogElement>(null);
   useEffect(() => { box.current?.showModal(); }, []);
+  return (
+    <dialog ref={box} className="modal add-ai-dialog" aria-labelledby="add-ai-title" onClose={onClose} onClick={(e) => { if (e.target === box.current) box.current?.close(); }} onKeyDown={(e) => e.stopPropagation()}>
+      <header><h2 id="add-ai-title">Add AI</h2><div className="actions">{embedded && <button type="button" className="btn small" onClick={() => { box.current?.close(); void api.hostPage("ai"); }}><LinkIcon name="settings" />Settings</button>}<button type="button" className="btn small" onClick={() => box.current?.close()}>Close</button></div></header>
+      <AiPanel onTerminal={onTerminal} />
+    </dialog>
+  );
+}
+
+/** The same panel as a page of the settings. */
+export function AiPage({ onTerminal }: { onTerminal: (id: string) => void }) {
+  return <div className="view ai-page"><h2>AI apps &amp; services</h2><p className="lede">Install an AI app, sign in, add a second profile, or connect a service with your own key.</p><AiPanel onTerminal={onTerminal} /></div>;
+}
+
+/** Everything about the AI apps of this computer: what is installed, who is signed in, and the services behind OpenCode. */
+function AiPanel({ onTerminal }: { onTerminal: (id: string) => void }) {
+  const [all, again] = useAiApps();
+  const [find, setFind] = useState(""), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [said, setSaid] = useState("");
   const connect = async (what: "install" | "signin" | "service", id: string) => { setErr(""); try { onTerminal(await api.aiConnect({ what, id })); } catch (e) { setErr(plainErr(e)); } };
   const update = async (id: string | null) => {
     setBusy(id ?? "all"); setErr(""); setSaid("");
@@ -61,9 +79,8 @@ function AddAiDialog({ onClose, onTerminal }: { onClose: () => void; onTerminal:
   const has = (t: string) => t.toLowerCase().includes(find.trim().toLowerCase()), openCode = all?.apps.find((a) => a.id === "opencode");
   const services = (all?.services ?? []).filter((s) => has(`${s.name} ${s.about}`));
   return (
-    <dialog ref={box} className="modal add-ai-dialog" aria-labelledby="add-ai-title" onClose={onClose} onClick={(e) => { if (e.target === box.current) box.current?.close(); }} onKeyDown={(e) => e.stopPropagation()}>
-      <header><h2 id="add-ai-title">Add AI</h2><button type="button" className="btn small" onClick={() => box.current?.close()}>Close</button></header>
-      <input type="search" aria-label="Find an app or service" placeholder="Find DeepSeek, OpenRouter, Grok..." value={find} onChange={(e) => setFind(e.target.value)} />
+    <>
+      <input type="search" className="add-ai-find" aria-label="Find an app or service" placeholder="Find DeepInfra, DeepSeek, OpenRouter, Grok..." value={find} onChange={(e) => setFind(e.target.value)} />
       {err && <p className="callout err" role="alert">{err}</p>}
       <div className="add-ai-scroll">
         <div className="add-ai-head"><h3>Apps that build</h3><button type="button" className="btn small" disabled={!!busy || !all} onClick={() => void update(null)}>{busy === "all" ? "Updating..." : "Update all"}</button></div>
@@ -80,9 +97,9 @@ function AddAiDialog({ onClose, onTerminal }: { onClose: () => void; onTerminal:
         {all && !find.trim() && <Profiles apps={all.apps} onTerminal={onTerminal} onError={setErr} />}
         <h3>Services through OpenCode</h3>
         <p className="muted">{openCode && !openCode.found ? "Install OpenCode above first. It runs the models of all these services." : "Their models then appear in Build. You enter the key in OpenCode's own terminal: X-RAY does not see it."}</p>
-        <ul className="add-ai-services">{services.map((s) => <li key={s.id}><button type="button" disabled={!openCode?.found} onClick={() => void connect("service", s.id)}><b>{s.name}</b><small>{s.about}</small></button></li>)}{all && !services.length && <li className="muted">Nothing found. OpenCode knows more: choose "Add any service" above.</li>}</ul>
+        <ul className="add-ai-services">{services.map((s) => <li key={s.id}><button type="button" disabled={!openCode?.found} onClick={() => void connect("service", s.id)}><ProviderIcon provider={brandOf(s.id) ?? "opencode"} size={30} /><span><b>{s.name}</b><small>{s.about}</small></span></button></li>)}{all && !services.length && <li className="muted">Nothing found. OpenCode knows more: choose "Add any service" above.</li>}</ul>
         {embedded && <><h3>For the bots</h3><div className="add-ai-head"><p className="muted">Bots have a list of their own, with DeepSeek, OpenRouter, Grok, Copilot, Kimi, Mistral, Cursor and others.</p><button type="button" className="btn small" onClick={() => void api.hostPage("ai-providers")}>Open it</button></div></>}
       </div>
-    </dialog>
+    </>
   );
 }

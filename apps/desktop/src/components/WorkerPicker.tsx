@@ -2,6 +2,7 @@ import type { BuildPlan, Worker } from "@xray/engine";
 import { seatName } from "../../../../packages/engine/src/team";
 import { sameModel, seatOf, type Seat } from "../../../../packages/engine/src/seat";
 import { seats, useProfiles, useTitles } from "../lib/profiles";
+import { modelBrand } from "../lib/logos";
 import { ProviderIcon } from "./Icon";
 
 export type Team = Pick<BuildPlan, "workers" | "shareEqually" | "atOnce">;
@@ -52,7 +53,7 @@ export function WorkerPicker({ team, lead: leader, models, change, missing = () 
             const lead = leads && model === id, w = chosen.find(x => x.model === id);
             return <div className="worker" key={id}>
               <label title={id}><input type="checkbox" disabled={lead} checked={lead || !!w} aria-label={seatName(s) + " " + name}
-                onChange={() => update(w ? chosen.filter(x => x !== w) : [...chosen, make(id)])} /> {name}{lead && " (lead)"}</label>
+                onChange={() => update(w ? chosen.filter(x => x !== w) : [...chosen, make(id)])} /> <ProviderIcon provider={modelBrand(a, id)} profile={s.profile} size={18} /> {name}{lead && " (lead)"}</label>
               {w && !team.shareEqually && <select className="btn small" aria-label={`Work for ${seatName(s)} ${name}`} value={w.job}
                 onChange={e => update(chosen.map(x => x === w ? { ...w, job: e.target.value as Worker["job"] } : x))}>
                 <option value="any">Any work</option><option value="build">Building</option><option value="check">Testing and checking</option>

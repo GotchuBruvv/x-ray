@@ -594,7 +594,8 @@ export function PageRail(props: PageRailProps) {
       const rendered = ringLayout().shown.length + (ringLayout().more.length > 0 ? 1 : 0);
       const endWithoutRings = endBox.offsetHeight - rendered * slot;
       const ringMinimum = rendered > 0 ? slot : 0;
-      const pagesWithoutPinned = pagesBox.offsetHeight - shownPinnedPages().length * slot;
+      const pagesWithoutPinned = pagesBox.scrollHeight - // its box is smaller while it scrolls
+        shownPinnedPages().length * slot;
       const height =
         nav.getBoundingClientRect().bottom -
         Number.parseFloat(getComputedStyle(nav).paddingBlockEnd) -
@@ -714,7 +715,7 @@ export function PageRail(props: PageRailProps) {
       >
         <Show when={props.logo}>{(logo) => <RailLogo variant={logo().variant} href={logo().href} />}</Show>
         <div
-          class="window-rail-group"
+          class="window-rail-group window-rail-pages"
           ref={(element) => {
             pageGroup = element;
           }}

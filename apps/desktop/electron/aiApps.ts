@@ -14,7 +14,7 @@ export const APPS: App[] = [
 ];
 /** Names that `opencode auth login` knows, each tried on 2026-12-22. */
 export const SERVICES: [id: string, name: string, about: string][] = [
-  ["deepseek", "DeepSeek", "API key"], ["openrouter", "OpenRouter", "One key for hundreds of models"], ["xai", "xAI Grok", "SuperGrok plan or API key"], ["google", "Google Gemini", "API key"],
+  ["deepseek", "DeepSeek", "API key"], ["openrouter", "OpenRouter", "One key for hundreds of models"], ["deepinfra", "DeepInfra", "One key for many open models"], ["xai", "xAI Grok", "SuperGrok plan or API key"], ["google", "Google Gemini", "API key"],
   ["moonshotai", "Moonshot Kimi", "API key"], ["zai", "Z.AI GLM", "API key"], ["zai-coding-plan", "Z.AI Coding Plan", "Coding plan key"], ["minimax", "MiniMax", "API key"],
   ["mistral", "Mistral", "API key"], ["groq", "Groq", "API key"], ["github-copilot", "GitHub Copilot", "Copilot plan"], ["openai", "OpenAI", "ChatGPT plan or API key"],
   ["anthropic", "Anthropic", "API key"], ["cerebras", "Cerebras", "API key"], ["togetherai", "Together AI", "API key"], ["fireworks-ai", "Fireworks AI", "API key"],

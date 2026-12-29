@@ -163,7 +163,7 @@ input:focus-visible + .check { outline: 2px solid var(--accent); outline-offset:
 .graph-wrap .grid-bg { position: absolute; inset: 0; background: radial-gradient(circle, color-mix(in srgb, var(--text) 20%, transparent) 1px, transparent 1.3px) 0 0 / 24px 24px; pointer-events: none; }
 .graph-tools { position: absolute; right: 12px; top: 10px; z-index: 3; display: flex; gap: 4px; }
 .col-labels { position: absolute; top: 44px; left: 0; right: 0; pointer-events: none; z-index: 2; }
-.empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); z-index: 2; }
+.empty { position: absolute; inset: 0; display: grid; place-items: safe center; overflow: auto; text-align: center; color: var(--muted); z-index: 2; }
 .empty h3 { color: var(--text); font-size: 18px; margin: 14px 0 6px; font-weight: 600; letter-spacing: -.01em; }
 .empty p { max-width: 420px; margin: 0 auto 16px; }
 
@@ -641,7 +641,7 @@ table.pc tr.pc-more td { padding: 16px 10px 24px; background: var(--surface); cu
 
 /* U1-U8: resizable panels, collapsible sidebar, compact density, structured home, editable items, QR frame */
 .inspector { position: relative; }
-.term.with-plan { position: relative; }
+.term.with-plan { position: relative; overflow-y: auto; }
 .resize-handle { position: relative; z-index: 8; background: transparent; touch-action: none; }
 .resize-handle.vertical { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; }
 .resize-handle.horizontal { height: 6px; width: 100%; cursor: row-resize; border-top: 1px solid var(--line); }
@@ -709,6 +709,8 @@ body[data-resizing="horizontal"], body[data-resizing="horizontal"] * { cursor: r
 
 /* U10: Visual vs IDE mode workspace bar */
 .workspace-col { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; height: 100%; }
+/* the numbers of the bots stand between the bar and the map: the map keeps a height, and the page scrolls when both do not fit */
+.workspace-col:has(> .bot-usage) { grid-template-rows: auto auto minmax(240px, 1fr); overflow-y: auto; }
 .workspace-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--bg-2); }
 .ide-view { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 0; min-width: 0; background: var(--bg); }
 .ide-explorer { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; border-right: 1px solid var(--line); background: var(--bg-2); min-height: 0; }
@@ -1034,7 +1036,8 @@ button.stat:hover { border-color: var(--text); }
 .embedded .main.no-inspector .center { grid-column: 1; grid-row: 1; }
 @media (max-width: 960px) {
   .embedded .main.no-inspector { grid-template-rows: minmax(0, 1fr); }
-  .embedded .main.stacked-inspector { grid-template-rows: minmax(260px, 1fr) minmax(200px, 42%); }
+  .embedded .main.stacked-inspector { grid-template-rows: minmax(200px, 1fr) minmax(200px, 42%); }
+  .embedded .main.stacked-inspector.building { grid-template-rows: minmax(110px, 26%) minmax(0, 1fr); } /* one builds here, and the map only goes along */
   .embedded .main.stacked-inspector .center { grid-column: 1; grid-row: 1; }
   .embedded .main.stacked-inspector .inspector { grid-column: 1; grid-row: 2; }
 }
@@ -1071,6 +1074,22 @@ button.stat:hover { border-color: var(--text); }
 .add-ai-services { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .add-ai-services button { width: 100%; height: 100%; display: grid; gap: 3px; align-content: start; padding: 11px; text-align: left; border: 1px solid var(--line); background: var(--surface); color: inherit; cursor: pointer; } .add-ai-services button:hover:not(:disabled) { border-color: var(--text); } .add-ai-services button:disabled { opacity: .5; cursor: default; } .add-ai-services small { color: var(--muted); font-size: 11.5px; }
 .model-select { max-width: 260px; }
+.add-ai-services button { grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: center; gap: 10px; } .add-ai-services button > span:last-child { display: grid; gap: 2px; min-width: 0; }
+/* the panel as a page of the settings: the page scrolls, not the panel */
+.add-ai-profile input { height: 32px; padding: 0 10px; border: 1px solid var(--line-2); background: var(--bg); }
+.ai-page > input { width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--line-2); background: var(--surface); color: inherit; font: inherit; } .ai-page > .add-ai-scroll { overflow: visible; padding: 6px 0 0; }
+
+/* A list of apps or models with the logo before each. The browser draws the list itself, with these styles. */
+select.logos, select.logos::picker(select) { appearance: base-select; }
+select.logos { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 0; border-radius: 0; }
+select.logos::before, select.logos option::before { content: ""; flex: none; width: 18px; height: 18px; background: #0b0b0b var(--logo, none) center / 72% no-repeat; }
+select.logos:is([style*="--logo: none"], [style*="--logo:none"])::before, select.logos option[value=""]:not([style])::before { display: none; }
+select.logos::picker(select) { max-height: min(420px, 60vh); overflow: auto; margin: 2px 0; padding: 4px; border: 1px solid var(--line-2); border-radius: 0; background: var(--bg); color: var(--text); }
+select.logos option { display: flex; align-items: center; gap: 9px; padding: 7px 9px; font: 400 13px/1.3 var(--font); text-transform: none; letter-spacing: 0; }
+select.logos option:is(:hover, :focus-visible) { background: var(--surface-3); outline: 0; } select.logos option:checked { font-weight: 600; } select.logos option::checkmark { order: 1; margin-left: auto; }
+select.logos optgroup { font: 500 11px/1.4 var(--mono); color: var(--muted); padding-top: 6px; } select.logos optgroup option { color: var(--text); }
+.build-form legend, .build-form .field > span { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .build-form :is(legend, .field > span) > .dash-icon { flex: none; }
+.worker label .icon-tile, .worker label .icon-second { margin: 0 4px; }
 .service-use { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; } .service-use > div { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 12px; border: 1px solid var(--line); } .service-use small { grid-column: 1 / -1; }
 .own-window { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; }
 .add-ai-keep { position: relative; justify-content: flex-start; gap: 10px; padding: 12px 0 0; font-size: 13px; }

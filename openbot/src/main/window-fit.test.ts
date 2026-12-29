@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({ screen: {} }));
 
-const { boundsOnOtherScreen } = await import("./window-fit");
+const { boundsOnOtherScreen, scaleWithWindow, windowScale } = await import("./window-fit");
 
 const large = { x: 0, y: 0, width: 2560, height: 1392 };
 const laptop = { x: 2560, y: 0, width: 1707, height: 1019 };
@@ -51,5 +51,46 @@ describe("boundsOnOtherScreen", () => {
     });
     const next = boundsOnOtherScreen({ x: 0, y: 0, width: 4000, height: 3000 }, large, small, minimum, null);
     expect(next).toEqual(small);
+  });
+});
+
+describe("windowScale", () => {
+  it("leaves a window with room as it is, and draws a small one smaller, down to a size one can read", () => {
+    expect(windowScale({ width: 2560, height: 1528 })).toBe(1);
+    expect(windowScale({ width: 1280, height: 680 })).toBe(1);
+    expect(windowScale({ width: 1093, height: 575 })).toBeCloseTo(0.88, 5);
+    expect(windowScale({ width: 911, height: 485 })).toBe(0.75);
+    expect(windowScale({ width: 480, height: 640 })).toBe(0.75);
+    expect(windowScale({ width: 0, height: 0 })).toBe(1);
+  });
+
+  it("follows the window and the size that the person chose", () => {
+    const [on, heard] = [new Map<string, () => void>(), new Map<string, () => void>()];
+    let [size, zoom, chosen] = [{ width: 1400, height: 900 }, 1, 1];
+    const setZoomMode = vi.fn();
+    const window = {
+      on: (name: string, act: () => void) => on.set(name, act),
+      isDestroyed: () => false,
+      isMinimized: () => false,
+      getContentBounds: () => size,
+      webContents: {
+        setZoomMode,
+        getZoomFactor: () => zoom,
+        setZoomFactor: (next: number) => (zoom = next),
+        on: (name: string, act: () => void) => heard.set(name, act),
+      },
+    };
+    // biome-ignore lint/suspicious/noExplicitAny: only the few parts that are used
+    const apply = scaleWithWindow(window as any, () => chosen);
+    expect(setZoomMode).toHaveBeenCalledWith("isolated");
+    size = { width: 911, height: 485 };
+    on.get("resize")?.();
+    expect(zoom).toBe(0.75);
+    chosen = 1.2;
+    apply();
+    expect(zoom).toBeCloseTo(0.9, 5);
+    size = { width: 1400, height: 900 };
+    heard.get("did-navigate")?.();
+    expect(zoom).toBe(1.2);
   });
 });

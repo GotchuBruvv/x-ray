@@ -14,7 +14,7 @@ import { applicationContentType } from "../application-content-type";
 import type { PhoneScreen } from "./phone-screen";
 import type { PhoneBots } from "./phone-bots";
 import { handleTrusted } from "../trusted-ipc";
-import { followScreens } from "../window-fit";
+import { followScreens, scaleWithWindow } from "../window-fit";
 import { DiveCanvas } from "./dive-canvas";
 
 const logger = createOpenBotLogger("x-ray");
@@ -313,6 +313,7 @@ export class XrayHost {
       },
     });
     followScreens(window);
+    scaleWithWindow(window);
     if (kind === "map") window.on("page-title-updated", (event) => event.preventDefault());
     this.#windows.set(kind, window);
     window.on("closed", () => {

@@ -4,6 +4,7 @@ import { modelName, seatName } from "../../../../packages/engine/src/team";
 import { seatFrom, seatOf, type Seat } from "../../../../packages/engine/src/seat";
 import { api, type TermInfo } from "../lib/api";
 import { plainErr } from "../lib/hub";
+import { logoStyle, modelBrand } from "../lib/logos";
 import { WorkerPicker, type Models } from "./WorkerPicker";
 
 type Model = Pick<Worker, "agent" | "model" | "profile">;
@@ -13,9 +14,9 @@ export const ofKey = (k: string): Model => { const at = k.indexOf("|"); return {
 /** Every model of every app in one list. */
 export function AnyModel({ models, agents, value, onChange, label, none }: { models: Models; agents: Seat[]; value: string; onChange: (key: string) => void; label: string; none: string }) {
   const known = agents.some((s) => value === `${seatOf(s)}|` || models[s.agent]?.some((m) => `${seatOf(s)}|${m.id}` === value));
-  return <select className="btn small model-select" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+  return <select className="btn small model-select logos" style={logoStyle(value ? modelBrand(ofKey(value).agent, ofKey(value).model) : null)} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
     <option value="">{none}</option>{value && !known && <option value={value}>{modelName(ofKey(value))}</option>}
-    {agents.map((s) => <optgroup key={seatOf(s)} label={seatName(s)}><option value={`${seatOf(s)}|`}>{seatName(s)}: {s.agent === "opencode" ? "a free model" : "usual model"}</option>{(models[s.agent] ?? []).filter((m) => m.id).map((m) => <option key={m.id} value={`${seatOf(s)}|${m.id}`}>{m.name}</option>)}</optgroup>)}
+    {agents.map((s) => <optgroup key={seatOf(s)} label={seatName(s)}><option value={`${seatOf(s)}|`} style={logoStyle(s.agent)}>{seatName(s)}: {s.agent === "opencode" ? "a free model" : "usual model"}</option>{(models[s.agent] ?? []).filter((m) => m.id).map((m) => <option key={m.id} value={`${seatOf(s)}|${m.id}`} style={logoStyle(modelBrand(s.agent, m.id))}>{m.name}</option>)}</optgroup>)}
   </select>;
 }
 
