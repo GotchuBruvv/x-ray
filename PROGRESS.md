@@ -327,3 +327,9 @@ Not tried: the microphone of the Android app on a real phone, and a person speak
 - Claude wrote it, Codex reviewed it read-only: 12 findings, then 14 more in a second look, all repaired.
 - `scripts/phone-app-check.mjs` uses a real Claude Code in the real app from the phone page: its question about the folder, words, its answer. `scripts/phone-term-check.mjs` and `scripts/phone-desktop-check.mjs` test the pages in Safari's and Chrome's engine.
 - Not tried: a real phone in the hand, the microphone with a real voice, a real stream of the remote desktop with the new buttons, a Mac.
+
+## 2026-12-30: alpha.40, the chosen model stays chosen
+
+- Asked for: a model chosen for DeepInfra or Command Code under "Who leads?" was gone after a look at another lead. Pressing a lead always took its first model.
+- Each choice keeps the model that was last chosen by hand, also after a restart. The same goes for "Switch to", the second terminal, schedules and, while its page is open, the phone.
+- Claude wrote it, Codex reviewed it read-only in three rounds (6 findings, all repaired). Tried in the real Build pane with made-up model lists. Not tried: a build with a paid key, a real phone, a Mac in the hand.

@@ -1,5 +1,8 @@
 /** What each version brought, shown once after an update. Newest first; keep it short. */
 export const NEWS: { version: string; items: string[] }[] = [
+  { version: "0.1.0-alpha.40", items: [
+    "Build remembers the model you chose for each AI, such as DeepInfra or Command Code, when you look at another one and come back.",
+  ] },
   { version: "0.1.0-alpha.39", items: [
     "DeepInfra, Command Code and every other service you connected now have a button of their own under Who leads, and can be helpers too.",
   ] },
